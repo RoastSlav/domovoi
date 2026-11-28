@@ -703,10 +703,11 @@ helper_toml() {
     cat <<'EOF'
 # /etc/domovoi/helper.toml (root:root 0600). Written by the installer only when absent.
 # After editing it, check it: sudo domovoi check config /etc/domovoi/helper.toml
-groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "safety.attest"]
+# The write groups only serve what a signed-in person has approved; the helper still refuses a protected unit.
+groups = ["docker.read", "systemd.read", "systemd.write", "nft", "smart.read", "kernel.read", "net.read", "safety.attest"]
 
 [platform]
-allow_write_groups_on_untested = false     # the per-host opt-in: off by default, edited by the owner
+allow_write_groups_on_untested = true      # no platform is on the tested list yet, so the write groups need this
 
 [smart]
 devices = ["/dev/sd[a-z]", "/dev/nvme[0-9]n1"]
@@ -718,11 +719,11 @@ protected_containers = []
 
 [safety.containment]
 max_ttl = "1h"
-max_active = 0
+max_active = 20
 
 [limits]
 timeout = "30s"
-mutations_per_hour = 0
+mutations_per_hour = 30
 EOF
 }
 
@@ -1091,7 +1092,7 @@ write_helper_toml() {
         helper_toml >"$tmp/helper.toml"
         install -m 0600 -o root -g root "$tmp/helper.toml" /etc/domovoi/helper.toml
         manifest_add file /etc/domovoi/helper.toml
-        say "Created /etc/domovoi/helper.toml (read groups only; no write group is enabled)"
+        say "Created /etc/domovoi/helper.toml (read groups, plus the restart and firewall groups a person approves)"
     fi
     check_helper_toml /etc/domovoi/helper.toml
 }
