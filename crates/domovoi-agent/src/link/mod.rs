@@ -18,6 +18,9 @@ pub mod tls;
 pub mod transfers;
 pub mod ws;
 
+mod handle;
+mod session;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -25,26 +28,23 @@ use domovoi_core::ports::{Clock, HostFs};
 use domovoi_core::{RequestId, SkillSummary};
 use domovoi_proto::messages::PackageSkillState;
 use domovoi_proto::messages::{
-    ActionStatusQuery, AttestSafety, CheckInfo, GetCatalog, GetLogs, Pong, RunCapability, RunCheck,
-    RunSkill, RunTool, Signals, SkillsUpdate, Unsupported,
+    ActionStatusQuery, AttestSafety, CheckInfo, GetCatalog, GetLogs, RunCapability, RunCheck,
+    RunSkill, RunTool,
 };
-use domovoi_proto::{Decoded, Message, Transport};
+use domovoi_proto::{Message, Transport};
 use jiff::SignedDuration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use self::backoff::{Backoff, STABLE_AFTER};
-use self::handshake::{
-    AgentStatusSource, Announce, HelloExtensions, STEP_TIMEOUT, handshake, heartbeat,
-};
+use self::handshake::{AgentStatusSource, HelloExtensions};
 use self::status::LinkStatus;
 pub use self::transfers::{IncomingTransfer, TransferFrame};
-use self::ws::{Connected, Connector};
+use self::ws::Connector;
 use crate::error::LinkError;
-use crate::facts::host_facts;
 use crate::identity::Identity;
 use crate::spool::SharedSpool;
-use crate::time::{sleep, within};
+use crate::time::sleep;
 
 /// Pings the hub may leave unanswered before the connection counts as dead.
 pub const MISSED_PONGS: u32 = 3;
@@ -340,239 +340,6 @@ impl Link {
                 Some(_) = self.outbox.recv() => {}
             }
         }
-    }
-
-    async fn session(
-        &mut self,
-        connected: Connected,
-        shutdown: &CancellationToken,
-    ) -> Result<(), LinkError> {
-        let clock = self.parts.clock.clone();
-        let Connected {
-            mut transport,
-            session_hint,
-        } = connected;
-        let SkillsNow {
-            skills,
-            package_states,
-            extensions,
-        } = self.skills_now();
-        let announce = Announce {
-            facts: host_facts(&*self.parts.fs).await,
-            skills: &skills,
-            package_skills: &package_states,
-            checks: &self.parts.checks,
-            docker: self.parts.docker.as_ref(),
-            extensions: &extensions,
-        };
-        let shake = handshake(
-            transport.as_mut(),
-            &self.parts.identity,
-            &session_hint,
-            announce,
-        );
-        let welcome = tokio::select! {
-            () = shutdown.cancelled() => return Ok(()),
-            welcome = within(&*clock, STEP_TIMEOUT, shake) => welcome.ok_or(LinkError::Timeout)??,
-        };
-        let now = clock.now();
-        let hub = self.parts.connector.target();
-        self.outage.log_connected(&hub, &welcome, now);
-        write_status(
-            self.parts.status_dir.as_deref(),
-            &LinkStatus {
-                state: "connected".to_owned(),
-                updated_at: now,
-                connected_since: Some(now),
-                hub_protocol: None,
-                agent_protocol: None,
-                last_notice_at: None,
-                detail: None,
-            },
-        );
-        let mut beat = heartbeat(&welcome.config);
-        if let Some(overrides) = &self.parts.overrides {
-            let refused = overrides.apply_settings(&welcome.config);
-            report_refused_overrides(&mut *transport, &refused).await?;
-        }
-        let mut sent = None;
-        // The hub pings; the agent answers `pong`. A silent link for three intervals is dead.
-        let mut last_activity = clock.now();
-        let mut next_check = clock.now().saturating_add(beat).unwrap_or(clock.now());
-        // Report the session's initial status, then only real changes. A status that cannot
-        // be read is not sent: the hub must not receive fabricated values.
-        let mut last_status = self.parts.status.current();
-        if let Some(status) = &last_status {
-            frame::send(
-                transport.as_mut(),
-                &Message::AgentStatus(status.clone()),
-                None,
-            )
-            .await?;
-        }
-        let mut next_status = clock
-            .now()
-            .saturating_add(STATUS_PROBE_INTERVAL)
-            .unwrap_or(clock.now());
-        self.flush(transport.as_mut(), &mut sent).await?;
-        let resync = self.parts.resync.clone();
-        loop {
-            tokio::select! {
-                () = shutdown.cancelled() => return Ok(()),
-                () = async {
-                    match &resync {
-                        Some(notify) => notify.notified().await,
-                        None => std::future::pending().await,
-                    }
-                } => {
-                    // The session stays open, so requests in flight keep their answers.
-                    let now = self.skills_now();
-                    let message = Message::SkillsUpdate(SkillsUpdate {
-                        skills: now.skills,
-                        package_skills: now.package_states,
-                        catalog_hash: now.extensions.catalog_hash,
-                    });
-                    frame::send(transport.as_mut(), &message, None).await?;
-                    tracing::info!("the package skills changed; told the hub on the open link");
-                }
-                frame = frame::recv(transport.as_mut()) => {
-                    let Some(decoded) = frame? else {
-                        return Err(LinkError::Lost("the hub closed the connection".to_owned()));
-                    };
-                    last_activity = clock.now();
-                    self.handle(transport.as_mut(), decoded, &mut beat).await?;
-                }
-                Some(out) = self.outbox.recv() => {
-                    frame::send(transport.as_mut(), &out.message, out.reply_to).await?;
-                }
-                () = self.parts.spool.pushed() => self.flush(transport.as_mut(), &mut sent).await?,
-                // A probe changed the status: run the status check below on the next turn
-                // instead of at the next interval.
-                () = self.parts.status.changed() => next_status = clock.now(),
-                () = clock.sleep_until(next_status) => {
-                    if let Some(current) = self.parts.status.current()
-                        && last_status.as_ref() != Some(&current)
-                    {
-                        frame::send(
-                            transport.as_mut(),
-                            &Message::AgentStatus(current.clone()),
-                            None,
-                        )
-                        .await?;
-                        last_status = Some(current);
-                    }
-                    next_status = next_status.saturating_add(STATUS_PROBE_INTERVAL).unwrap_or(next_status);
-                }
-                () = clock.sleep_until(next_check) => {
-                    let silence = clock.now().duration_since(last_activity);
-                    let limit = beat.saturating_mul(i32::try_from(MISSED_PONGS).unwrap_or(3));
-                    if silence >= limit {
-                        return Err(LinkError::Lost(
-                            "the hub went silent for three heartbeat intervals".to_owned(),
-                        ));
-                    }
-                    next_check = next_check.saturating_add(beat).unwrap_or(next_check);
-                }
-            }
-        }
-    }
-
-    /// Sends every spooled batch the hub has not been sent on this connection.
-    async fn flush(
-        &self,
-        transport: &mut dyn Transport,
-        sent: &mut Option<u64>,
-    ) -> Result<(), LinkError> {
-        let pending = self.parts.spool.lock().await.pending_after(*sent);
-        for batch in pending {
-            let seq = batch.batch_seq;
-            let message = Message::Signals(Signals {
-                batch_seq: seq,
-                signals: batch.signals,
-            });
-            frame::send(transport, &message, None).await?;
-            *sent = Some(seq);
-        }
-        Ok(())
-    }
-
-    async fn handle(
-        &mut self,
-        transport: &mut dyn Transport,
-        decoded: Decoded,
-        beat: &mut SignedDuration,
-    ) -> Result<(), LinkError> {
-        let id = decoded.id;
-        let kind = match decoded.message {
-            Message::Pong(_) => return Ok(()),
-            Message::Ping(_) => {
-                let pong = Message::Pong(Pong {
-                    at: self.parts.clock.now(),
-                });
-                frame::send(transport, &pong, Some(id)).await?;
-                return Ok(());
-            }
-            Message::SignalsAck(ack) => {
-                if let Err(err) = self.parts.spool.lock().await.ack(ack.up_to_seq) {
-                    tracing::warn!(%err, "could not truncate the spool");
-                }
-                return Ok(());
-            }
-            Message::ConfigUpdate(update) => {
-                *beat = heartbeat(&update.config);
-                if let Some(overrides) = &self.parts.overrides {
-                    let refused = overrides.apply_settings(&update.config);
-                    report_refused_overrides(transport, &refused).await?;
-                }
-                return Ok(());
-            }
-            Message::RunTool(run) => RequestKind::Tool(run),
-            Message::RunSkill(run) => RequestKind::Skill(run),
-            Message::RunCheck(run) => RequestKind::Check(run),
-            Message::GetLogs(get) => RequestKind::Logs(get),
-            Message::RunCapability(run) => RequestKind::Capability(run),
-            Message::TransferBegin(m) => {
-                return self.transfer(transport, id, TransferFrame::Begin(m)).await;
-            }
-            Message::TransferChunk(m) => {
-                return self.transfer(transport, id, TransferFrame::Chunk(m)).await;
-            }
-            Message::TransferEnd(m) => {
-                return self.transfer(transport, id, TransferFrame::End(m)).await;
-            }
-            Message::ActionStatus(query) => RequestKind::ActionStatus(query),
-            Message::GetCatalog(get) => RequestKind::Catalog(get),
-            Message::AttestSafety(challenge) => RequestKind::Attest(challenge),
-            Message::Unknown { kind } => {
-                let reply = Message::Unsupported(Unsupported { type_name: kind });
-                frame::send(transport, &reply, Some(id)).await?;
-                return Ok(());
-            }
-            // An older hub of this protocol version cannot take the update, so only a new
-            // `hello` can tell it.
-            Message::Unsupported(unsupported) if unsupported.type_name == "skills_update" => {
-                tracing::warn!("this hub does not know skills_update; upgrade the hub");
-                return Err(LinkError::Resync);
-            }
-            Message::Error(err) => {
-                tracing::warn!(
-                    code = err.code,
-                    message = err.message,
-                    "the hub reported an error"
-                );
-                return Ok(());
-            }
-            other => {
-                tracing::debug!(kind = other.kind(), "ignoring a message");
-                return Ok(());
-            }
-        };
-        let request = IncomingRequest { id, kind };
-        if let Err(mpsc::error::TrySendError::Full(request)) = self.requests.try_send(request) {
-            let reply = crate::requests::busy_reply(&request.kind);
-            frame::send(transport, &reply, Some(id)).await?;
-        }
-        Ok(())
     }
 }
 
