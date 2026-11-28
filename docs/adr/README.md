@@ -59,3 +59,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0042](0042-transport-command-handles.md) | Transports may not name the operation or package command handles |
 | [0043](0043-firewall-selftest-after-enrollment.md) | The firewall self-test runs after enrollment, in the background |
 | [0044](0044-helper-sees-home-read-only.md) | The helper sees the home directories, read-only (proposed) |
+| [0045](0045-container-restart-through-the-helper.md) | A person can approve restarting one container, done by the helper (proposed) |
