@@ -523,6 +523,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/{name}/firewall-selftest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the firewall self-test is doing on host `name`, as its agent last said. */
+        get: operations["get_host_firewall_selftest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/{name}/helper": {
         parameters: {
             query?: never;
@@ -3257,6 +3274,27 @@ export interface components {
             second: string;
             /** @description Whether either rule is a shadow rule. */
             shadow: boolean;
+        };
+        /** @description What the firewall self-test is doing on a host. */
+        FirewallSelftestDto: {
+            /** @description When a finished test ran, as RFC 3339. */
+            at?: string | null;
+            /** @description `HH:MM` in UTC of `since` or `at`, for the sentence the helper itself says. */
+            clock?: string | null;
+            /**
+             * Format: int32
+             * @description How many minutes the test usually takes.
+             */
+            expected_minutes: number;
+            /** @description Why a failed test failed. */
+            reason?: string | null;
+            /** @description When a running test started, as RFC 3339. */
+            since?: string | null;
+            /**
+             * @description `unknown` (offline, or an agent too old to say), `not_started`, `running`, `passed` or
+             *     `failed`.
+             */
+            state: string;
         };
         /** @description The follow-up conversation the model still remembers for an incident, oldest first. */
         FollowUpsDto: {
@@ -7379,6 +7417,47 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_host_firewall_selftest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The firewall self-test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallSelftestDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

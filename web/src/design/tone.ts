@@ -25,6 +25,7 @@ import { HELPER_VOCABULARIES } from "./helperVocab";
 import { TURN_STATUSES } from "./operatorVocab";
 import { PACKAGE_VOCABULARIES } from "./packageVocab";
 import { POLICY_VOCABULARIES } from "./policyMeta";
+import { SELFTEST_VOCABULARIES } from "./selftestVocab";
 import { INCIDENT_GROUPS, INCIDENT_STATUSES, SEVERITIES, VERDICTS } from "./respondVocab";
 import { lookup, type HostConnection, type IncidentGroup, type StatusMeta } from "./status";
 
@@ -39,6 +40,7 @@ export { TONES } from "./status";
 export { chainStatusMeta } from "./auditVocab";
 export { blockPhaseMeta, drillsStateMeta, gateStateMeta } from "./containmentVocab";
 export { attestationStateMeta, helperKeyStateMeta } from "./helperVocab";
+export { firewallSelftestMeta } from "./selftestVocab";
 export {
   ceilingReportingMeta,
   fileStatusMeta,
@@ -311,6 +313,7 @@ export const VOCABULARIES: {
   ...POLICY_VOCABULARIES,
   ...PACKAGE_VOCABULARIES,
   ...HELPER_VOCABULARIES,
+  ...SELFTEST_VOCABULARIES,
   ...CONTAINMENT_VOCABULARIES,
   ...AUDIT_VOCABULARIES,
 ];

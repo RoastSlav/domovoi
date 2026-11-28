@@ -191,6 +191,8 @@ export function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<
 
 /** What the hub knows about a host's helper: its key, the attestation and the verified set. */
 export type HelperView = Schemas["HelperDto"];
+/** What the helper's firewall self-test is doing on a host. */
+export type FirewallSelftest = Schemas["FirewallSelftestDto"];
 /** The verified effective set of a host's helper. */
 export type HelperVerified = Schemas["VerifiedDto"];
 
