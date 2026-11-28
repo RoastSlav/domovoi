@@ -89,12 +89,12 @@ pub struct JoinedSummary {
 }
 
 impl JoinedSummary {
-    /// The headline, such as `qa-root joined: 5 findings`.
+    /// The headline, such as `qa-root joined: 5 findings to review`.
     #[must_use]
     pub fn title(&self) -> String {
         let n = self.findings.len();
         format!(
-            "{} joined: {n} finding{}",
+            "{} joined: {n} finding{} to review",
             self.host,
             if n == 1 { "" } else { "s" }
         )
@@ -118,6 +118,14 @@ impl JoinedSummary {
             "What {} found in its first minutes. Critical findings were sent when they happened.\n",
             self.host
         );
+        if let Some(base) = web_url {
+            _ = writeln!(
+                text,
+                "Decide about each one on the review page: {}/hosts/{}/review",
+                base.trim_end_matches('/'),
+                self.host
+            );
+        }
         for finding in self.findings.iter().take(MAX_LISTED) {
             let resolved = if finding.item.resolved {
                 " (resolved)"

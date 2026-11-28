@@ -162,7 +162,10 @@ fn the_summary_lists_the_worst_first_and_marks_the_incidents_summarized() {
     let out = tick(&items, &settings(), ts("2026-10-31T12:10:00Z"));
     assert_eq!(out.joined.len(), 1, "one summary for the host");
     let batch = &out.joined[0];
-    assert_eq!(batch.summary.title(), "qa-root joined: 3 findings");
+    assert_eq!(
+        batch.summary.title(),
+        "qa-root joined: 3 findings to review"
+    );
     assert_eq!(batch.summary.severity(), Severity::Warning);
     assert!(
         batch
@@ -174,6 +177,10 @@ fn the_summary_lists_the_worst_first_and_marks_the_incidents_summarized() {
     let last = text.lines().last().unwrap();
     assert!(last.contains("[info]"), "worst first:\n{text}");
     assert!(text.contains("https://hub.example/incidents/"), "{text}");
+    assert!(
+        text.contains("https://hub.example/hosts/qa-root/review"),
+        "the card links to the review page:\n{text}"
+    );
     assert!(out.release.is_none(), "not a quiet-hours release");
 }
 

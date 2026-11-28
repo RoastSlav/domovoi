@@ -66,7 +66,12 @@ enabled = false",
     guard(until(|| !harness.notifier.sent().is_empty())).await;
     let sent = harness.notifier.sent();
     assert_eq!(sent.len(), 1, "one summary for the host: {sent:?}");
-    assert_eq!(sent[0].title, "web-1 joined: 3 findings");
+    assert_eq!(sent[0].title, "web-1 joined: 3 findings to review");
+    assert!(
+        sent[0].markdown.contains("/hosts/web-1/review"),
+        "the card links to the review page: {}",
+        sent[0].markdown
+    );
     assert_eq!(
         post_count(&harness.gateway),
         1,
@@ -139,7 +144,7 @@ enabled = false",
     guard(until(|| !harness.notifier.sent().is_empty())).await;
     let sent = harness.notifier.sent();
     assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0].title, "web-1 joined: 3 findings");
+    assert_eq!(sent[0].title, "web-1 joined: 3 findings to review");
     assert_eq!(
         post_count(&harness.gateway),
         0,
@@ -211,7 +216,7 @@ enabled = false",
     guard(until(|| !harness.notifier.sent().is_empty())).await;
     let sent = harness.notifier.sent();
     assert_eq!(sent.len(), 1, "one summary: {sent:?}");
-    assert_eq!(sent[0].title, "web-1 joined: 3 findings");
+    assert_eq!(sent[0].title, "web-1 joined: 3 findings to review");
     assert_eq!(post_count(&harness.gateway), 0);
     harness.stop().await;
 }

@@ -82,12 +82,40 @@ impl Delivery {
         Some(Joining::since(host.name.to_string(), agent.enrolled_at))
     }
 
+    /// The line that tells what the hub accepted as known conditions for `host_name` when it
+    /// joined: its listeners and the containers that were already there. `None` when there
+    /// are none, or the hub cannot tell.
+    async fn accepted_line(&self, host_name: &str) -> Option<String> {
+        let name = domovoi_core::HostName::parse(host_name).ok()?;
+        let host = self.store.get_host_by_name(&name).await.ok()??;
+        let rules = crate::services::first_scan::known_conditions(&*self.store, host.id)
+            .await
+            .ok()?;
+        let listeners = rules
+            .iter()
+            .filter(|rule| rule.check.as_str() == "security.new_port")
+            .count();
+        let containers = rules.len() - listeners;
+        if rules.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "Accepted as known conditions, to review with the rest: {listeners} listener{} and {containers} container{}.\n",
+            if listeners == 1 { "" } else { "s" },
+            if containers == 1 { "" } else { "s" },
+        ))
+    }
+
     /// Sends one host's summary through every notifier; how many accepted it.
     pub(in crate::runtime) async fn send_join_summary(&self, summary: &JoinedSummary) -> usize {
         let web = self.config.web.public_url.as_ref().map(ToString::to_string);
+        let mut markdown = summary.render(web.as_deref());
+        if let Some(line) = self.accepted_line(&summary.host).await {
+            markdown.push_str(&line);
+        }
         self.send_all(OutboundMessage {
             title: summary.title(),
-            markdown: summary.render(web.as_deref()),
+            markdown,
             severity: Some(summary.severity()),
         })
         .await
