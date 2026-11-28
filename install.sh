@@ -1278,7 +1278,7 @@ start_sockets() {
     systemctl enable --now domovoi-skill-runner.socket
     restart_replaced_socket domovoi-skill-runner.socket
     say "Started domovoi-skill-runner.socket"
-    if "$bin" agent selftest --installer >"$tmp/runner-selftest.out" 2>&1; then
+    if "$bin" agent selftest --installer --record >"$tmp/runner-selftest.out" 2>&1; then
         show_file "$tmp/runner-selftest.out"
     else
         show_file_err "$tmp/runner-selftest.out"
