@@ -144,6 +144,43 @@ async fn setup_token_is_single_use_and_creates_admin() {
 }
 
 #[tokio::test]
+async fn the_setup_link_file_is_removed_the_moment_the_account_is_created() {
+    let a = api().await;
+    let dir = std::env::temp_dir().join(format!("domovoi-setup-file-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("setup-link.txt");
+    std::fs::write(
+        &file,
+        "http://127.0.0.1:7420/setup?token=x
+",
+    )
+    .unwrap();
+    a.state.auth().remove_setup_file_when_used(file.clone());
+    let token = a.setup_token().await;
+    let wrong = a
+        .send(
+            Method::POST,
+            "/api/v1/auth/setup",
+            None,
+            Some(json!({ "token": "nope", "username": USERNAME, "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN);
+    assert!(file.exists(), "a failed attempt leaves the link in place");
+    let created = a
+        .send(
+            Method::POST,
+            "/api/v1/auth/setup",
+            None,
+            Some(json!({ "token": token, "username": USERNAME, "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    assert!(!file.exists(), "the used link is still on disk");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
 async fn setup_token_expires_after_a_day() {
     let a = api().await;
     let token = a.setup_token().await;

@@ -8,15 +8,19 @@
 //! source address. These are constants, not settings: they protect the hub from its own
 //! descriptor limit, and a value nobody should need to change is not worth a settings key.
 
+mod evict;
 mod reserve;
 #[cfg(test)]
 mod tests;
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Extension};
+use axum::extract::{ConnectInfo, Extension, Request};
+use axum::middleware::{self, Next};
 use domovoi_core::log_gate::{Gate, RateLimitedLog};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
@@ -24,6 +28,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use self::evict::{Idlers, Registered};
 use crate::agent_server::accept_log::AcceptErrors;
 use crate::agent_server::conn_gate::{ConnGate, ConnLimits, ConnPermit, Refused};
 
@@ -48,6 +53,11 @@ const RESERVE: usize = 16;
 /// How long a connection in the reserve lane may take to send its headers.
 const RESERVE_HEADER_READ: Duration = Duration::from_secs(3);
 
+/// How old a connection that has sent no request must be before a newcomer from the same
+/// address may close it: long enough that a client which has just connected can send its
+/// request, short enough that a flood of idle connections cannot keep every place young.
+const EVICT_AFTER: Duration = Duration::from_millis(100);
+
 /// How often a full port writes a line.
 const LINE_EVERY: Duration = Duration::from_secs(10);
 
@@ -63,6 +73,10 @@ pub(crate) struct WebLimits {
     /// monitor and a signed-in person get through while a crowd behind the same address
     /// (Docker's NAT, a reverse proxy) holds the normal places.
     pub(crate) reserve_lane: usize,
+    /// A newcomer from an address that is over its limit closes that address's oldest
+    /// connection which has sent no request, if it is at least this old. A probe behind
+    /// the same NAT as a flood of idle connections gets through that way.
+    pub(crate) evict_after: Duration,
     /// Extra places only a loopback peer may use, for the hub's own health check.
     pub(crate) loopback_reserve: usize,
     /// Peers that are reverse proxies. Every client reaches the hub from their address, so
@@ -76,6 +90,7 @@ impl Default for WebLimits {
             connections: WEB_LIMITS,
             header_read: HEADER_READ_TIMEOUT,
             reserve_lane: RESERVE,
+            evict_after: EVICT_AFTER,
             loopback_reserve: RESERVE,
             trusted_proxies: Vec::new(),
         }
@@ -91,7 +106,12 @@ enum Admission {
 }
 
 /// Finds a place for a connection from `peer`, or says why there is none.
-fn admit(gate: &ConnGate, peer: IpAddr, limits: &WebLimits) -> Result<Admission, Refused> {
+async fn admit(
+    gate: &ConnGate,
+    idlers: &Idlers,
+    peer: IpAddr,
+    limits: &WebLimits,
+) -> Result<Admission, Refused> {
     let base = limits.connections;
     let normal = if limits.trusted_proxies.contains(&peer) {
         ConnLimits {
@@ -105,6 +125,20 @@ fn admit(gate: &ConnGate, peer: IpAddr, limits: &WebLimits) -> Result<Admission,
         Ok(permit) => return Ok(Admission::Full(permit)),
         Err(refused) => refused,
     };
+    if idlers.evict_oldest_idle(peer, Instant::now(), limits.evict_after) {
+        // The closed connection gives its place back as its task ends, a moment from now:
+        // judge the newcomer with one place of room, and look again if that is still taken.
+        let roomy = ConnLimits {
+            total: normal.total + 1,
+            per_source: normal.per_source.saturating_add(1),
+        };
+        for _ in 0..8 {
+            if let Ok(permit) = gate.try_acquire_under(peer, roomy) {
+                return Ok(Admission::Full(permit));
+            }
+            tokio::task::yield_now().await;
+        }
+    }
     if peer.is_loopback() && limits.loopback_reserve > 0 {
         let extra = limits.reserve_lane + limits.loopback_reserve;
         let wider = ConnLimits {
@@ -136,6 +170,7 @@ pub(crate) async fn serve(
     limits: WebLimits,
 ) {
     let gate = ConnGate::new(limits.connections);
+    let idlers = Arc::new(Idlers::default());
     let refusals = RateLimitedLog::new(LINE_EVERY);
     let mut errors = AcceptErrors::new("a web connection");
     let mut connections = JoinSet::new();
@@ -147,7 +182,7 @@ pub(crate) async fn serve(
         match accepted {
             Ok((tcp, peer)) => {
                 errors.succeeded();
-                match admit(&gate, peer.ip(), &limits) {
+                match admit(&gate, &idlers, peer.ip(), &limits).await {
                     Ok(admission) => {
                         let (app, header_read, permit) = match admission {
                             Admission::Full(permit) => (app.clone(), limits.header_read, permit),
@@ -157,13 +192,14 @@ pub(crate) async fn serve(
                                 permit,
                             ),
                         };
+                        let registered = idlers.register(peer.ip(), Instant::now());
                         connections.spawn(connection(
                             tcp,
                             peer,
                             app,
                             shutdown.clone(),
                             header_read,
-                            permit,
+                            (permit, registered),
                         ));
                     }
                     Err(refused) => {
@@ -193,8 +229,17 @@ async fn connection(
     app: Router,
     shutdown: CancellationToken,
     header_read: Duration,
-    _permit: ConnPermit,
+    (_permit, registered): (ConnPermit, Registered),
 ) {
+    let served = registered.served();
+    let app = app.layer(middleware::from_fn(move |request: Request, next: Next| {
+        let served = served.clone();
+        async move {
+            served.store(true, Ordering::Relaxed);
+            next.run(request).await
+        }
+    }));
+    let evicted = registered.evicted();
     let service = TowerToHyperService::new(app.layer(Extension(ConnectInfo(peer))));
     let conn = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
@@ -205,6 +250,8 @@ async fn connection(
     tokio::pin!(conn);
     let result = tokio::select! {
         result = conn.as_mut() => result,
+        // Closed for a newcomer from the same address: it had sent nothing.
+        () = evicted.cancelled() => return,
         () = shutdown.cancelled() => {
             conn.as_mut().graceful_shutdown();
             conn.await

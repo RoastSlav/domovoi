@@ -134,6 +134,8 @@ pub struct AuthState {
     clock: Arc<dyn Clock>,
     web: WebIdentity,
     setup: Mutex<Option<SetupToken>>,
+    /// A file that holds the setup link, removed when the account is created.
+    setup_file: Mutex<Option<std::path::PathBuf>>,
     limiter: Mutex<LoginLimiter>,
     /// The same limit per username, so a spread of addresses cannot guess one account.
     name_limiter: Mutex<LoginLimiter<String>>,
@@ -174,6 +176,7 @@ impl AuthState {
             clock,
             web,
             setup: Mutex::new(None),
+            setup_file: Mutex::new(None),
             limiter: Mutex::new(LoginLimiter::default()),
             name_limiter: Mutex::new(LoginLimiter::default()),
         }
@@ -212,6 +215,12 @@ impl AuthState {
         link.set_path("/setup");
         link.set_query(Some(&format!("token={token}")));
         Ok(Some(link.to_string()))
+    }
+
+    /// Names the file that holds the setup link, so the link is removed the moment the
+    /// account is created and does not outlive its use.
+    pub fn remove_setup_file_when_used(&self, path: std::path::PathBuf) {
+        *lock(&self.setup_file) = Some(path);
     }
 
     /// Creates the admin account with the setup token and logs them in.
@@ -253,6 +262,12 @@ impl AuthState {
         };
         self.users.create(&user).await?;
         tracing::info!(username = %user.username, "admin account created");
+        if let Some(path) = lock(&self.setup_file).take()
+            && let Err(err) = std::fs::remove_file(&path)
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(path = %path.display(), %err, "could not remove the used setup link file");
+        }
         self.start(user).await
     }
 

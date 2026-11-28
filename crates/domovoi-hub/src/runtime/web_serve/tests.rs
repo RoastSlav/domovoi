@@ -24,6 +24,7 @@ async fn start(
         connections,
         header_read: Duration::from_millis(200),
         reserve_lane: 0,
+        evict_after: NEVER,
         loopback_reserve: 0,
         trusted_proxies: Vec::new(),
     })
@@ -48,6 +49,9 @@ async fn start_with(
     let task = tokio::spawn(serve(listener, app, stop.clone(), limits));
     (addr, stop, task)
 }
+
+/// An age no connection reaches: the tests that are not about eviction keep their places.
+const NEVER: Duration = Duration::from_secs(3600);
 
 const ROOMY: ConnLimits = ConnLimits {
     total: 64,
@@ -173,6 +177,7 @@ fn lane_limits() -> WebLimits {
         },
         header_read: Duration::from_millis(200),
         reserve_lane: 2,
+        evict_after: NEVER,
         loopback_reserve: 0,
         trusted_proxies: Vec::new(),
     }
@@ -267,6 +272,99 @@ Connection: close
     )
     .await;
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    stop.cancel();
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_probe_gets_through_while_a_flood_from_its_own_address_holds_every_place() {
+    let mut limits = lane_limits();
+    // The flood is more connections than the normal places and the reserve lane together.
+    limits.reserve_lane = 1;
+    limits.evict_after = Duration::ZERO;
+    let (addr, stop, task) = start_with(limits).await;
+    let mut flood = Vec::new();
+    for _ in 0..8 {
+        flood.push(TcpStream::connect(addr).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    for _ in 0..3 {
+        let ready = ask(
+            addr,
+            "GET /readyz HTTP/1.1
+Host: x
+Connection: close
+
+",
+        )
+        .await;
+        assert!(
+            ready.starts_with("HTTP/1.1 200"),
+            "the probe was refused: {ready:?}"
+        );
+    }
+    // A signed-in person is served in full, not just the probe paths.
+    let page = ask(
+        addr,
+        "GET /api/secret HTTP/1.1
+Host: x
+Cookie: domovoi_session=abc
+Connection: close
+
+",
+    )
+    .await;
+    assert!(page.starts_with("HTTP/1.1 200"), "{page:?}");
+    drop(flood);
+    stop.cancel();
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_connection_that_has_sent_a_request_is_not_closed_for_a_newcomer() {
+    let mut limits = lane_limits();
+    limits.reserve_lane = 0;
+    limits.evict_after = Duration::ZERO;
+    let (addr, stop, task) = start_with(limits).await;
+    let mut busy = TcpStream::connect(addr).await.unwrap();
+    busy.write_all(
+        b"GET / HTTP/1.1
+Host: x
+
+",
+    )
+    .await
+    .unwrap();
+    let mut buf = [0u8; 512];
+    let n = busy.read(&mut buf).await.unwrap();
+    assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200"));
+    let _quiet = TcpStream::connect(addr).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // The address is full; the newcomer closes the quiet one, never the one in use.
+    let reply = ask(
+        addr,
+        "GET / HTTP/1.1
+Host: x
+Connection: close
+
+",
+    )
+    .await;
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply:?}");
+    busy.write_all(
+        b"GET / HTTP/1.1
+Host: x
+Connection: close
+
+",
+    )
+    .await
+    .unwrap();
+    let n = busy.read(&mut buf).await.unwrap();
+    assert!(
+        String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200"),
+        "the connection in use was closed"
+    );
     stop.cancel();
     task.await.unwrap();
 }

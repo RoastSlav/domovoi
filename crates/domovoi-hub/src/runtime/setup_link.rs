@@ -72,7 +72,37 @@ pub fn clear(data_dir: &Path) {
     }
 }
 
+/// A line telling the owner to swap the link's address for the one they reach the hub on,
+/// when `[web] public_url` is unset and the link therefore carries the listener's address:
+/// in a container that address is the container's own, not the published port.
+#[must_use]
+pub fn address_hint(link: &str, public_url_set: bool) -> Option<String> {
+    if public_url_set {
+        return None;
+    }
+    let url = url::Url::parse(link).ok()?;
+    let host = url.host_str()?;
+    let authority = url
+        .port()
+        .map_or_else(|| host.to_owned(), |p| format!("{host}:{p}"));
+    Some(format!(
+        "The link uses {authority} because [web] public_url is not set: replace {authority} with the address you reach the hub on (for a Docker port published elsewhere, the host and that port), or set public_url."
+    ))
+}
+
 impl HubRuntime {
+    /// Whether `[web] public_url` is set, so the setup link already carries the address
+    /// people reach the hub on.
+    #[must_use]
+    pub fn public_url_is_set(&self) -> bool {
+        self.config.web.public_url.is_some()
+    }
+
+    /// Has the hub remove the setup link file when the admin account is created.
+    pub fn remove_setup_file_when_used(&self, path: PathBuf) {
+        self.auth.remove_setup_file_when_used(path);
+    }
+
     /// The directory the hub keeps its data in, where the setup link file goes.
     #[must_use]
     pub fn data_dir(&self) -> &Path {
@@ -107,6 +137,18 @@ mod tests {
             assert_eq!(mode, 0o600);
         }
         std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn the_address_hint_names_the_address_to_replace_only_when_public_url_is_unset() {
+        let link = "http://127.0.0.1:7420/setup?token=abc";
+        let hint = address_hint(link, false).unwrap();
+        assert!(
+            hint.contains("replace 127.0.0.1:7420 with the address you reach the hub on"),
+            "{hint}"
+        );
+        assert!(!hint.contains("token"), "{hint}");
+        assert_eq!(address_hint(link, true), None);
     }
 
     #[test]

@@ -325,9 +325,11 @@ mod tests {
     async fn hub_starts_without_config_file_and_writes_the_setup_link_to_a_private_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut hub = Hub::start(dir.path(), false).await;
+        // The link went to the data directory, not the output (`setup_token` read it there),
+        // and the account `start` created used it up, so the file is gone.
         assert!(
-            dir.path().join("data/setup-link.txt").exists(),
-            "the link is in the data directory, not in the output"
+            !dir.path().join("data/setup-link.txt").exists(),
+            "the used setup link must not stay on disk"
         );
         let settings = hub.get("/api/v1/settings").await;
         assert_eq!(settings["editable"]["revision"], 0);

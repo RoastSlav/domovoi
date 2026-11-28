@@ -105,6 +105,16 @@ mod tests {
                         0o600,
                         "the file holding the link is private"
                     );
+                    // The link names the listener, not the address the owner reaches the hub on.
+                    let hint = (0..3)
+                        .filter_map(|_| self.lines.recv_timeout(Duration::from_secs(5)).ok())
+                        .find(|line| line.contains("replace 127.0.0.1:"));
+                    assert!(
+                        hint.is_some_and(
+                            |line| line.contains("with the address you reach the hub on")
+                        ),
+                        "the output must tell the owner to replace the address"
+                    );
                     return token.trim().to_owned();
                 }
             }
@@ -203,6 +213,10 @@ mod tests {
             .await
             .unwrap();
         assert!(reply.status().is_success(), "setup: {}", reply.status());
+        assert!(
+            !dir.path().join("data").join("setup-link.txt").exists(),
+            "the setup link file must be gone the moment the account exists"
+        );
         let cookie = reply
             .headers()
             .get(reqwest::header::SET_COOKIE)

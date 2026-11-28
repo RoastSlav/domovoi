@@ -154,6 +154,9 @@ fn announce_setup_link(runtime: &HubRuntime, link: &str) {
             banner::log_setup_pending(link, "the terminal");
             println!("No account exists yet. Finish setup in the web UI within 24 hours:");
             println!("  {link}");
+            if let Some(hint) = setup_link::address_hint(link, runtime.public_url_is_set()) {
+                println!("{hint}");
+            }
         }
         Ok(SetupLinkOutcome::File(path)) => {
             banner::log_setup_pending(link, &path.display().to_string());
@@ -162,6 +165,10 @@ fn announce_setup_link(runtime: &HubRuntime, link: &str) {
                 path.display()
             );
             println!("Read that file, then open the link in a browser.");
+            if let Some(hint) = setup_link::address_hint(link, runtime.public_url_is_set()) {
+                println!("{hint}");
+            }
+            runtime.remove_setup_file_when_used(path);
         }
         Err(err) => {
             warn(&format!(
