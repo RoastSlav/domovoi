@@ -343,6 +343,10 @@ pub struct DismissRequest {
     /// Minutes to keep the check quiet, 1 to 525600; 0 means always; null dismisses
     /// without creating a rule, so the check alerts again.
     pub ignore_for_minutes: Option<u32>,
+    /// The admin's password, typed again. Needed when `ignore_for_minutes` is given and the
+    /// check is a security check or `kernel.errors`, as when creating such a rule.
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 /// A follow-up question.

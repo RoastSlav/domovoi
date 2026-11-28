@@ -119,7 +119,7 @@ async fn a_reopened_incident_is_no_longer_dismissed_and_shows_the_event() {
         .post(
             &format!("/api/v1/incidents/{}/dismiss", incident.id()),
             &login,
-            json!({ "reason": "me", "ignore_for_minutes": 1 }),
+            json!({ "reason": "me", "ignore_for_minutes": 1, "password": crate::api_harness::PASSWORD }),
         )
         .await;
     assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text);

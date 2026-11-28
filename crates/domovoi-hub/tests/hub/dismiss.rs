@@ -11,7 +11,7 @@ use domovoi_engine::EventKind;
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 
-use crate::api_harness::{Api, api};
+use crate::api_harness::{Api, PASSWORD, api};
 
 /// What a human writes when dismissing the harness's disk warning.
 const REASON: &str = "the nightly backup fills the pool to 90%, and that is fine";
@@ -452,4 +452,87 @@ async fn dismissing_needs_a_session_and_the_csrf_token() {
         "the incident is still open"
     );
     assert!(stored_rules(&a).await.is_empty(), "nothing was stored");
+}
+
+/// A security event as an open incident.
+async fn security_incident(a: &Api, check: &str, target: &str) -> Incident {
+    let signal = Signal::firing(
+        SourceKind::Agent,
+        a.nas.id,
+        CheckKey::parse(check).unwrap(),
+        Some(TargetKey::parse(target).unwrap()),
+        Severity::Warning,
+        format!("{check} firing on {target}"),
+        a.now(),
+    )
+    .with_class(SignalClass::Immediate);
+    a.manager.ingest(vec![signal.clone()]).await.unwrap();
+    IncidentRepo::find_active_by_fingerprint(&*a.store, &signal.fingerprint())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn dismissing_a_security_incident_with_a_period_asks_for_the_password_like_a_rule_does() {
+    let a = api().await;
+    let login = a.admin().await;
+    let incident = security_incident(&a, "security.sudo_failure", "root").await;
+    let uri = dismiss_uri(&incident);
+
+    let missing = a
+        .post(
+            &uri,
+            &login,
+            json!({ "reason": REASON, "ignore_for_minutes": 1440 }),
+        )
+        .await;
+    assert_eq!(missing.status, StatusCode::FORBIDDEN, "{}", missing.text);
+    assert!(
+        missing
+            .text
+            .contains("enter your password to make this change"),
+        "{}",
+        missing.text
+    );
+    let wrong = a
+        .post(
+            &uri,
+            &login,
+            json!({ "reason": REASON, "ignore_for_minutes": 1440, "password": "not it" }),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN, "{}", wrong.text);
+    assert!(wrong.text.contains("wrong password"), "{}", wrong.text);
+    assert_eq!(stored(&a, &incident).await.status(), IncidentStatus::Open);
+    assert!(
+        stored_rules(&a).await.is_empty(),
+        "no rule without the password"
+    );
+
+    let right = a
+        .post(
+            &uri,
+            &login,
+            json!({ "reason": REASON, "ignore_for_minutes": 1440, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(right.status, StatusCode::NO_CONTENT, "{}", right.text);
+    assert_eq!(stored_rules(&a).await.len(), 1, "the rule was made");
+}
+
+#[tokio::test]
+async fn dismissing_a_security_incident_without_a_period_needs_no_password() {
+    let a = api().await;
+    let login = a.admin().await;
+    let incident = security_incident(&a, "security.sudo_failure", "root").await;
+    let reply = a
+        .post(
+            &dismiss_uri(&incident),
+            &login,
+            json!({ "reason": REASON, "ignore_for_minutes": null }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text);
+    assert!(stored_rules(&a).await.is_empty(), "no rule, so no password");
 }

@@ -1974,6 +1974,13 @@ expression: spec
               "null"
             ]
           },
+          "password": {
+            "description": "The admin's password, typed again. Needed when `ignore_for_minutes` is given and the\ncheck is a security check or `kernel.errors`, as when creating such a rule.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
             "description": "Why this is not a real problem, 1 to 500 characters.",
             "type": "string"
@@ -12493,6 +12500,16 @@ expression: spec
             },
             "description": "Not logged in"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A security check needs the password when a period is given"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -12512,6 +12529,16 @@ expression: spec
               }
             },
             "description": "Not possible now"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too many wrong passwords"
           }
         },
         "summary": "Dismisses an incident as a known condition: closes it now with the verdict `EXPECTED`,\nand when `ignore_for_minutes` is given, creates the rule that keeps the check quiet\n(0 means always). The rule is stored before the incident closes, so a check firing in\nthe moment between the two is already silenced, and a dismiss that fails afterwards\nleaves a rule that a human can see and delete on the Known conditions page. The rule\nmatches the incident's host, check and target; `note` is the reason, so a human can\nread later what it covers. A target with `*` in it cannot be matched exactly by a rule\npattern, so dismissing such an incident with a period is refused.",

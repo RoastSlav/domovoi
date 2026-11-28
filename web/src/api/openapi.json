@@ -3323,6 +3323,16 @@
               }
             }
           },
+          "403": {
+            "description": "A security check needs the password when a period is given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No active incident",
             "content": {
@@ -3335,6 +3345,16 @@
           },
           "409": {
             "description": "Not possible now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -11087,6 +11107,13 @@
             "format": "int32",
             "description": "Minutes to keep the check quiet, 1 to 525600; 0 means always; null dismisses\nwithout creating a rule, so the check alerts again.",
             "minimum": 0
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin's password, typed again. Needed when `ignore_for_minutes` is given and the\ncheck is a security check or `kernel.errors`, as when creating such a rule."
           },
           "reason": {
             "type": "string",

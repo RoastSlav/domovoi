@@ -1,19 +1,20 @@
 //! Incidents: list, detail, ack, mute, unmute, dismiss and follow-up questions.
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use domovoi_core::ports::IncidentFilter;
 use domovoi_core::{
-    AckRule, AckRuleId, Incident, IncidentGroup, IncidentId, IncidentStatus, Severity,
-    TargetPattern, TriageOutcome, blind_notice,
+    Incident, IncidentGroup, IncidentId, IncidentStatus, Severity, TriageOutcome, blind_notice,
 };
 use domovoi_engine::cards::{CardLinks, Uncovered, build_card, card_signal, signals_for_card};
 use domovoi_engine::triage::TriageError;
 use jiff::SignedDuration;
 
 use super::audit_note::note;
-use super::dismissal::{audit_dismissed, dismissed_rule};
+use super::dismissal::{audit_dismissed, dismissed_rule, rule_for};
 use super::dto::{
     AskRequest, AskResponse, BlindDto, CardDto, DismissRequest, IncidentDetail, IncidentPage,
     IncidentQuery, IncidentSummary, MuteRequest, ReportDto, RetryQuery, TimelineEntryDto,
@@ -25,6 +26,7 @@ use super::rules;
 use super::snapshot::snapshot_seq;
 use super::tool_usage::tool_usage;
 use super::{ApiState, Authed, host_named, page};
+use crate::auth::proxy;
 use crate::services::{FollowUpError, RetriageError, Retriaged, latest_report, latest_triage};
 use domovoi_core::triage::{current_episode, uncovered_events};
 
@@ -312,12 +314,16 @@ pub(super) async fn unmute(
         (status = 204, description = "Dismissed"),
         (status = 400, description = "Empty reason, too long, too many minutes, or a target a rule cannot match", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A security check needs the password when a period is given", body = ErrorBody),
         (status = 404, description = "No active incident", body = ErrorBody),
         (status = 409, description = "Not possible now", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )
 )]
 pub(super) async fn dismiss(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Path(id): Path<String>,
     Json(req): Json<DismissRequest>,
@@ -348,47 +354,19 @@ pub(super) async fn dismiss(
     // between the two is already silenced, which is what "keep this quiet" asks for. A
     // dismiss that fails after this leaves the rule in place: it shows on the Known
     // conditions page with its note, where a human can read it and delete it.
-    let now = state.deps.clock.now();
-    match req.ignore_for_minutes {
-        None => {}
-        Some(mins) => {
-            // A target key allows `*` anywhere, a rule pattern only at the ends, so the
-            // target of this incident may not be expressible. Silencing more than this one
-            // condition is not what the dialog promises, so the dismiss is refused.
-            if incident
-                .target()
-                .is_some_and(|target| target.as_str().contains('*'))
-            {
-                return Err(ApiError::BadRequest(
-                    "the target contains `*`, which a rule cannot match exactly; dismiss with no period, \
-                     or write the rule yourself on the Known conditions page"
-                        .to_owned(),
-                ));
-            }
-            let expires_at = match mins {
-                0 => None,
-                mins => Some(
-                    now.checked_add(SignedDuration::from_mins(i64::from(mins)))
-                        .map_err(|e| ApiError::BadRequest(e.to_string()))?,
-                ),
-            };
-            let rule = AckRule {
-                id: AckRuleId::new(),
-                host: Some(incident.host()),
-                check: incident.check().clone(),
-                target_pattern: incident
-                    .target()
-                    .map(|target| TargetPattern::parse(target.as_str()))
-                    .transpose()
-                    .map_err(|e| ApiError::internal("target pattern", e))?,
-                predicates: Vec::new(),
-                note: reason.to_owned(),
-                expires_at,
-                created_at: Some(now),
-                created_by: Some(current.user.username.clone()),
-            };
-            rules::put_rule_audited(&state, &current, &rule).await?;
-        }
+    if let Some(mins) = req.ignore_for_minutes {
+        let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+        let rule = rule_for(
+            &state,
+            &current,
+            &incident,
+            mins,
+            reason,
+            ip,
+            req.password.as_deref(),
+        )
+        .await?;
+        rules::put_rule_audited(&state, &current, &rule).await?;
     }
     state
         .deps
