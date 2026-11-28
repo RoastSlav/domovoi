@@ -311,6 +311,12 @@ secret = {{ env = "TEST_SECRET" }}
         .unwrap();
     }
 
+    /// The same hub with its web address unset, as on a fresh install.
+    pub async fn without_public_url(mut self) -> Self {
+        self.config.web.public_url = None;
+        self.restart().await
+    }
+
     pub async fn restart(mut self) -> Self {
         self.stop_inner().await;
         self.assemble().await;

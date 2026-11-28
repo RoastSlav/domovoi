@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use domovoi_config::HubConfig;
@@ -22,6 +23,7 @@ use domovoi_store::Store;
 use jiff::SignedDuration;
 
 mod joining;
+mod public_url;
 mod state;
 
 use state::{Delivered, Working};
@@ -42,6 +44,7 @@ pub(super) struct Delivery {
     notifiers: Vec<Arc<dyn Notifier>>,
     settings: NotifySettings,
     failures: Arc<Mutex<BTreeMap<String, u32>>>,
+    url_checked: Arc<AtomicBool>,
 }
 
 impl Delivery {
@@ -61,10 +64,12 @@ impl Delivery {
             notifiers,
             settings,
             failures: Arc::new(Mutex::new(BTreeMap::new())),
+            url_checked: Arc::new(AtomicBool::new(false)),
         }
     }
 
     pub(super) async fn event(&self, event: DomainEvent) {
+        self.note_public_url().await;
         let id = event.incident.id();
         // A state that cannot be read is not the same as one that was never written: a
         // default state has no card reference, so planning from it would post a second card.

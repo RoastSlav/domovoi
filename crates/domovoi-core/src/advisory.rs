@@ -40,6 +40,9 @@ pub enum AdvisoryKind {
     /// The firewall self-test found a leak or could not settle, so the helper's firewall
     /// actions stay off on that host.
     FirewallSelftestFailed,
+    /// The web address is not set, so links in cards and summaries point at the hub's own
+    /// loopback address, which nobody else can open.
+    PublicUrlUnset,
 }
 
 /// One hygiene finding.

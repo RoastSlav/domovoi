@@ -3,15 +3,38 @@
 
 use domovoi_core::ports::{HostRepo, OutboundMessage};
 use domovoi_engine::events::{DomainEvent, EventKind};
-use std::collections::BTreeSet;
+use jiff::{SignedDuration, Timestamp};
+use std::collections::BTreeMap;
 use std::sync::{LazyLock, Mutex};
 
-use domovoi_engine::notify::{JoinedSummary, Joining, NotifyAction};
+use domovoi_engine::notify::{CONFIRM_SLACK, JoinedSummary, Joining, LATE_GATHER, NotifyAction};
 
 use super::Delivery;
 
-/// The windows already announced, by host and end time, so each is logged once.
-static ANNOUNCED: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
+/// The first release time logged for each host, so a window is announced once.
+static ANNOUNCED: LazyLock<Mutex<BTreeMap<String, Timestamp>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+/// Whether a hold of `host` that is released at `release_at` opens a window nobody has been told
+/// about yet. Every finding of one window is released between the window's end and
+/// [`CONFIRM_SLACK`] plus [`LATE_GATHER`] after it, and a late finding's release time differs
+/// from the others', so the host and the exact time cannot be the key.
+pub(super) fn opens_window(
+    seen: &mut BTreeMap<String, Timestamp>,
+    host: &str,
+    release_at: Timestamp,
+) -> bool {
+    let span = CONFIRM_SLACK
+        .checked_add(LATE_GATHER)
+        .unwrap_or(SignedDuration::MAX);
+    let same_window = seen
+        .get(host)
+        .is_some_and(|first| first.checked_add(span).is_ok_and(|end| release_at < end));
+    if !same_window {
+        seen.insert(host.to_owned(), release_at);
+    }
+    !same_window
+}
 
 impl Delivery {
     /// Logs, once per host and window, that a host's first findings are being held.
@@ -23,11 +46,13 @@ impl Delivery {
             let (Some(host), Some(until)) = (item.group.as_deref(), item.release_at) else {
                 continue;
             };
-            let key = format!("{host}@{until}");
-            let fresh = ANNOUNCED
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(key);
+            let fresh = opens_window(
+                &mut ANNOUNCED
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+                host,
+                until,
+            );
             if fresh {
                 tracing::info!(
                     host,
@@ -66,5 +91,40 @@ impl Delivery {
             severity: Some(summary.severity()),
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn the_hold_of_a_window_is_logged_once_however_late_the_findings_confirm() {
+        let mut seen = BTreeMap::new();
+        let end = at("2026-11-28T12:10:00Z");
+        assert!(
+            opens_window(&mut seen, "kuker", end),
+            "the first hold is announced"
+        );
+        for minutes in [0, 1, 3, 9, 15] {
+            let late = end.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+            assert!(
+                !opens_window(&mut seen, "kuker", late),
+                "a hold released {minutes} min after the window end is the same window"
+            );
+        }
+        assert!(
+            opens_window(&mut seen, "nas", end),
+            "another host has its own window"
+        );
+        let next = end.checked_add(SignedDuration::from_hours(2)).unwrap();
+        assert!(
+            opens_window(&mut seen, "kuker", next),
+            "a host that enrolled again hours later is announced again"
+        );
     }
 }

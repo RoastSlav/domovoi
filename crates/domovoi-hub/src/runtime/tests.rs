@@ -4,6 +4,7 @@ mod joining;
 mod logging;
 mod orchestration;
 mod packages;
+mod public_url;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

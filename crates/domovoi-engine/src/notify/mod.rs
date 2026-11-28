@@ -14,7 +14,7 @@ mod settings;
 mod text;
 mod tick;
 
-pub use joining::{JOIN_WINDOW, JoinedSummary, Joining};
+pub use joining::{CONFIRM_SLACK, JOIN_WINDOW, JoinedSummary, Joining, LATE_GATHER};
 pub use plan::{NotifyAction, Plan, card_changed, held_line, plan, plan_with};
 pub use quiet::{in_quiet_hours, quiet_ends_at};
 pub use settings::{NotifySettings, QuietHours};
