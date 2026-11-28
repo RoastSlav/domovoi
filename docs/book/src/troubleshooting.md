@@ -16,7 +16,7 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 **The link opens the wrong address.** It uses the hub's public URL, which is `http://127.0.0.1:7420` until you set one. For direct LAN access, set both `DOMOVOI_WEB__BIND` and `DOMOVOI_WEB__PUBLIC_URL` as shown in [Binary and systemd](install/binary.md#install-the-hub); merely replacing the hostname in the link causes a cross-origin error. Alternatively, open an SSH tunnel (`ssh -L 7420:127.0.0.1:7420 <host>`) and keep the link unchanged.
 
-**The setup page reports a cross-origin error.** Set `DOMOVOI_WEB__PUBLIC_URL` to the exact origin in the browser, including its scheme and port, then restart the hub and use the newly printed token.
+**The setup page reports a cross-origin error.** Set `DOMOVOI_WEB__PUBLIC_URL` to the exact origin in the browser, including its scheme and port (with Docker, add `-e DOMOVOI_WEB__PUBLIC_URL=http://localhost:8080` to the run command, using your own address), then restart the hub and use the newly printed token. The setup page prints the exact value for the address you opened.
 
 **I forgot the password.** Stop the hub and run `sudo -u domovoi domovoi hub set-password`, then start it again.
 

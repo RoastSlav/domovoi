@@ -18,7 +18,20 @@ docker cp domovoi:/var/lib/domovoi/setup-link.txt setup-link.txt
 
 The hub does not print the setup link to its output, because in a container the output is the log and the link is a credential until the first account exists. It writes the link to `setup-link.txt` in its data directory, readable only by the hub's account, and logs only that path. The image has no shell, so copy the file out with `docker cp` as above and open it (on Linux or macOS, `docker cp domovoi:/var/lib/domovoi/setup-link.txt - | tar -xO` prints it). A hub started with `docker run -t` is still logged, so it too writes the file. The file is removed at the next start after the account exists.
 
-Open the setup link, create the admin account, and follow the guided first run. The link points at `http://127.0.0.1:7420`; from another machine, replace that part with the Docker host's address.
+Open the setup link, create the admin account, and follow the guided first run. The link points at `http://127.0.0.1:7420`.
+
+The hub only accepts requests from the address it was told is its own, so the address in the browser must be exactly `http://127.0.0.1:7420` unless you set `DOMOVOI_WEB__PUBLIC_URL`. That matters whenever you publish the web port on something other than 7420, or open the link from another machine. Add the browser's address to the run command, for example for host port 8080:
+
+```sh
+docker run -d --name domovoi --restart unless-stopped \
+  -p 8080:7420 -p 7421:7421 \
+  -e DOMOVOI_WEB__PUBLIC_URL=http://localhost:8080 \
+  -v domovoi:/var/lib/domovoi \
+  --ulimit nofile=65536:65536 \
+  ghcr.io/roastslav/domovoi:latest
+```
+
+Copy `setup-link.txt` out again after the restart, because a new start writes a new token. If you forget, the setup page says so when you press "Create account": it names the flag with the address you opened. Remove the container and run it again with the flag; the data volume keeps everything else.
 
 - Port 7420 serves the web UI and the API. Put it behind a reverse proxy with TLS before you expose it beyond your network.
 - Port 7421 is where agents connect. They pin the hub's certificate, so it needs no proxy.
