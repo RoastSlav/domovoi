@@ -13,7 +13,9 @@ use domovoi_core::containment::{Layout, Net, templates};
 use domovoi_core::ports::{Clock, HostInspect, ProcessExecutor, ProcessSpec};
 use jiff::SignedDuration;
 
-use super::verdict::{Counts, MIN_REPLACEMENTS, MIN_RUNS, RUN_SECONDS, SCENARIO_CAP_SECONDS};
+use super::verdict::{
+    Counts, MIN_EXPOSURE, MIN_REPLACEMENTS, MIN_RUNS, RUN_SECONDS, SCENARIO_CAP_SECONDS,
+};
 use crate::nft::exec::Runner;
 use crate::nft::view::parse;
 use crate::reads::tools::{Tool, locate_explained};
@@ -243,15 +245,16 @@ pub async fn run_scenario(host: &Host<'_>, s: Scenario) -> Result<Counts, WorldE
         netns: Some(rx.as_str()),
         ..host.runner()
     };
-    let (replacements, sent, leaked) = measure(host, &runner, &table, max, s, false).await?;
-    let (_, control_sent, control_leaked) = measure(host, &runner, &table, max, s, true).await?;
+    let atomic = measure(host, &runner, &table, max, s, false).await?;
+    let control = measure(host, &runner, &table, max, s, true).await?;
     Ok(Counts {
         name: s.name.to_owned(),
-        leaked,
-        sent,
-        replacements,
-        control_leaked,
-        control_sent,
+        leaked: atomic.leaked,
+        sent: atomic.sent,
+        replacements: atomic.replacements,
+        control_leaked: control.leaked,
+        control_sent: control.sent,
+        measured_seconds: atomic.runs * RUN_SECONDS,
         fault: None,
     })
 }
@@ -292,6 +295,14 @@ async fn prepare(
     net_at(target(s.prefixes))
 }
 
+/// What one measurement (the exact replacement, or the split control) produced.
+struct Measured {
+    replacements: u64,
+    sent: u64,
+    leaked: u64,
+    runs: u32,
+}
+
 async fn measure(
     host: &Host<'_>,
     runner: &Runner<'_>,
@@ -299,7 +310,7 @@ async fn measure(
     max: MaxElements,
     s: Scenario,
     control: bool,
-) -> Result<(u64, u64, u64), WorldError> {
+) -> Result<Measured, WorldError> {
     let net = prepare(runner, table, max, s).await?;
     let hold = Seconds::new(HOLD_SECONDS).map_err(|_| fail("ttl"))?;
     let confirm = templates::confirm(table, &net, hold).map_err(|e| WorldError(e.to_string()))?;
@@ -333,9 +344,14 @@ async fn measure(
         replacements += count.load(Ordering::Relaxed);
         runs += 1;
         let elapsed = host.clock.now().duration_since(started).as_secs();
-        let enough = runs >= MIN_RUNS && (control || replacements >= MIN_REPLACEMENTS);
+        // The control leaks most of what it sends, so one run settles it. The replacement runs
+        // stop as soon as they have both the replacements and the exposure the verdict asks
+        // for, or when the cap passes (then the verdict is inconclusive and blocks).
+        let settled = runs >= MIN_RUNS
+            && replacements >= MIN_REPLACEMENTS
+            && exposure(sent, replacements, runs) >= MIN_EXPOSURE;
         let capped = u64::try_from(elapsed).unwrap_or(0) >= SCENARIO_CAP_SECONDS;
-        if enough || capped || (control && runs >= MIN_RUNS) {
+        if control || settled || capped {
             break;
         }
     }
@@ -346,7 +362,27 @@ async fn measure(
     let view =
         parse(&listing.stdout).map_err(|_| fail("the self-test table listing is not JSON"))?;
     let leaked = view.counters.last().copied().unwrap_or(0);
-    Ok((replacements, sent, leaked))
+    Ok(Measured {
+        replacements,
+        sent,
+        leaked,
+        runs,
+    })
+}
+
+/// The expected leaked packets of a kernel with the smallest leak window, after `runs` runs.
+fn exposure(sent: u64, replacements: u64, runs: u32) -> f64 {
+    Counts {
+        name: String::new(),
+        leaked: 0,
+        sent,
+        replacements,
+        control_leaked: 0,
+        control_sent: 0,
+        measured_seconds: runs * RUN_SECONDS,
+        fault: None,
+    }
+    .exposure()
 }
 
 /// Starts two senders in the sender namespace at once and sums what they sent.

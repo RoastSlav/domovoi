@@ -174,6 +174,7 @@ The helper unit carries no other hardening setting on purpose: the rest have not
 | `/var/lib/domovoi-helper/platform.json` | root, 0600 | Written by `agent selftest --installer --record`. |
 | `/var/lib/domovoi-helper/containment.journal` | root, 0600 | The `nft` group's write-ahead journal, one JSON line per record. |
 | `/var/lib/domovoi-helper/nft-selftest.json` | root, 0600 | The result of the leak self-test. |
+| `/var/lib/domovoi-helper/nft-selftest-run.json` | root, 0600 | The start time of a self-test that is running now; removed when it ends. |
 | `/var/lib/domovoi-helper/drills.json` | root, 0600 | The result of `domovoi helper containment-drill`. |
 | `/etc/domovoi/helper.toml` | root, 0600 | Described above. |
 | `/run/domovoi-helper.sock` | `root:domovoi-agent`, 0660 | Created by the socket unit. |
@@ -219,7 +220,7 @@ An unknown key is still a start error. The shortest network the helper will bloc
 
 **Existing connections.** The chain has no `ct` accept, so a connection that is not offloaded is cut by the drop. On a host with an nftables flowtable the helper also runs `conntrack -D -s <source>` for a single address and for networks of at least `/24` (IPv4) or `/120` (IPv6), and reports `existing_flows` as `cut`, `n/a` (no flowtable) or `may_persist`. Hardware offload is not covered. The helper reports `bridge_gap` when a physical interface is a port of a bridge: the table does not see traffic that the bridge forwards.
 
-**The leak self-test.** Replacing an element must never leave a window in which the source is not blocked. `sudo domovoi helper nft-selftest` checks that on this kernel and this `nft` version, in a throwaway network namespace with its own table, and writes `nft-selftest.json`, keyed by kernel release, `nft` version and layout. It takes minutes. It never runs inside the long-lived helper. The one-shot unit `domovoi-helper-selftest.service` runs it with `--if-changed` at every boot and after the installer, before the helper's socket; the installer starts it too. The result decides what the helper does:
+**The leak self-test.** Replacing an element must never leave a window in which the source is not blocked. `sudo domovoi helper nft-selftest` checks that on this kernel and this `nft` version, in a throwaway network namespace with its own table, and writes `nft-selftest.json`, keyed by kernel release, `nft` version and layout. It takes about two minutes (at most two minutes by construction) and runs at the lowest priority. It never runs inside the long-lived helper and the installer never runs it. The one-shot unit `domovoi-helper-selftest.service` runs it with `--if-changed` in the background when the enrolled agent starts, after the agent and never before the helper's socket, so a fresh install does not wait for it. Until it has passed, only the firewall actions wait: the helper answers a block with `containment_blocked` and the sentence "the firewall self-test has not finished yet (running since HH:MM UTC, usually about 2 minutes)", and the web UI shows the state on the helper card and on the host page. Checks, reads, skills and the journal work at once. While a run is in progress the helper keeps `nft-selftest-run.json` (root, 0600) with the start time; it never opens anything. The result decides what the helper does:
 
 | Result | What the `nft` group does |
 | --- | --- |

@@ -167,6 +167,11 @@ fn groups(ctx: &ServeContext) -> HelperResponse {
         write_opt_in: config.write_opt_in(),
         platform_tier: record.map_or(PlatformTier::Blocked, |r| r.tier),
         platform_record: record_state,
+        firewall_selftest: Some(crate::nft::selftest::progress::state(
+            &ctx.dirs.helper_dir,
+            ctx.inspect.kernel_release().unwrap_or_default().trim(),
+            ctx.clock.now(),
+        )),
     }
 }
 

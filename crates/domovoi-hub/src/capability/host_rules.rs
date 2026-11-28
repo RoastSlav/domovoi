@@ -5,6 +5,7 @@ use domovoi_core::capability::{
     Availability, CapabilityContract, EffectClass, ExecutionPath, NotAllowedOnHost, TargetKind,
     UnavailableReason, is_policy_only,
 };
+use domovoi_core::containment::FirewallSelftestState;
 use domovoi_core::ports::{HelperState, HostWords, RunnerState};
 use domovoi_core::{HostNeed, Risk, SkillSummary};
 
@@ -55,6 +56,18 @@ pub(crate) fn helper_refusal(
         && !domovoi_core::containment::ops::offers_nft_group(&words.helper_ops)
     {
         return Some(UnavailableReason::HelperNftGroupMissing);
+    }
+    // The helper refuses a block until the leak self-test has passed. Say so up front, and only
+    // for the firewall: every other helper operation is untouched. An agent that does not report
+    // the state (`None`) is offered the actions as before.
+    if domovoi_core::containment::ops::is_containment_contract(contract.id.as_str()) {
+        match &words.firewall_selftest {
+            Some(FirewallSelftestState::Passed { .. }) | None => {}
+            Some(FirewallSelftestState::Failed { .. }) => {
+                return Some(UnavailableReason::FirewallSelftestFailed);
+            }
+            Some(_) => return Some(UnavailableReason::FirewallSelftestPending),
+        }
     }
     None
 }

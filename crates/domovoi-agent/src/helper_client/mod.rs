@@ -8,6 +8,7 @@ mod firewall;
 mod privileged;
 mod reads;
 mod selection;
+mod selftest_state;
 mod unit;
 
 use std::path::PathBuf;
@@ -26,7 +27,6 @@ use jiff::SignedDuration;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::link::STATUS_PROBE_INTERVAL;
 use crate::link::handshake::AgentStatusSource;
 use crate::skill_runner::RunnerRoute;
 use crate::time::{sleep, within};
@@ -37,6 +37,7 @@ pub use self::firewall::FirewallCall;
 pub use self::privileged::HelperPrivilegedReads;
 pub use self::reads::ReadClientError;
 pub use self::selection::HelperReads;
+pub use self::selftest_state::{SELFTEST_POLL, next_probe_wait, probe_firewall_selftest};
 
 /// How long one exchange with the helper may take, measured on the injected clock.
 const EXCHANGE_DEADLINE: SignedDuration = SignedDuration::from_secs(10);
@@ -65,6 +66,8 @@ pub struct GroupsInfo {
     pub platform_tier: domovoi_core::isolation::PlatformTier,
     /// Whether that record exists and matches the running kernel.
     pub platform_record: domovoi_core::isolation::PlatformRecordState,
+    /// What the helper says the firewall self-test is doing; `None` from an older helper.
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
 }
 
 impl GroupsInfo {
@@ -253,12 +256,14 @@ impl HelperClient {
                 write_opt_in,
                 platform_tier,
                 platform_record,
+                firewall_selftest,
             } => Ok(GroupsInfo {
                 enabled,
                 ignored,
                 write_opt_in,
                 platform_tier,
                 platform_record,
+                firewall_selftest,
             }),
             other => Err(refusal(other)),
         }
@@ -418,9 +423,10 @@ fn error_status(reason: &str) -> HelperStatus {
     }
 }
 
-/// Probes the helper every [`STATUS_PROBE_INTERVAL`] on `clock` and writes the answer into
-/// `status` until `stop` is cancelled, so a helper that starts after the agent turns `Absent`
-/// into `Ok` within one interval. Waits first: the caller probes once at start itself.
+/// Probes the helper every status interval (every few seconds while the firewall self-test is
+/// pending) on `clock` and writes the answer into `status` until `stop` is cancelled, so a helper
+/// that starts after the agent turns `Absent` into `Ok` within one interval. Waits first: the
+/// caller probes once at start itself.
 pub async fn keep_status(
     client: HelperClient,
     clock: Arc<dyn Clock>,
@@ -441,9 +447,15 @@ pub async fn keep_status_with(
     stop: CancellationToken,
 ) {
     loop {
+        let wait = next_probe_wait(
+            status
+                .current()
+                .and_then(|current| current.firewall_selftest)
+                .as_ref(),
+        );
         tokio::select! {
             () = stop.cancelled() => return,
-            () = sleep(&*clock, STATUS_PROBE_INTERVAL) => {}
+            () = sleep(&*clock, wait) => {}
             () = async {
                 match &runner {
                     Some(route) => route.state().woken().await,
@@ -460,9 +472,12 @@ pub async fn keep_status_with(
             Some(route) => Some(route.refresh().await),
             None => None,
         };
+        let firewall_selftest = probe_firewall_selftest(&client, &*clock).await;
         if let Some(mut current) = status.current() {
             let mut changed = current.helper_status != helper_status
-                || current.helper_identity != helper_identity;
+                || current.helper_identity != helper_identity
+                || current.firewall_selftest != firewall_selftest;
+            current.firewall_selftest = firewall_selftest;
             current.helper_status = helper_status;
             current.helper_identity = helper_identity;
             if let Some(runner_status) = runner_status

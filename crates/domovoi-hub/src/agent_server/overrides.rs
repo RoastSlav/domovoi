@@ -77,6 +77,16 @@ impl AgentServer {
         self.inner.registry.docker(host)
     }
 
+    /// What the host's agent says the firewall self-test is doing; `None` while offline and for
+    /// an agent too old to say.
+    #[must_use]
+    pub fn reported_firewall_selftest(
+        &self,
+        host: HostId,
+    ) -> Option<domovoi_core::containment::FirewallSelftestState> {
+        self.inner.registry.firewall_selftest(host)
+    }
+
     /// What identifies the host's live agent and what it can do now, the hub's own choice
     /// about its container runtime included; empty while offline.
     pub async fn host_basis(&self, host: HostId) -> BTreeMap<String, String> {

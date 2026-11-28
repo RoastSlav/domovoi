@@ -41,6 +41,7 @@ fn groups(enabled: Vec<HelperGroup>) -> HelperResponse {
         write_opt_in: false,
         platform_tier: PlatformTier::Blocked,
         platform_record: PlatformRecordState::Missing,
+        firewall_selftest: None,
     }
 }
 
@@ -125,6 +126,7 @@ async fn unit_restart_is_offered_only_when_the_write_group_is_named_and_the_tier
                     write_opt_in: opt_in,
                     platform_tier: tier,
                     platform_record: record,
+                    firewall_selftest: None,
                 },
             ),
             _ => (HELPER_PROTOCOL, health(HELPER_PROTOCOL)),
@@ -227,6 +229,82 @@ async fn helper_status_changes_within_one_probe_interval_on_the_fake_clock() {
         HelperStatus::Ok {
             ops: vec!["kernel.read".to_owned()]
         }
+    );
+    stop.cancel();
+    probe.await.unwrap();
+}
+
+#[tokio::test]
+async fn the_firewall_selftest_state_is_reported_and_asked_again_every_few_seconds_until_it_ends() {
+    use domovoi_agent::helper_client::SELFTEST_POLL;
+    use domovoi_core::containment::FirewallSelftestState as State;
+    let at: jiff::Timestamp = "2026-11-28T12:04:10Z".parse().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("h.sock");
+    let said = Arc::new(Mutex::new(State::NotStarted));
+    let from = said.clone();
+    let _stub = serve_stub(
+        &socket,
+        Arc::new(move |request| match request {
+            HelperRequest::Groups => (
+                HELPER_PROTOCOL,
+                HelperResponse::Groups {
+                    enabled: vec![HelperGroup::KernelRead],
+                    ignored: Vec::new(),
+                    write_opt_in: false,
+                    platform_tier: PlatformTier::Blocked,
+                    platform_record: PlatformRecordState::Missing,
+                    firewall_selftest: Some(from.lock().unwrap().clone()),
+                },
+            ),
+            _ => (HELPER_PROTOCOL, health(HELPER_PROTOCOL)),
+        }),
+    );
+    let clock = clock();
+    let status = AgentStatusSource::default();
+    let stop = CancellationToken::new();
+    let probe = tokio::spawn(domovoi_agent::helper_client::keep_status(
+        HelperClient::new(&socket),
+        clock.clone(),
+        status.clone(),
+        stop.clone(),
+    ));
+    settle().await;
+    // The first look comes after one status interval: the status starts out unknown.
+    assert_eq!(status.current().unwrap().firewall_selftest, None);
+    clock.advance(STATUS_PROBE_INTERVAL);
+    for _ in 0..20 {
+        settle().await;
+    }
+    assert_eq!(
+        status.current().unwrap().firewall_selftest,
+        Some(State::NotStarted)
+    );
+    // While it has not ended, the helper is asked again after a few seconds, not a minute.
+    *said.lock().unwrap() = State::Running {
+        since: at,
+        expected_minutes: 2,
+    };
+    clock.advance(SELFTEST_POLL);
+    for _ in 0..20 {
+        settle().await;
+    }
+    assert_eq!(
+        status.current().unwrap().firewall_selftest,
+        Some(State::Running {
+            since: at,
+            expected_minutes: 2
+        })
+    );
+    // Once it has passed, the ordinary interval is back.
+    *said.lock().unwrap() = State::Passed { at };
+    clock.advance(SELFTEST_POLL);
+    for _ in 0..20 {
+        settle().await;
+    }
+    assert_eq!(
+        status.current().unwrap().firewall_selftest,
+        Some(State::Passed { at })
     );
     stop.cancel();
     probe.await.unwrap();

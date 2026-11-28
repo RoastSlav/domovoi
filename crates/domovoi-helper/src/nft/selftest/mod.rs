@@ -1,10 +1,12 @@
 //! The leak self-test: does replacing an element ever let a packet through?
 //!
-//! It runs as the separate subcommand `domovoi helper nft-selftest`, from the installer and from
-//! a one-shot unit ordered before the helper socket, never inside the long-lived helper. A
+//! It runs as the separate subcommand `domovoi helper nft-selftest`, from a one-shot unit that
+//! the enrolled agent's unit pulls in (never from the installer, never before the helper's
+//! socket) and never inside the long-lived helper. A
 //! result is valid for one kernel release, one `nft` version and one layout. A failure to run is
 //! never a pass; a minimum not reached is inconclusive and blocks.
 
+pub mod progress;
 pub mod scenario;
 pub mod sender;
 pub mod verdict;

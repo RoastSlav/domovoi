@@ -126,6 +126,14 @@ fn availability_reasons_have_codes() {
             UnavailableReason::HelperNftGroupMissing,
             "helper_nft_group_missing",
         ),
+        (
+            UnavailableReason::FirewallSelftestPending,
+            "firewall_selftest_pending",
+        ),
+        (
+            UnavailableReason::FirewallSelftestFailed,
+            "firewall_selftest_failed",
+        ),
     ];
     for (reason, code) in unavailable {
         let state = Availability::Unavailable { reason };

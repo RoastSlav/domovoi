@@ -2699,6 +2699,54 @@ expression: spec
         ],
         "type": "object"
       },
+      "FirewallSelftestDto": {
+        "description": "What the firewall self-test is doing on a host.",
+        "properties": {
+          "at": {
+            "description": "When a finished test ran, as RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clock": {
+            "description": "`HH:MM` in UTC of `since` or `at`, for the sentence the helper itself says.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_minutes": {
+            "description": "How many minutes the test usually takes.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why a failed test failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "description": "When a running test started, as RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`unknown` (offline, or an agent too old to say), `not_started`, `running`, `passed` or\n`failed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "expected_minutes"
+        ],
+        "type": "object"
+      },
       "FollowUpsDto": {
         "description": "The follow-up conversation the model still remembers for an incident, oldest first.",
         "properties": {
@@ -11208,6 +11256,58 @@ expression: spec
           }
         },
         "summary": "A one-time enrollment invite for host `name`, creating the host if it is new. The\ntoken is shown only in this response.",
+        "tags": [
+          "hosts"
+        ]
+      }
+    },
+    "/api/v1/hosts/{name}/firewall-selftest": {
+      "get": {
+        "operationId": "get_host_firewall_selftest",
+        "parameters": [
+          {
+            "description": "Host name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirewallSelftestDto"
+                }
+              }
+            },
+            "description": "The firewall self-test"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such host"
+          }
+        },
+        "summary": "What the firewall self-test is doing on host `name`, as its agent last said.",
         "tags": [
           "hosts"
         ]

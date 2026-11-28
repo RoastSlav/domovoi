@@ -572,6 +572,7 @@ async fn agent_status_is_recorded_per_session() {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     };
     agent.send(Message::AgentStatus(status.clone()), None).await;
     // A ping answers after the status in the same loop, proving it was processed.
@@ -769,6 +770,7 @@ async fn the_runtime_basis_follows_identity_helper_and_skills() {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     };
     agent.send(Message::AgentStatus(status), None).await;
     agent

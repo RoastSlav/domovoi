@@ -1476,6 +1476,79 @@ async fn registry_requires_the_nft_ops_in_the_helper_status() {
 }
 
 #[tokio::test]
+async fn only_the_firewall_waits_for_the_firewall_selftest() {
+    use domovoi_core::containment::FirewallSelftestState as State;
+    let at: jiff::Timestamp = "2026-11-28T12:04:10Z".parse().expect("timestamp");
+    let fixture =
+        Fixture::new(domovoi_core::capability::containment::containment_contracts()).await;
+    let with = |state: Option<State>| HostWords {
+        helper: HelperState::Ready,
+        helper_ops: domovoi_core::containment::ops::NFT_OPS
+            .iter()
+            .map(|op| (*op).to_owned())
+            .collect(),
+        ceiling_summary: Some(ceiling(&[("firewall.block_source", 2)])),
+        container_runtime: true,
+        firewall_selftest: state,
+        ..HostWords::default()
+    };
+    let waiting = [
+        State::NotStarted,
+        State::Running {
+            since: at,
+            expected_minutes: 2,
+        },
+    ];
+    for state in waiting {
+        fixture
+            .link
+            .set_host_words(fixture.host_id(), with(Some(state)));
+        for id in ["firewall.block_source", "firewall.list_blocks"] {
+            assert_eq!(
+                fixture.availability(id).await,
+                missing(UnavailableReason::FirewallSelftestPending),
+                "{id}"
+            );
+        }
+    }
+    fixture.link.set_host_words(
+        fixture.host_id(),
+        with(Some(State::Failed {
+            at,
+            reason: "x".to_owned(),
+        })),
+    );
+    assert_eq!(
+        fixture.availability("firewall.block_source").await,
+        missing(UnavailableReason::FirewallSelftestFailed)
+    );
+    for open in [Some(State::Passed { at }), None] {
+        fixture.link.set_host_words(fixture.host_id(), with(open));
+        assert_eq!(
+            fixture.availability("firewall.block_source").await,
+            Availability::Available
+        );
+    }
+    // The helper's other operations never wait for it.
+    let units = Fixture::new(domovoi_core::capability::unit_contracts()).await;
+    units.link.set_host_words(
+        units.host_id(),
+        HostWords {
+            helper: HelperState::Ready,
+            helper_ops: vec!["unit.restart".to_owned(), "unit.identity".to_owned()],
+            ceiling_summary: Some(ceiling(&[("unit.restart", 2)])),
+            container_runtime: true,
+            firewall_selftest: Some(State::NotStarted),
+            ..HostWords::default()
+        },
+    );
+    assert_eq!(
+        units.availability("unit.restart").await,
+        Availability::Available
+    );
+}
+
+#[tokio::test]
 async fn registry_reads_helper_ops() {
     let fixture = Fixture::new(domovoi_core::capability::unit_contracts()).await;
     // A ready helper that does not list the operation: not installed here.

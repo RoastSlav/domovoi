@@ -104,6 +104,9 @@ pub struct AgentStatus {
     /// A short description of the unattended ceiling. `None` until it exists.
     #[serde(default)]
     pub ceiling_summary: Option<String>,
+    /// What the firewall self-test is doing now. `None` when the agent cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
 }
 
 /// A hub challenge for a signed safety report from the helper.

@@ -129,6 +129,7 @@ fn hello(agent: AgentId) -> Message {
         catalog_hash: None,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
         skill_runner_status: SkillRunnerStatus::Absent,
         helper_status: HelperStatus::Absent,
         runs_as_root: false,

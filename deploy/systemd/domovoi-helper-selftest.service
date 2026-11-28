@@ -1,13 +1,17 @@
 [Unit]
 Description=Domovoi helper firewall leak self-test
-# Runs at every boot and after the installer; `--if-changed` exits at once unless the kernel, the
-# nft version or the layout changed since the stored result. The helper's socket waits for it.
-Before=domovoi-helper.socket
-After=nftables.service
+# Runs in the background after the agent is started (enrolled) and never delays the helper's
+# socket or the installer: the helper's firewall features stay off until it has passed, and
+# every other feature works at once. `--if-changed` exits at once unless the kernel, the nft
+# version or the layout changed since the stored result. Low priority so the agent is not starved.
+After=nftables.service domovoi-agent.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Nice=19
+CPUQuota=200%
+IOWeight=10
 # Root: no User= line on purpose. This unit and `domovoi helper containment-drill` are the only
 # places that create a network namespace; the long-lived helper units never do.
 ExecStart=/usr/local/bin/domovoi helper nft-selftest --if-changed
@@ -20,7 +24,7 @@ PrivateTmp=yes
 # result as the privilege statement.
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN
 AmbientCapabilities=
-TimeoutStartSec=20min
+TimeoutStartSec=10min
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=domovoi-agent.service

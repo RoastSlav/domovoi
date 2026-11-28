@@ -557,6 +557,7 @@ fn status(runs_as_root: bool) -> AgentStatus {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     }
 }
 

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use domovoi_core::SkillSummary;
 use domovoi_core::capability::{ContractId, ContractVersion, catalog_hash};
+use domovoi_core::containment::FirewallSelftestState;
 use domovoi_proto::messages::{
     AgentSettings, AgentStatus, ChallengeResponse, CheckInfo, Hello, HelperIdentity, HelperStatus,
     HostFacts, RejectReason, SkillRunnerStatus, Welcome,
@@ -48,6 +49,8 @@ pub struct HelloExtensions {
     pub helper_identity: Option<HelperIdentity>,
     /// Programs a built-in read needs that this host does not have.
     pub missing_tools: Vec<String>,
+    /// What the firewall self-test is doing; `None` when the helper cannot say.
+    pub firewall_selftest: Option<FirewallSelftestState>,
 }
 
 impl Default for HelloExtensions {
@@ -65,6 +68,7 @@ impl Default for HelloExtensions {
             in_container: false,
             helper_identity: None,
             missing_tools: Vec::new(),
+            firewall_selftest: None,
         }
     }
 }
@@ -81,6 +85,7 @@ impl HelloExtensions {
             in_container: self.in_container,
             ceiling_hash: self.ceiling_hash,
             ceiling_summary: self.ceiling_summary.clone(),
+            firewall_selftest: self.firewall_selftest.clone(),
         }
     }
 }
@@ -139,6 +144,7 @@ fn absent_status() -> AgentStatus {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     }
 }
 
@@ -217,6 +223,7 @@ pub async fn handshake(
         docker: announce.docker.cloned(),
         package_skills: announce.package_skills.to_vec(),
         missing_tools: announce.extensions.missing_tools.clone(),
+        firewall_selftest: announce.extensions.firewall_selftest.clone(),
     };
     frame::send(transport, &Message::Hello(hello), None).await?;
     let challenge = match frame::expect(transport).await?.message {

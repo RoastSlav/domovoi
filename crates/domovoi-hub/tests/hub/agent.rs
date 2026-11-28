@@ -135,6 +135,7 @@ pub fn hello_running(agent: AgentId, protocol: ProtocolVersion, version: &str) -
         catalog_hash: None,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
         skill_runner_status: domovoi_proto::messages::SkillRunnerStatus::Absent,
         helper_status: domovoi_proto::messages::HelperStatus::Absent,
         runs_as_root: false,

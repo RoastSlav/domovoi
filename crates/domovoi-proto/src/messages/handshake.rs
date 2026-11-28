@@ -233,6 +233,10 @@ pub struct Hello {
     /// treats as having everything.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_tools: Vec<String>,
+    /// What the firewall self-test is doing on this host: the helper's firewall actions wait
+    /// for it, nothing else does. `None` from an older agent, which the hub reads as unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
 }
 
 /// One skill of a stored package and whether it can run.

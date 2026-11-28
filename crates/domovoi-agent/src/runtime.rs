@@ -337,6 +337,8 @@ impl AgentRuntime {
             }
             _ => None,
         };
+        let firewall_selftest =
+            crate::helper_client::probe_firewall_selftest(&helper, &*self.deps.clock).await;
         // The runner is probed once, bounded, before `hello` is built, so the hub sees the real
         // status. A root agent runs skills itself (legacy route) and has nothing to probe.
         let runner = if let SkillRoute::Runner(route) = &self.deps.skills {
@@ -363,6 +365,7 @@ impl AgentRuntime {
                 .as_ref()
                 .map(|c| c.summary().to_owned()),
             missing_tools: self.requests.commands.missing_tools(),
+            firewall_selftest,
             ..HelloExtensions::default()
         };
         let status = crate::link::handshake::AgentStatusSource::new(extensions.status());

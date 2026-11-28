@@ -63,6 +63,7 @@ fn agent_status_round_trips_with_every_extension() {
         in_container: true,
         ceiling_hash: Some(Sha256Bytes([8; 32])),
         ceiling_summary: Some("read and write below 90%".to_owned()),
+        firewall_selftest: None,
     });
     let frame = encode(&status, request_id(3), None).expect("encodable");
     assert_eq!(decode(&frame).expect("decodable").message, status);

@@ -17,7 +17,7 @@ use super::drill::{self, DrillsFile};
 use super::exec::Runner;
 use super::journal_file::{Journal, fold};
 use super::selftest::scenario::Host;
-use super::selftest::{self, sender};
+use super::selftest::{self, progress, sender};
 use super::view;
 use crate::start_check::run_start_checks;
 use crate::state::StateLock;
@@ -90,12 +90,29 @@ pub async fn selftest(
     if if_changed && selftest::up_to_date(stored.as_ref(), &key, env.clock.now()) {
         return Ok(vec!["the stored self-test result is current".to_owned()]);
     }
-    let run = selftest::run(&host(env), key, stored.as_ref(), interval_only)
-        .await
-        .map_err(|e| e.to_string())?;
     let lock = StateLock::open(dir).map_err(|e| e.to_string())?;
+    {
+        // The marker lets the helper say "running since" while the scenarios take their time. The
+        // lock is held only for the write: the helper serves requests during the run.
+        let guard = lock.acquire().map_err(|e| e.to_string())?;
+        progress::start_marker(&guard, dir, env.clock.now())?;
+    }
+    let run = match selftest::run(&host(env), key.clone(), stored.as_ref(), interval_only).await {
+        Ok(run) => run,
+        Err(error) => {
+            let guard = lock.acquire().map_err(|e| e.to_string())?;
+            // A failed run is stored as inconclusive so the state reads "failed: why", but it
+            // never replaces a result that is valid for this same key.
+            if stored.as_ref().is_none_or(|r| r.key != key) {
+                let fault = progress::fault_result(key, &error.to_string(), env.clock.now());
+                let _ = selftest::write_result(&guard, dir, &fault);
+            }
+            progress::clear_marker(&guard, dir);
+            return Err(error.to_string());
+        }
+    };
     let guard = lock.acquire().map_err(|e| e.to_string())?;
-    selftest::write_result(&guard, dir, &run.result)?;
+    progress::finish(&guard, dir, &run.result)?;
     let mut lines = vec![
         format!("hosts: {}", word(&run.result.hosts)),
         format!(

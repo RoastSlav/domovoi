@@ -272,7 +272,7 @@ impl HubRuntime {
             &packages.handle,
             helper::on_hello(&helper_hub),
         ));
-        helper::on_status(&server, &helper_hub);
+        helper::on_status(&server, &helper_hub, &store, &clock);
         let public_url = support::public_url(&config)?;
         let (gateways, notifiers) = adapters::build_chat(&config, &clock, &public_url, &overrides)?;
         let identity = WebIdentity {

@@ -602,14 +602,18 @@ helper_selftest_unit() {
     cat <<'EOF'
 [Unit]
 Description=Domovoi helper firewall leak self-test
-# Runs at every boot and after the installer; `--if-changed` exits at once unless the kernel, the
-# nft version or the layout changed since the stored result. The helper's socket waits for it.
-Before=domovoi-helper.socket
-After=nftables.service
+# Runs in the background after the agent is started (enrolled) and never delays the helper's
+# socket or the installer: the helper's firewall features stay off until it has passed, and
+# every other feature works at once. `--if-changed` exits at once unless the kernel, the nft
+# version or the layout changed since the stored result. Low priority so the agent is not starved.
+After=nftables.service domovoi-agent.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Nice=19
+CPUQuota=200%
+IOWeight=10
 # Root: no User= line on purpose. This unit and `domovoi helper containment-drill` are the only
 # places that create a network namespace; the long-lived helper units never do.
 ExecStart=/usr/local/bin/domovoi helper nft-selftest --if-changed
@@ -622,10 +626,10 @@ PrivateTmp=yes
 # result as the privilege statement.
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN
 AmbientCapabilities=
-TimeoutStartSec=20min
+TimeoutStartSec=10min
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=domovoi-agent.service
 EOF
 }
 
@@ -1250,12 +1254,14 @@ selftest_hint() {
 }
 
 start_sockets() {
-    # The leak self-test judges the firewall write group. It takes minutes, so it starts without
-    # blocking; the helper socket is ordered after it. A failure leaves the firewall group
-    # refused and never stops the install.
+    # The leak self-test judges the firewall write group. The installer never runs it and never
+    # waits for it: the unit is wanted by the agent unit, so it starts in the background (low
+    # priority) when the enrolled agent starts. Until it has passed, the helper refuses firewall
+    # blocks with a sentence that says so; every other feature works at once.
     rollback_disarm
-    systemctl enable domovoi-helper-selftest.service || true
-    systemctl start --no-block domovoi-helper-selftest.service || say "The firewall self-test did not start; run: sudo $bin helper nft-selftest"
+    # reenable: an older install wanted the unit from multi-user.target, and that link must go.
+    systemctl reenable domovoi-helper-selftest.service || systemctl enable domovoi-helper-selftest.service || true
+    say_always "The firewall self-test runs after the agent is enrolled; it can take about 2 minutes and only the firewall actions wait for it."
     systemctl enable --now domovoi-helper.socket
     restart_replaced_socket domovoi-helper.socket
     say "Started domovoi-helper.socket"

@@ -37,6 +37,9 @@ pub enum AdvisoryKind {
     /// A chat gateway is not connected: it is retrying after a transport error, or it
     /// closed for good (bad token, missing intent) and needs a person.
     ChatGatewayDown,
+    /// The firewall self-test found a leak or could not settle, so the helper's firewall
+    /// actions stay off on that host.
+    FirewallSelftestFailed,
 }
 
 /// One hygiene finding.

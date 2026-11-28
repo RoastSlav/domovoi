@@ -162,6 +162,7 @@ pub fn facts(gate: Gate) -> Facts {
         exclusions: Ok(exclusions()),
         identity: Ok(identity(1)),
         key_text: String::new(),
+        selftest: domovoi_core::containment::FirewallSelftestState::NotStarted,
         drills: String::new(),
     }
 }

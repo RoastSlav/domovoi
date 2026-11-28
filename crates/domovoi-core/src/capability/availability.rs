@@ -120,6 +120,11 @@ pub enum UnavailableReason {
     HelperSystemdGroupMissing,
     /// The helper is running but offers no complete `nft` group, so it cannot contain a source.
     HelperNftGroupMissing,
+    /// The firewall self-test has not passed yet: it runs once in the background after the agent
+    /// starts, and only the helper's firewall actions wait for it.
+    FirewallSelftestPending,
+    /// The firewall self-test found a leak or could not settle, so firewall blocks stay off.
+    FirewallSelftestFailed,
 }
 
 impl Availability {
@@ -246,6 +251,8 @@ impl UnavailableReason {
             Self::AgentJournalUnreadable => "agent_journal_unreadable",
             Self::HelperSystemdGroupMissing => "helper_systemd_group_missing",
             Self::HelperNftGroupMissing => "helper_nft_group_missing",
+            Self::FirewallSelftestPending => "firewall_selftest_pending",
+            Self::FirewallSelftestFailed => "firewall_selftest_failed",
         }
     }
 
@@ -330,6 +337,12 @@ impl UnavailableReason {
                  self-test record (`sudo systemctl start domovoi-helper-selftest.service`); (3) \
                  on a platform not yet release-tested, `allow_write_groups_on_untested = true` is \
                  set. Restart the helper afterwards"
+            }
+            Self::FirewallSelftestPending => {
+                "waiting for the firewall self-test: it proves that replacing a block never lets                  a blocked address through, runs once in the background after the agent starts                  (usually about 2 minutes) and only the firewall actions wait for it"
+            }
+            Self::FirewallSelftestFailed => {
+                "the firewall self-test failed, so firewall blocks stay off on this host; the                  host's helper card says why, and `sudo domovoi helper nft-selftest` runs it again"
             }
         }
     }

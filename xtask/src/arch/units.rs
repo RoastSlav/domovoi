@@ -246,15 +246,24 @@ fn check_selftest_unit(units: &[UnitFile]) -> Vec<Violation> {
             ));
         }
     }
+    // The test takes about a minute and the installer must not wait for it, so nothing waits
+    // for it: it is never ordered before the helper's socket or the agent.
     let before = unit.values("Unit", "Before");
-    if !before
-        .iter()
-        .any(|v| v.split_whitespace().any(|n| n == "domovoi-helper.socket"))
-    {
+    if before.iter().any(|v| !v.trim().is_empty()) {
         out.push(violation(
             "UNIT-3",
             &unit_at(unit),
-            "[Unit] Before must name domovoi-helper.socket",
+            "[Unit] Before must be absent: the helper's socket must never wait for the self-test",
+        ));
+    }
+    let wanted_by = unit.values("Install", "WantedBy");
+    if wanted_by != ["domovoi-agent.service"] {
+        out.push(violation(
+            "UNIT-3",
+            &unit_at(unit),
+            &format!(
+                "[Install] WantedBy must be exactly `domovoi-agent.service` (it starts in the background once the enrolled agent starts), found {wanted_by:?}"
+            ),
         ));
     }
     if !after_nft(unit) {

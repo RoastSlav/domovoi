@@ -167,8 +167,13 @@ async fn serve_answers_health_and_groups() {
             write_opt_in,
             platform_tier,
             platform_record,
+            firewall_selftest,
         } => {
             assert_eq!(enabled.len(), 6);
+            assert_eq!(
+                firewall_selftest,
+                Some(domovoi_core::containment::FirewallSelftestState::NotStarted)
+            );
             assert!(enabled.iter().all(|g| !g.is_write()));
             assert!(ignored.is_empty());
             assert!(!write_opt_in);

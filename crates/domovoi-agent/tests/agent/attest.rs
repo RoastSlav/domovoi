@@ -197,6 +197,7 @@ fn key_script(key_hex: String) -> Script {
             write_opt_in: false,
             platform_tier: PlatformTier::Blocked,
             platform_record: PlatformRecordState::Missing,
+            firewall_selftest: None,
         },
         _ => HelperResponse::Health {
             protocol: HELPER_PROTOCOL,

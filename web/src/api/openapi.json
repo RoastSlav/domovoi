@@ -2032,6 +2032,58 @@
         }
       }
     },
+    "/api/v1/hosts/{name}/firewall-selftest": {
+      "get": {
+        "tags": [
+          "hosts"
+        ],
+        "summary": "What the firewall self-test is doing on host `name`, as its agent last said.",
+        "operationId": "get_host_firewall_selftest",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The firewall self-test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirewallSelftestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hosts/{name}/helper": {
       "get": {
         "tags": [
@@ -11826,6 +11878,54 @@
           "shadow": {
             "type": "boolean",
             "description": "Whether either rule is a shadow rule."
+          }
+        }
+      },
+      "FirewallSelftestDto": {
+        "type": "object",
+        "description": "What the firewall self-test is doing on a host.",
+        "required": [
+          "state",
+          "expected_minutes"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a finished test ran, as RFC 3339."
+          },
+          "clock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`HH:MM` in UTC of `since` or `at`, for the sentence the helper itself says."
+          },
+          "expected_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many minutes the test usually takes.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a failed test failed."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a running test started, as RFC 3339."
+          },
+          "state": {
+            "type": "string",
+            "description": "`unknown` (offline, or an agent too old to say), `not_started`, `running`, `passed` or\n`failed`."
           }
         }
       },

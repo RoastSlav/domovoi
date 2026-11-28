@@ -129,6 +129,7 @@ fn live_session(outbox: mpsc::Sender<String>) -> (Live, SessionId) {
         helper_status: domovoi_proto::messages::HelperStatus::Absent,
         helper_identity: None,
         ceiling_summary: None,
+        firewall_selftest: None,
         ceiling_hash: None,
         checks: Vec::new(),
         docker: None,
@@ -336,6 +337,7 @@ async fn received_key_from_hello_is_stored_and_fingerprinted_by_the_hub() {
             in_container: false,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
         },
     );
     let report = w.link.helper_report(w.host).unwrap();
@@ -368,6 +370,7 @@ async fn session_carries_in_container_from_hello_and_agent_status() {
             in_container: false,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
         },
     );
     assert!(!w.registry.host_view(w.host).unwrap().words.in_container);

@@ -59,6 +59,8 @@ pub(crate) struct Live {
     pub docker: Option<DockerReport>,
     /// `hello.missing_tools`: programs a built-in read needs that the host does not have.
     pub missing_tools: Vec<String>,
+    /// `hello.firewall_selftest`; the latest `agent_status` replaces it.
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
     /// The action journal's epoch the agent announced.
     pub journal_epoch: Uuid,
     /// Whether this agent promised that every action execution is in its journal, so a
@@ -72,6 +74,16 @@ pub(crate) struct Live {
     pub outbox: mpsc::Sender<String>,
     pub pending: HashMap<RequestId, oneshot::Sender<Message>>,
     pub cancel: CancellationToken,
+}
+
+impl Live {
+    /// What the firewall self-test is doing: the latest `agent_status` when it says, else `hello`.
+    pub fn firewall_selftest(&self) -> Option<domovoi_core::containment::FirewallSelftestState> {
+        self.agent_status
+            .as_ref()
+            .and_then(|status| status.firewall_selftest.clone())
+            .or_else(|| self.firewall_selftest.clone())
+    }
 }
 
 /// What the session that accepted a request promised about itself.

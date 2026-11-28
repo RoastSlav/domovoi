@@ -254,6 +254,7 @@ impl Schedulers {
                             | AdvisoryKind::EffectDead
                             | AdvisoryKind::BackupFailed
                             | AdvisoryKind::ChatGatewayDown
+                            | AdvisoryKind::FirewallSelftestFailed
                     )
                 })
         });

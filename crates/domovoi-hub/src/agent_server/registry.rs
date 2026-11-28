@@ -502,13 +502,13 @@ impl Registry {
                 },
                 ceiling_summary: live.ceiling_summary.clone(),
                 ceiling_hash: live.ceiling_hash.clone(),
-                // Usable now: an engine answered, and `agent.toml` has not fixed the
-                // integration to off.
+                // Usable now: an engine answered and `agent.toml` has not fixed it off.
                 container_runtime: live
                     .docker
                     .as_ref()
                     .is_some_and(|report| report.available && (!report.locked || report.enabled)),
                 missing_tools: live.missing_tools.clone(),
+                firewall_selftest: live.firewall_selftest(),
             },
             skills: live.skills.clone(),
         })

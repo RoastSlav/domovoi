@@ -38,6 +38,7 @@ fn groups_answer(nft_named: bool) -> HelperResponse {
         write_opt_in: true,
         platform_tier: PlatformTier::Untested,
         platform_record: PlatformRecordState::Ok,
+        firewall_selftest: None,
     }
 }
 
@@ -514,6 +515,7 @@ fn the_helper_status_lists_the_four_nft_operations_only_when_offered() {
         write_opt_in: opt_in,
         platform_tier: tier,
         platform_record: PlatformRecordState::Ok,
+        firewall_selftest: None,
     };
     let ops = info(PlatformTier::Untested, true, true).nft_ops();
     assert_eq!(ops, domovoi_core::containment::ops::NFT_OPS.to_vec());

@@ -145,6 +145,7 @@ pub fn all() -> Vec<Message> {
             catalog_hash: None,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
             skill_runner_status: SkillRunnerStatus::Absent,
             helper_status: HelperStatus::Absent,
             runs_as_root: true,
@@ -309,6 +310,7 @@ pub fn all() -> Vec<Message> {
             in_container: true,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
         }
         .into(),
         RunCapability {

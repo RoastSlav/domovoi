@@ -44,6 +44,7 @@ fn groups(tier: PlatformTier, opt_in: bool, write_named: bool) -> HelperResponse
         write_opt_in: opt_in,
         platform_tier: tier,
         platform_record: PlatformRecordState::Ok,
+        firewall_selftest: None,
     }
 }
 

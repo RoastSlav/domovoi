@@ -59,6 +59,7 @@ pub(crate) async fn run_session(
         checks: hello.checks,
         docker: hello.docker,
         missing_tools: hello.missing_tools,
+        firewall_selftest: hello.firewall_selftest,
         journal_epoch: hello.journal_epoch,
         authoritative_absence: hello
             .features

@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::attestation::{SignedAttestation, UnsignedToken};
 use super::group::HelperGroup;
 use super::read::{ContainerWire, DeviceRef, DockerEngineInfo, EventWire, ListenerWire, ReadToken};
+use crate::containment::FirewallSelftestState;
 use crate::identity::{PathFault, RefusalToken};
 use crate::isolation::{PlatformRecordState, PlatformTier};
 
@@ -50,6 +51,9 @@ pub enum HelperResponse {
         platform_tier: PlatformTier,
         /// Whether that record exists and matches the running kernel.
         platform_record: PlatformRecordState,
+        /// What the firewall self-test is doing. Absent from a helper that does not say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        firewall_selftest: Option<FirewallSelftestState>,
     },
     /// A group's operation is not served.
     Unavailable {

@@ -39,6 +39,7 @@ mod experience;
 mod followups;
 mod helper;
 mod host_docker;
+mod host_selftest;
 pub(crate) mod hosts;
 pub(crate) mod incidents;
 mod knowledge;
@@ -453,6 +454,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
             host_docker::host_docker,
             host_docker::set_host_docker
         ))
+        .routes(routes!(host_selftest::show))
         .routes(routes!(settings_skill::set_skill_enabled))
         .routes(routes!(system::advisories))
         .routes(routes!(system::digest_preview))

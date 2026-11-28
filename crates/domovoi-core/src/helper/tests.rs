@@ -108,6 +108,7 @@ fn every_response() -> Vec<HelperResponse> {
             write_opt_in: false,
             platform_tier: PlatformTier::Blocked,
             platform_record: PlatformRecordState::Missing,
+            firewall_selftest: None,
         },
         HelperResponse::Unavailable {
             group: HelperGroup::SmartRead,

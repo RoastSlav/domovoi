@@ -83,17 +83,22 @@ fn created() -> BTreeSet<String> {
 const SELFTEST_SERVICE: &str = "\
 [Unit]
 Description=Domovoi helper firewall leak self-test
-Before=domovoi-helper.socket
-After=nftables.service
+After=nftables.service domovoi-agent.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Nice=19
+CPUQuota=200%
+IOWeight=10
 ExecStart=/usr/local/bin/domovoi helper nft-selftest --if-changed
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN
 AmbientCapabilities=
-TimeoutStartSec=20min
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=domovoi-agent.service
 ";
 
 fn baseline() -> Vec<UnitFile> {
@@ -419,7 +424,7 @@ fn selftest_unit_clause_flags_a_wider_capability_set_a_user_and_restricted_names
         ),
         ("Type=oneshot", "Type=simple", "Type"),
         (
-            "TimeoutStartSec=20min",
+            "TimeoutStartSec=10min",
             "TimeoutStartSec=30s",
             "TimeoutStartSec",
         ),
@@ -438,8 +443,23 @@ fn selftest_unit_clause_flags_a_wider_capability_set_a_user_and_restricted_names
             "NoNewPrivileges=yes\nUser=nobody",
             "User",
         ),
-        ("Before=domovoi-helper.socket\n", "", "Before"),
-        ("After=nftables.service\n", "", "After"),
+        (
+            "After=nftables.service domovoi-agent.service\n",
+            "Before=domovoi-helper.socket\nAfter=nftables.service domovoi-agent.service\n",
+            "Before",
+        ),
+        (
+            "After=nftables.service domovoi-agent.service\n",
+            "After=domovoi-agent.service\n",
+            "After",
+        ),
+        (
+            "WantedBy=domovoi-agent.service",
+            "WantedBy=multi-user.target",
+            "WantedBy",
+        ),
+        ("Nice=19", "Nice=0", "Nice"),
+        ("CPUQuota=200%", "CPUQuota=800%", "CPUQuota"),
     ] {
         let text = replace(SELFTEST_SERVICE, from, to);
         let found = unit3(&with_selftest(&text));

@@ -2,6 +2,7 @@
 //! catalogues, as a port so a service or a test can stand in for the agent server.
 
 use async_trait::async_trait;
+use domovoi_core::containment::FirewallSelftestState;
 use domovoi_core::ports::{LinkError, LogLine, Presence};
 use domovoi_core::{HostId, HostName, SkillSummary};
 use domovoi_proto::messages::{CheckInfo, HostFacts};
@@ -48,6 +49,11 @@ pub trait AgentAdmin: Send + Sync {
     /// Whether `host`'s live agent reports that it runs in a container.
     fn in_container(&self, _host: HostId) -> bool {
         false
+    }
+    /// What the firewall self-test is doing on `host`; `None` while offline and for an agent
+    /// too old to say.
+    fn firewall_selftest(&self, _host: HostId) -> Option<FirewallSelftestState> {
+        None
     }
     /// The recent log lines `host`'s agent keeps, oldest first. Fails with a
     /// [`domovoi_core::ports::LinkError`] when it is not connected, did not answer,
@@ -106,6 +112,10 @@ impl AgentAdmin for AgentServer {
 
     fn in_container(&self, host: HostId) -> bool {
         self.host_in_container(host)
+    }
+
+    fn firewall_selftest(&self, host: HostId) -> Option<FirewallSelftestState> {
+        self.reported_firewall_selftest(host)
     }
 
     async fn logs(
