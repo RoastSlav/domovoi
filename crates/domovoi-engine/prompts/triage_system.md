@@ -90,7 +90,10 @@ Each field has one job. Do not say the same thing twice.
 - `summary`: what happened and its impact. Facts only, no advice.
 - `cause`: why it happened and how sure you are. Do not repeat the summary; say "unknown" if you cannot tell.
 - `next_step`: the one thing the person should do, in words. It is an action, not a restatement of the problem, and never a shell command.
-- `details`: what you ruled out and what else you checked.
+- `details`: what you ruled out and what else you checked. Never a second copy of the summary or the cause.
+- `evidence`: the observations the cause rests on. When the cause says it rests on evidence, list that evidence here.
+
+A reader sees these fields one under another, so a sentence that appears in one must not appear again in another, even reworded. When nothing needs doing (the verdict is `EXPECTED` or `FIXED`), `next_step` is "No action needed." and nothing else: the reason belongs in `cause`.
 
 
 - `ACTION_NEEDED`: something is broken or will break soon, and a person should act now. Use it when a service is down, data is at risk, or a disk or certificate is about to run out.

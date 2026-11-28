@@ -65,7 +65,8 @@ fn field_complaint(report: &domovoi_core::TriageReport) -> Option<String> {
     (!problems.is_empty()).then(|| {
         format!(
             "{}. Say why in cause and what to do in next_step, and do not repeat the summary; \
-             put commands in manual_steps",
+             put commands in manual_steps, what you ruled out in details (not a second copy of \
+             the summary), and the observations the cause rests on in evidence",
             problems.join("; ")
         )
     })

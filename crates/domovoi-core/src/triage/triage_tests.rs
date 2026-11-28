@@ -169,6 +169,48 @@ fn repeated_fields_and_shell_commands_in_next_step_are_named() {
     );
 }
 
+/// The four fields of the smartmontools report from the retest, each a paraphrase of the
+/// others, with no evidence listed although the cause cites it.
+fn paraphrased_report() -> TriageReport {
+    let mut r = report();
+    r.summary =
+        "Expected: the daemon exits at start because no SMART-capable disk is attached.".to_owned();
+    r.cause = "No SMART-capable disk is attached to the daemon, so it exits at start. This is                expected on a Raspberry Pi, with consistent historical evidence."
+        .to_owned();
+    r.next_step =
+        "This is expected behavior on a Raspberry Pi without SMART-capable drives.".to_owned();
+    r.details = "The daemon exits at start because no SMART-capable disk is attached, which is                  expected on a Raspberry Pi."
+        .to_owned();
+    r.evidence = Vec::new();
+    r
+}
+
+#[test]
+fn a_report_that_says_the_same_thing_in_four_fields_is_named_for_each() {
+    let problems = paraphrased_report().field_problems();
+    for expected in [
+        "cause repeats summary",
+        "next_step repeats the problem",
+        "details repeats the problem",
+        "cites evidence but lists none",
+    ] {
+        assert!(
+            problems.contains(&expected),
+            "{expected} missing: {problems:?}"
+        );
+    }
+}
+
+#[test]
+fn a_short_next_step_that_names_the_same_unit_is_not_a_repeat() {
+    let mut r = report();
+    r.cause = "The nginx container ran out of memory and the kernel killed it.".to_owned();
+    r.next_step = "Raise the memory limit of the nginx container.".to_owned();
+    r.details = "Checked the restart count and the exit code of the container; both match                  a kill by the memory controller, and the host still has free swap."
+        .to_owned();
+    assert!(r.field_problems().is_empty(), "{:?}", r.field_problems());
+}
+
 #[test]
 fn a_command_in_the_middle_of_next_step_is_named() {
     for text in [
