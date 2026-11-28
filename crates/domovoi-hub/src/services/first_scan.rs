@@ -192,12 +192,12 @@ mod tests {
         let host = HostId::new();
         let (store, _) = store_with_finding(host, T0).await;
         let just_before = T0
-            .checked_add(UNREVIEWED_AFTER)
+            .checked_add(SignedDuration::from_hours(24))
             .unwrap()
             .checked_sub(SignedDuration::from_mins(1))
             .unwrap();
         assert!(overdue(&store, host, just_before).await.unwrap().is_empty());
-        let due = T0.checked_add(UNREVIEWED_AFTER).unwrap();
+        let due = T0.checked_add(SignedDuration::from_hours(24)).unwrap();
         assert_eq!(overdue(&store, host, due).await.unwrap().len(), 1);
     }
 
@@ -217,7 +217,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let due = T0.checked_add(UNREVIEWED_AFTER).unwrap();
+        let due = T0.checked_add(SignedDuration::from_hours(24)).unwrap();
         assert!(overdue(&store, host, due).await.unwrap().is_empty());
         assert_eq!(waiting_count(&store, host).await.unwrap(), 0);
     }
