@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use domovoi_core::attest::Nonce32;
 use domovoi_core::capability::{CatalogPageData, CatalogQuery};
 use domovoi_core::ports::{
-    ActionAnswers, AgentLink, AttestationReply, CATALOGUE_UNSUPPORTED, CheckRecheck, Clock,
-    HelperReport, HostAvailability, HostRepo, LinkError, Presence, SkillDispatch, SkillHandoff,
-    SkillOutput, ToolOutput,
+    ActionAnswers, AgentLink, AttestationReply, CheckRecheck, Clock, HelperReport,
+    HostAvailability, HostRepo, LinkError, Presence, SkillDispatch, SkillHandoff, SkillOutput,
+    ToolOutput,
 };
 use domovoi_core::{
     AgentSessionId, CheckKey, ExecutionId, HostId, JournalEpoch, ReadToolCall, RequestId,
@@ -20,15 +20,14 @@ use domovoi_core::{
 };
 use domovoi_proto::Message;
 use domovoi_proto::messages::{
-    ActionStatusQuery, GetCatalog, RunCheck, RunSkill, RunTool, SkillOutcome, ToolFailureCode,
-    ToolOutcome,
+    ActionStatusQuery, RunCheck, RunSkill, RunTool, ToolFailureCode, ToolOutcome,
 };
 use jiff::Timestamp;
 use tokio::sync::oneshot;
 
 use super::compat::{ProtocolState, protocol_state};
+use super::link_answers::answers_from;
 pub(super) use super::link_answers::unexpected;
-use super::link_answers::{MAX_CATALOG_PAGE, answers_from, implementation_of};
 use super::registry::{Registry, SessionFacts, SessionState};
 
 /// Routes requests to the host's current session. Fails fast with
@@ -232,47 +231,7 @@ impl AgentLink for WsAgentLink {
         handoff: SkillHandoff,
         deadline: Timestamp,
     ) -> Result<SkillOutput, LinkError> {
-        let id = handoff.request();
-        let Some(answer) = self.sends().remove(&(host, id)) else {
-            return Err(LinkError::Indeterminate(
-                "the request was no longer awaited".to_owned(),
-            ));
-        };
-        let _pending = PendingRequest {
-            registry: &self.registry,
-            host,
-            id,
-        };
-        let reply = tokio::select! {
-            reply = answer => reply.map_err(|_| {
-                LinkError::Indeterminate(
-                    "the agent disconnected before answering".to_owned(),
-                )
-            }),
-            () = self.clock.sleep_until(deadline) => Err(LinkError::Timeout),
-        };
-        match reply? {
-            Message::SkillResult(result) => match result.outcome {
-                SkillOutcome::Ok(out) => Ok(out.into()),
-                // A terminal answer from the agent: it refused the run or reported that the
-                // run failed. The code and the message are both kept.
-                SkillOutcome::Err(f) => Err(LinkError::Rejected(failure_text(
-                    &format!("{:?}", f.code),
-                    &f.message,
-                ))),
-            },
-            Message::Refused(refused) => Err(LinkError::Rejected(format!(
-                "{}: {}",
-                refused.code.raw(),
-                refused.detail
-            ))),
-            // Anything else is not a result: the run may have happened, so the caller must
-            // not read this as a failure.
-            other => Err(LinkError::Indeterminate(format!(
-                "the agent answered with {}",
-                other.kind()
-            ))),
-        }
+        self.skill_answer(host, handoff, deadline).await
     }
 
     fn presence(&self, host: HostId) -> Presence {
@@ -440,35 +399,7 @@ impl AgentLink for WsAgentLink {
         query: CatalogQuery,
         deadline: Timestamp,
     ) -> Result<CatalogPageData, LinkError> {
-        // Zero asks for the default page: 100 entries.
-        let page_size = if query.page_size == 0 {
-            MAX_CATALOG_PAGE
-        } else {
-            query.page_size.clamp(1, MAX_CATALOG_PAGE)
-        };
-        let message = Message::GetCatalog(GetCatalog {
-            page: query.page,
-            page_size,
-        });
-        match self.request(host, &message, deadline).await? {
-            Message::CatalogPage(page) => {
-                let mut entries = Vec::with_capacity(page.entries.len());
-                for entry in page.entries {
-                    entries.push(implementation_of(entry).map_err(|text| {
-                        // The page arrived but cannot be read: the walk reports it as a
-                        // malformed page rather than a failed one.
-                        LinkError::Indeterminate(text)
-                    })?);
-                }
-                Ok(CatalogPageData {
-                    entries,
-                    next_page: page.next_page,
-                })
-            }
-            Message::Unsupported(_) => Err(LinkError::Rejected(CATALOGUE_UNSUPPORTED.to_owned())),
-            Message::Error(err) => Err(LinkError::Rejected(err.message)),
-            other => Err(unexpected(&other)),
-        }
+        self.catalog_page(host, query, deadline).await
     }
 }
 #[path = "link_contain.rs"]
@@ -477,6 +408,8 @@ mod contain;
 mod logs;
 #[path = "link_package.rs"]
 mod package;
+#[path = "link_replies.rs"]
+mod replies;
 
 #[cfg(test)]
 #[path = "link_tests.rs"]

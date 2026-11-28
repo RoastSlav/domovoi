@@ -6,6 +6,7 @@
 //! also pass the CSRF guard in [`crate::auth::csrf`].
 
 mod dismissal;
+mod doc;
 pub mod dto;
 pub mod dto_admin;
 pub mod dto_audit;
@@ -42,6 +43,7 @@ mod helper;
 mod host_docker;
 mod host_selftest;
 pub(crate) mod hosts;
+mod hosts_skills;
 pub(crate) mod incidents;
 mod knowledge;
 mod knowledge_graph;
@@ -87,7 +89,6 @@ use domovoi_engine::ManagerHandle;
 use domovoi_engine::triage::TriageHandle;
 use tokio_util::sync::CancellationToken;
 use utoipa::OpenApi;
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -295,47 +296,6 @@ pub(crate) async fn host_named(
         .ok_or(ApiError::NotFound)
 }
 
-#[derive(OpenApi)]
-#[openapi(
-    info(
-        title = "Domovoi hub API",
-        description = "The hub's JSON API. Log in with `POST /api/v1/auth/login`; the session is a cookie. Send the session's `csrf_token` as `X-CSRF-Token` on every unsafe request."
-    ),
-    modifiers(&SessionCookie),
-    tags(
-        (name = "auth", description = "Setup, login and sessions"),
-        (name = "incidents", description = "Incidents and their triage"),
-        (name = "operations", description = "Operations, their steps and step approvals"),
-        (name = "experience", description = "Summaries of finished operations, similar past operations and search"),
-        (name = "policy", description = "Policy versions, shadow decisions, the simulator and publication"),
-        (name = "knowledge", description = "Facts, relations and entities the hub knows"),
-        (name = "operator", description = "Operator conversations: read-only questions about the hosts"),
-        (name = "audit", description = "The audit log and its verification"),
-        (name = "hosts", description = "Hosts, enrollment and skills"),
-        (name = "notes", description = "Host and global notes"),
-        (name = "packages", description = "Signed packages: import, install jobs and what hosts report"),
-        (name = "containment", description = "Timed blocks of one external source: status, refresh, approval and early release"),
-        (name = "helper", description = "A host's privileged helper: its key, the owner's pin and the verified attestation"),
-        (name = "me", description = "The signed-in person's own preferences"),
-        (name = "system", description = "Settings, advisories, digest, events and health")
-    )
-)]
-struct ApiDoc;
-
-struct SessionCookie;
-
-impl utoipa::Modify for SessionCookie {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        let components = openapi.components.get_or_insert_with(Default::default);
-        components.add_security_scheme(
-            "session",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(
-                crate::auth::session::COOKIE,
-            ))),
-        );
-    }
-}
-
 /// Every route with its OpenAPI description, with the package upload limit of the largest
 /// archive any configuration allows.
 #[must_use]
@@ -346,7 +306,7 @@ pub fn routes() -> OpenApiRouter<ApiState> {
 /// Every route, with the package upload limited to `upload_limit` bytes of request body.
 #[must_use]
 pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
-    let router = OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let router = OpenApiRouter::with_openapi(doc::ApiDoc::openapi())
         .routes(routes!(auth::session))
         .routes(routes!(auth::login))
         .routes(routes!(auth::logout))
@@ -412,7 +372,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))
         .routes(routes!(hosts::revoke))
-        .routes(routes!(hosts::skills))
+        .routes(routes!(hosts_skills::skills))
         .routes(routes!(capability::list_capabilities))
         .routes(routes!(capability_ceiling::get_ceiling))
         .routes(routes!(hosts::logs))

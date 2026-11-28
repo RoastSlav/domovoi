@@ -723,6 +723,7 @@ pub const LINK_NAMES_ALLOWED_FILES: &[&str] = &[
     "crates/domovoi-hub/src/agent_server/link_helper.rs",
     "crates/domovoi-hub/src/agent_server/link_logs.rs",
     "crates/domovoi-hub/src/agent_server/link_package.rs",
+    "crates/domovoi-hub/src/agent_server/link_replies.rs",
     "crates/domovoi-hub/src/agent_server/mod.rs",
     "crates/domovoi-hub/src/runtime/caps.rs",
     "crates/domovoi-hub/src/runtime/mod.rs",
