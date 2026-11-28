@@ -11,6 +11,7 @@ mod error;
 pub(crate) mod every;
 pub mod first_run;
 mod first_scan;
+mod gateway_check;
 mod helper;
 mod knowledge;
 mod local;

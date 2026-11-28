@@ -1,4 +1,5 @@
 mod delivery_state;
+mod gateway_login;
 mod harness;
 mod joining;
 mod logging;

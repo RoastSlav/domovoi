@@ -70,7 +70,19 @@ pub async fn run(args: RunArgs, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> 
             logs: Some(logs.clone()),
         };
         let mut rolled_back = false;
-        let runtime = match HubRuntime::start(sources.clone(), deps()).await {
+        let started = match HubRuntime::start(sources.clone(), deps()).await {
+            Ok(runtime) if restarting => match runtime.verify_gateways().await {
+                Ok(()) => Ok(runtime),
+                Err(err) => {
+                    // A bot token the platform refuses can never connect: free the data
+                    // directory and take the rollback path below.
+                    runtime.discard().await;
+                    Err(err)
+                }
+            },
+            other => other,
+        };
+        let runtime = match started {
             Ok(runtime) => runtime,
             Err(err) if restarting => {
                 let why = format!("the hub did not start with the new settings: {err}");

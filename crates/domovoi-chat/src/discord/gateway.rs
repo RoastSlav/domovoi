@@ -208,6 +208,14 @@ impl ChatGateway for DiscordGateway {
         // Set once, before `run`; a second call keeps the first.
         let _ = self.status.set(status);
     }
+
+    async fn verify_login(&self) -> Result<(), ChatError> {
+        self.http
+            .current_user()
+            .await
+            .map(|_| ())
+            .map_err(|e| chat_error(&e))
+    }
 }
 
 #[async_trait]
@@ -376,6 +384,31 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, ChatError::Rejected(_)), "{err:?}");
         assert!(!format!("{err} {err:?}").contains("test-token"));
+    }
+
+    async fn discord_users_me(status: u16) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v10/users/@me"))
+            .respond_with(ResponseTemplate::new(status).set_body_string("{}"))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_fails_the_login_check_without_the_token() {
+        let server = discord_users_me(401).await;
+        let err = bot(&server).verify_login().await.unwrap_err();
+        assert!(matches!(err, ChatError::Rejected(_)), "{err:?}");
+        assert!(!format!("{err} {err:?}").contains("test-token"));
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_discord_is_not_a_refused_login() {
+        let server = discord_users_me(502).await;
+        let err = bot(&server).verify_login().await.unwrap_err();
+        assert!(matches!(err, ChatError::Transport(_)), "{err:?}");
     }
 
     #[tokio::test]

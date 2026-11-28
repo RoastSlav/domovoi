@@ -95,6 +95,13 @@ pub trait ChatGateway: Send + Sync {
     /// Where [`run`](Self::run) reports connects and connection trouble. Set before `run`;
     /// a gateway with nothing to report ignores it.
     fn set_status(&self, _status: Arc<dyn GatewayStatus>) {}
+
+    /// Asks the platform whether the configured credentials log in. Only a
+    /// [`ChatError::Rejected`] means they do not; any other error is a network problem the
+    /// gateway retries by itself. A gateway with nothing to check accepts.
+    async fn verify_login(&self) -> Result<(), ChatError> {
+        Ok(())
+    }
 }
 
 /// A one-way message such as a digest or an alert.
