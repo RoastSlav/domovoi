@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useHost } from "../../api/hooks/hosts";
 import { ApiFailure, type HostDetail } from "../../api/types";
 import {
+  Banner,
   EmptyState,
   InlineMessage,
   PageHeader,
@@ -9,6 +10,7 @@ import {
   Skeleton,
   Stack,
   Tabs,
+  Visible,
   type Tab,
 } from "../../components";
 import { ChecksTab } from "./ChecksTab";
@@ -121,6 +123,17 @@ export function HostDetailPage() {
             actions={<HostActions host={detail.host} />}
           />
           {isHubOnly(detail.host) && <HubOnlyNote name={detail.host.name} />}
+          {detail.host.first_scan_waiting > 0 && (
+            <Visible category="P0" id="host.first-scan">
+              <Banner
+                tone="warning"
+                title={`${detail.host.first_scan_waiting} finding${detail.host.first_scan_waiting === 1 ? "" : "s"} waiting for your review`}
+                action={<Link to={`/hosts/${detail.host.name}/review`}>Review what we found</Link>}
+              >
+                The first scan of this host found things that need your decision.
+              </Banner>
+            </Visible>
+          )}
           <HostTabs detail={detail} />
         </Stack>
       )}

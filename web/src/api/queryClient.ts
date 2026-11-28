@@ -32,6 +32,7 @@ export const keys = {
   overviewFor: (host: string | undefined) => ["overview", host ?? ""] as const,
   hosts: ["hosts"] as const,
   host: (name: string) => ["hosts", "detail", name] as const,
+  firstScan: (name: string) => ["hosts", "first-scan", name] as const,
   skills: (name: string) => ["hosts", "skills", name] as const,
   capabilities: (name: string) => ["hosts", "capabilities", name] as const,
   hostCeiling: (name: string) => ["hosts", "ceiling", name] as const,

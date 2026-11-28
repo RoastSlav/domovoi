@@ -77,6 +77,7 @@ export function AppRoutes() {
             <Route path="/approvals" element={<PAGES.approvals.Page />} />
             <Route path="/hosts" element={<PAGES.hosts.Page />} />
             <Route path="/hosts/:name" element={<PAGES.host.Page />} />
+            <Route path="/hosts/:name/review" element={<PAGES.firstScan.Page />} />
             <Route path="/skills" element={<PAGES.skills.Page />} />
             <Route path="/capabilities" element={<PAGES.capabilities.Page />} />
             <Route path="/capabilities/install" element={<PAGES.packageInstall.Page />} />
