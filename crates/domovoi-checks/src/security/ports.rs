@@ -228,6 +228,10 @@ impl Check for NewPorts {
         SignalClass::Immediate
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Known
+    }
+
     fn resolves_itself(&self) -> bool {
         false
     }
@@ -315,6 +319,10 @@ impl Check for ListenerGone {
 
     fn class(&self) -> SignalClass {
         SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     fn resolves_itself(&self) -> bool {

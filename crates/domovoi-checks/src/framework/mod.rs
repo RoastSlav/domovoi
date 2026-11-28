@@ -9,7 +9,7 @@ mod registry;
 
 use async_trait::async_trait;
 use domovoi_core::ports::{Clock, FsError, HostFs, PrivilegedReads, ProcessError, ProcessExecutor};
-use domovoi_core::{CheckKey, HostId, SignalClass};
+use domovoi_core::{CheckKey, FirstScanClass, HostId, SignalClass};
 use jiff::SignedDuration;
 
 use crate::commands::{CommandError, Commands};
@@ -123,6 +123,10 @@ pub trait Check: Send + Sync {
     fn default_cadence(&self) -> SignedDuration;
     /// The class of its observations unless an observation overrides it.
     fn class(&self) -> SignalClass;
+    /// How its findings are treated when a host is scanned for the first time: a known
+    /// condition of the machine, history, or a real finding a person reviews. Every check
+    /// states this, so a new check cannot be added without deciding.
+    fn first_scan_class(&self) -> FirstScanClass;
     /// Whether the incident this check opens closes by itself when a later run no longer
     /// reports the target. A state check (a disk that is full, a unit that failed) does. An
     /// event check (a new listener, a login, a kernel error, a reboot) reports a thing that

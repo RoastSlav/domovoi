@@ -318,6 +318,10 @@ impl Check for ScriptedCheck {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let n = self.runs.fetch_add(1, Ordering::SeqCst) + 1;
         ctx.state.set("runs", n.to_string());

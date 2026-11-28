@@ -155,6 +155,10 @@ impl Check for GatewayProbe {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let observation = match gateway_status(ctx.fs, ctx.clock).await {
             GatewayStatus::NoRoute => {

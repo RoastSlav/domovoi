@@ -174,6 +174,10 @@ impl Check for Gate {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let now = self.active.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
@@ -233,6 +237,10 @@ impl Check for Facts {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let now = ctx.clock.now();
         Ok(CheckReport {
@@ -285,6 +293,10 @@ impl Check for FactScript {
 
     fn class(&self) -> SignalClass {
         SignalClass::Normal
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -387,6 +399,10 @@ impl Check for Shared {
 
     fn class(&self) -> SignalClass {
         self.0.class()
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        self.0.first_scan_class()
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -504,6 +520,10 @@ impl Check for Counting {
 
     fn class(&self) -> SignalClass {
         SignalClass::Normal
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -661,6 +681,10 @@ impl Check for Failing {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         ctx.state.set("attempts", "1");
         Err(CheckError::Settings("no such device".to_owned()))
@@ -708,6 +732,10 @@ impl Check for EventCheck {
 
     fn class(&self) -> SignalClass {
         SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     fn resolves_itself(&self) -> bool {
@@ -765,6 +793,10 @@ impl Check for BlindThenReading {
 
     fn class(&self) -> SignalClass {
         SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     fn resolves_itself(&self) -> bool {

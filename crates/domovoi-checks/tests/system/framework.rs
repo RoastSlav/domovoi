@@ -192,6 +192,9 @@ impl Check for Slow {
     fn class(&self) -> SignalClass {
         SignalClass::Normal
     }
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
     async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         std::future::pending().await
     }
@@ -269,6 +272,44 @@ fn registry_builds_enabled_checks_in_key_order() {
             "container.unhealthy"
         ]
     );
+}
+
+#[test]
+fn every_registered_check_declares_the_first_scan_class_the_hub_uses() {
+    use domovoi_core::{FirstScanClass, first_scan_class};
+    let docker = DockerSource::connect("tcp://127.0.0.1:2375").unwrap();
+    let deps = HostDeps {
+        fs_stats: Arc::new(RealFsStats::new("/")),
+        containers: Some(ContainerDeps {
+            source: Arc::new(docker),
+            policy: ContainerPolicy::default(),
+        }),
+    };
+    let all = Registry::build(&BTreeMap::new(), deps).unwrap();
+    let mut seen = Vec::new();
+    for check in all.checks() {
+        let key = check.key();
+        assert_eq!(
+            check.first_scan_class(),
+            first_scan_class(&key),
+            "{key} declares a class that differs from the hub's table in domovoi-core"
+        );
+        seen.push((key.to_string(), check.first_scan_class()));
+    }
+    let class_of = |name: &str| seen.iter().find(|(key, _)| key == name).map(|(_, c)| *c);
+    for (name, expected) in [
+        ("security.new_port", FirstScanClass::Known),
+        ("container.new", FirstScanClass::Known),
+        ("security.ssh_login", FirstScanClass::History),
+        ("security.fail2ban", FirstScanClass::History),
+        ("system.reboot", FirstScanClass::History),
+        ("disk.free", FirstScanClass::Real),
+        ("unit.failed", FirstScanClass::Real),
+        ("kernel.errors", FirstScanClass::Real),
+        ("security.sudo_failure", FirstScanClass::Real),
+    ] {
+        assert_eq!(class_of(name), Some(expected), "{name}");
+    }
 }
 
 #[tokio::test]

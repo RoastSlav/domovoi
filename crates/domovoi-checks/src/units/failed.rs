@@ -111,6 +111,10 @@ impl Check for FailedUnits {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let mut units = failed_units(ctx).await?;
         units.truncate(MAX_FAILED);

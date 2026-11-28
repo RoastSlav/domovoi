@@ -134,7 +134,14 @@ async fn new_unmanaged_container_reports_once() {
     docker.set(vec![container("existing", false)]);
     let check = NewContainers::new(deps(&docker, ContainerPolicy::default())).unwrap();
     let mut h = Harness::new("proc/ports_base").await;
-    assert!(h.run(&check).await.observations.is_empty());
+    // The container that was already there is reported once, marked as first run, so the hub
+    // can list it as a known condition; it is not a "new container".
+    let first = h.run(&check).await;
+    assert_eq!(targets(&first), ["existing"]);
+    assert_eq!(
+        find(&first, "existing").evidence.get("first_run"),
+        Some(&domovoi_core::EvidenceValue::Bool(true))
+    );
 
     let mut throwaway = container("scratch", false);
     throwaway.auto_remove = true;
@@ -148,6 +155,7 @@ async fn new_unmanaged_container_reports_once() {
     let report = h.run(&check).await;
     assert_eq!(targets(&report), ["adhoc"]);
     assert_firing(&report, "adhoc", Severity::Info);
+    assert!(find(&report, "adhoc").evidence.get("first_run").is_none());
     assert!(is_immediate(find(&report, "adhoc"), &check));
 
     h.advance(MINUTE);

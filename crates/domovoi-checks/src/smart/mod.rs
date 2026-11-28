@@ -281,6 +281,10 @@ impl Check for SmartHealth {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let names = scan_devices(ctx).await?;
         let now = ctx.clock.now();

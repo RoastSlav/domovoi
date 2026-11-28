@@ -202,6 +202,10 @@ impl Check for KernelErrors {
         SignalClass::Immediate
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     fn resolves_itself(&self) -> bool {
         false
     }

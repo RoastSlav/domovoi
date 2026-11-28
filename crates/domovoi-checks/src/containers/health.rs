@@ -42,6 +42,10 @@ impl Check for UnhealthyContainers {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let mut report = CheckReport::default();
         for c in visible(&self.deps).await? {

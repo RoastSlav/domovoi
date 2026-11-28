@@ -87,6 +87,10 @@ impl Check for SshLogins {
         SignalClass::Immediate
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::History
+    }
+
     fn resolves_itself(&self) -> bool {
         false
     }

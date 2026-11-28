@@ -2,7 +2,8 @@
 //!
 //! - **Fires** once, with info severity, for each new unmanaged container that Docker does
 //!   not auto-remove. Throwaway `docker run --rm` containers are never reported.
-//! - The first run records the containers already there without reporting them.
+//! - The first run reports the containers already there marked `first_run`, so the hub
+//!   records them as known conditions (listed for review, never an incident).
 //! - **Target:** the container name. **Class:** immediate (it is an event, not a state).
 //! - **Evidence:** `image`, `state`.
 
@@ -55,6 +56,10 @@ impl Check for NewContainers {
         SignalClass::Immediate
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Known
+    }
+
     fn resolves_itself(&self) -> bool {
         false
     }
@@ -65,16 +70,25 @@ impl Check for NewContainers {
         let mut seen: Seen = load_json(ctx.state, SEEN_STATE);
         let mut report = CheckReport::default();
         for c in containers.iter().filter(|c| !c.managed() && !c.auto_remove) {
-            if seen.names.insert(c.name.clone(), now).is_none() && seen.bootstrapped {
-                report.observations.push(
-                    Observation::firing(
-                        target(&c.name),
-                        Severity::Info,
-                        format!("new container {} from {}", c.name, c.image),
-                    )
-                    .with_text("image", c.image.clone())
-                    .with_text("state", c.state.as_str()),
-                );
+            if seen.names.insert(c.name.clone(), now).is_none() {
+                let mut observation = Observation::firing(
+                    target(&c.name),
+                    Severity::Info,
+                    if seen.bootstrapped {
+                        format!("new container {} from {}", c.name, c.image)
+                    } else {
+                        format!("container {} from {} was already there", c.name, c.image)
+                    },
+                )
+                .with_text("image", c.image.clone())
+                .with_text("state", c.state.as_str());
+                if !seen.bootstrapped {
+                    // Marked, so the hub records the containers that were there before the
+                    // agent as known conditions and lists them for review.
+                    observation =
+                        observation.with("first_run", domovoi_core::EvidenceValue::Bool(true));
+                }
+                report.observations.push(observation);
             }
         }
         let expiry = self.deps.policy.baseline_expiry;
