@@ -246,6 +246,11 @@ pub fn plan_with(
                     },
                     NotifyAction::UpdateCard { incident: id },
                 ]
+            } else if state.summarized || state.first_alert_at.is_some() {
+                // It was told only in a summary or a quiet-hours release: the card says
+                // that it is over.
+                state.summarized = false;
+                vec![NotifyAction::PostCard { incident: id }]
             } else {
                 Vec::new()
             }

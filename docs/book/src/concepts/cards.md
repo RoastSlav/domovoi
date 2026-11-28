@@ -42,6 +42,8 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 
 A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where the buttons are. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary.
 
+A finding told only in that summary is not forgotten: if it is still open after the usual reminder interval (24 hours for a warning) it gets a card, and if it resolves first a card says so.
+
 ## Quiet hours
 
 During `[notify.quiet_hours]` only critical alerts go out. Everything else is held, and when quiet hours end the held alerts go out as one message:

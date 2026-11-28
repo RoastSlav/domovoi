@@ -92,7 +92,13 @@ pub fn tick(
             }
             continue;
         }
-        if incident.status() != IncidentStatus::Open || state.messages.is_empty() {
+        // A finding that went out only in a join summary or a quiet-hours release has no
+        // card but was told: it gets a reminder card like any other open incident.
+        let told_without_card =
+            state.messages.is_empty() && (state.summarized || state.first_alert_at.is_some());
+        if incident.status() != IncidentStatus::Open
+            || (state.messages.is_empty() && !told_without_card)
+        {
             continue;
         }
         let Some(every) = reminder_every(incident, settings) else {
@@ -108,11 +114,18 @@ pub fn tick(
             continue;
         }
         let age = human(now.duration_since(incident.opened_at()));
-        out.actions.push(NotifyAction::ThreadReply {
-            incident: incident.id(),
-            text: format!("Still ongoing ({age}): {}", incident.title()),
-        });
         let mut reminded = state.clone();
+        if told_without_card {
+            reminded.summarized = false;
+            out.actions.push(NotifyAction::PostCard {
+                incident: incident.id(),
+            });
+        } else {
+            out.actions.push(NotifyAction::ThreadReply {
+                incident: incident.id(),
+                text: format!("Still ongoing ({age}): {}", incident.title()),
+            });
+        }
         reminded.last_reminder_at = Some(now);
         out.states.push((incident.id(), reminded));
     }

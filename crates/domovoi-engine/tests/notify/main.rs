@@ -7,6 +7,8 @@ mod cards;
 #[cfg(test)]
 mod digest;
 #[cfg(test)]
+mod followup;
+#[cfg(test)]
 mod harness;
 #[cfg(test)]
 mod joining;
