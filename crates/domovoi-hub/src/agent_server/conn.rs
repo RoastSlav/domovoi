@@ -12,7 +12,7 @@ use tokio::net::TcpStream;
 
 use super::Inner;
 use super::conn_gate::ConnPermit;
-use super::describe::{Peer, log_handshake_failure, log_session_end};
+use super::describe::{Peer, log_handshake_failure, log_session_end, log_upgrade_failure};
 use super::handshake::{Shaken, UPGRADE_TIMEOUT, handshake};
 use super::session::run_session;
 use super::tls::channel_binding;
@@ -113,7 +113,7 @@ pub(crate) async fn accept(inner: &Inner, tcp: TcpStream, peer: SocketAddr, perm
             )
             .await;
         }
-        Some(Err(err)) => tracing::debug!(%peer, %err, "agent connection refused"),
+        Some(Err(err)) => log_upgrade_failure(inner, peer, &err),
         None => tracing::debug!(%peer, "agent connection timed out before the upgrade"),
     }
 }

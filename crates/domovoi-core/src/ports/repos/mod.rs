@@ -33,7 +33,7 @@ pub use containment::{
     BlockPhase, BlockRow, ContainmentRepo, PhaseGuard, PhaseUpdate, phase_journal,
 };
 pub use conversations::{ConversationFilter, ConversationRepo, ConversationRow};
-pub use hosts::{EnrollmentToken, HostRepo};
+pub use hosts::{EnrollmentToken, EnrollmentTokenProblem, HostRepo};
 pub use incidents::{IncidentFilter, IncidentRepo, IncidentTimelineEntry, SignalRepo};
 pub use install::{InstallJobFilter, InstallRepo};
 pub use knowledge::{

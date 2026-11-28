@@ -102,6 +102,8 @@ struct Inner {
     network_degraded: AtomicBool,
     /// Connections accepted but not yet through the handshake, in total and per address.
     preauth: conn_gate::ConnGate,
+    /// Keeps a scanner's repeated refusals to one line per peer and reason.
+    handshake_lines: domovoi_core::log_gate::RateLimitedLog,
     /// Hosts whose liveness incidents were closed after this hub started, once their agent
     /// was seen alive. The raised state is memory only, so an incident raised before a
     /// restart would otherwise stay open after the agent is back.
@@ -150,6 +152,7 @@ impl AgentServer {
                 link,
                 network_degraded: AtomicBool::new(false),
                 preauth: conn_gate::ConnGate::new(handshake::PREAUTH_LIMITS),
+                handshake_lines: domovoi_core::log_gate::RateLimitedLog::new(describe::LINE_EVERY),
                 reconciled: std::sync::Mutex::new(std::collections::BTreeSet::new()),
                 shutdown: CancellationToken::new(),
                 overrides: OnceLock::new(),

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
-use domovoi_core::ports::{EnrollmentToken, HostRepo, StoreError};
+use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
     AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostId, HostName,
     REPORT_REFRESH, ReportOutcome,
@@ -384,5 +384,24 @@ impl HostRepo for Store {
             Some((host,)) => parse(&host, "host id"),
             None => Err(StoreError::NotFound),
         }
+    }
+
+    async fn enrollment_token_problem(
+        &self,
+        token_hash: &[u8; 32],
+        now: Timestamp,
+    ) -> Result<EnrollmentTokenProblem, StoreError> {
+        const SQL: &str = "SELECT used_at, expires_at FROM enrollment_tokens WHERE token_hash = ?";
+        let row: Option<(Option<i64>, i64)> = sqlx::query_as(SQL)
+            .bind(&token_hash[..])
+            .fetch_optional(&self.read)
+            .await
+            .map_err(db)?;
+        Ok(match row {
+            None => EnrollmentTokenProblem::Unknown,
+            Some((Some(_), _)) => EnrollmentTokenProblem::Used,
+            Some((None, expires)) if expires <= ms(now) => EnrollmentTokenProblem::Expired,
+            Some(_) => EnrollmentTokenProblem::Unknown,
+        })
     }
 }

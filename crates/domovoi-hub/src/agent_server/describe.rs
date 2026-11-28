@@ -2,13 +2,20 @@
 //! session ended, with the peer, the host's name and id, and no library text or links.
 
 use std::net::IpAddr;
+use std::time::Duration;
 
+use domovoi_core::log_gate::Gate;
 use domovoi_core::log_text::{human_duration, without_urls};
+use domovoi_core::ports::EnrollmentTokenProblem;
 use domovoi_core::{AgentId, HostId};
 use domovoi_proto::messages::{RejectReason, SessionId};
 
 use super::Inner;
 use super::conn::ConnError;
+
+/// How often the same refusal from the same peer is written: a scanner that completes TLS
+/// and sends a bad frame in a loop gets one line per window, with a count of the rest.
+pub(crate) const LINE_EVERY: Duration = Duration::from_secs(10);
 
 /// What is known about the other end while its handshake runs, so a failure can name it.
 #[derive(Debug, Default)]
@@ -17,6 +24,8 @@ pub(crate) struct Peer {
     pub agent: Option<AgentId>,
     /// The host the agent id or the invite belongs to.
     pub host: Option<HostId>,
+    /// Why an enrollment token was refused, found by the hub for its log only.
+    pub token_problem: Option<EnrollmentTokenProblem>,
 }
 
 /// How a session ended, for the level and the wording of its line.
@@ -47,6 +56,23 @@ pub(crate) fn reject_sentence(reason: &RejectReason) -> String {
         RejectReason::BadSignature => "the agent could not prove its identity: the challenge signature did not verify".to_owned(),
         RejectReason::BadToken => "the enrollment token is unknown, expired or already used (tokens are single use); create a new invite".to_owned(),
         RejectReason::Unknown => "the hub refused the agent for a reason this build has no name for".to_owned(),
+    }
+}
+
+/// Why an enrollment token was refused, in a sentence for the log. The agent is told only
+/// that the token is not valid, so a guess learns nothing.
+#[must_use]
+pub(crate) fn token_sentence(problem: EnrollmentTokenProblem) -> &'static str {
+    match problem {
+        EnrollmentTokenProblem::Unknown => {
+            "the enrollment token is not one this hub issued: it was mistyped, or it came from another hub, or this hub's data was reset; create a new invite"
+        }
+        EnrollmentTokenProblem::Used => {
+            "the enrollment token was already used to enroll an agent (tokens are single use); create a new invite"
+        }
+        EnrollmentTokenProblem::Expired => {
+            "the enrollment token expired before it was used (tokens last 15 minutes); create a new invite"
+        }
     }
 }
 
@@ -129,13 +155,41 @@ pub(crate) async fn log_handshake_failure(
     let host_id = peer.host.map_or_else(|| "-".to_owned(), |h| h.to_string());
     let agent_id = peer.agent.map_or_else(|| "-".to_owned(), |a| a.to_string());
     let peer_ip = ip_text(ip);
-    let reason = failure_sentence(err);
+    let reason = match (err, peer.token_problem) {
+        (ConnError::Rejected(RejectReason::BadToken), Some(problem)) => {
+            token_sentence(problem).to_owned()
+        }
+        _ => failure_sentence(err),
+    };
+    let Gate::Log { suppressed } = inner
+        .handshake_lines
+        .hit_now(&format!("{peer_ip}|{reason}"))
+    else {
+        return;
+    };
     if matches!(err, ConnError::Store(_)) {
-        tracing::error!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, "agent handshake failed");
+        tracing::error!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, suppressed, "agent handshake failed");
     } else if matches!(err, ConnError::Closed) {
-        tracing::info!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, "agent handshake failed");
+        tracing::info!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, suppressed, "agent handshake failed");
     } else {
-        tracing::warn!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, "agent handshake failed");
+        tracing::warn!(peer = %peer_ip, host = %name, %host_id, %agent_id, %reason, suppressed, "agent handshake failed");
+    }
+}
+
+/// Logs a connection that failed before the handshake began (TLS or the WebSocket upgrade),
+/// once per peer per window: a wrong pinned certificate on the agent's side shows here.
+pub(crate) fn log_upgrade_failure(inner: &Inner, peer: std::net::SocketAddr, err: &ConnError) {
+    let reason = failure_sentence(err);
+    if let Gate::Log { suppressed } = inner
+        .handshake_lines
+        .hit_now(&format!("{}|upgrade", peer.ip()))
+    {
+        tracing::info!(
+            peer = %peer.ip(),
+            %reason,
+            suppressed,
+            "agent connection refused before the handshake; if an agent of yours cannot connect, check that it pins this hub's certificate fingerprint"
+        );
     }
 }
 

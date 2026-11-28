@@ -110,6 +110,11 @@ async fn enroll_agent(
     {
         Ok(host) => host,
         Err(StoreError::NotFound) => {
+            // For the log only; the agent hears the same refusal whatever the cause.
+            peer.token_problem = hosts
+                .enrollment_token_problem(&token_hash(enroll.token.expose()), now)
+                .await
+                .ok();
             let until = now.saturating_add(BAD_TOKEN_DELAY).unwrap_or(now);
             clock.sleep_until(until).await;
             return Err(reject(transport, RejectReason::BadToken, id).await);

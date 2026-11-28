@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use domovoi_core::ports::{EnrollmentToken, HostRepo, StoreError};
+use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
     AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostId, HostName,
     REPORT_REFRESH, ReportOutcome,
@@ -179,13 +179,32 @@ impl HostRepo for InMemoryStore {
         now: Timestamp,
     ) -> Result<HostId, StoreError> {
         let mut state = self.begin()?;
-        let token = state
-            .tokens
-            .remove(token_hash)
-            .ok_or(StoreError::NotFound)?;
+        let token = state.tokens.get(token_hash).ok_or(StoreError::NotFound)?;
         if now >= token.expires_at {
             return Err(StoreError::NotFound);
         }
-        Ok(token.host)
+        let host = token.host;
+        state.tokens.remove(token_hash);
+        state.used_tokens.insert(*token_hash);
+        Ok(host)
+    }
+
+    async fn enrollment_token_problem(
+        &self,
+        token_hash: &[u8; 32],
+        now: Timestamp,
+    ) -> Result<EnrollmentTokenProblem, StoreError> {
+        let state = self.begin()?;
+        Ok(if state.used_tokens.contains(token_hash) {
+            EnrollmentTokenProblem::Used
+        } else if state
+            .tokens
+            .get(token_hash)
+            .is_some_and(|t| now >= t.expires_at)
+        {
+            EnrollmentTokenProblem::Expired
+        } else {
+            EnrollmentTokenProblem::Unknown
+        })
     }
 }

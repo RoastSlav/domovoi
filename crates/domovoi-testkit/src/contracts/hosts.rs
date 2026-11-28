@@ -1,6 +1,6 @@
 //! Contract for [`HostRepo`].
 
-use domovoi_core::ports::{EnrollmentToken, HostRepo, StoreError};
+use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
     AgentId, AgentIdentity, AuthenticatedReport, HostId, ReportOutcome, ReportedProtocol,
 };
@@ -341,6 +341,14 @@ pub async fn enrollment_token_is_single_use(repo: &dyn HostRepo) -> ContractResu
         repo.consume_enrollment_token(&[9; 32], at(61)).await,
         Err(StoreError::NotFound)
     );
+    assert_eq!(
+        repo.enrollment_token_problem(&[1; 32], at(61)).await?,
+        EnrollmentTokenProblem::Used
+    );
+    assert_eq!(
+        repo.enrollment_token_problem(&[9; 32], at(61)).await?,
+        EnrollmentTokenProblem::Unknown
+    );
     Ok(())
 }
 
@@ -360,6 +368,10 @@ pub async fn expired_token_is_rejected(repo: &dyn HostRepo) -> ContractResult {
         repo.consume_enrollment_token(&[3; 32], at(100)).await,
         Err(StoreError::NotFound),
         "a token expires at expires_at"
+    );
+    assert_eq!(
+        repo.enrollment_token_problem(&[3; 32], at(100)).await?,
+        EnrollmentTokenProblem::Expired
     );
     assert_eq!(
         repo.consume_enrollment_token(&[4; 32], at(100)).await?,
