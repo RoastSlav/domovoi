@@ -43,6 +43,8 @@ export function incident(overrides: Partial<IncidentSummary> = {}): IncidentSumm
     last_firing_at: T0,
     occurrences: 1,
     first_scan: false,
+    confirm_runs_seen: 0,
+    confirm_runs_needed: 2,
     ...overrides,
   };
 }

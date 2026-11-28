@@ -130,17 +130,7 @@ export function incidentGroupOf(incident: Pick<IncidentSummary, "status" | "verd
   return incident.verdict === "EXPECTED" ? "expected" : "needs_action";
 }
 
-/**
- * The one pill that says where an incident stands: its status, except that an open incident
- * shows what triage concluded, once it has.
- */
-export function incidentStateMeta(
-  incident: Pick<IncidentSummary, "status" | "verdict">,
-): StatusMeta {
-  return incident.status === "open" && incident.verdict
-    ? verdictMeta(incident.verdict)
-    : incidentStatusMeta(incident.status);
-}
+export { incidentStateMeta } from "./respondVocab";
 
 /** How an action's status is shown. */
 export function actionStatusMeta(status: string): StatusMeta {

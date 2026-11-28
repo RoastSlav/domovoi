@@ -89,6 +89,25 @@ test("incident_list_is_cards_on_a_narrow_screen", async () => {
   );
 });
 
+test("a_pending_incident_says_it_is_confirming_and_how_far_along", async () => {
+  stubMedia(true);
+  routeByGroup({
+    pending: [
+      incident({
+        id: "p",
+        title: "Pending one",
+        status: "pending",
+        confirm_runs_seen: 1,
+        confirm_runs_needed: 2,
+      }),
+    ],
+  });
+  renderAt("/incidents", "/incidents", <IncidentListPage />);
+
+  const pending = await screen.findByRole("table", { name: "Pending" });
+  expect(within(pending).getByText("Confirming, 1 of 2 runs")).toBeVisible();
+});
+
 test("incident_list_groups_by_what_each_incident_asks", async () => {
   routeByGroup({
     needs_action: [incident({ id: "a", title: "Broken one" })],
