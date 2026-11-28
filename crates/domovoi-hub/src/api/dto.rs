@@ -52,6 +52,20 @@ pub struct IncidentSummary {
     /// True when it was found on its host's first scan, so it is listed on the host's review
     /// page until a person decides whether it is a problem.
     pub first_scan: bool,
+    /// While `pending`: how many failing runs in a row it has seen. Zero otherwise.
+    pub confirm_runs_seen: u8,
+    /// How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
+    /// `pending` incident is still waiting for them.
+    pub confirm_runs_needed: u8,
+}
+
+impl IncidentSummary {
+    /// The same summary, naming the configured number of runs that confirm an incident.
+    #[must_use]
+    pub fn with_confirm_runs(mut self, needed: u8) -> Self {
+        self.confirm_runs_needed = needed;
+        self
+    }
 }
 
 impl From<&Incident> for IncidentSummary {
@@ -75,6 +89,12 @@ impl From<&Incident> for IncidentSummary {
             resolved_at: i.resolved_at().map(|t| t.to_string()),
             occurrences: i.occurrences(),
             first_scan: i.first_scan(),
+            confirm_runs_seen: if i.status() == domovoi_core::IncidentStatus::Pending {
+                i.firing_streak()
+            } else {
+                0
+            },
+            confirm_runs_needed: domovoi_core::IncidentPolicy::default().confirm_runs,
         }
     }
 }

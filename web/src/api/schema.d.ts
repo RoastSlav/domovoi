@@ -3839,6 +3839,17 @@ export interface components {
             /** @description What was checked, for example `disk.usage`. */
             check: string;
             /**
+             * Format: int32
+             * @description How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
+             *     `pending` incident is still waiting for them.
+             */
+            confirm_runs_needed: number;
+            /**
+             * Format: int32
+             * @description While `pending`: how many failing runs in a row it has seen. Zero otherwise.
+             */
+            confirm_runs_seen: number;
+            /**
              * @description True when it was found on its host's first scan, so it is listed on the host's review
              *     page until a person decides whether it is a problem.
              */

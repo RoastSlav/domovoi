@@ -4010,6 +4010,18 @@ expression: spec
             "description": "What was checked, for example `disk.usage`.",
             "type": "string"
           },
+          "confirm_runs_needed": {
+            "description": "How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a\n`pending` incident is still waiting for them.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirm_runs_seen": {
+            "description": "While `pending`: how many failing runs in a row it has seen. Zero otherwise.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "first_scan": {
             "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem.",
             "type": "boolean"
@@ -4087,7 +4099,9 @@ expression: spec
           "opened_at",
           "last_firing_at",
           "occurrences",
-          "first_scan"
+          "first_scan",
+          "confirm_runs_seen",
+          "confirm_runs_needed"
         ],
         "type": "object"
       },

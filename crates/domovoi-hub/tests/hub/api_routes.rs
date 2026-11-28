@@ -83,6 +83,39 @@ async fn incident_list_pagination_and_filters() {
 }
 
 #[tokio::test]
+async fn a_pending_incident_says_how_many_runs_it_has_and_needs() {
+    use domovoi_core::{IncidentEvent, IncidentPolicy, Severity, SignalClass, apply};
+    use domovoi_testkit::build::{T0, incident};
+
+    let a = api().await;
+    let login = a.admin().await;
+    let mut pending = incident(a.nas.id, "net.link", Some("eth0")).unwrap();
+    let firing = IncidentEvent::Firing {
+        severity: Severity::Warning,
+        class: SignalClass::Normal,
+        observed_at: T0,
+        value: None,
+    };
+    apply(&mut pending, firing, &IncidentPolicy::default(), T0).unwrap();
+    IncidentRepo::insert(&*a.store, &pending).await.unwrap();
+
+    let page = incidents_page(&a, &login, "?status=pending").await;
+    let item = &page["items"][0];
+    assert_eq!(item["status"], "pending");
+    assert_eq!(item["confirm_runs_seen"], 1);
+    assert_eq!(item["confirm_runs_needed"], 2);
+    let detail = a
+        .get(&format!("/api/v1/incidents/{}", pending.id()), &login)
+        .await;
+    assert_eq!(detail.body["incident"]["confirm_runs_seen"], 1);
+    assert_eq!(detail.body["incident"]["confirm_runs_needed"], 2);
+
+    // An open incident is past confirming: no runs counted.
+    let open = a.get("/api/v1/incidents?status=open", &login).await;
+    assert_eq!(open.body["items"][0]["confirm_runs_seen"], 0);
+}
+
+#[tokio::test]
 async fn incident_detail_ack_and_mute() {
     let a = api().await;
     let login = a.admin().await;

@@ -13417,12 +13417,26 @@
           "opened_at",
           "last_firing_at",
           "occurrences",
-          "first_scan"
+          "first_scan",
+          "confirm_runs_seen",
+          "confirm_runs_needed"
         ],
         "properties": {
           "check": {
             "type": "string",
             "description": "What was checked, for example `disk.usage`."
+          },
+          "confirm_runs_needed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a\n`pending` incident is still waiting for them.",
+            "minimum": 0
+          },
+          "confirm_runs_seen": {
+            "type": "integer",
+            "format": "int32",
+            "description": "While `pending`: how many failing runs in a row it has seen. Zero otherwise.",
+            "minimum": 0
           },
           "first_scan": {
             "type": "boolean",
