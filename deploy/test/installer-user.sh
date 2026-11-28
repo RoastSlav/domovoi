@@ -798,6 +798,24 @@ rm -f "$cdata/hub.db"
 schema_run 0.0.10 v0.1.0 1 0 >"$work/schema.out"
 check "a machine with no hub database is not refused" sh -c "! grep -q '|schema|' '$work/schema.out'"
 
+# The failed state of every unit goes with the uninstall, also for a unit whose file is gone
+# (a failed oneshot such as the helper self-test would stay "not-found failed"). The function is
+# cut out of install.sh and run against a stub systemctl, so no root or systemd is needed.
+urf_dir="$work/urf"
+mkdir -p "$urf_dir"
+cat >"$urf_dir/systemctl" <<STUB
+#!/bin/sh
+echo "\$*" >>"$urf_dir/systemctl.log"
+STUB
+chmod 0755 "$urf_dir/systemctl"
+awk '/^un_units=/ { print } /^un_reset_failed\(\) \{/ { on = 1 } on { print } on && /^}/ { exit }' "$installer" >"$urf_dir/fn.sh"
+: >"$urf_dir/systemctl.log"
+PATH="$urf_dir:$PATH" have_systemd=1 sh -c '. "$1" && un_reset_failed' sh "$urf_dir/fn.sh" >/dev/null 2>&1 || true
+check "uninstall clears the failed state of the self-test unit even when its file is gone" \
+    grep -Fx "reset-failed domovoi-helper-selftest.service" "$urf_dir/systemctl.log"
+check "uninstall clears the failed instances of the unit templates" \
+    grep -Fx "reset-failed domovoi-skill-runner@*.service" "$urf_dir/systemctl.log"
+
 # --uninstall: the flags, the plan, the refusals. Nothing here changes the machine: the plan is a
 # dry run, and the arguments that are refused are refused before anything is looked at.
 run --help

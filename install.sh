@@ -1723,13 +1723,21 @@ un_remove_units() {
             warn "systemctl daemon-reload failed"
             un_errors=$((un_errors + 1))
         fi
-        while IFS= read -r ur_unit; do
-            case "$ur_unit" in
-            *@.service) continue ;;
-            esac
-            systemctl reset-failed "$ur_unit" >/dev/null 2>&1 || true
-        done <"$tmp/un-units"
     fi
+    un_reset_failed
+}
+
+# Clears the failed state of every unit Domovoi installs, also when its file is already gone and
+# the instances of its templates: a oneshot that failed (the helper self-test) otherwise stays
+# "not-found failed" after the purge and the agent's unit.failed check raises an incident for it.
+un_reset_failed() {
+    [ "$have_systemd" -eq 1 ] || return 0
+    for urf_unit in $un_units; do
+        case "$urf_unit" in
+        *@.service) systemctl reset-failed "${urf_unit%.service}*.service" >/dev/null 2>&1 || true ;;
+        *) systemctl reset-failed "$urf_unit" >/dev/null 2>&1 || true ;;
+        esac
+    done
 }
 
 # Removes the binary and the examples directory.
