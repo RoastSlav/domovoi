@@ -69,6 +69,37 @@ async fn disk_free_fires_warning_and_critical_per_mount_and_skips_pseudo_filesys
     assert_eq!(report.observations.len(), 2);
 }
 
+/// What a WSL host shows: full read-only images, and the Windows drive mounted twice.
+fn disk_odd() -> DiskFree {
+    DiskFree::new(Arc::new(FakeStats(BTreeMap::from([
+        ("/", (100, 50)),
+        ("/mnt/wsl/cli-tools", (1, 0)),
+        ("/usr/src/linux-headers", (1, 0)),
+        ("/mnt/c", (1900, 182)),
+        ("/usr/lib/wsl/drivers", (1900, 182)),
+        ("/bulk", (1900, 182)),
+    ]))))
+    .unwrap()
+}
+
+fn targets(report: &domovoi_checks::framework::CheckReport) -> Vec<&str> {
+    report
+        .observations
+        .iter()
+        .map(|o| o.target.as_ref().unwrap().as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn read_only_mounts_that_are_full_by_design_raise_nothing() {
+    let mut h = Harness::new("disk_odd").await;
+    let report = h.run(&disk_odd()).await;
+    let seen = targets(&report);
+    assert!(!seen.contains(&"/mnt/wsl/cli-tools"), "{seen:?}");
+    assert!(!seen.contains(&"/usr/src/linux-headers"), "{seen:?}");
+    assert!(seen.contains(&"/"), "{seen:?}");
+}
+
 #[tokio::test]
 async fn unknown_threshold_key_is_a_settings_error() {
     let mut h = Harness::new("healthy")

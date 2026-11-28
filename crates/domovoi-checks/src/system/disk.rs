@@ -1,8 +1,8 @@
 //! `disk.free`: free space per real filesystem.
 //!
-//! - **Source:** `/proc/self/mounts`, then `statvfs` per mount point. Pseudo and
-//!   read-only image filesystems ([`PSEUDO_FS`], `cgroup*`) are skipped, as are duplicate
-//!   mount points.
+//! - **Source:** `/proc/self/mounts`, then `statvfs` per mount point. Pseudo filesystems
+//!   ([`PSEUDO_FS`], `cgroup*`) and every mount made read-only (`ro`: ISO images, loop
+//!   mounts, snaps, immutable bind mounts) are skipped, as are duplicate mount points.
 //! - **Targets:** the mount point, such as `/srv`.
 //! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6), per-mount overrides
 //!   in `mounts.<mount point>` with the same keys, `ignore` (mount points to skip).
@@ -56,6 +56,8 @@ pub struct Mount {
     pub mount_point: String,
     /// The filesystem type.
     pub fstype: String,
+    /// Whether the mount options include `ro`: nothing can be written or freed there.
+    pub read_only: bool,
 }
 
 /// Size and free space of one filesystem.
@@ -152,6 +154,9 @@ pub fn parse_mounts(text: &str) -> Vec<Mount> {
                 device: unescape(fields.next()?),
                 mount_point: unescape(fields.next()?),
                 fstype: fields.next()?.to_owned(),
+                read_only: fields
+                    .next()
+                    .is_some_and(|options| options.split(',').any(|o| o == "ro")),
             })
         })
         .collect()
@@ -263,7 +268,7 @@ impl Check for DiskFree {
         let thresholds: Thresholds = ctx.settings.thresholds()?;
         let mounts = parse_mounts(&read(ctx.fs, "/proc/self/mounts").await?)
             .into_iter()
-            .filter(|mount| !is_pseudo(&mount.fstype))
+            .filter(|mount| !is_pseudo(&mount.fstype) && !mount.read_only)
             .collect();
         let mounts = distinct_filesystems(mounts);
         let now = ctx.clock.now();

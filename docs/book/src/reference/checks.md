@@ -46,7 +46,7 @@ Network probes (`probe.tcp`, `probe.http`, `probe.gateway`) are described at the
 
 ## `disk.free`
 
-Free space on every real filesystem. The check skips pseudo filesystems and read-only images: `autofs`, `binfmt_misc`, `bpf`, `cgroup*`, `configfs`, `debugfs`, `devpts`, `devtmpfs`, `efivarfs`, `fusectl`, `hugetlbfs`, `mqueue`, `nsfs`, `overlay`, `proc`, `pstore`, `ramfs`, `rpc_pipefs`, `securityfs`, `squashfs`, `sysfs`, `tmpfs` and `tracefs`. A filesystem is reported once, however many times it is mounted: bind mounts of the same device (the agent's own sandbox mounts `/etc`, `/usr` and others from the root disk) collapse into the one with the fewest path components, so the target of the root disk is `/`, not `/etc`. Targets that were named after a bind mount resolve on the next run.
+Free space on every real filesystem. The check skips pseudo filesystems and read-only images: `autofs`, `binfmt_misc`, `bpf`, `cgroup*`, `configfs`, `debugfs`, `devpts`, `devtmpfs`, `efivarfs`, `fusectl`, `hugetlbfs`, `mqueue`, `nsfs`, `overlay`, `proc`, `pstore`, `ramfs`, `rpc_pipefs`, `securityfs`, `squashfs`, `sysfs`, `tmpfs` and `tracefs`. A mount made read-only (`ro` in its mount options: an ISO image, a loop mount, a snap, an immutable bind mount) is skipped too, because nothing can be written or freed there. A filesystem is reported once, however many times it is mounted: bind mounts of the same device (the agent's own sandbox mounts `/etc`, `/usr` and others from the root disk) collapse into the one with the fewest path components, so the target of the root disk is `/`, not `/etc`. Targets that were named after a bind mount resolve on the next run.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
