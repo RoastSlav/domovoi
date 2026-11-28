@@ -104,18 +104,28 @@ async fn read_only_mounts_that_are_full_by_design_raise_nothing() {
 }
 
 #[tokio::test]
-async fn a_big_disk_with_plenty_free_does_not_fire_on_the_percentage_alone() {
+async fn a_big_disk_below_the_warning_percentage_fires_by_default() {
     let mut h = Harness::new("disk_odd").await;
+    let report = h.run(&disk_odd()).await;
+    assert_firing(&report, Some("/bulk"), Severity::Warning);
+    assert_firing(&report, Some("/mnt/c"), Severity::Warning);
+    assert_eq!(number(find(&report, Some("/bulk")), "free_gib"), 182.0);
+}
+
+#[tokio::test]
+async fn an_opt_in_floor_quiets_a_warning_but_never_a_critical() {
+    let mut h = Harness::new("disk_odd")
+        .await
+        .with_thresholds(serde_json::json!({ "floor_free_gib": 50 }));
     let report = h.run(&disk_odd()).await;
     assert_ok(&report, Some("/bulk"));
     assert_ok(&report, Some("/mnt/c"));
-    assert_eq!(number(find(&report, Some("/bulk")), "free_gib"), 182.0);
 
     let mut h = Harness::new("disk_odd")
         .await
-        .with_thresholds(serde_json::json!({ "floor_free_gib": 0 }));
+        .with_thresholds(serde_json::json!({ "floor_free_gib": 50, "critical_free_pct": 10.0 }));
     let report = h.run(&disk_odd()).await;
-    assert_firing(&report, Some("/bulk"), Severity::Warning);
+    assert_firing(&report, Some("/bulk"), Severity::Critical);
 
     let mut h = Harness::new("disk_odd")
         .await

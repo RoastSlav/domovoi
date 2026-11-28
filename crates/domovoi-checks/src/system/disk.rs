@@ -8,8 +8,8 @@
 //!   space as one already reported.
 //! - **Targets:** the mount point, such as `/srv`.
 //! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6) and `floor_free_gib`
-//!   (50: a filesystem with at least this much free never fires, whatever its percentage;
-//!   0 turns the floor off), per-mount overrides in `mounts.<mount point>` with the same
+//!   (0, off: when set, a filesystem with at least this much free does not warn whatever its
+//!   percentage, but never hides a critical), per-mount overrides in `mounts.<mount point>` with the same
 //!   keys, `ignore` (mount points to skip).
 //! - **Evidence:** `free_pct`, `free_gib`, `total_gib`, `fstype`, `device`.
 //! - **Facts:** `disk.<mount>.free_gib` (GiB).
@@ -249,7 +249,7 @@ impl Default for Thresholds {
         Self {
             warning_free_pct: 15.0,
             critical_free_pct: 6.0,
-            floor_free_gib: 50.0,
+            floor_free_gib: 0.0,
             mounts: BTreeMap::new(),
             ignore: Vec::new(),
         }
@@ -343,7 +343,8 @@ impl Check for DiskFree {
                 .warning_free_pct
                 .unwrap_or(thresholds.warning_free_pct);
             let floor = limits.floor_free_gib.unwrap_or(thresholds.floor_free_gib);
-            let plenty = floor > 0.0 && free_gib >= floor;
+            // The floor only quiets a warning: a disk under the critical percentage always fires.
+            let plenty = floor > 0.0 && free_gib >= floor && free_pct >= critical;
             let observation = if plenty {
                 Observation::ok(
                     Some(target),

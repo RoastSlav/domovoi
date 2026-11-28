@@ -54,7 +54,7 @@ Free space on every real filesystem. The check skips pseudo filesystems and read
 | --- | --- | --- |
 | `warning_free_pct` | 15 | Warning below this share of free space |
 | `critical_free_pct` | 6 | Critical below this share |
-| `floor_free_gib` | 50 | A filesystem with at least this much free space never fires, whatever its percentage (a 2 TB disk at 9% free has 180 GiB left); 0 turns the floor off |
+| `floor_free_gib` | 0 (off) | Opt-in: a filesystem with at least this much free space does not warn, whatever its percentage (a 2 TB disk at 9% free has 180 GiB left). It never hides a critical: a disk under `critical_free_pct` always fires |
 | `mounts.<mount point>` | none | Per-mount `warning_free_pct`, `critical_free_pct` and `floor_free_gib` |
 | `ignore` | `[]` | Mount points to skip |
 
