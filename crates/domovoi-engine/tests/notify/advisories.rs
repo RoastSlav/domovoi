@@ -133,6 +133,28 @@ fn stale_image_over_180_days() {
 }
 
 #[test]
+fn spool_drops_raise_an_advisory_with_the_dropped_count() {
+    let host = HostId::new();
+    let mut input = Input::new();
+    input.facts = vec![fact(host, "spool.dropped", FactValue::Number(42.0))];
+    let changes = input.run(&[], ts(NOW));
+    assert_eq!(kinds(&changes), [AdvisoryKind::SpoolDropped]);
+    assert_eq!(changes.upserts[0].host, Some(host));
+    assert!(changes.upserts[0].title.contains("42 signals"));
+
+    // A larger count updates the same advisory instead of adding a second one.
+    let open = changes.upserts;
+    input.facts = vec![fact(host, "spool.dropped", FactValue::Number(50.0))];
+    let again = input.run(&open, ts(NOW));
+    assert_eq!(again.upserts.len(), 1);
+    assert_eq!(again.upserts[0].id, open[0].id);
+    assert!(again.upserts[0].title.contains("50 signals"));
+
+    input.facts = vec![fact(host, "spool.dropped", FactValue::Number(0.0))];
+    assert!(input.run(&[], ts(NOW)).upserts.is_empty());
+}
+
+#[test]
 fn stack_without_source() {
     let host = HostId::new();
     let mut input = Input::new();

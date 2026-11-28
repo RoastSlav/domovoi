@@ -46,6 +46,11 @@ pub enum AdvisoryKind {
     /// An agent that lost its local state started over and its listeners were accepted as
     /// known conditions again; a person should look at what was accepted.
     HostRebaselined,
+    /// A webhook refused requests with 429 because its rate limit was spent, so senders that
+    /// do not retry lost those alerts.
+    WebhookRateLimited,
+    /// An agent's spool was full while the hub was unreachable and it dropped signals.
+    SpoolDropped,
 }
 
 /// One hygiene finding.

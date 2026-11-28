@@ -245,6 +245,12 @@ impl Schedulers {
             open.iter()
                 .find(|advisory| advisory.id == *id)
                 .is_none_or(|advisory| {
+                    // Raised by the webhook handler, whose `created_at` is the last refusal:
+                    // it resolves once the hook has been quiet for a day.
+                    if advisory.kind == AdvisoryKind::WebhookRateLimited {
+                        return now.duration_since(advisory.created_at)
+                            > crate::ingest::RATE_LIMIT_QUIET_AFTER;
+                    }
                     !matches!(
                         advisory.kind,
                         AdvisoryKind::TriageDegraded

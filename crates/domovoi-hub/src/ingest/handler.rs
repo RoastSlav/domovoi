@@ -98,6 +98,7 @@ pub(super) async fn receive(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take(now);
     if !allowed {
+        state.note_rate_limited(&name).await;
         return refuse(
             &state,
             &name,

@@ -16,6 +16,8 @@ use sha2::{Digest, Sha256};
 
 /// How long heartbeat pings may fail before it is an advisory.
 pub const HEARTBEAT_GRACE: SignedDuration = SignedDuration::from_mins(10);
+/// The fact an agent reports with how many signals its full spool has dropped.
+pub const SPOOL_DROPPED_FACT: &str = "spool.dropped";
 /// Images older than this many days are stale.
 pub const STALE_IMAGE_DAYS: f64 = 180.0;
 
@@ -173,6 +175,24 @@ fn wanted(inputs: &AdvisoryInputs<'_>, now: Timestamp) -> Vec<Wanted> {
         });
     }
     for fact in inputs.facts {
+        if fact.key == SPOOL_DROPPED_FACT
+            && let Some(dropped) = number(fact).filter(|n| *n >= 1.0)
+        {
+            let dropped = dropped.round();
+            out.push(Wanted {
+                kind: AdvisoryKind::SpoolDropped,
+                host: Some(fact.host),
+                subject: String::new(),
+                title: format!(
+                    "An agent dropped {dropped:.0} signals while the hub was unreachable"
+                ),
+                detail: format!(
+                    "Its local queue filled up during an outage and {dropped:.0} signals were \
+                     discarded, oldest and least important first. Findings from that time may \
+                     be missing; check what happened on this host during the outage."
+                ),
+            });
+        }
         if let Some(name) = fact
             .key
             .strip_prefix("container.")

@@ -411,7 +411,8 @@ impl HubRuntime {
                 hosts: store.clone(),
                 sink: first_run::for_webhooks(&manager, &store, &clock),
             },
-        );
+        )
+        .with_advisories(store.clone());
         let app = crate::router::router(api.clone(), Some(ingest));
         let delivery_gateways = gateways.clone();
         let gateways = adapters::gateway_sinks(

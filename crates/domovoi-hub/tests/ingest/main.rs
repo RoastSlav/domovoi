@@ -46,7 +46,7 @@ impl Harness {
             sink: sink.clone(),
         };
         let webhooks = BTreeMap::from([("alerts".to_owned(), config)]);
-        let router = router(IngestState::new(webhooks, deps));
+        let router = router(IngestState::new(webhooks, deps).with_advisories(hosts.clone()));
         Self {
             router,
             clock,
@@ -157,6 +157,26 @@ async fn rate_limit_returns_429() {
     );
     harness.clock.advance(SignedDuration::from_secs(1));
     assert_eq!(harness.hmac(BODY).await.status(), StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn refused_requests_raise_an_advisory_with_the_count() {
+    use domovoi_core::AdvisoryKind;
+    use domovoi_core::ports::AdvisoryRepo;
+
+    let harness = Harness::new(WebhookAuth::Hmac);
+    for _ in 0..60 {
+        harness.hmac(BODY).await;
+    }
+    assert!(harness.hosts.list_open().await.unwrap().is_empty());
+    assert_eq!(
+        harness.hmac(BODY).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    let open = harness.hosts.list_open().await.unwrap();
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert_eq!(open[0].kind, AdvisoryKind::WebhookRateLimited);
+    assert!(open[0].title.contains("alerts") && open[0].title.contains("refused 1 requests"));
 }
 
 #[tokio::test]
