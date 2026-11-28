@@ -380,6 +380,22 @@ pub struct AvailabilityEntry {
 }
 
 impl AvailabilityEntry {
+    /// A short owner-facing sentence about this row. A package action the agent does not
+    /// offer is optional, not broken: it turns on when the owner trusts a signing key.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        if self.state == Availability::NotInstalled
+            && self.contract.as_str().starts_with("agent.package.")
+        {
+            return "optional, and nothing is wrong: this host installs packages only after you \
+                    add the signer's key under [[packages.trusted_keys]] in its agent.toml and \
+                    set `allow_install = true` under [packages], then restart the agent (the \
+                    hub cannot add keys for you)"
+                .to_owned();
+        }
+        self.state.describe()
+    }
+
     /// The row of `contract` as one host sees it, with the host's own status labels.
     #[must_use]
     pub fn new(

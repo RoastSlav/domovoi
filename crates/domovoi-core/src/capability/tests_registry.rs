@@ -430,3 +430,28 @@ fn group_names_in_reason_texts_are_known_helper_groups() {
     }
     assert!(checked >= 2, "the scan found only {checked} group names");
 }
+
+#[test]
+fn a_package_action_that_is_off_reads_as_optional_with_the_way_to_turn_it_on() {
+    use super::availability::AvailabilityEntry;
+    let contracts = super::package::package_contracts();
+    let install = contracts
+        .iter()
+        .find(|c| c.id.as_str() == "agent.package.install")
+        .expect("the install contract exists");
+    let entry = AvailabilityEntry::new(
+        install,
+        Availability::NotInstalled,
+        CatalogueState::Complete {
+            hash: String::new(),
+        },
+        false,
+        false,
+        true,
+        false,
+    );
+    let text = entry.describe();
+    assert!(text.contains("optional"), "{text}");
+    assert!(text.contains("trusted_keys"), "{text}");
+    assert!(!text.contains("does not implement"), "{text}");
+}
