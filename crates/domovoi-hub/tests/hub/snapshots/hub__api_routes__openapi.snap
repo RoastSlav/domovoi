@@ -6296,6 +6296,16 @@ expression: spec
           "ready": {
             "description": "True when no check failed.",
             "type": "boolean"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For each failing check, one sentence that says what is wrong; left out when ready.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "required": [
@@ -7021,6 +7031,13 @@ expression: spec
           "applied": {
             "description": "Whether the hub restarted with the change.",
             "type": "boolean"
+          },
+          "note": {
+            "description": "Set when the hub is restarting with the change: the restart can still report a\nproblem (a chat token it cannot use), which shows under `last_apply` in the\nsettings and in Advisories, not in this answer.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "revision": {
             "description": "The new revision.",

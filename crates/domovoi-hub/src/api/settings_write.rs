@@ -35,6 +35,9 @@ pub struct SettingsPatch {
     pub password: Option<String>,
 }
 
+/// What a person who just saved a change is told about the restart that follows.
+const APPLY_PENDING_NOTE: &str = "Saved. The hub is restarting with the change and has not finished: read the result under Settings (last apply) and in Advisories, where a problem such as a chat token it cannot use is reported.";
+
 /// A saved change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SavedDto {
@@ -42,6 +45,11 @@ pub struct SavedDto {
     pub revision: u64,
     /// Whether the hub restarted with the change.
     pub applied: bool,
+    /// Set when the hub is restarting with the change: the restart can still report a
+    /// problem (a chat token it cannot use), which shows under `last_apply` in the
+    /// settings and in Advisories, not in this answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Candidate values for a connection test; nothing is saved.
@@ -192,6 +200,7 @@ pub(super) async fn update(
     Ok(Json(SavedDto {
         revision: saved.revision,
         applied: saved.applied,
+        note: saved.applied.then(|| APPLY_PENDING_NOTE.to_owned()),
     }))
 }
 

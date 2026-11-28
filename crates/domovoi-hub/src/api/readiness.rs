@@ -31,6 +31,29 @@ pub struct ReadyzBody {
     pub ready: bool,
     /// The names of the checks that failed, in a fixed order; empty when ready.
     pub failing: Vec<String>,
+    /// For each failing check, one sentence that says what is wrong; left out when ready.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reasons: std::collections::BTreeMap<String, String>,
+}
+
+/// The hubs that answered not-ready last time, so the first ready answer after that logs
+/// that the hub recovered. Keyed by the store handle's address, one per running hub.
+static WAS_NOT_READY: std::sync::Mutex<std::collections::BTreeSet<usize>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Logs one INFO line when a hub that was not ready is ready again.
+fn note_readiness(state: &ApiState, ready: bool) {
+    let key = std::sync::Arc::as_ptr(&state.deps.store_health).cast::<()>() as usize;
+    let Ok(mut set) = WAS_NOT_READY.lock() else {
+        return;
+    };
+    if ready {
+        if set.remove(&key) {
+            tracing::info!("readiness: the hub is ready again; every check passes");
+        }
+    } else {
+        set.insert(key);
+    }
 }
 
 /// Readiness: 200 when the hub can do its job, 503 naming what it cannot.
@@ -43,6 +66,7 @@ pub struct ReadyzBody {
 )]
 pub(super) async fn readyz(State(state): State<ApiState>) -> impl IntoResponse {
     let (body, reasons) = check(&state).await;
+    note_readiness(&state, body.ready);
     let status = if body.ready {
         StatusCode::OK
     } else {
@@ -95,10 +119,16 @@ async fn check(state: &ApiState) -> (ReadyzBody, Vec<&'static str>) {
         reasons.push("incident_manager: the incident manager is not running");
         failing.push(INCIDENT_MANAGER.to_owned());
     }
+    let by_check = reasons
+        .iter()
+        .filter_map(|line| line.split_once(": "))
+        .map(|(name, why)| (name.to_owned(), why.to_owned()))
+        .collect();
     (
         ReadyzBody {
             ready: failing.is_empty(),
             failing,
+            reasons: by_check,
         },
         reasons,
     )

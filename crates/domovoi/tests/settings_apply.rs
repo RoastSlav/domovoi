@@ -348,6 +348,12 @@ mod tests {
         let (status, body) = hub.save(webhook, true).await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["applied"], true);
+        assert!(
+            body["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("last apply")),
+            "the answer says the restart has not reported yet: {body}"
+        );
         wait_restarted(&hub.client, &hub.base).await;
 
         let hook = hub

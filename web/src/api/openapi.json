@@ -15411,6 +15411,16 @@
           "ready": {
             "type": "boolean",
             "description": "True when no check failed."
+          },
+          "reasons": {
+            "type": "object",
+            "description": "For each failing check, one sentence that says what is wrong; left out when ready.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -16136,6 +16146,13 @@
           "applied": {
             "type": "boolean",
             "description": "Whether the hub restarted with the change."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the hub is restarting with the change: the restart can still report a\nproblem (a chat token it cannot use), which shows under `last_apply` in the\nsettings and in Advisories, not in this answer."
           },
           "revision": {
             "type": "integer",

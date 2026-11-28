@@ -199,7 +199,7 @@ The body:
 - A secret takes `{ "keep": true }`, `{ "set": "…" }` or `{ "clear": true }`. No response ever contains a secret.
 - The password is needed when the change touches `discord.allowed_user_ids`, `web.trusted_proxies`, `webhooks` or any secret. Wrong passwords count against the login limit.
 - Answers:
-  - `200 { revision, applied }`.
+  - `200 { revision, applied, note? }`; `note` is present when the hub is restarting with the change, and says the restart reports its result under `last_apply` and in Advisories.
   - `400` with error `invalid` and an `issues` list of `{ path, message, severity }`.
   - `403` when the password is missing or wrong.
   - `409` for a stale revision, or a field set in `hub.toml` or the environment.
@@ -342,7 +342,7 @@ Incident lists, an incident and the overview each return `as_of_seq`, the journa
 ## Health and metrics
 
 - `GET /healthz` answers `ok` and needs no login: the process is serving requests.
-- `GET /readyz` answers whether the hub can do its job: the store takes a write, every migration is applied, and the incident manager is running. It needs no login, and reveals nothing but check names.
+- `GET /readyz` answers whether the hub can do its job: the store takes a write, every migration is applied, and the incident manager is running. It needs no login, and reveals nothing but check names and fixed sentences.
 
   ```json
   {"ready": true, "failing": []}
@@ -351,10 +351,12 @@ Incident lists, an incident and the overview each return `as_of_seq`, the journa
   When something is wrong it answers `503` and names only the checks that failed, in a fixed order: `store_writable`, `migrations`, `incident_manager`. Every check runs even after an earlier one fails.
 
   ```json
-  {"ready": false, "failing": ["store_writable", "incident_manager"]}
+  {"ready": false, "failing": ["store_writable"], "reasons": {"store_writable": "the hub cannot write to its database (the disk is full or read-only)"}}
   ```
 
-  `store_writable` is a real write: the hub commits one page to its database, so a full disk or a read-only data directory fails it. The 503 answer also carries an `X-Domovoi-Not-Ready` header with one fixed sentence per failing check, for example `store_writable: the hub cannot write to its database (the disk is full or read-only)`. The sentence never repeats the error's own text. While the database cannot be written, every change answers `503` with the code `store_unwritable` and a message saying the disk is probably full and what to do (a login with the right password included: it is not counted as a failed login), and the log has one ERROR line a minute with the cause and the remedy.
+  `reasons` holds one fixed sentence per failing check and is left out when the hub is ready. When a hub that was not ready becomes ready again, the log gets one INFO line, `readiness: the hub is ready again`.
+
+  `store_writable` is a real write: the hub commits one page to its database, so a full disk or a read-only data directory fails it. The 503 answer also carries the same sentences in an `X-Domovoi-Not-Ready` header. The sentence never repeats the error's own text. While the database cannot be written, every change answers `503` with the code `store_unwritable` and a message saying the disk is probably full and what to do (a login with the right password included: it is not counted as a failed login), and the log has one ERROR line a minute with the cause and the remedy.
 
   Use `/readyz` to gate traffic and `/healthz` to decide whether to restart the process. Details of a failure go to the hub's log, never to the response.
 - `GET /metrics` serves Prometheus text to a logged-in session, or to a request carrying `Authorization: Bearer <token>` when `[metrics] token` is set. Without either it answers `401` with no metrics text. See the [CLI reference](cli.md#metrics) for a scrape configuration.

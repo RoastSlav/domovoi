@@ -133,12 +133,73 @@ async fn readyz_says_in_a_sentence_that_the_database_cannot_be_written() {
     );
     // The sentence is fixed text; the error's own words stay in the log.
     assert!(!why.contains("database or disk is full"), "{why}");
-    assert!(!reply.text.contains("full"), "{}", reply.text);
+    assert!(
+        !reply.text.contains("database or disk is full"),
+        "the error's own words stay out of the body: {}",
+        reply.text
+    );
     let line = logs.lines_with("the hub cannot write to its database; every change");
     assert_eq!(line.len(), 1, "{}", logs.text());
     assert!(
         line[0].contains("cause=\"database or disk is full\""),
         "{}",
         line[0]
+    );
+}
+
+/// A store that is unwritable until a test lets it recover.
+struct Flaky(std::sync::atomic::AtomicBool);
+
+#[async_trait]
+impl StoreHealth for Flaky {
+    async fn writable(&self) -> Result<(), StoreError> {
+        if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(StoreError::Unwritable("no space left".to_owned()))
+        }
+    }
+
+    async fn migrations_current(&self) -> Result<bool, StoreError> {
+        Ok(true)
+    }
+}
+
+#[tokio::test]
+async fn readyz_gives_a_sentence_per_failing_check_and_logs_once_when_it_recovers() {
+    let (logs, _guard) = domovoi_testkit::log_capture::LogCapture::start();
+    let a = api().await;
+    let store = Arc::new(Flaky(std::sync::atomic::AtomicBool::new(false)));
+    let app = a.with_store_health(store.clone());
+
+    let down = a
+        .send_to(app.clone(), Method::GET, "/readyz", None, None)
+        .await;
+    assert_eq!(
+        down.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        down.text
+    );
+    assert_eq!(
+        down.body["reasons"]["store_writable"],
+        "the hub cannot write to its database (the disk is full or read-only)",
+        "{}",
+        down.text
+    );
+    assert!(logs.lines_with("the hub is ready again").is_empty());
+
+    store.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    let up = a
+        .send_to(app.clone(), Method::GET, "/readyz", None, None)
+        .await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.text);
+    assert_eq!(up.body, json!({ "ready": true, "failing": [] }));
+    a.send_to(app, Method::GET, "/readyz", None, None).await;
+    assert_eq!(
+        logs.lines_with("the hub is ready again").len(),
+        1,
+        "{}",
+        logs.text()
     );
 }
