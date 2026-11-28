@@ -574,7 +574,7 @@ efns="$work/enroll-functions.sh"
 for fn in say log_line say_always err warn fail_with fail show_file show_file_err ns env_get \
     local_web_url probe_ready redact_tokens wait_ready check_url read_secret_file default_host_name \
     resolve_enroll_name resolve_enroll scrub_token agent_hint wait_agent_link enroll_and_start_agent \
-    both_make_token check_schema_reset ver_cmp agent_state_dir journal_exists ensure_agent_journal heal_agent_journal manifest_add rollback_disarm; do
+    both_make_token check_schema_reset ver_cmp agent_state_dir journal_exists ensure_agent_journal heal_agent_journal manifest_add rollback_disarm agent_next_steps; do
     if grep -q "^$fn() {.*}\$" "$installer"; then
         grep "^$fn() {.*}\$" "$installer" >>"$efns"
     else
@@ -583,7 +583,7 @@ for fn in say log_line say_always err warn fail_with fail show_file show_file_er
 done
 # record_next has a line that starts with a closing brace, so it is stubbed rather than extracted.
 printf '%s\n' 'record_next() { :; }' >>"$efns"
-check "the enrollment functions were extracted" test "$(grep -c '^[a-z_]*() {' "$efns")" -eq 34
+check "the enrollment functions were extracted" test "$(grep -c '^[a-z_]*() {' "$efns")" -eq 35
 elog="$work/elog"
 jdir="$work/agent-state"
 mkdir -p "$elog" "$work/et" "$work/estub"
@@ -714,6 +714,20 @@ keep_journal=1
 check "a re-run with a journal changes nothing" erun "heal_agent_journal; test \"\$ej_created\" = 0"
 check "a re-run with a journal neither inits nor restarts" sh -c "! grep -q 'journal init\|restart' '$elog/argv.log'"
 keep_journal=
+# The closing steps of an agent install that did not enroll.
+rm -f "$elog"/*
+check "a second run before enrolling says to run the Add host command here" \
+    erun "rm -f \"\$agent_toml\"; upgrade=1; layout=fresh; agent_next_steps"
+check "it names the Add host command on this machine" grep -q "Run the Add host command from the hub's web UI on this machine" "$work/e.out"
+check "it does not suggest a restart of an agent that was never enrolled" sh -c "! grep -q 'systemctl restart domovoi-agent' '$work/e.out'"
+check "it ends with the journal and the enable step" sh -c "grep -q 'agent journal init' '$work/e.out' && grep -q 'sudo systemctl enable --now domovoi-agent' '$work/e.out'"
+check "an agent enrolled before is told to restart" \
+    erun "upgrade=1; layout=fresh; agent_next_steps"
+check "the restart sentence is printed for it" grep -q "systemctl restart domovoi-agent" "$work/e.out"
+check "the Add host sentence is not printed for it" sh -c "! grep -q 'Add host' '$work/e.out'"
+check "a first install says to run the Add host command here" \
+    erun "rm -f \"\$agent_toml\"; upgrade=0; layout=fresh; agent_next_steps"
+check "a first install names the Add host command on this machine" grep -q "Run the Add host command from the hub's web UI on this machine" "$work/e.out"
 # Waiting for the link.
 rm -f "$elog"/*
 e_rc=0

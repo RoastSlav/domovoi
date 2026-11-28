@@ -3041,6 +3041,32 @@ hub_started_summary() {
         ns "$bin agent status"
     fi
 }
+# The closing steps of an agent install that did not enroll the agent. An agent that was
+# enrolled before only needs a restart onto the new binary; one that never was (a first install,
+# or a second run of the installer before the Add host command was run) is enrolled by the
+# person, on this machine, with the command the hub's web UI shows.
+agent_next_steps() {
+    if [ "$upgrade" -eq 1 ] && [ -e "$agent_toml" ]; then
+        ns "systemctl restart domovoi-agent    # runs the new binary; config and data are kept"
+        return 0
+    fi
+    say_always "  1. Run the Add host command from the hub's web UI on this machine (Hosts, then Add host),"
+    record_next "Run the Add host command from the hub's web UI on this machine (Hosts, then Add host), with sudo."
+    if [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
+        say_always "     with sudo: the files it writes are handed to the domovoi-agent account automatically."
+    else
+        say_always "     with sudo."
+    fi
+    say_always "  2. sudo $bin agent journal init"
+    say_always "  3. sudo systemctl enable --now domovoi-agent"
+    record_next "sudo $bin agent journal init"
+    record_next "sudo systemctl enable --now domovoi-agent"
+    if [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
+        say_always ""
+        say_always "The helper and skill runner sockets are running. After a runner failure, clear it with:"
+        say_always "  systemctl reset-failed 'domovoi-skill-runner@*'"
+    fi
+}
 # The summary of an agent that was enrolled and is connected.
 agent_started_summary() {
     say_always "The agent is enrolled as host $enrolled_host and connected to $enroll_hub."
@@ -3508,6 +3534,8 @@ elif [ "$role" = "both" ] && [ "$upgrade" -eq 1 ]; then
     else
         ns "systemctl restart domovoi-agent"
     fi
+elif [ "$role" = "agent" ]; then
+    agent_next_steps
 elif [ "$upgrade" -eq 1 ]; then
     ns "systemctl restart domovoi-$role    # runs the new binary; config and data are kept"
 elif [ "$hub_part" -eq 1 ]; then
@@ -3523,23 +3551,5 @@ elif [ "$hub_part" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         say_always "The admin account (user name: admin) exists already, so there is no setup link."
     fi
-elif [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
-    say_always "  1. In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here,"
-    say_always "     with sudo: the files it writes are handed to the domovoi-agent account automatically."
-    say_always "  2. sudo $bin agent journal init"
-    say_always "  3. sudo systemctl enable --now domovoi-agent"
-    record_next "In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here, with sudo: the files it writes are handed to the domovoi-agent account automatically."
-    record_next "sudo $bin agent journal init"
-    record_next "sudo systemctl enable --now domovoi-agent"
-    say_always ""
-    say_always "The helper and skill runner sockets are running. After a runner failure, clear it with:"
-    say_always "  systemctl reset-failed 'domovoi-skill-runner@*'"
-else
-    say_always "  1. In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here."
-    say_always "  2. sudo $bin agent journal init"
-    say_always "  3. sudo systemctl enable --now domovoi-agent"
-    record_next "In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here."
-    record_next "sudo $bin agent journal init"
-    record_next "sudo systemctl enable --now domovoi-agent"
 fi
 finish_summary

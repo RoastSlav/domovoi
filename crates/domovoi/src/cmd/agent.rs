@@ -243,11 +243,26 @@ pub async fn run(command: AgentCommand, logs: Arc<LogRing>) -> anyhow::Result<Ex
                     )
                 })?;
             println!(
-                "Enrolled as host {} (agent {}). Start it with `domovoi agent run`.",
-                identity.host_id, identity.agent_id
+                "Enrolled as host {} (agent {}). {}",
+                identity.host_id,
+                identity.agent_id,
+                start_hint(std::path::Path::new(AGENT_UNIT).exists())
             );
             Ok(ExitCode::SUCCESS)
         }
+    }
+}
+
+/// The systemd unit the installer puts in place for the agent.
+const AGENT_UNIT: &str = "/etc/systemd/system/domovoi-agent.service";
+
+/// The closing sentence of `agent enroll`: how to start the agent. With the installer's unit in
+/// place the person enables it; without one the agent is run by hand.
+fn start_hint(unit_installed: bool) -> &'static str {
+    if unit_installed {
+        "Start it with: sudo systemctl enable --now domovoi-agent"
+    } else {
+        "Start it with `domovoi agent run`."
     }
 }
 
@@ -361,7 +376,7 @@ fn dirs(args: &ConfigArg) -> anyhow::Result<ExitCode> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::ensure_journal;
+    use super::{ensure_journal, start_hint};
 
     /// An agent config whose host files (boot id, uptime) live under `root`.
     fn config(root: &std::path::Path) -> anyhow::Result<domovoi_config::AgentConfig> {
@@ -383,6 +398,15 @@ mod tests {
             ),
         )?;
         super::load_agent(&path)
+    }
+
+    #[test]
+    fn enroll_ends_with_the_systemctl_command_when_a_unit_is_installed() {
+        assert_eq!(
+            start_hint(true),
+            "Start it with: sudo systemctl enable --now domovoi-agent"
+        );
+        assert_eq!(start_hint(false), "Start it with `domovoi agent run`.");
     }
 
     #[tokio::test]
