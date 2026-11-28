@@ -59,6 +59,26 @@ where
     Arc::new(sink)
 }
 
+/// The webhook intake for `webhooks`: signals go through [`for_webhooks`], and a webhook
+/// whose rate limit refuses requests raises an advisory in `store`.
+#[must_use]
+pub fn webhook_ingest<S>(
+    webhooks: std::collections::BTreeMap<String, domovoi_config::hub::WebhookConfig>,
+    manager: &domovoi_engine::ManagerHandle,
+    store: &Arc<S>,
+    clock: &Arc<dyn Clock>,
+) -> crate::ingest::IngestState
+where
+    S: AckRepo + AuditLog + HostRepo + AdvisoryRepo + 'static,
+{
+    let deps = crate::ingest::IngestDeps {
+        clock: clock.clone(),
+        hosts: store.clone(),
+        sink: for_webhooks(manager, store, clock),
+    };
+    crate::ingest::IngestState::new(webhooks, deps).with_advisories(store.clone())
+}
+
 impl FirstRunSink {
     /// A sink in front of `inner`, reading and writing through `store`.
     #[must_use]

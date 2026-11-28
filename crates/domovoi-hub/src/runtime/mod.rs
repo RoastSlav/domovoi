@@ -51,7 +51,6 @@ use caps::{action_caps, evidence_caps, observer_of};
 use crate::api::{ApiDeps, ApiState, MetricsRender};
 use crate::auth::{AuthState, WebIdentity};
 use crate::digest::DigestDeps;
-use crate::ingest::{IngestDeps, IngestState};
 use crate::runtime::updates::UpdateChecker;
 
 pub(crate) use dispatcher::Dispatcher;
@@ -405,15 +404,7 @@ impl HubRuntime {
             auth.clone(),
         )
         .with_shutdown(intake_shutdown.clone());
-        let ingest = IngestState::new(
-            config.webhooks.clone(),
-            IngestDeps {
-                clock: clock.clone(),
-                hosts: store.clone(),
-                sink: first_run::for_webhooks(&manager, &store, &clock),
-            },
-        )
-        .with_advisories(store.clone());
+        let ingest = first_run::webhook_ingest(config.webhooks.clone(), &manager, &store, &clock);
         let app = crate::router::router(api.clone(), Some(ingest));
         let delivery_gateways = gateways.clone();
         let gateways = adapters::gateway_sinks(

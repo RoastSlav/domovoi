@@ -60,11 +60,22 @@ pub struct IncidentSummary {
 }
 
 impl IncidentSummary {
-    /// The same summary, naming the configured number of runs that confirm an incident.
+    /// The summaries of `incidents`, in order, as [`Self::of`] gives them.
     #[must_use]
-    pub fn with_confirm_runs(mut self, needed: u8) -> Self {
-        self.confirm_runs_needed = needed;
-        self
+    pub fn list(incidents: &[Incident], confirm_runs: u8) -> Vec<Self> {
+        incidents
+            .iter()
+            .map(|i| Self::of(i, confirm_runs))
+            .collect()
+    }
+
+    /// The summary of `incident`, naming the configured number of runs that confirm one.
+    #[must_use]
+    pub fn of(incident: &Incident, confirm_runs: u8) -> Self {
+        Self {
+            confirm_runs_needed: confirm_runs,
+            ..Self::from(incident)
+        }
     }
 }
 

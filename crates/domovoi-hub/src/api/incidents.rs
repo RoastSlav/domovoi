@@ -91,14 +91,9 @@ pub(super) async fn list(
         .incidents
         .list(&filter, &page(query.cursor, query.limit))
         .await?;
+    let needed = state.deps.config.incidents.confirm_runs;
     Ok(Json(IncidentPage {
-        items: got
-            .items
-            .iter()
-            .map(|i| {
-                IncidentSummary::from(i).with_confirm_runs(state.deps.config.incidents.confirm_runs)
-            })
-            .collect(),
+        items: IncidentSummary::list(&got.items, needed),
         next_cursor: got.next_cursor,
         as_of_seq,
     }))
@@ -173,8 +168,7 @@ pub(super) async fn detail(
         latest,
     );
     Ok(Json(IncidentDetail {
-        incident: IncidentSummary::from(&incident)
-            .with_confirm_runs(deps.config.incidents.confirm_runs),
+        incident: IncidentSummary::of(&incident, deps.config.incidents.confirm_runs),
         host: host.name.to_string(),
         report: report.as_ref().map(ReportDto::from),
         triage,
