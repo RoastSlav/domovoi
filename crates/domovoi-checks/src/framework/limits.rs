@@ -21,6 +21,9 @@ type Spec = &'static [(&'static str, Kind)];
 
 const PCT: Kind = Kind::Num(0.0, 100.0);
 
+/// The absolute free-space floor of `disk.free`, in GiB (0 turns it off).
+const FLOOR_GIB: Kind = Kind::Num(0.0, 1_000_000.0);
+
 /// The checks an override may name, with the smallest interval and the threshold keys.
 const CHECKS: &[(&str, u32, Spec)] = &[
     (
@@ -29,6 +32,7 @@ const CHECKS: &[(&str, u32, Spec)] = &[
         &[
             ("warning_free_pct", PCT),
             ("critical_free_pct", PCT),
+            ("floor_free_gib", FLOOR_GIB),
             ("mounts", Kind::Mounts),
             ("ignore", Kind::Strings),
         ],
@@ -209,12 +213,16 @@ fn check_value(path: &str, kind: Kind, value: &Value) -> Result<(), String> {
 
 fn mount_entry(path: &str, entry: &Map<String, Value>) -> Result<(), String> {
     for (name, value) in entry {
-        if name != "warning_free_pct" && name != "critical_free_pct" {
-            return Err(format!(
-                "{path}.{name}: unknown key; allowed: warning_free_pct, critical_free_pct"
-            ));
-        }
-        check_value(&format!("{path}.{name}"), PCT, value)?;
+        let kind = match name.as_str() {
+            "warning_free_pct" | "critical_free_pct" => PCT,
+            "floor_free_gib" => FLOOR_GIB,
+            _ => {
+                return Err(format!(
+                    "{path}.{name}: unknown key; allowed: warning_free_pct, critical_free_pct, floor_free_gib"
+                ));
+            }
+        };
+        check_value(&format!("{path}.{name}"), kind, value)?;
     }
     Ok(())
 }

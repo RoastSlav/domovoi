@@ -101,6 +101,34 @@ async fn read_only_mounts_that_are_full_by_design_raise_nothing() {
 }
 
 #[tokio::test]
+async fn a_big_disk_with_plenty_free_does_not_fire_on_the_percentage_alone() {
+    let mut h = Harness::new("disk_odd").await;
+    let report = h.run(&disk_odd()).await;
+    assert_ok(&report, Some("/bulk"));
+    assert_ok(&report, Some("/mnt/c"));
+    assert_eq!(number(find(&report, Some("/bulk")), "free_gib"), 182.0);
+
+    let mut h = Harness::new("disk_odd")
+        .await
+        .with_thresholds(serde_json::json!({ "floor_free_gib": 0 }));
+    let report = h.run(&disk_odd()).await;
+    assert_firing(&report, Some("/bulk"), Severity::Warning);
+
+    let mut h = Harness::new("disk_odd")
+        .await
+        .with_thresholds(serde_json::json!({ "mounts": { "/bulk": { "floor_free_gib": 500.0 } } }));
+    let report = h.run(&disk_odd()).await;
+    assert_firing(&report, Some("/bulk"), Severity::Warning);
+}
+
+#[tokio::test]
+async fn one_filesystem_mounted_twice_through_9p_is_reported_once() {
+    let mut h = Harness::new("disk_odd").await;
+    let report = h.run(&disk_odd()).await;
+    assert_eq!(targets(&report), ["/", "/mnt/c", "/bulk"]);
+}
+
+#[tokio::test]
 async fn unknown_threshold_key_is_a_settings_error() {
     let mut h = Harness::new("healthy")
         .await

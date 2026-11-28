@@ -2,10 +2,14 @@
 //!
 //! - **Source:** `/proc/self/mounts`, then `statvfs` per mount point. Pseudo filesystems
 //!   ([`PSEUDO_FS`], `cgroup*`) and every mount made read-only (`ro`: ISO images, loop
-//!   mounts, snaps, immutable bind mounts) are skipped, as are duplicate mount points.
+//!   mounts, snaps, immutable bind mounts) are skipped, as are duplicate mount points and
+//!   a remote or virtual filesystem (`9p`, `nfs`, ...) that reports the same size and free
+//!   space as one already reported.
 //! - **Targets:** the mount point, such as `/srv`.
-//! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6), per-mount overrides
-//!   in `mounts.<mount point>` with the same keys, `ignore` (mount points to skip).
+//! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6) and `floor_free_gib`
+//!   (50: a filesystem with at least this much free never fires, whatever its percentage;
+//!   0 turns the floor off), per-mount overrides in `mounts.<mount point>` with the same
+//!   keys, `ignore` (mount points to skip).
 //! - **Evidence:** `free_pct`, `free_gib`, `total_gib`, `fstype`, `device`.
 //! - **Facts:** `disk.<mount>.free_gib` (GiB).
 
@@ -207,11 +211,21 @@ pub fn is_pseudo(fstype: &str) -> bool {
     PSEUDO_FS.contains(&fstype) || fstype.starts_with("cgroup")
 }
 
+/// Whether `fstype` is remote or virtual, so two mounts that report identical numbers are
+/// one filesystem seen twice (WSL mounts the Windows drive through `9p` in several places).
+fn is_shared_fs(fstype: &str) -> bool {
+    matches!(
+        fstype,
+        "9p" | "virtiofs" | "drvfs" | "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs"
+    ) || fstype.starts_with("fuse")
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MountThresholds {
     warning_free_pct: Option<f64>,
     critical_free_pct: Option<f64>,
+    floor_free_gib: Option<f64>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -219,6 +233,7 @@ struct MountThresholds {
 struct Thresholds {
     warning_free_pct: f64,
     critical_free_pct: f64,
+    floor_free_gib: f64,
     mounts: BTreeMap<String, MountThresholds>,
     ignore: Vec<String>,
 }
@@ -228,6 +243,7 @@ impl Default for Thresholds {
         Self {
             warning_free_pct: 15.0,
             critical_free_pct: 6.0,
+            floor_free_gib: 50.0,
             mounts: BTreeMap::new(),
             ignore: Vec::new(),
         }
@@ -273,6 +289,7 @@ impl Check for DiskFree {
         let mounts = distinct_filesystems(mounts);
         let now = ctx.clock.now();
         let mut seen = BTreeSet::new();
+        let mut shared: Vec<(String, u64, u64)> = Vec::new();
         let mut report = CheckReport::default();
         for mount in mounts {
             if is_pseudo(&mount.fstype)
@@ -292,6 +309,17 @@ impl Check for DiskFree {
             let Some(target) = target(&mount.mount_point) else {
                 continue;
             };
+            if is_shared_fs(&mount.fstype) {
+                let numbers = (
+                    mount.fstype.clone(),
+                    usage.total_bytes,
+                    usage.available_bytes,
+                );
+                if shared.contains(&numbers) {
+                    continue;
+                }
+                shared.push(numbers);
+            }
             let free_pct = usage.available_bytes as f64 / usage.total_bytes as f64 * 100.0;
             let free_gib = usage.available_bytes as f64 / GIB;
             let limits = thresholds
@@ -305,7 +333,14 @@ impl Check for DiskFree {
             let warning = limits
                 .warning_free_pct
                 .unwrap_or(thresholds.warning_free_pct);
-            let observation = if free_pct < critical {
+            let floor = limits.floor_free_gib.unwrap_or(thresholds.floor_free_gib);
+            let plenty = floor > 0.0 && free_gib >= floor;
+            let observation = if plenty {
+                Observation::ok(
+                    Some(target),
+                    format!("{} has {free_pct:.1}% free", mount.mount_point),
+                )
+            } else if free_pct < critical {
                 Observation::firing(
                     Some(target),
                     Severity::Critical,
