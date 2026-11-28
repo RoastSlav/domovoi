@@ -3,10 +3,11 @@
 
 use std::borrow::Cow;
 
+use domovoi_core::helper::HelperGroup;
 use domovoi_core::ports::SkillOutput;
 use domovoi_core::skill::SkillName;
 use domovoi_core::skill_runner::SkillSource;
-use domovoi_core::{HostNeed, SkillSummary, ValidatedArgs};
+use domovoi_core::{AgentRead, HostNeed, SkillSummary, ValidatedArgs};
 use domovoi_runner::{LoadedSkill, SkillCatalog};
 
 use super::{RequestCtx, agent_read};
@@ -115,6 +116,11 @@ impl RequestCtx {
             };
             let manifest = skill.manifest();
             summary.hidden_needs = manifest.unanswered_needs();
+            // The directory size read is answered by the helper alone: with no `disk.read`
+            // the skill still cannot see its directories.
+            if route.disk_unserved() && manifest.agent_read == Some(AgentRead::DiskUsage) {
+                summary.hidden_needs.push(HostNeed::Files);
+            }
             summary.agent_journal_unreadable = route.journal_unreadable()
                 && manifest
                     .agent_read
@@ -127,6 +133,12 @@ impl RequestCtx {
     pub async fn announced_skills(&self) -> Vec<SkillSummary> {
         if let SkillRoute::Runner(route) = &self.skills {
             route.set_journal_unreadable(!agent_read::journal_is_readable(self).await);
+            let offered = self
+                .helper
+                .groups(&*self.clock)
+                .await
+                .is_ok_and(|groups| groups.enabled.contains(&HelperGroup::DiskRead));
+            route.set_disk_unserved(!offered);
         }
         let mut summaries = self.catalog.summaries();
         self.mark_hidden(&self.catalog, &mut summaries);

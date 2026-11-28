@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::read::{ContainerRef, DeviceRef};
+use super::read::{ContainerRef, DeviceRef, DiskRoot};
 use super::*;
 use crate::identity::{FaultKind, PathFacts, PathFault, PathId, PathKind, RefusalToken};
 use crate::isolation::{PlatformRecordState, PlatformTier};
@@ -36,6 +36,9 @@ fn read_requests() -> Vec<HelperRequest> {
             lines: 100,
         },
         HelperRequest::NetListeners,
+        HelperRequest::DiskUsage {
+            root: DiskRoot::Home,
+        },
     ]
 }
 
@@ -263,6 +266,7 @@ fn helper_request_has_no_write_or_free_form_variant() {
             "smart_report",
             "kernel_log",
             "net_listeners",
+            "disk_usage",
             "safety_attest",
             "safety_public_key",
             "unit_identity",
@@ -295,7 +299,8 @@ fn helper_request_has_no_write_or_free_form_variant() {
             "firewall_apply",
             "firewall_confirm",
             "firewall_rollback",
-            "firewall_list_blocks"
+            "firewall_list_blocks",
+            "disk_usage"
         ]
     );
     // No placeholder operation and no write verb exists.
@@ -378,7 +383,7 @@ fn helper_group_write_set_is_exact() {
             HelperGroup::Nft
         ]
     );
-    assert_eq!(HelperGroup::ALL.len(), 9);
+    assert_eq!(HelperGroup::ALL.len(), 10);
     for group in HelperGroup::ALL {
         assert_eq!(HelperGroup::parse(group.as_str()), Some(*group));
         let json = serde_json::to_string(group).expect("serialises");

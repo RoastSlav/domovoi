@@ -704,7 +704,7 @@ helper_toml() {
 # /etc/domovoi/helper.toml (root:root 0600). Written by the installer only when absent.
 # After editing it, check it: sudo domovoi check config /etc/domovoi/helper.toml
 # The write groups only serve what a signed-in person has approved; the helper still refuses a protected unit.
-groups = ["docker.read", "systemd.read", "systemd.write", "nft", "smart.read", "kernel.read", "net.read", "safety.attest"]
+groups = ["docker.read", "systemd.read", "systemd.write", "nft", "smart.read", "kernel.read", "net.read", "disk.read", "safety.attest"]
 
 [platform]
 allow_write_groups_on_untested = true      # no platform is on the tested list yet, so the write groups need this

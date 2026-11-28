@@ -16,12 +16,13 @@ use crate::validate::Validate;
 use crate::{LoadResult, finish};
 
 /// The groups of a fresh install: reads only, no write group.
-pub const FRESH_INSTALL_GROUPS: [HelperGroup; 6] = [
+pub const FRESH_INSTALL_GROUPS: [HelperGroup; 7] = [
     HelperGroup::DockerRead,
     HelperGroup::SystemdRead,
     HelperGroup::SmartRead,
     HelperGroup::KernelRead,
     HelperGroup::NetRead,
+    HelperGroup::DiskRead,
     HelperGroup::SafetyAttest,
 ];
 

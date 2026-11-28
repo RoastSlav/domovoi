@@ -90,6 +90,7 @@ pub fn decode_request(body: &[u8]) -> Result<HelperRequestFrame, RefusalToken> {
         "docker_logs" => &["container", "lines"],
         "smart_report" => &["device"],
         "kernel_log" => &["since_minutes", "lines"],
+        "disk_usage" => &["root"],
         "safety_attest" => &["nonce"],
         "unit_identity" => &["name"],
         "unit_restart" => &["id", "identity_hash"],

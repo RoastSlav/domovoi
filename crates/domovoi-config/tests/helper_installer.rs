@@ -27,6 +27,14 @@ fn a_fresh_install_serves_the_write_groups_a_person_approves_and_allows_them_to_
 }
 
 #[test]
+fn a_fresh_install_serves_the_directory_size_read_that_the_disk_skill_needs() {
+    let text = installed_helper_toml().expect("install.sh has a helper_toml function");
+    let (config, _) = parse_helper(&text).expect("the installed file is valid");
+    let groups = config.effective_groups();
+    assert!(groups.contains(&HelperGroup::DiskRead), "{groups:?}");
+}
+
+#[test]
 fn the_platform_is_recorded_from_the_run_made_with_the_skill_runner_up() {
     let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../install.sh"))
         .expect("install.sh is at the repository root");

@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use super::attestation::{SignedAttestation, UnsignedToken};
 use super::group::HelperGroup;
-use super::read::{ContainerWire, DeviceRef, DockerEngineInfo, EventWire, ListenerWire, ReadToken};
+use super::read::{
+    ContainerWire, DeviceRef, DiskEntry, DockerEngineInfo, EventWire, ListenerWire, ReadToken,
+};
 use crate::containment::FirewallSelftestState;
 use crate::identity::{PathFault, RefusalToken};
 use crate::isolation::{PlatformRecordState, PlatformTier};
@@ -119,6 +121,13 @@ pub enum HelperResponse {
         /// The sockets.
         listeners: Vec<ListenerWire>,
         /// Whether the list was cut at the cap.
+        truncated: bool,
+    },
+    /// The largest directories under a disk usage root.
+    DiskUsage {
+        /// At most twenty directories, biggest first.
+        entries: Vec<DiskEntry>,
+        /// Whether `du` was cut at its output limit.
         truncated: bool,
     },
     /// A read operation was understood and served but failed.

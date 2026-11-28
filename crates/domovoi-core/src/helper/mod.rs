@@ -53,4 +53,5 @@ pub(crate) const OPERATIONS: &[&str] = &[
     "firewall_confirm",
     "firewall_rollback",
     "firewall_list_blocks",
+    "disk_usage",
 ];

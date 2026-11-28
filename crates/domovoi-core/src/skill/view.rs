@@ -48,6 +48,9 @@ pub enum AgentRead {
     JournalErrors,
     /// Temperatures, kernel errors and disk health.
     Hardware,
+    /// The largest directories under one of three fixed roots, read by the helper; takes the
+    /// parameter `path`.
+    DiskUsage,
 }
 
 impl AgentRead {
@@ -59,6 +62,7 @@ impl AgentRead {
             Self::Processes => HostNeed::Processes,
             Self::LogSummary | Self::JournalErrors => HostNeed::Journal,
             Self::Hardware => HostNeed::Hardware,
+            Self::DiskUsage => HostNeed::Files,
         }
     }
 
@@ -71,6 +75,7 @@ impl AgentRead {
             Self::LogSummary => "log_summary",
             Self::JournalErrors => "journal_errors",
             Self::Hardware => "hardware",
+            Self::DiskUsage => "disk_usage",
         }
     }
 
@@ -79,6 +84,7 @@ impl AgentRead {
     pub const fn params(self) -> &'static [&'static str] {
         match self {
             Self::JournalErrors => &["unit", "minutes"],
+            Self::DiskUsage => &["path"],
             _ => &[],
         }
     }

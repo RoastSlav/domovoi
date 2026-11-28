@@ -29,6 +29,9 @@ pub enum HelperGroup {
     /// Network state reads.
     #[serde(rename = "net.read")]
     NetRead,
+    /// Sizing the directories under three fixed roots.
+    #[serde(rename = "disk.read")]
+    DiskRead,
     /// Signing a safety attestation.
     #[serde(rename = "safety.attest")]
     SafetyAttest,
@@ -45,6 +48,7 @@ impl HelperGroup {
         Self::SmartRead,
         Self::KernelRead,
         Self::NetRead,
+        Self::DiskRead,
         Self::SafetyAttest,
     ];
 
@@ -60,6 +64,7 @@ impl HelperGroup {
             Self::SmartRead => "smart.read",
             Self::KernelRead => "kernel.read",
             Self::NetRead => "net.read",
+            Self::DiskRead => "disk.read",
             Self::SafetyAttest => "safety.attest",
         }
     }
@@ -101,6 +106,9 @@ pub enum ReadGroup {
     /// Network state reads.
     #[serde(rename = "net.read")]
     NetRead,
+    /// Sizing the directories under three fixed roots.
+    #[serde(rename = "disk.read")]
+    DiskRead,
 }
 
 impl ReadGroup {
@@ -113,6 +121,7 @@ impl ReadGroup {
             Self::SmartRead => HelperGroup::SmartRead,
             Self::KernelRead => HelperGroup::KernelRead,
             Self::NetRead => HelperGroup::NetRead,
+            Self::DiskRead => HelperGroup::DiskRead,
         }
     }
 }

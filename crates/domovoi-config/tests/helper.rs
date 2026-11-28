@@ -38,7 +38,7 @@ mutations_per_hour = 30
 "#;
 
 const FRESH_INSTALL_FILE: &str = r#"
-groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "safety.attest"]
+groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "disk.read", "safety.attest"]
 
 [platform]
 allow_write_groups_on_untested = false

@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use domovoi_core::{AgentRead, HostNeed, Risk};
+use domovoi_core::{AgentRead, Risk};
 use domovoi_runner::SkillCatalog;
 
 fn workspace() -> PathBuf {
@@ -145,7 +145,7 @@ fn every_starter_read_skill_is_served_or_declares_what_is_hidden() {
     assert_eq!(
         served,
         [
-            ("disk_usage_top".to_owned(), None, vec![HostNeed::Files]),
+            agent("disk_usage_top", AgentRead::DiskUsage),
             agent("hardware_health", AgentRead::Hardware),
             agent("journal_errors", AgentRead::JournalErrors),
             agent("log_summary", AgentRead::LogSummary),

@@ -76,6 +76,7 @@ fn shrink(response: &mut HelperResponse) -> bool {
             truncated,
         } => cut_list(containers, truncated),
         HelperResponse::DockerEvents { events, truncated } => cut_list(events, truncated),
+        HelperResponse::DiskUsage { entries, truncated } => cut_list(entries, truncated),
         HelperResponse::NetListeners {
             listeners,
             truncated,

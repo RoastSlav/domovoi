@@ -200,3 +200,88 @@ async fn headings_without_data_are_a_failure_not_an_empty_result() {
     assert_eq!(code, ToolFailureCode::Exec);
     assert!(message.contains("returned no data"), "{message}");
 }
+
+/// The manifest lines of a skill whose directory size read the helper answers.
+const DISK_SKILL: &str = "\nneeds = [\"files\"]\nagent_read = \"disk_usage\"\n\n[[params]]\nname = \"path\"\ndescription = \"Where to look\"\nkind = { type = \"enum\", values = [\"/var/log\", \"/var/lib/docker\", \"/home\"] }\n";
+
+/// A helper socket that answers every `groups` request with `disk.read` enabled.
+fn helper_offering_disk_read(socket: &std::path::Path) {
+    use domovoi_core::helper::{
+        HELPER_PROTOCOL, HelperGroup, HelperResponse, HelperResponseFrame, MAX_REQUEST_BYTES,
+        decode_request, encode_frame, frame_len,
+    };
+    use domovoi_core::isolation::{PlatformRecordState, PlatformTier};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::UnixListener::bind(socket).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut header = [0_u8; 4];
+            if stream.read_exact(&mut header).await.is_err() {
+                continue;
+            }
+            let mut body = vec![0_u8; frame_len(header, MAX_REQUEST_BYTES).unwrap()];
+            if stream.read_exact(&mut body).await.is_err() {
+                continue;
+            }
+            let frame = decode_request(&body).unwrap();
+            let answer = HelperResponseFrame {
+                v: HELPER_PROTOCOL,
+                id: frame.id,
+                response: HelperResponse::Groups {
+                    enabled: vec![HelperGroup::DiskRead],
+                    ignored: Vec::new(),
+                    write_opt_in: false,
+                    platform_tier: PlatformTier::Untested,
+                    platform_record: PlatformRecordState::Ok,
+                    firewall_selftest: None,
+                },
+            };
+            let _ = stream.write_all(&encode_frame(&answer).unwrap()).await;
+        }
+    });
+}
+
+#[tokio::test]
+async fn a_directory_size_read_is_answered_through_the_helper_without_the_runner() {
+    use domovoi_core::helper::read::{DiskEntry, DiskRoot, DiskUsageOutput};
+    use domovoi_testkit::{FakePrivilegedReads, PrivilegedCall, PrivilegedScript};
+
+    let rig = rig(always(Action::Close));
+    let mut ctx = context(&rig, DISK_SKILL).await;
+    let port = Arc::new(FakePrivilegedReads::new(PrivilegedScript {
+        disk: Ok(DiskUsageOutput {
+            entries: vec![DiskEntry {
+                path: "/var/log/journal".to_owned(),
+                bytes: 5 * 1024 * 1024,
+            }],
+            truncated: false,
+        }),
+        ..PrivilegedScript::default()
+    }));
+    ctx.privileged = Some(port.clone());
+    let args = BTreeMap::from([("path".to_owned(), "/var/log".to_owned())]);
+    let (text, _) = run_read_skill(&ctx, &reader(), &args).await.unwrap();
+    assert!(
+        text.contains("== largest directories directly under /var/log\n"),
+        "{text}"
+    );
+    assert!(text.contains("5120 KiB  /var/log/journal"), "{text}");
+    assert_eq!(port.calls(), [PrivilegedCall::DiskUsage(DiskRoot::VarLog)]);
+    assert_eq!(rig.runner.accepted.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_directory_size_skill_is_hidden_until_the_helper_offers_disk_read() {
+    let rig = rig(always(Action::Close));
+    let mut ctx = context(&rig, DISK_SKILL).await;
+    // No helper socket: nothing can read the directories, so the skill is announced as hidden.
+    let summaries = ctx.announced_skills().await;
+    assert_eq!(summaries[0].hidden_needs, [HostNeed::Files]);
+    // A helper that serves `disk.read`: the same skill is announced as answered.
+    let socket = rig.fixture.dir.path().join("helper.sock");
+    helper_offering_disk_read(&socket);
+    ctx.helper = domovoi_agent::helper_client::HelperRelay::new(&socket);
+    let summaries = ctx.announced_skills().await;
+    assert!(summaries[0].hidden_needs.is_empty());
+}

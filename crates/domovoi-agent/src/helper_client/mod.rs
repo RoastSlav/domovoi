@@ -93,25 +93,6 @@ impl GroupsInfo {
     }
 }
 
-impl GroupsInfo {
-    /// The four operations of the `nft` group when the helper offers them: the group is named in
-    /// its configuration (a write group, so listed as ignored) and the platform tier gate passes.
-    /// All four or none, because a block needs every phase.
-    #[must_use]
-    pub fn nft_ops(&self) -> Vec<&'static str> {
-        let gate = domovoi_core::helper::write_tier_gate(
-            self.platform_record,
-            self.platform_tier,
-            self.write_opt_in,
-        );
-        if self.ignored.contains(&HelperGroup::Nft) && gate.is_ok() {
-            domovoi_core::containment::ops::NFT_OPS.to_vec()
-        } else {
-            Vec::new()
-        }
-    }
-}
-
 /// Why a helper exchange failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HelperClientError {
@@ -306,13 +287,24 @@ impl HelperClient {
         request: HelperRequest,
         clock: &dyn Clock,
     ) -> Result<HelperResponse, HelperClientError> {
+        self.exchange_within(request, clock, EXCHANGE_DEADLINE)
+            .await
+    }
+
+    /// One exchange that gives up after `deadline`, measured on `clock`.
+    async fn exchange_within(
+        &self,
+        request: HelperRequest,
+        clock: &dyn Clock,
+        deadline: SignedDuration,
+    ) -> Result<HelperResponse, HelperClientError> {
         let frame = HelperRequestFrame {
             v: HELPER_PROTOCOL,
             id: Uuid::now_v7(),
             request,
         };
         let bytes = encode_frame(&frame).map_err(frame_error)?;
-        let answer = within(clock, EXCHANGE_DEADLINE, self.round_trip(&bytes))
+        let answer = within(clock, deadline, self.round_trip(&bytes))
             .await
             .ok_or_else(|| HelperClientError::Unreachable("timed out".to_owned()))??;
         if answer.v != HELPER_PROTOCOL {

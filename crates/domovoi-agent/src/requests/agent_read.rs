@@ -13,7 +13,7 @@ use domovoi_checks::commands::{
     CommandError, DayPriority, SUMMARY_LINES, ServiceState, UnitName, journal_access_refused,
 };
 use domovoi_checks::smart::{parse_report, parse_scan};
-use domovoi_core::helper::read::DeviceRef;
+use domovoi_core::helper::read::{DeviceRef, DiskRoot};
 use domovoi_core::ports::{ProcessOutput, ProcessSpec, SkillOutput};
 use domovoi_core::{AgentRead, ScriptDigest, SkillManifest, ValidatedArgs};
 
@@ -55,6 +55,7 @@ pub(super) async fn run(
         AgentRead::LogSummary => log_summary(ctx).await,
         AgentRead::JournalErrors => journal_errors(ctx, &args).await,
         AgentRead::Hardware => Ok(hardware(ctx).await),
+        AgentRead::DiskUsage => disk_usage(ctx, &args).await,
     };
     let (exit_code, stdout, stderr) = match result {
         Ok(text) => (
@@ -379,6 +380,39 @@ async fn direct_smart(ctx: &RequestCtx) -> Result<Disks, String> {
         reports.push((found.name.clone(), report));
     }
     Ok(reports)
+}
+
+/// The largest directories under one of the three roots the helper may size. Only the helper
+/// can open them, so a host without one cannot answer.
+async fn disk_usage(ctx: &RequestCtx, args: &BTreeMap<String, String>) -> Result<String, String> {
+    let path = args.get("path").ok_or("the `path` parameter is missing")?;
+    let root = DiskRoot::parse(path)
+        .ok_or("the `path` parameter must be /var/log, /var/lib/docker or /home")?;
+    let Some(port) = &ctx.privileged else {
+        return Err(
+            "this host has no helper offering disk.read, which is the only way to read these directories"
+                .to_owned(),
+        );
+    };
+    let usage = port
+        .disk_usage(root)
+        .await
+        .map_err(|why| format!("the helper could not size {}: {why}", root.path()))?;
+    let mut out = String::new();
+    if usage.truncated {
+        out.push_str("(the helper cut du at its output limit; some directories may be missing)\n");
+    }
+    let lines: String = usage
+        .entries
+        .iter()
+        .map(|entry| format!("{:>12} KiB  {}\n", entry.bytes / 1024, entry.path))
+        .collect();
+    section(
+        &mut out,
+        &format!("largest directories directly under {}", root.path()),
+        &lines,
+    );
+    Ok(out)
 }
 
 /// Temperatures, kernel errors, memory error counters and disk health. Each section says

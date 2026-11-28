@@ -11,7 +11,7 @@ Who is served: only the `domovoi-agent` account. The helper looks up that accoun
 `/etc/domovoi/helper.toml`, owner root, mode 0600. The installer writes it only when it does not exist, and nothing else edits it. An unknown key, an unknown group name or a duplicate group makes the helper refuse to start with `helper_config_invalid`. After editing the file, check it with `sudo domovoi check config /etc/domovoi/helper.toml`, which parses it as the helper does.
 
 ```toml
-groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "safety.attest"]
+groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "disk.read", "safety.attest"]
 
 [platform]
 allow_write_groups_on_untested = false
@@ -38,7 +38,7 @@ mutations_per_hour = 0
 
 | Key | Meaning |
 | --- | --- |
-| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read` or `net.read` to turn that read group off; its requests are then answered as disabled. `systemd.write` and `nft` are the write groups that do anything in this release; `docker.write` is accepted by the parser and ignored. No write group is ever enabled by default, and both need the platform rules below. |
+| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read`, `net.read` or `disk.read` to turn that read group off; its requests are then answered as disabled. `systemd.write` and `nft` are the write groups that do anything in this release; `docker.write` is accepted by the parser and ignored. No write group is ever enabled by default, and both need the platform rules below. |
 | `[platform] allow_write_groups_on_untested` | The per-host switch for write groups on an Untested platform. Off by default; you edit it yourself. It lets `systemd.write` run on an Untested platform. While it is on, the helper logs a warning at every start and reports it, and every restart it allows says so in the audit log. |
 | `[docker] endpoint` | Optional. A `unix:///absolute/path` socket for the Docker read group. A `tcp://` or `http://` value, or a relative path, makes the file invalid: the root helper opens no network connection. Without it the helper tries `/var/run/docker.sock`, then `/run/podman/podman.sock`. |
 | `[smart] devices` | Device patterns for the SMART read group. A device is read only when the whole name matches one pattern; an empty list means no device. The grammar is literal `a-z`, `0-9` and `/` characters plus single-character classes `[a-z]` and `[0-9]`. Any other character (`*`, `?`, `{`, `..`) makes the file invalid. |
@@ -63,6 +63,7 @@ Each operation belongs to one group. The group is the unit of enablement: there 
 | `smart.read` | scan, report | `smartctl --scan-open --json` filtered by `[smart] devices` (64 devices at most) and `smartctl --all --json --nocheck=standby <device>` for one allowed device. A non-zero exit with JSON output is a normal report. |
 | `kernel.read` | kernel log | `dmesg --kernel --time-format=iso`, cut to a window of 1 to 1,440 minutes and the last 1 to 500 lines. The agent asks only when `journalctl --dmesg` cannot open the journal. |
 | `net.read` | listening sockets | `ss --listening --tcp --udp --processes`, at most 1,000 sockets, with the owning process name and pid. |
+| `disk.read` | directory sizes | `du --null --one-file-system --max-depth=1 --block-size=1` on exactly one of `/var/log`, `/var/lib/docker` or `/home` (a closed choice, never a path from the request), at most 25 seconds. The root must be a plain directory, not a link; links below it are not followed. The answer is the 20 largest directories directly under the root. It is what the `disk_usage_top` skill reads through the agent. Read-only, so it has no platform opt-in. Reading `/home` needs the helper's service unit to show it: see ADR 0044 in the repository. |
 | `systemd.read` | unit identity | One unit's loaded properties from `busctl --json=short`, its unit file and drop-in files, and the checks that bind them. It never reloads systemd and never reads an environment file. |
 | `systemd.write` | unit restart | `systemctl restart -- <unit id>` for one unit that is in `[systemd] restart_units`, not protected, and whose identity still matches the request. Needs a platform record that allows write groups. See below. |
 

@@ -315,7 +315,9 @@ impl UnavailableReason {
             }
             Self::SkillNeedsFiles => {
                 "the skill declares that it needs directories under /home, /root or /var/lib. The \
-                 skill runner sandbox hides them and nothing else on this host reads them for it"
+                 skill runner sandbox hides them, and the helper on this host does not offer the \
+                 `disk.read` group that reads them for it: add `disk.read` to `groups` in \
+                 /etc/domovoi/helper.toml, then restart the helper and the agent"
             }
             Self::AgentJournalUnreadable => {
                 "the agent would read the journal for this skill, but the domovoi-agent account \

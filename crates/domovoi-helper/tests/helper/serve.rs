@@ -169,7 +169,7 @@ async fn serve_answers_health_and_groups() {
             platform_record,
             firewall_selftest,
         } => {
-            assert_eq!(enabled.len(), 6);
+            assert_eq!(enabled.len(), 7);
             assert_eq!(
                 firewall_selftest,
                 Some(domovoi_core::containment::FirewallSelftestState::NotStarted)

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::block::BlockSource;
 use super::group::HelperGroup;
-use super::read::{ContainerRef, DeviceRef};
+use super::read::{ContainerRef, DeviceRef, DiskRoot};
 use crate::attest::ExpectedSafety;
 use crate::unit::{IdentityHash, UnitId, UnitName};
 
@@ -164,6 +164,12 @@ pub enum HelperRequest {
     },
     /// The blocks the helper holds and the state of the gate, the drills and the table.
     FirewallListBlocks,
+    /// The largest directories directly under one of three fixed roots. Read-only; the root is a
+    /// closed choice, never a path.
+    DiskUsage {
+        /// Which root to size.
+        root: DiskRoot,
+    },
 }
 
 /// One request on the wire.
@@ -192,6 +198,7 @@ impl HelperRequest {
             Self::SmartScan | Self::SmartReport { .. } => Some(HelperGroup::SmartRead),
             Self::KernelLog { .. } => Some(HelperGroup::KernelRead),
             Self::NetListeners => Some(HelperGroup::NetRead),
+            Self::DiskUsage { .. } => Some(HelperGroup::DiskRead),
             Self::SafetyAttest { .. } | Self::SafetyPublicKey => Some(HelperGroup::SafetyAttest),
             Self::UnitIdentity { .. } => Some(HelperGroup::SystemdRead),
             Self::UnitRestart { .. } => Some(HelperGroup::SystemdWrite),

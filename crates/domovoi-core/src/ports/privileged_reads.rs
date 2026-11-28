@@ -3,7 +3,10 @@
 use async_trait::async_trait;
 
 use crate::helper::HelperGroup;
-use crate::helper::read::{DeviceRef, KernelLogOutput, ListenerWire, ReadToken, SmartReportOutput};
+use crate::helper::read::{
+    DeviceRef, DiskRoot, DiskUsageOutput, KernelLogOutput, ListenerWire, ReadToken,
+    SmartReportOutput,
+};
 
 /// Why a privileged read gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -43,4 +46,6 @@ pub trait PrivilegedReads: Send + Sync {
     ) -> Result<KernelLogOutput, PrivilegedError>;
     /// Listening sockets with their owning processes.
     async fn net_listeners(&self) -> Result<Vec<ListenerWire>, PrivilegedError>;
+    /// The largest directories directly under `root`, biggest first.
+    async fn disk_usage(&self, root: DiskRoot) -> Result<DiskUsageOutput, PrivilegedError>;
 }

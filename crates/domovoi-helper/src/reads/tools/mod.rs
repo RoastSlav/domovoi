@@ -4,6 +4,7 @@
 //! through the injected `ProcessExecutor` with a fixed argv, an empty environment and no shell.
 //! The argv builders are pure functions of the tool path and the typed slots.
 
+pub mod disk;
 pub mod kernel;
 pub mod net;
 pub mod smart;
@@ -40,6 +41,8 @@ pub enum Tool {
     Conntrack,
     /// `ip`, run by the leak self-test to build and enter its throwaway namespace.
     Ip,
+    /// `du`, for `disk.read`, run only with the fixed argv of [`disk::du_args`].
+    Du,
 }
 
 impl Tool {
@@ -60,6 +63,7 @@ impl Tool {
                 "/bin/conntrack",
             ],
             Self::Ip => &crate::attest::ip_source::IP_PROGRAMS,
+            Self::Du => &["/usr/bin/du", "/bin/du"],
         }
     }
 }
@@ -174,8 +178,20 @@ pub async fn run(
     tool: Tool,
     args: Vec<String>,
 ) -> Result<ProcessOutput, ReadFailure> {
+    run_for(env, tool, args, TOOL_TIMEOUT_SECS).await
+}
+
+/// Like [`run`], with the program allowed `timeout_secs` instead of the usual tool time.
+pub async fn run_for(
+    env: ToolEnv<'_>,
+    tool: Tool,
+    args: Vec<String>,
+    timeout_secs: u64,
+) -> Result<ProcessOutput, ReadFailure> {
     let program = locate(env.inspect, tool).ok_or(ReadFailure::bare(ReadToken::ToolMissing))?;
-    match env.exec.run(spec(program, args)).await {
+    let mut command = spec(program, args);
+    command.timeout = SignedDuration::from_secs(i64::try_from(timeout_secs).unwrap_or(i64::MAX));
+    match env.exec.run(command).await {
         Ok(output) if output.timed_out => Err(ReadFailure::bare(ReadToken::TimedOut)),
         Ok(output) => Ok(output),
         Err(ProcessError::NotFound | ProcessError::NotExecutable) => {

@@ -111,6 +111,7 @@ pub struct RunnerRoute {
     clock: Arc<dyn Clock>,
     permits: Semaphore,
     journal_unreadable: AtomicBool,
+    disk_unserved: AtomicBool,
 }
 
 impl RunnerRoute {
@@ -125,7 +126,20 @@ impl RunnerRoute {
             clock,
             permits: Semaphore::new(MAX_CONCURRENT_RUNS),
             journal_unreadable: AtomicBool::new(false),
+            disk_unserved: AtomicBool::new(true),
         }
+    }
+
+    /// Records whether the helper does NOT offer `disk.read`, which the built-in directory
+    /// size read needs. Until the helper has been asked, it is taken as not offered.
+    pub fn set_disk_unserved(&self, unserved: bool) {
+        self.disk_unserved.store(unserved, Ordering::Relaxed);
+    }
+
+    /// What [`set_disk_unserved`](Self::set_disk_unserved) last recorded.
+    #[must_use]
+    pub fn disk_unserved(&self) -> bool {
+        self.disk_unserved.load(Ordering::Relaxed)
     }
 
     /// Records whether the agent's own account failed to read the journal, which is what

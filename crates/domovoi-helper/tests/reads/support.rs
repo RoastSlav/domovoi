@@ -104,6 +104,7 @@ pub fn healthy(dirs: &HostDirs) -> FakeHostInspect {
         .path("/usr/sbin/smartctl", tool_facts())
         .path("/usr/bin/dmesg", tool_facts())
         .path("/usr/bin/ss", tool_facts())
+        .path("/usr/bin/du", tool_facts())
 }
 
 pub fn ok(stdout: impl Into<String>) -> ProcessOutput {

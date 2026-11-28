@@ -2,6 +2,8 @@
 #![cfg(unix)]
 
 #[cfg(test)]
+mod disk;
+#[cfg(test)]
 mod gate;
 #[cfg(test)]
 mod kernel;
