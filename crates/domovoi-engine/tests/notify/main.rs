@@ -9,4 +9,6 @@ mod digest;
 #[cfg(test)]
 mod harness;
 #[cfg(test)]
+mod joining;
+#[cfg(test)]
 mod policy;

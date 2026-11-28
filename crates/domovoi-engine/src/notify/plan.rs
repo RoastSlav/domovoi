@@ -4,6 +4,7 @@ use domovoi_core::triage::reports_security_events;
 use domovoi_core::{HeldItem, Incident, IncidentId, NotifyState, Severity};
 use jiff::Timestamp;
 
+use super::joining::Joining;
 use super::quiet::in_quiet_hours;
 use super::settings::NotifySettings;
 use super::text::{human, ordinal};
@@ -66,7 +67,7 @@ pub fn card_changed(incident: &Incident, state: &NotifyState) -> Vec<NotifyActio
     let id = incident.id();
     if posted(state) {
         vec![NotifyAction::UpdateCard { incident: id }]
-    } else if state.is_held() {
+    } else if state.is_held() || state.summarized {
         Vec::new()
     } else {
         vec![NotifyAction::PostCard { incident: id }]
@@ -79,14 +80,33 @@ fn opened(
     settings: &NotifySettings,
     now: Timestamp,
     reopened: bool,
+    joining: Option<&Joining>,
 ) -> Vec<NotifyAction> {
     let id = incident.id();
+    if let Some(join) = joining.filter(|j| j.is_open(now))
+        && incident.severity() < Severity::Critical
+        && !posted(state)
+    {
+        let item = HeldItem {
+            line: held_line(incident),
+            severity: incident.severity(),
+            held_at: now,
+            resolved: false,
+            release_at: Some(join.until),
+            group: Some(join.host.clone()),
+        };
+        state.held = Some(item.clone());
+        state.first_alert_at.get_or_insert(now);
+        return vec![NotifyAction::Hold { incident: id, item }];
+    }
     if in_quiet_hours(now, settings) && incident.severity() < Severity::Critical {
         let item = HeldItem {
             line: held_line(incident),
             severity: incident.severity(),
             held_at: now,
             resolved: false,
+            release_at: None,
+            group: None,
         };
         state.held = Some(item.clone());
         state.first_alert_at.get_or_insert(now);
@@ -158,6 +178,19 @@ pub fn plan(
     settings: &NotifySettings,
     now: Timestamp,
 ) -> Plan {
+    plan_with(event, state, settings, now, None)
+}
+
+/// [`plan`] for an incident of a host that is still settling in: its non-critical findings
+/// are held for the host's summary instead of getting a card each.
+#[must_use]
+pub fn plan_with(
+    event: &DomainEvent,
+    state: &NotifyState,
+    settings: &NotifySettings,
+    now: Timestamp,
+    joining: Option<&Joining>,
+) -> Plan {
     let mut state = state.clone();
     if !event.notify {
         return Plan {
@@ -168,8 +201,8 @@ pub fn plan(
     let incident = &event.incident;
     let id = incident.id();
     let actions = match &event.kind {
-        EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false),
-        EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true),
+        EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false, joining),
+        EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true, joining),
         EventKind::IncidentFolded { occurrences, .. } => {
             folded(incident, *occurrences, &mut state, settings, now)
         }
@@ -185,6 +218,11 @@ pub fn plan(
                 } else {
                     Vec::new()
                 }
+            } else if state.summarized && *to >= Severity::Critical {
+                // It was only in a summary; a critical finding gets its own card.
+                state.summarized = false;
+                state.first_alert_at = Some(now);
+                vec![NotifyAction::PostCard { incident: id }]
             } else if posted(&state) {
                 let text = format!("Escalated to {to}: {}", incident.title());
                 vec![

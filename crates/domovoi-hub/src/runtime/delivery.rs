@@ -21,6 +21,7 @@ use domovoi_engine::operations::waiting_steps;
 use domovoi_store::Store;
 use jiff::SignedDuration;
 
+mod joining;
 mod state;
 
 use state::{Delivered, Working};
@@ -79,7 +80,9 @@ impl Delivery {
                 return;
             }
         };
-        let plan = notify::plan(&event, &base, &self.settings, self.clock.now());
+        let joining = self.joining(&event).await;
+        let now = self.clock.now();
+        let plan = notify::plan_with(&event, &base, &self.settings, now, joining.as_ref());
         let tokens = match event.kind {
             EventKind::TriageCompleted { tokens, .. } => tokens,
             _ => BTreeMap::new(),
