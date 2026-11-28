@@ -101,6 +101,8 @@ mod readiness;
 #[cfg(test)]
 mod reconciliation;
 #[cfg(test)]
+mod restart_approval;
+#[cfg(test)]
 mod rules;
 mod rules_scope;
 #[cfg(test)]

@@ -77,9 +77,11 @@ pub fn step_reason(err: &OperationError) -> String {
 fn command_reason(err: &OperationCommandError) -> String {
     match err {
         OperationCommandError::Operation(err) => step_reason(err),
-        OperationCommandError::WebOnly | OperationCommandError::TypedConfirmationRequired => {
-            WEB_ONLY.to_owned()
-        }
+        OperationCommandError::WebOnly
+        | OperationCommandError::TypedConfirmationRequired
+        | OperationCommandError::PasswordRequired
+        | OperationCommandError::BadPassword
+        | OperationCommandError::TooMany { .. } => WEB_ONLY.to_owned(),
         OperationCommandError::NotFound => "That action no longer exists".to_owned(),
         OperationCommandError::NotEnabled => {
             "Operations are not running; open the incident in the web UI".to_owned()

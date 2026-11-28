@@ -4,6 +4,7 @@
 
 mod controls;
 mod limits;
+mod restart;
 mod steps;
 mod summary;
 
@@ -46,6 +47,15 @@ pub enum OperationCommandError {
     Conflict(String),
     /// No such operation or step.
     NotFound,
+    /// A restart is approved with the password again, and none was sent.
+    PasswordRequired,
+    /// The password is wrong.
+    BadPassword,
+    /// Too many wrong passwords from this address.
+    TooMany {
+        /// Seconds until the next attempt.
+        retry_after_secs: i64,
+    },
     /// What the operation writer answered.
     Operation(OperationError),
 }
@@ -73,6 +83,7 @@ pub struct OperationCommands {
     pub(super) agents: Arc<dyn AgentAdmin>,
     pub(super) redactor: Arc<dyn Redactor>,
     pub(super) clock: Arc<dyn Clock>,
+    pub(super) auth: Arc<crate::auth::AuthState>,
 }
 
 impl OperationCommands {

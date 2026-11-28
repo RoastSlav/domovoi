@@ -166,6 +166,7 @@ impl Services {
             agents: deps.agents.clone(),
             redactor: deps.redactor,
             clock: deps.clock.clone(),
+            auth: deps.containment.auth.clone(),
         };
         Self {
             incidents: IncidentService {

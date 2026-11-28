@@ -214,6 +214,8 @@ pub struct Api {
     pub package_registry: Arc<domovoi_testkit::FakeCapabilityRegistry>,
     /// What the containment driver's relay answers, and what it was asked.
     pub contain_relay: Arc<domovoi_testkit::FakeContainRelay>,
+    /// What the target resolver knows of containers and units.
+    pub resolver: Arc<domovoi_testkit::FakeTargetResolver>,
     /// What the hub holds about each host's helper; a host never set is a host never seen.
     pub helper_trust: Arc<domovoi_testkit::helper_attest::FakeHelperTrust>,
     /// The management paths discovered on hosts, as the containment driver reads them.
@@ -416,6 +418,7 @@ async fn assemble(
     // The binary installs the process-wide provider; connection tests build HTTP clients.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
+    let resolver = Arc::new(domovoi_testkit::FakeTargetResolver::new());
     let db = dir.path().join("hub.db");
     let store = Arc::new(
         Store::open(&db, StoreOptions::beside(&db, t0()))
@@ -473,7 +476,7 @@ async fn assemble(
                 capabilities: Arc::new(domovoi_testkit::FakeCapabilityRegistry::following(
                     link.clone(),
                 )),
-                resolver: Arc::new(domovoi_testkit::FakeTargetResolver::new()),
+                resolver: resolver.clone(),
                 incidents: store.clone(),
                 acks: store.clone(),
                 signals: store.clone(),
@@ -522,7 +525,7 @@ async fn assemble(
             blocks: store.clone(),
             trust: helper_trust.clone(),
             paths: paths.clone(),
-            resolver: Arc::new(domovoi_testkit::FakeTargetResolver::new()),
+            resolver: resolver.clone(),
             clock: clock.clone(),
             result_grace: SignedDuration::from_secs(30),
         },
@@ -536,7 +539,7 @@ async fn assemble(
                 &shutdown,
                 &nas,
                 triage.clone(),
-                Some(containment.clone()),
+                (Some(containment.clone()), resolver.clone()),
             )
             .await,
         )
@@ -677,7 +680,7 @@ async fn assemble(
             installs: store.clone(),
             uow: store.clone(),
             hosts: store.clone(),
-            resolver: Arc::new(domovoi_testkit::FakeTargetResolver::new()),
+            resolver: resolver.clone(),
             registry: package_registry.clone(),
             caps: domovoi_hub::runtime::caps::package_caps(link.clone()),
             files: Arc::new(package_files),
@@ -796,6 +799,7 @@ async fn assemble(
         coverage,
         package_registry,
         contain_relay,
+        resolver,
         helper_trust,
         contain_paths: paths,
     }

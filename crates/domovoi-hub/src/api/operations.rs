@@ -335,6 +335,34 @@ pub(super) async fn approve_step(
         let refreshed = snapshot(&state, id).await?;
         return Ok(Json(execution(&state, &refreshed, step)?));
     }
+    let is_restart = loaded.execution_of(step).is_some_and(|stored| {
+        matches!(
+            stored.value.contract.as_str(),
+            "unit.restart" | "container.restart"
+        )
+    });
+    if is_restart {
+        // A restart is approved with the password and the target's name typed out, web only.
+        let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+        state
+            .services()
+            .operations
+            .approve_restart(
+                &auth.caller(),
+                id,
+                step,
+                PlanBinding::Full(plan_hash),
+                req.confirm_text.as_deref(),
+                StepUp {
+                    ip,
+                    password: req.password.as_deref(),
+                },
+            )
+            .await
+            .map_err(command_error)?;
+        let refreshed = snapshot(&state, id).await?;
+        return Ok(Json(execution(&state, &refreshed, step)?));
+    }
     state
         .services()
         .operations

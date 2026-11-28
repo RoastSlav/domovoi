@@ -25,7 +25,10 @@ fn store_error(e: domovoi_core::ports::StoreError) -> OperationCommandError {
 }
 
 impl OperationCommands {
-    async fn snapshot(&self, op: OperationId) -> Result<OperationSnapshot, OperationCommandError> {
+    pub(super) async fn snapshot(
+        &self,
+        op: OperationId,
+    ) -> Result<OperationSnapshot, OperationCommandError> {
         self.repo
             .load(op)
             .await
@@ -34,7 +37,7 @@ impl OperationCommands {
     }
 
     /// The Execution step's record, or `NotFound` when `step` is not one of this operation.
-    fn execution(
+    pub(super) fn execution(
         snapshot: &OperationSnapshot,
         step: StepId,
     ) -> Result<&ExecutionRecord, OperationCommandError> {
@@ -64,6 +67,15 @@ impl OperationCommands {
         let handle = self.handle()?;
         let snapshot = self.snapshot(op).await?;
         let row = Self::execution(&snapshot, step)?;
+        if super::restart::is_restart(&row.contract) {
+            // A restart is approved on the web with the password again (`approve_restart`);
+            // chat never approves it.
+            return Err(if caller.is_chat() {
+                OperationCommandError::WebOnly
+            } else {
+                OperationCommandError::PasswordRequired
+            });
+        }
         let skill = row.contract.skill_name().ok_or_else(|| {
             OperationCommandError::Conflict("only a skill can be approved from here".to_owned())
         })?;
