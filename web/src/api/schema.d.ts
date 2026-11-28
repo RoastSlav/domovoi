@@ -2196,6 +2196,13 @@ export interface components {
         AckRuleDto: {
             /** @description The check the rule matches, for example `security.ssh_login`. */
             check: string;
+            /** @description True when the rule is not limited to one host, so it applies on every host. */
+            covers_every_host: boolean;
+            /**
+             * @description True when the rule has no target pattern, or only `*`, so it applies to every target
+             *     of its check.
+             */
+            covers_every_target: boolean;
             /** @description When the rule was created; null for rules made before this was recorded. */
             created_at?: string | null;
             /** @description The username of the person who created the rule; null when unknown. */
@@ -2235,6 +2242,11 @@ export interface components {
             host?: string | null;
             /** @description Why the condition is acceptable, 1 to 500 characters. */
             note: string;
+            /**
+             * @description The admin's password, typed again. Needed when the check is a security check or
+             *     `kernel.errors`.
+             */
+            password?: string | null;
             /** @description Conditions, all of which must hold; at most 10. */
             predicates: components["schemas"]["PredicateDto"][];
             /** @description Target pattern with `*` allowed at the ends; null matches any target. */
@@ -2253,6 +2265,11 @@ export interface components {
             host?: string | null;
             /** @description Why the condition is acceptable, 1 to 500 characters. */
             note?: string | null;
+            /**
+             * @description The admin's password, typed again. Needed to change what a rule for a security check
+             *     or `kernel.errors` covers (its host, target pattern, conditions or expiry).
+             */
+            password?: string | null;
             /** @description Replaces the conditions on the evidence; at most 10. */
             predicates?: components["schemas"]["PredicateDto"][] | null;
             /** @description Target pattern with `*` allowed at the ends; null matches any target. */
@@ -2935,6 +2952,11 @@ export interface components {
              *     without creating a rule, so the check alerts again.
              */
             ignore_for_minutes?: number | null;
+            /**
+             * @description The admin's password, typed again. Needed when `ignore_for_minutes` is given and the
+             *     check is a security check or `kernel.errors`, as when creating such a rule.
+             */
+            password?: string | null;
             /** @description Why this is not a real problem, 1 to 500 characters. */
             reason: string;
         };
@@ -4637,6 +4659,10 @@ export interface components {
             failing: string[];
             /** @description True when no check failed. */
             ready: boolean;
+            /** @description For each failing check, one sentence that says what is wrong; left out when ready. */
+            reasons?: {
+                [key: string]: string;
+            };
         };
         /** @description A key the helper's session relayed, with the fingerprint the hub computed. */
         ReceivedKeyDto: {
@@ -4914,6 +4940,12 @@ export interface components {
         SavedDto: {
             /** @description Whether the hub restarted with the change. */
             applied: boolean;
+            /**
+             * @description Set when the hub is restarting with the change: the restart can still report a
+             *     problem (a chat token it cannot use), which shows under `last_apply` in the
+             *     settings and in Advisories, not in this answer.
+             */
+            note?: string | null;
             /**
              * Format: int64
              * @description The new revision.
@@ -5830,7 +5862,7 @@ export interface operations {
                     "application/json": components["schemas"]["AckRuleDto"];
                 };
             };
-            /** @description Invalid rule */
+            /** @description Invalid rule, or one that covers too much of a security check */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5841,6 +5873,24 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5914,7 +5964,7 @@ export interface operations {
                     "application/json": components["schemas"]["AckRuleDto"];
                 };
             };
-            /** @description Invalid change */
+            /** @description Invalid change, or one that covers too much of a security check */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5932,8 +5982,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description No such rule */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8299,6 +8367,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description A security check needs the password when a period is given */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description No active incident */
             404: {
                 headers: {
@@ -8310,6 +8387,15 @@ export interface operations {
             };
             /** @description Not possible now */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
