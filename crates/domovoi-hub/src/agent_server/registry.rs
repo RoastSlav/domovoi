@@ -213,6 +213,18 @@ impl Registry {
         }
     }
 
+    /// Records the hub's saved choice for the host's container runtime, as just sent to its
+    /// live agent, so the capability rows say Docker is switched off.
+    pub fn set_docker_choice(&self, host: HostId, choice: Option<bool>) {
+        if let Some(live) = self
+            .lock()
+            .get_mut(&host)
+            .and_then(|entry| entry.live.as_mut())
+        {
+            live.docker_choice = choice;
+        }
+    }
+
     /// Records why the agent refused the hub's check overrides for `session`.
     pub fn set_override_refusals(&self, host: HostId, session: SessionId, refused: Vec<String>) {
         if let Some(live) = self
@@ -502,11 +514,16 @@ impl Registry {
                 },
                 ceiling_summary: live.ceiling_summary.clone(),
                 ceiling_hash: live.ceiling_hash.clone(),
-                // Usable now: an engine answered and `agent.toml` has not fixed it off.
-                container_runtime: live
-                    .docker
-                    .as_ref()
-                    .is_some_and(|report| report.available && (!report.locked || report.enabled)),
+                // Usable now: an engine answered, `agent.toml` has not fixed it off and the
+                // hub's own choice has not switched it off.
+                container_runtime: live.docker.as_ref().is_some_and(|report| {
+                    report.available
+                        && if report.locked {
+                            report.enabled
+                        } else {
+                            live.docker_choice != Some(false)
+                        }
+                }),
                 missing_tools: live.missing_tools.clone(),
                 firewall_selftest: live.firewall_selftest(),
             },

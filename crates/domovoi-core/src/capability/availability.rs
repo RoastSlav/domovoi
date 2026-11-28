@@ -277,7 +277,11 @@ impl UnavailableReason {
             }
             Self::CatalogueStale => "the catalogue read for this host is out of date",
             Self::CatalogueInconsistent => "the agent's skill list and its catalogue disagree",
-            Self::ContainerRuntimeUnavailable => "this host has no usable container runtime",
+            Self::ContainerRuntimeUnavailable => {
+                "Docker is not in use on this host: no container engine answered, the hub's \
+                 Docker setting for this host (Host > Docker) is switched off, or agent.toml \
+                 sets `[docker] enabled = false`"
+            }
             Self::SmartctlMissing => {
                 "smartctl is not installed on this host (install smartmontools), and the helper                  does not offer SMART reads"
             }

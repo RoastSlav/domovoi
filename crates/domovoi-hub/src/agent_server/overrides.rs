@@ -114,6 +114,7 @@ impl AgentServer {
     /// when the agent is offline; it gets them at its next handshake.
     pub async fn push_settings(&self, host: HostId) -> bool {
         let config = agent_settings(&self.inner, host).await;
+        self.inner.registry.set_docker_choice(host, config.docker);
         self.inner
             .registry
             .push(host, &Message::ConfigUpdate(ConfigUpdate { config }))

@@ -133,6 +133,7 @@ fn live_session(outbox: mpsc::Sender<String>) -> (Live, SessionId) {
         ceiling_hash: None,
         checks: Vec::new(),
         docker: None,
+        docker_choice: None,
         missing_tools: Vec::new(),
         journal_epoch: Uuid::nil(),
         authoritative_absence: true,
@@ -374,4 +375,38 @@ async fn session_carries_in_container_from_hello_and_agent_status() {
         },
     );
     assert!(!w.registry.host_view(w.host).unwrap().words.in_container);
+}
+
+#[tokio::test]
+async fn the_hubs_choice_to_switch_docker_off_makes_the_container_runtime_unusable() {
+    use domovoi_proto::messages::DockerReport;
+
+    let w = world(Arc::new(InMemoryStore::new()));
+    let (mut live, _) = live_session(mpsc::channel(1).0);
+    live.docker = Some(DockerReport {
+        engine: "Docker".to_owned(),
+        endpoint: "unix:///var/run/docker.sock".to_owned(),
+        available: true,
+        locked: false,
+        enabled: true,
+        problem: None,
+    });
+    w.registry.register(w.host, live, None).unwrap();
+    let usable = |w: &World| {
+        w.registry
+            .host_view(w.host)
+            .unwrap()
+            .words
+            .container_runtime
+    };
+    assert!(usable(&w), "an engine is there and nothing switched it off");
+
+    w.registry.set_docker_choice(w.host, Some(false));
+    assert!(!usable(&w), "the hub's own setting switched it off");
+
+    w.registry.set_docker_choice(w.host, None);
+    assert!(
+        usable(&w),
+        "going back to the agent's decision switches it on"
+    );
 }

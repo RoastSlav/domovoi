@@ -57,6 +57,9 @@ pub(crate) struct Live {
     pub ceiling_hash: Option<String>,
     pub checks: Vec<CheckInfo>,
     pub docker: Option<DockerReport>,
+    /// The hub's own saved choice for the container runtime of this host, as last sent to
+    /// the agent: `Some(false)` switches it off. `None` leaves it to the agent.
+    pub docker_choice: Option<bool>,
     /// `hello.missing_tools`: programs a built-in read needs that the host does not have.
     pub missing_tools: Vec<String>,
     /// `hello.firewall_selftest`; the latest `agent_status` replaces it.

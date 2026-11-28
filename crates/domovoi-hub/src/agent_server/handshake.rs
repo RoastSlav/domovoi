@@ -45,6 +45,8 @@ pub(crate) struct Accepted {
     pub agent: AgentIdentity,
     pub hello: Hello,
     pub session: SessionId,
+    /// The hub's choice for the container runtime that the welcome carried.
+    pub docker_choice: Option<bool>,
 }
 
 /// How the handshake ended.
@@ -300,15 +302,18 @@ async fn authenticate(
         hosts.put_agent(&agent).await?;
     }
     let session = SessionId::new();
+    let config = super::overrides::agent_settings(inner, agent.host).await;
+    let docker_choice = config.docker;
     let welcome = Message::Welcome(Welcome {
         session_id: session,
         hub_version: env!("CARGO_PKG_VERSION").to_owned(),
-        config: super::overrides::agent_settings(inner, agent.host).await,
+        config,
     });
     send(transport, &welcome, Some(answer.id)).await?;
     Ok(Accepted {
         agent,
         hello,
         session,
+        docker_choice,
     })
 }
