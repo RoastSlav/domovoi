@@ -9,10 +9,13 @@ import type { ApplyPhase } from "./useApply";
 export function RestartBanner({
   phase,
   changes,
+  note,
   onDismiss,
 }: {
   phase: ApplyPhase;
   changes: number;
+  /** The hub's own word on the restart, shown under the outcome. */
+  note?: string | undefined;
   onDismiss: () => void;
 }) {
   switch (phase) {
@@ -20,12 +23,14 @@ export function RestartBanner({
       return (
         <Banner tone="progress" title="Applying your settings">
           <Progress label="Restarting the hub…" />
+          {note && <p>{note}</p>}
         </Banner>
       );
     case "applied":
       return (
         <Banner tone="success" title="Back online" onDismiss={onDismiss}>
           The hub restarted and is using your new settings.
+          {note && <p>{note}</p>}
         </Banner>
       );
     case "slow":
@@ -33,6 +38,7 @@ export function RestartBanner({
         <Banner tone="warning" title="The hub has not come back yet" onDismiss={onDismiss}>
           Your settings are saved. Reload this page in a minute; if the hub stays away, check its
           service on the machine it runs on.
+          {note && <p>{note}</p>}
         </Banner>
       );
     case "saved":

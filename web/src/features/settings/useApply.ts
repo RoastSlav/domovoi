@@ -18,10 +18,13 @@ export function useApplySettings() {
   const save = useSaveSettings();
   const client = useQueryClient();
   const [phase, setPhase] = useState<ApplyPhase>("idle");
+  const [note, setNote] = useState<string | undefined>();
 
   const run = async (request: SaveRequest) => {
     setPhase("idle");
+    setNote(undefined);
     const saved = await save.mutateAsync(request);
+    setNote(saved.note ?? undefined);
     if (saved.applied) {
       setPhase("applying");
       const healthy = await waitForHealthy();
@@ -49,6 +52,8 @@ export function useApplySettings() {
   return {
     run,
     phase,
+    /** What the hub said about the restart beyond "applied", when it said something. */
+    note,
     pending: save.isPending || phase === "applying",
     /** Forgets the outcome, once the person has read it. */
     dismiss: () => setPhase("idle"),

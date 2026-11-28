@@ -256,3 +256,18 @@ test("the_read_only_page_keeps_the_runs_for_triage_next_to_the_hour", async () =
   expect(within(triage).getByText("Runs per hour")).toBeVisible();
   expect(triage.textContent).toMatch(/Runs per hour\s*6\s*Runs kept for triage\s*2/);
 });
+
+test("the_hubs_note_about_a_restart_shows_under_the_outcome", async () => {
+  const user = userEvent.setup();
+  route("PATCH /api/v1/settings", () => ({
+    revision: 4,
+    applied: true,
+    note: "The restart can still report a problem with the chat token under Advisories.",
+  }));
+  renderSettings("/settings/incidents");
+  await user.type(await screen.findByLabelText("Reopen window"), "2h");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("Back online")).toBeVisible();
+  expect(screen.getByText(/can still report a problem with the chat token/)).toBeVisible();
+});
