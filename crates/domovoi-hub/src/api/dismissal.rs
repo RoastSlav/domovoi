@@ -7,6 +7,30 @@ use domovoi_core::{Incident, IncidentStatus};
 use super::ApiState;
 use super::error::ApiError;
 
+/// Writes the audit row for a dismissal, with or without a rule: who, which incident and
+/// the reason; `ignore_for_minutes` is null when no rule was made (0 means a rule that
+/// never expires). A dismissal that makes a rule also leaves `ack_rule.created`.
+pub(super) async fn audit_dismissed(
+    state: &ApiState,
+    actor: &crate::auth::Current,
+    incident: &Incident,
+    request: &super::dto::DismissRequest,
+) {
+    super::audit_note::note(
+        state,
+        format!("user:{}", actor.user.id),
+        "incident.dismissed",
+        format!("incident:{}", incident.id()),
+        serde_json::json!({
+            "reason": request.reason.trim(),
+            "ignore_for_minutes": request.ignore_for_minutes,
+            "check": incident.check().as_str(),
+            "host": incident.host().to_string(),
+        }),
+    )
+    .await;
+}
+
 /// The newest known condition made for a dismissed incident: same host and check, and a
 /// target pattern equal to the incident's target. A dismissal without a period makes none.
 /// Once the incident has reopened, the dismissal no longer describes it: it is named only

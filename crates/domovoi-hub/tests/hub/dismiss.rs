@@ -143,6 +143,19 @@ async fn dismissing_without_a_period_resolves_the_incident_and_stores_no_rule() 
         a.audit_events("ack_rule.created").await.is_empty(),
         "a dismiss that stored no rule is not audited as a rule"
     );
+    let dismissed = a.audit_events("incident.dismissed").await;
+    assert_eq!(dismissed.len(), 1, "the person's decision is audited");
+    assert_eq!(
+        dismissed[0].subject,
+        format!("incident:{}", a.incident.id())
+    );
+    assert!(
+        dismissed[0].actor.starts_with("user:"),
+        "{}",
+        dismissed[0].actor
+    );
+    assert_eq!(dismissed[0].detail["reason"], REASON);
+    assert_eq!(dismissed[0].detail["ignore_for_minutes"], Value::Null);
 
     let incident = stored(&a, &a.incident).await;
     assert_eq!(incident.status(), IncidentStatus::Resolved);

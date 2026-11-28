@@ -13,7 +13,7 @@ use domovoi_engine::triage::TriageError;
 use jiff::SignedDuration;
 
 use super::audit_note::note;
-use super::dismissal::dismissed_rule;
+use super::dismissal::{audit_dismissed, dismissed_rule};
 use super::dto::{
     AskRequest, AskResponse, BlindDto, CardDto, DismissRequest, IncidentDetail, IncidentPage,
     IncidentQuery, IncidentSummary, MuteRequest, ReportDto, RetryQuery, TimelineEntryDto,
@@ -338,9 +338,8 @@ pub(super) async fn dismiss(
             rules::MAX_EXPIRY_MINUTES
         )));
     }
-    // The incident is loaded first: the rule copies its host, check and target. A resolved
-    // incident is not active, so there is nothing to dismiss; checking that before the rule
-    // is stored means a 404 stores nothing.
+    // The incident is loaded first: the rule copies its host, check and target, and a
+    // resolved incident has nothing to dismiss, so a 404 stores nothing.
     let incident = load(&state, &id).await?;
     if incident.status() == IncidentStatus::Resolved {
         return Err(ApiError::NotFound);
@@ -397,6 +396,7 @@ pub(super) async fn dismiss(
         .dismiss(incident.id(), current.user.id, reason.to_owned())
         .await
         .map_err(command)?;
+    audit_dismissed(&state, &current, &incident, &req).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
