@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 
 use super::command::{Command, CommandError};
+use super::flaps::{FlapLog, Flapping};
 
 /// Commands that may wait for the manager before senders wait too.
 pub const COMMAND_QUEUE: usize = 1024;
@@ -29,6 +30,7 @@ pub(crate) struct Envelope {
 pub struct ManagerHandle {
     pub(crate) tx: mpsc::Sender<Envelope>,
     pub(crate) flaps: Arc<AtomicU64>,
+    pub(crate) flap_log: Arc<FlapLog>,
     pub(crate) write_conflicts: Arc<AtomicU64>,
 }
 
@@ -222,6 +224,13 @@ impl ManagerHandle {
     #[must_use]
     pub fn flaps(&self) -> u64 {
         self.flaps.load(Ordering::Relaxed)
+    }
+
+    /// Conditions that opened and cleared before confirming three or more times in the last
+    /// day, as of `now`.
+    #[must_use]
+    pub fn flapping(&self, now: Timestamp) -> Vec<Flapping> {
+        self.flap_log.flapping(now)
     }
 
     /// Version conflicts the manager retried since it started.

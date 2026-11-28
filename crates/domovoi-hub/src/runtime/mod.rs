@@ -449,6 +449,7 @@ impl HubRuntime {
             },
             dispatcher.clone(),
             digest,
+            manager.clone(),
             updates,
         );
         let knowledge_task =

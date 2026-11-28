@@ -51,6 +51,9 @@ pub enum AdvisoryKind {
     WebhookRateLimited,
     /// An agent's spool was full while the hub was unreachable and it dropped signals.
     SpoolDropped,
+    /// A check opened and cleared again and again without ever staying failed long enough
+    /// to be confirmed, so no alert went out for it.
+    Flapping,
 }
 
 /// One hygiene finding.

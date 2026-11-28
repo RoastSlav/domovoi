@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use domovoi_config::HubConfig;
 use domovoi_core::ports::{AdvisoryRepo, BaselineRepo, Clock, HostRepo, Redactor, SettingsRepo};
 use domovoi_core::{AdvisoryKind, DigestFact};
+use domovoi_engine::ManagerHandle;
 use domovoi_engine::advisories::{AdvisoryInputs, AgentVersion, HeartbeatStatus, evaluate};
 use domovoi_engine::digest::DigestService;
 use domovoi_store::Store;
@@ -37,6 +38,8 @@ pub(crate) struct Schedulers {
     store: Arc<Store>,
     dispatcher: Dispatcher,
     digest: Arc<DigestDeps>,
+    /// Knows which checks keep opening and clearing before they confirm.
+    manager: ManagerHandle,
     heartbeat: Arc<Mutex<HeartbeatStatus>>,
     /// The client heartbeat pings use; `None` when TLS could not be set up.
     http: Option<reqwest::Client>,
@@ -64,6 +67,7 @@ impl Schedulers {
         context: RuntimeContext,
         dispatcher: Dispatcher,
         digest: DigestDeps,
+        manager: ManagerHandle,
         updates: UpdateChecker,
     ) -> Self {
         let RuntimeContext {
@@ -87,6 +91,7 @@ impl Schedulers {
             store,
             dispatcher,
             digest: Arc::new(digest),
+            manager,
             heartbeat: Arc::new(Mutex::new(heartbeat)),
             http,
             updates,
@@ -231,7 +236,9 @@ impl Schedulers {
             .heartbeat
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let flapping = self.manager.flapping(now);
         let inputs = AdvisoryInputs {
+            flapping: &flapping,
             heartbeat,
             facts: &facts,
             exposed_secrets: &self.config.secrets.exposed,

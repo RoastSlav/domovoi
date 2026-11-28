@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    AggregateRef, CommitError, CommitReceipt, Expectation, Expected, IncidentFilter, IncidentRepo,
-    IncidentTimelineEntry, JournalRead, Observed, Page, Redactor, SignalRepo, SignalSink,
-    StateWrite, StoreError, Transaction, UnitOfWork, Versioned, VersionedRead,
+    AggregateRef, Clock, CommitError, CommitReceipt, Expectation, Expected, IncidentFilter,
+    IncidentRepo, IncidentTimelineEntry, JournalRead, Observed, Page, Redactor, SignalRepo,
+    SignalSink, StateWrite, StoreError, Transaction, UnitOfWork, Versioned, VersionedRead,
 };
 use domovoi_core::{
     CheckKey, HostId, Incident, IncidentEvent, IncidentId, IncidentPolicy, IncidentStatus, Note,
@@ -306,6 +306,31 @@ async fn signal_sink_ingest_round_trip() {
     run.shutdown.cancel();
     // Once stopped, the sink says so instead of hanging.
     tokio::task::yield_now().await;
+}
+
+#[tokio::test]
+async fn a_check_that_keeps_clearing_before_it_confirms_is_reported_as_flapping() {
+    let run = start(EnginePolicy::default());
+    let sink: &dyn SignalSink = &run.handle;
+    let net = Sig::new(HostId::new(), "net.link", Some("eth0"));
+    for round in 0..3_i64 {
+        sink.submit(vec![
+            net.firing(round * 100),
+            net.resolved(round * 100 + 10),
+        ])
+        .await
+        .unwrap();
+        let now = run.clock.now();
+        let expected = usize::from(round >= 2);
+        assert_eq!(run.handle.flapping(now).len(), expected, "round {round}");
+    }
+    let flapping = run.handle.flapping(run.clock.now());
+    assert_eq!(flapping[0].drops, 3);
+    assert_eq!(flapping[0].check.as_str(), "net.link");
+    // A day later the drops no longer count.
+    let later = run.clock.now() + SignedDuration::from_hours(25);
+    assert!(run.handle.flapping(later).is_empty());
+    run.shutdown.cancel();
 }
 
 #[tokio::test]

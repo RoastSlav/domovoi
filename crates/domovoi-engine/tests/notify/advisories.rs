@@ -6,6 +6,7 @@ use domovoi_core::{
 use domovoi_engine::advisories::{
     AdvisoryChanges, AdvisoryInputs, AgentVersion, HeartbeatStatus, advisory_id, evaluate,
 };
+use domovoi_engine::manager::Flapping;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::harness::ts;
@@ -24,6 +25,7 @@ struct Input {
     agents: Vec<AgentVersion>,
     expired: Vec<BaselineEntry>,
     triage: Option<&'static str>,
+    flapping: Vec<Flapping>,
 }
 
 impl Input {
@@ -35,6 +37,7 @@ impl Input {
             agents: Vec::new(),
             expired: Vec::new(),
             triage: None,
+            flapping: Vec::new(),
         }
     }
 
@@ -47,6 +50,7 @@ impl Input {
             hub_version: "0.4.2",
             expired_baselines: &self.expired,
             triage_degraded: self.triage,
+            flapping: &self.flapping,
         };
         evaluate(&inputs, open, now)
     }
@@ -152,6 +156,27 @@ fn spool_drops_raise_an_advisory_with_the_dropped_count() {
 
     input.facts = vec![fact(host, "spool.dropped", FactValue::Number(0.0))];
     assert!(input.run(&[], ts(NOW)).upserts.is_empty());
+}
+
+#[test]
+fn a_flapping_check_is_an_advisory_that_clears_when_it_settles() {
+    let host = HostId::new();
+    let mut input = Input::new();
+    input.flapping = vec![Flapping {
+        host,
+        check: domovoi_core::CheckKey::parse("net.link").unwrap(),
+        target: Some(domovoi_core::TargetKey::parse("eth0").unwrap()),
+        drops: 4,
+    }];
+    let changes = input.run(&[], ts(NOW));
+    assert_eq!(kinds(&changes), [AdvisoryKind::Flapping]);
+    assert_eq!(changes.upserts[0].host, Some(host));
+    assert!(changes.upserts[0].title.contains("net.link on eth0"));
+    assert!(changes.upserts[0].title.contains("4 times"));
+
+    let open = changes.upserts;
+    input.flapping.clear();
+    assert_eq!(input.run(&open, ts(NOW)).resolve, [open[0].id]);
 }
 
 #[test]
