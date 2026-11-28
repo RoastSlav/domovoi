@@ -11,10 +11,46 @@ use url::Url;
 use crate::error::StateError;
 use crate::fs_atomic::write_atomic;
 
+/// What a new `agent.toml` says beyond the `[agent]` table, so the host has its full
+/// functionality after one enroll. Every action still needs a person's approval; these lines
+/// only stop the host from refusing what a person has approved.
+///
+/// - `[unattended]` is the limit for policy-run firewall blocks (the only action policy may
+///   run alone): single addresses, at most one hour, a few at a time. Restarting a unit needs
+///   no entry. The helper enforces its own, tighter bounds as well.
+/// - `[packages]` turns on listing installed packages. Installing stays off: the hub cannot
+///   give an agent a signing key, so installing needs the owner to add a trusted key here and
+///   set `allow_install = true`.
+const DEFAULT_SECTIONS: &str = r#"
+# The most a policy may block unattended: single addresses, for at most an hour. A person's
+# approved actions are not limited by this. Widen it here if you want broader automatic blocks.
+[unattended]
+enabled = true
+
+[[unattended.allow]]
+capability = "firewall.block_source"
+targets = ["*"]
+max_per_hour = 10
+max_active = 10
+max_ttl = "1h"
+args = { prefix_len_v4 = ["32"], prefix_len_v6 = ["128"] }
+
+# Listing installed packages is on. To install packages, add the signer's key under
+# [[packages.trusted_keys]] and set allow_install = true; the hub cannot add keys for you.
+[packages]
+allow_install = false
+"#;
+
 /// Renders the `agent.toml` for `host_name` reaching the hub at `hub_url`. Check
 /// settings are left to their defaults, and to the overrides the hub manages.
 #[must_use]
 pub fn render(host_name: &str, hub_url: &Url, fingerprint: &str) -> String {
+    let mut text = render_agent(host_name, hub_url, fingerprint);
+    text.push_str(DEFAULT_SECTIONS);
+    text
+}
+
+fn render_agent(host_name: &str, hub_url: &Url, fingerprint: &str) -> String {
     let defaults = domovoi_config::agent::AgentSection::default_dirs();
     format!(
         "# agent.toml: written by `domovoi agent enroll`. Check settings are managed from\n\
@@ -281,6 +317,22 @@ mod tests {
             "an invalid host name is refused before writing"
         );
         assert!(!dir.path().join("bad.toml").exists());
+    }
+
+    #[test]
+    fn a_new_agent_toml_states_a_firewall_ceiling_and_lists_packages_but_installs_none() {
+        let hub = Url::parse("wss://hub.lan:7421/").unwrap();
+        let text = super::render("nas", &hub, "AB:CD");
+        let (config, _) = domovoi_config::parse::<AgentConfig>(&text, &MapEnv::new()).unwrap();
+        let unattended = config.unattended.expect("a ceiling is written");
+        assert!(unattended.enabled);
+        assert_eq!(unattended.allow.len(), 1, "unit.restart needs no ceiling");
+        assert_eq!(unattended.allow[0].capability, "firewall.block_source");
+        // The summary the hub reads covers the contract, so the row stops being ceiling_absent.
+        let ceiling = crate::unattended::Ceiling::from_section(&unattended);
+        assert!(ceiling.summary().contains("firewall.block_source"));
+        let packages = config.packages.expect("package listing is on");
+        assert!(!packages.allow_install, "installing needs a trusted key");
     }
 
     #[test]
