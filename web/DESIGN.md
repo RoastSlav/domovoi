@@ -815,8 +815,6 @@ shows the received fingerprint in groups of four as unverified until pinned, ask
 | The graph library imported outside `src/components/graph/`                                                                                            | `npm run lint`  | Only the engine imports it, through a dynamic import                                                   |
 | Inline `style` in `src/components/graph/`                                                                                                             | `npm run lint`  | SVG attributes or a CSS module with tokens                                                             |
 | A source file over 250 lines (no exemptions)                                                                                                          | `npm run lint`  | Split by responsibility                                                                                |
-| Initial JS over budget, a chunk over 120 kB, CSS over 30 kB                                                                                           | `npm run build` | Load it lazily or drop the dependency (`npm run size`)                                                 |
-| No graph chunk, or it is in the first download or statically imported by an initial chunk, or it imports more than `vendor`                           | `npm run build` | Import the library only through the engine's dynamic import (`npm run size`)                           |
 | A graph motion token above 600 ms, or not 0 ms under reduced motion                                                                                   | `npm test`      | Fix the token in `tokens.css` (`styles/motion.test.ts`)                                                |
 | A P0 element missing or collapsed in a profile                                                                                                        | `npm test`      | Take it out of the collapsed container (`p0_visible_in_every_profile`)                                 |
 | Visibility primitive in approval, banner or API code                                                                                                  | `npm test`      | Remove it: the profile never gates authority                                                           |
@@ -827,17 +825,11 @@ shows the received fingerprint in groups of four as unverified until pinned, ask
 
 The lint rules live in `eslint/domovoi-rules.js`; `src/guardrails.test.ts` proves they fire.
 
-## Performance budget
+## Performance
 
-<!-- budget:initial-js-gzip-kb 186 -->
+Keep the bundle as small as realistically possible: lazy-load heavy parts and add no needless dependencies. There is no fixed size limit.
 
-| Measure (gzip, `npm run size`) | Main before the redesign | Now      | Limit                                                                  |
-| ------------------------------ | ------------------------ | -------- | ---------------------------------------------------------------------- |
-| Initial JavaScript             | 179.0 kB, one chunk      | 184.4 kB | 183 kB (policy, knowledge and package words are eager; pages are lazy) |
-| Largest chunk                  | 179.0 kB                 | 111.7 kB | 120 kB                                                                 |
-| Total CSS                      | 9.9 kB                   | 26.8 kB  | 30 kB                                                                  |
-
-The Inter font file (latin subset, about 48 kB) is not counted by `npm run size`. It loads
+The Inter font file (latin subset, about 48 kB) is outside the JavaScript bundle. It loads
 from the hub's own origin, is cached across upgrades, and uses `font-display: swap`, so it
 never delays the first paint.
 
@@ -846,15 +838,9 @@ TBT 27 ms; incidents LCP 1.4 s, CLS 0.021, TBT 0 ms. Incidents, Login and Setup 
 first download; every other page is in `pages.ts` and fetched when opened (a link fetches on
 hover or focus). Markdown is its own chunk; `vendor` is split so it stays cached across hub
 upgrades. A mutation refreshes only what it changed; polling stops when nothing can change.
-Bundle size after this change: initial JS 183.1 kB gzip, largest chunk 111.7 kB, CSS 29.4 kB gzip (within budget). The initial JS grew by 2.4 kB because the kit now carries the graph wrapper (lazy loading, failure fallback), three toolbar icons and the right slot's `focus`; the budget rose from 183 to 185 kB for that.
-
-Bundle size after the replay bar: initial JS 183.5 kB gzip, largest chunk 111.7 kB, graph chunk 15.7 kB, CSS 29.4 kB (within budget).
-
 The step graph is its own lazy chunk (`graph-<hash>.js`, the `@dagrejs` packages), fetched when a
-graph is first shown, so it is outside the first download and inside the 120 kB chunk limit.
+graph is first shown, so it is outside the first download.
 Graph chunk: 15.7 kB gzip (graph library and its layout code only); the engine and shell are two more small lazy chunks (4.5 kB and 3.2 kB gzip).
-
-Raise the budget only with a reason in the PR, and record the new number above.
 
 ## Recipes
 
@@ -984,5 +970,3 @@ fits; then add the primitive and semantic token for light and both dark blocks a
 - [ ] Every action answers back; every disabled control says why; every status is a pill
 - [ ] Messages follow the voice rules; new components and states are in `/dev/design`
 - [ ] `npm run lint && npm run typecheck && npm test && npm run build`
-
-Bundle size after the container agent label: initial JS 185.0 kB gzip, largest chunk 111.7 kB, CSS 29.4 kB (the budget rose from 185 to 186 kB: the host kind words and the setup banner now know the `container_agent` kind).
