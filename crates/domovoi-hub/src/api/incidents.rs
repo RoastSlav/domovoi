@@ -132,8 +132,7 @@ pub(super) async fn detail(
     // A reopened security incident is a new event: an earlier report does not answer it.
     let current = current_episode(incident.check(), &timeline);
     let outcome = latest_triage(current);
-    // A skipped or failed run is the newest outcome while its retry waits; the earlier report
-    // stays visible next to it.
+    // A skipped or failed run is the newest outcome; the earlier report stays visible.
     let report = match &outcome {
         Some(TriageOutcome::Report(r) | TriageOutcome::Cached { report: r, .. }) => Some(r.clone()),
         _ => latest_report(current),
@@ -160,6 +159,7 @@ pub(super) async fn detail(
         &CardLinks {
             steps,
             uncovered: Uncovered::of(&uncovered),
+            report_at: domovoi_engine::cards::report_time(current),
             ..CardLinks::default()
         },
         latest,

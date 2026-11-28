@@ -37,6 +37,48 @@ pub struct CardLinks {
     pub steps: Vec<WaitingStep>,
     /// Security events the report has not seen.
     pub uncovered: Option<Uncovered>,
+    /// When the triage report the card quotes was written. The report's headline and next
+    /// step are frozen at that moment while the fields beside them are refreshed, so a card
+    /// shows the time when the condition has since changed or the incident is resolved.
+    pub report_at: Option<Timestamp>,
+}
+
+/// How long after the report a still-firing signal makes the report's words an older reading.
+const REPORT_STALE_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
+
+/// When the newest triage report among `entries` (the current episode of the timeline) was
+/// written.
+#[must_use]
+pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
+    entries
+        .iter()
+        .rev()
+        .find(|e| matches!(e.kind.as_str(), "triage.report" | "triage.cached"))
+        .map(|e| e.at)
+}
+
+/// The headline of a report quoted at `report_at`: untouched while it is current, otherwise
+/// prefixed with the time it was written and what has changed since.
+fn dated_headline(
+    headline: &str,
+    report_at: Option<Timestamp>,
+    resolved: bool,
+    latest: Option<&Signal>,
+) -> String {
+    let Some(at) = report_at else {
+        return headline.to_owned();
+    };
+    let since = if resolved {
+        "now resolved"
+    } else if latest.is_some_and(|s| {
+        at.checked_add(REPORT_STALE_AFTER)
+            .is_ok_and(|limit| s.observed_at() > limit)
+    }) {
+        "since updated"
+    } else {
+        return headline.to_owned();
+    };
+    format!("As of {} ({since}): {headline}", at.strftime("%H:%M UTC"))
 }
 
 /// Security events that came after the report a card shows.
@@ -262,7 +304,10 @@ pub fn build_card(
         None => CardBadge::Severity(incident.severity()),
     };
     let headline = clip(
-        report.map_or(incident.title(), |r| r.headline.as_str()),
+        &report.map_or_else(
+            || incident.title().to_owned(),
+            |r| dated_headline(&r.headline, links.report_at, resolved, latest),
+        ),
         HEADLINE_MAX_CHARS,
     );
     let status = match incident.status() {

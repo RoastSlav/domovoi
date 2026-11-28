@@ -13,7 +13,7 @@ use domovoi_core::triage::{current_episode, uncovered_events};
 use domovoi_core::{Advisory, AdvisoryKind, Card, ChatRefs, Incident, NotifyState, TriageOutcome};
 use domovoi_engine::advisories::advisory_id;
 use domovoi_engine::cards::{
-    CardLinks, MAX_PLANS, Uncovered, build_card, card_signal, signals_for_card,
+    CardLinks, MAX_PLANS, Uncovered, build_card, card_signal, report_time, signals_for_card,
 };
 use domovoi_engine::events::{DomainEvent, EventKind};
 use domovoi_engine::notify::{self, NotifyAction, NotifySettings};
@@ -335,6 +335,7 @@ impl Delivery {
                 tokens,
                 steps,
                 uncovered,
+                report_at: report_time(current_episode(incident.check(), &entries)),
             },
             card_signal(incident, &signals),
         ))

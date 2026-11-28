@@ -49,6 +49,7 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         tokens,
         steps,
         uncovered: None,
+        report_at: None,
     }
 }
 
@@ -476,4 +477,55 @@ fn an_acked_or_muted_card_says_so_and_drops_the_buttons_that_would_be_refused() 
     let muted = plain(&incident);
     assert_eq!(muted.status.as_deref(), Some("Muted until 23:35 UTC"));
     assert_eq!(muted.buttons, [CardButton::Unmute, CardButton::Details]);
+}
+
+#[test]
+fn a_report_older_than_the_refreshed_signal_says_when_it_was_written() {
+    let wrote = ts("2026-10-31T09:00:00Z");
+    let incident = open(Severity::Warning, wrote);
+    let report = report(Verdict::Monitor);
+    let links = CardLinks {
+        report_at: Some(wrote),
+        ..CardLinks::default()
+    };
+    let now = signal(
+        "disk.free",
+        Some("/"),
+        Severity::Warning,
+        ts("2026-10-31T09:05:01Z"),
+    );
+    let card = build_card(&incident, Some(&report), &host(), &links, Some(&now));
+    assert!(
+        card.headline
+            .starts_with("As of 09:00 UTC (since updated): "),
+        "{}",
+        card.headline
+    );
+    let fresh = signal(
+        "disk.free",
+        Some("/"),
+        Severity::Warning,
+        ts("2026-10-31T09:01:00Z"),
+    );
+    let card = build_card(&incident, Some(&report), &host(), &links, Some(&fresh));
+    assert!(!card.headline.starts_with("As of"), "{}", card.headline);
+}
+
+#[test]
+fn a_resolved_incident_dates_the_report_it_quotes() {
+    let wrote = ts("2026-10-31T09:00:00Z");
+    let mut incident = open(Severity::Warning, wrote);
+    resolve(&mut incident, ts("2026-10-31T09:30:00Z"));
+    let report = report(Verdict::Monitor);
+    let links = CardLinks {
+        report_at: Some(wrote),
+        ..CardLinks::default()
+    };
+    let card = build_card(&incident, Some(&report), &host(), &links, None);
+    assert!(
+        card.headline
+            .starts_with("As of 09:00 UTC (now resolved): "),
+        "{}",
+        card.headline
+    );
 }
