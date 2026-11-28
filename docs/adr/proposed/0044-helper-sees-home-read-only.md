@@ -5,7 +5,7 @@
 
 ## Context
 
-[0031](0031-helper-and-skill-runner-delivery.md) fixes the helper unit's sandbox as a measured baseline, and `cargo xtask arch-check` (rule UNIT-3) requires each directive with its value. One of them is `ProtectHome=yes`. It was chosen because `ProtectSystem=strict` alone leaves `/home`, `/root` and `/run/user/<uid>` writable.
+[0031](../0031-helper-and-skill-runner-delivery.md) fixes the helper unit's sandbox as a measured baseline, and `cargo xtask arch-check` (rule UNIT-3) requires each directive with its value. One of them is `ProtectHome=yes`. It was chosen because `ProtectSystem=strict` alone leaves `/home`, `/root` and `/run/user/<uid>` writable.
 
 The `disk.read` group (the `disk_usage_top` skill) sizes the directories directly under `/var/log`, `/var/lib/docker` and `/home`. `/var/log` and `/var/lib/docker` are visible to the helper today. `/home` is not: with `ProtectHome=yes` it is an empty, inaccessible directory in the helper's mount namespace, so there is nothing to size.
 
