@@ -11,6 +11,7 @@ mod commit;
 mod conclude;
 mod create;
 mod dispatch;
+mod edit;
 mod execution;
 mod shared;
 mod summary;

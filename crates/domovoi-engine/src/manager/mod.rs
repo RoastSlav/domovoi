@@ -18,6 +18,7 @@ mod fold;
 mod handle;
 mod notify_for;
 mod redact;
+mod transitions;
 
 pub use actor::{IncidentManager, ManagerDeps};
 pub use command::{Command, CommandError};
