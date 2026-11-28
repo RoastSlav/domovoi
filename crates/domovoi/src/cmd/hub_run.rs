@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use domovoi_config::AgentConfig;
 use domovoi_core::ports::{Clock, ProcessExecutor, Redactor};
-use domovoi_hub::runtime::{HubDeps, HubRuntime, LocalAgents};
+use domovoi_hub::runtime::setup_link::{self, SetupLinkOutcome};
+use domovoi_hub::runtime::{HubDeps, HubRuntime, LocalAgents, banner};
 use domovoi_hub::settings::{ApplyRequest, ConfigSources};
 use domovoi_runner::SandboxExecutor;
 use tokio::sync::{mpsc, watch};
@@ -101,13 +102,9 @@ pub async fn run(args: RunArgs, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> 
                 );
             }
         }
-        if let Some(link) = runtime.setup_link().await? {
-            // The link is for the person at the terminal. The structured log gets only a
-            // short prefix, so the token does not stay in the journal.
-            domovoi_hub::runtime::banner::log_setup_pending(&link);
-            println!("No account exists yet. Finish setup in the web UI within 24 hours:");
-            println!("  {link}");
-            println!("(or run `domovoi hub set-password` while the hub is stopped)");
+        match runtime.setup_link().await? {
+            Some(link) => announce_setup_link(&runtime, &link),
+            None => setup_link::clear(runtime.data_dir()),
         }
         let _ = local_tx.send(Some(runtime.local_agents()));
         if agent.is_none()
@@ -144,6 +141,40 @@ pub async fn run(args: RunArgs, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> 
             }
         }
     }
+}
+
+/// Hands the one-time setup link to the person starting the hub. Standard output is the log
+/// in a container and under a service manager, so the link is printed only on a terminal
+/// nobody else reads; anywhere else it goes to a file only the hub's account can read, and
+/// the output names that file, never the link. The structured log gets a short token prefix.
+fn announce_setup_link(runtime: &HubRuntime, link: &str) {
+    let terminal = setup_link::stdout_is_private_terminal();
+    match setup_link::publish(link, runtime.data_dir(), terminal) {
+        Ok(SetupLinkOutcome::Terminal) => {
+            banner::log_setup_pending(link, "the terminal");
+            println!("No account exists yet. Finish setup in the web UI within 24 hours:");
+            println!("  {link}");
+        }
+        Ok(SetupLinkOutcome::File(path)) => {
+            banner::log_setup_pending(link, &path.display().to_string());
+            println!(
+                "No account exists yet. The one-time setup link (valid 24 hours) was written to: {}",
+                path.display()
+            );
+            println!("Read that file, then open the link in a browser.");
+        }
+        Err(err) => {
+            warn(&format!(
+                "could not write the setup link to {}: {err}",
+                runtime.data_dir().display()
+            ));
+            if terminal {
+                println!("No account exists yet. Finish setup in the web UI within 24 hours:");
+                println!("  {link}");
+            }
+        }
+    }
+    println!("(or run `domovoi hub set-password` while the hub is stopped)");
 }
 
 /// Runs `runtime` until shutdown, until it stops, or until new settings pass preflight.

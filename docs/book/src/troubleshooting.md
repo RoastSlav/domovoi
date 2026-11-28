@@ -12,7 +12,7 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 ## The setup link
 
-**I lost the setup link.** It is printed once at startup while no account exists. Restart the hub and print the latest complete link without a pager: `journalctl -u domovoi-hub --no-pager -o cat | grep '/setup?token=' | tail -n 1`. A link is valid for 24 hours, but restarting replaces its token.
+**I lost the setup link.** While no account exists the hub writes it, at every start, to `setup-link.txt` in its data directory (mode 0600; `/var/lib/domovoi/setup-link.txt` for the installer and the container image). Read it with `sudo cat /var/lib/domovoi/setup-link.txt`, or in a container copy it out with `docker cp domovoi:/var/lib/domovoi/setup-link.txt setup-link.txt`. The hub prints the link itself only on a terminal outside a container, and never to the log or the journal. A link is valid for 24 hours, but restarting replaces its token.
 
 **The link opens the wrong address.** It uses the hub's public URL, which is `http://127.0.0.1:7420` until you set one. For direct LAN access, set both `DOMOVOI_WEB__BIND` and `DOMOVOI_WEB__PUBLIC_URL` as shown in [Binary and systemd](install/binary.md#install-the-hub); merely replacing the hostname in the link causes a cross-origin error. Alternatively, open an SSH tunnel (`ssh -L 7420:127.0.0.1:7420 <host>`) and keep the link unchanged.
 

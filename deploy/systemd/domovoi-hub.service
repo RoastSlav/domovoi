@@ -1,7 +1,7 @@
 # The Domovoi hub. Installed by install.sh, which enables and starts it and prints the setup
 # link once. Without the installer (or with --no-start) start it with
 #   systemctl enable --now domovoi-hub
-# then open the setup link it prints once: journalctl -u domovoi-hub | grep setup
+# then open the setup link it prints once: sudo cat /var/lib/domovoi/setup-link.txt
 #
 # No config file is needed. /etc/domovoi/hub.toml and /etc/domovoi/hub.env are read when
 # they exist (config as code); anything set there is read-only in the web UI.

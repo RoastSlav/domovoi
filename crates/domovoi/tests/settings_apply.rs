@@ -126,7 +126,14 @@ mod tests {
             let Ok(line) = lines.recv_timeout(left) else {
                 break;
             };
-            if let Some((_, token)) = line.split_once("/setup?token=") {
+            assert!(
+                !line.contains("/setup?token="),
+                "the setup link must not go to a pipe, which is a log: {line}"
+            );
+            // The hub names the private file that holds the link.
+            if let Some((_, path)) = line.split_once("written to: ") {
+                let text = std::fs::read_to_string(path.trim()).unwrap();
+                let (_, token) = text.split_once("/setup?token=").unwrap();
                 return Some(token.trim().to_owned());
             }
         }
@@ -315,9 +322,13 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn hub_starts_without_config_file_and_prints_setup_url() {
+    async fn hub_starts_without_config_file_and_writes_the_setup_link_to_a_private_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut hub = Hub::start(dir.path(), false).await;
+        assert!(
+            dir.path().join("data/setup-link.txt").exists(),
+            "the link is in the data directory, not in the output"
+        );
         let settings = hub.get("/api/v1/settings").await;
         assert_eq!(settings["editable"]["revision"], 0);
         assert_eq!(settings["hub"]["name"], "domovoi", "the default");

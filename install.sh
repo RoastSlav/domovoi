@@ -405,7 +405,7 @@ hub_unit() {
 # The Domovoi hub. Installed by install.sh, which enables and starts it and prints the setup
 # link once. Without the installer (or with --no-start) start it with
 #   systemctl enable --now domovoi-hub
-# then open the setup link it prints once: journalctl -u domovoi-hub | grep setup
+# then open the setup link it prints once: sudo cat /var/lib/domovoi/setup-link.txt
 #
 # No config file is needed. /etc/domovoi/hub.toml and /etc/domovoi/hub.env are read when
 # they exist (config as code); anything set there is read-only in the web UI.
@@ -2631,10 +2631,13 @@ start_hub() {
     started=1
 }
 
-# The newest single-use setup token in the journal, or nothing.
+# The newest single-use setup token, or nothing: from the file the hub writes in its data
+# directory (read last, so it wins), else from the journal of a hub older than that.
 journal_setup_token() {
-    journalctl -u domovoi-hub -o cat --no-pager 2>/dev/null |
-        sed -n 's/.*\/setup?token=\([0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | tail -n 1
+    {
+        journalctl -u domovoi-hub -o cat --no-pager 2>/dev/null
+        cat "$hub_data_dir/setup-link.txt" 2>/dev/null
+    } | sed -n 's/.*\/setup?token=\([0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | tail -n 1
 }
 
 # Sets $setup_url to the setup link, built on the address people open. Retries for a few
@@ -2991,8 +2994,8 @@ hub_started_summary() {
                 log_line "  <setup link: not written to the log>"
                 printf '  %s\n' "$setup_url"
             else
-                say_always "  The setup link was not found in the journal yet. Get it with:"
-                say_always "    journalctl -u domovoi-hub -o cat | grep '/setup?token='"
+                say_always "  The setup link was not found yet. Read it with:"
+                say_always "    sudo cat /var/lib/domovoi/setup-link.txt"
             fi
         fi
         say_always ""
@@ -3479,7 +3482,7 @@ if [ "$reset_pending" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         ns "Open $(user_web_url) and sign in as admin with the password you supplied"
     else
-        ns "journalctl -u domovoi-hub | grep setup     # open this link to create the admin account"
+        ns "sudo cat /var/lib/domovoi/setup-link.txt     # open this link to create the admin account"
     fi
     if [ "$role" = "both" ]; then
         ns "Run this installer again with --role both: it enrolls the agent of this machine"
@@ -3498,7 +3501,7 @@ elif [ "$hub_part" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         ns "Open $(user_web_url) and sign in as admin with the password you supplied"
     else
-        ns "journalctl -u domovoi-hub | grep setup     # open this link to create the admin account"
+        ns "sudo cat /var/lib/domovoi/setup-link.txt     # open this link to create the admin account"
     fi
     ns "sudo -u domovoi $bin selftest --offline    # optional: checks the pipeline end to end"
     say_always ""

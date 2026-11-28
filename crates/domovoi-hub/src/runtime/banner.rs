@@ -85,12 +85,13 @@ fn account_name() -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-/// Logs that the one-time setup link was printed on standard output, naming the token by
-/// its first characters only.
-pub fn log_setup_pending(setup_url: &str) {
+/// Logs that the one-time setup link was handed over, and where (`terminal` or the file's
+/// path), naming the token by its first characters only. The link itself is never logged.
+pub fn log_setup_pending(setup_url: &str, delivered_to: &str) {
     tracing::info!(
         token_prefix = %setup_token_prefix(setup_url),
-        "no account exists yet; the one-time setup link (valid 24 hours) was printed on standard output, not logged"
+        delivered_to,
+        "no account exists yet; the one-time setup link (valid 24 hours) was handed over there and is not logged"
     );
 }
 

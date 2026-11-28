@@ -33,11 +33,11 @@ The file must be a regular file with mode 0600 or 0400, owned by you, and its fi
 
 Sign in. The guided first run then sets up the hub's name, time zone and public URL, Discord, a model, the daily digest and your first host. The address agents dial is **Agent server URL** under **Settings**, **Hub**. Every step except the first can be skipped and done later on the Settings page.
 
-If the installer cannot reach the setup link or you started the hub by hand (`--no-start`), print the link from the journal:
+If the installer cannot reach the setup link or you started the hub by hand (`--no-start`), read the link from the file the hub writes in its data directory (mode 0600, so use `sudo`):
 
 ```sh
 sudo systemctl enable --now domovoi-hub
-journalctl -u domovoi-hub -o cat | grep '/setup?token=' | tail -n 1
+sudo cat /var/lib/domovoi/setup-link.txt
 ```
 
 Restarting the hub replaces the setup token, so use the newest link.

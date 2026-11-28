@@ -20,6 +20,7 @@ pub mod policy;
 mod schedulers;
 mod serve;
 pub(crate) mod settings;
+pub mod setup_link;
 mod start;
 mod support;
 #[cfg(test)]

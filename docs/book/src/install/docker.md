@@ -11,10 +11,12 @@ docker run -d --name domovoi --restart unless-stopped \
   -v domovoi:/var/lib/domovoi \
   --ulimit nofile=65536:65536 \
   ghcr.io/roastslav/domovoi:latest
-docker logs domovoi 2>&1 | grep -A1 setup
+docker cp domovoi:/var/lib/domovoi/setup-link.txt setup-link.txt
 ```
 
 `--ulimit nofile=65536:65536` raises the open-file limit. Every connection to the hub is one file descriptor, and a low limit (some hosts start containers with 1024 or less) lets idle connections use them all, so the UI and the agents stop answering with "too many open files" in the log. The hub also limits how many connections it accepts at once and drops idle ones, and it logs a warning at start (`the open-file limit is low`) when it runs with fewer than 4096.
+
+The hub does not print the setup link to its output, because in a container the output is the log and the link is a credential until the first account exists. It writes the link to `setup-link.txt` in its data directory, readable only by the hub's account, and logs only that path. The image has no shell, so copy the file out with `docker cp` as above and open it (on Linux or macOS, `docker cp domovoi:/var/lib/domovoi/setup-link.txt - | tar -xO` prints it). A hub started with `docker run -t` is still logged, so it too writes the file. The file is removed at the next start after the account exists.
 
 Open the setup link, create the admin account, and follow the guided first run. The link points at `http://127.0.0.1:7420`; from another machine, replace that part with the Docker host's address.
 

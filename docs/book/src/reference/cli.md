@@ -24,7 +24,7 @@ domovoi hub run
 domovoi hub run --config /etc/domovoi/hub.toml
 ```
 
-On a new hub with no account yet, it prints a setup link valid for 24 hours. Open it to create the admin account and go through the guided first run.
+On a new hub with no account yet, it hands out a setup link valid for 24 hours: printed on a terminal outside a container, otherwise written to `setup-link.txt` in the data directory (mode 0600) with only the path printed. Open the link to create the admin account and go through the guided first run.
 
 When settings are saved in the web UI, `hub run` checks them, answers the page, and then restarts the hub in the same process on the same data directory. The restart takes a few seconds; agents reconnect and flush what they queued. If the hub does not start with the new settings, it goes back to the previous ones and raises a `SettingsApplyFailed` advisory. The secret key for settings entered in the UI is created at first start as `<data_dir>/secret.key` (mode 0600); the hub refuses to start if others can read it.
 

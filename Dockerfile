@@ -42,7 +42,8 @@ RUN mkdir -p /out/var/lib/domovoi && chown 65532:65532 /out/var/lib/domovoi && c
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/bin/domovoi /usr/local/bin/domovoi
 COPY --from=build --chown=65532:65532 /out/var/lib/domovoi /var/lib/domovoi
-# No config file is needed; open the setup link from the logs. A hub.toml mounted at
+# No config file is needed; the setup link is in /var/lib/domovoi/setup-link.txt (docker cp
+# it out; it is not in the logs). A hub.toml mounted at
 # /etc/domovoi/hub.toml, and DOMOVOI_* variables, are read when present.
 ENV DOMOVOI_WEB__BIND=0.0.0.0:7420 \
     DOMOVOI_AGENT_SERVER__BIND=0.0.0.0:7421

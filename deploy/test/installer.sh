@@ -353,7 +353,7 @@ check "no hub.toml written" test ! -e /etc/domovoi/hub.toml
 check "hub unit installed" cmp -s /etc/systemd/system/domovoi-hub.service "$root/deploy/systemd/domovoi-hub.service"
 check "hub install prints no privilege boundary notice" test -z "$(grep 'privilege boundary' "$work/out")"
 check "hub next steps printed" grep -q "systemctl enable --now domovoi-hub" "$work/out"
-check "setup hint printed" grep -q "journalctl -u domovoi-hub | grep setup" "$work/out"
+check "setup hint printed" grep -q "sudo cat /var/lib/domovoi/setup-link.txt" "$work/out"
 check "attestation hint printed" grep -q "gh attestation verify" "$work/out"
 
 # An agent on the same machine, at the latest version.
@@ -588,7 +588,7 @@ check "systemd: --no-start installs" test "$(hub_rc --no-start --public-url http
 check "systemd: --no-start starts nothing" sh -c "! grep -qE 'enable --now|restart' '$work/systemctl.log'"
 check "systemd: --no-start still prints the manual steps" grep -q "systemctl enable --now domovoi-hub" "$work/out"
 check "systemd: --no-start probed nothing" test ! -e "$work/readyz.log"
-check "systemd: --no-start without an admin points at the setup link" grep -q "journalctl -u domovoi-hub | grep setup" "$work/out"
+check "systemd: --no-start without an admin points at the setup link" grep -q "sudo cat /var/lib/domovoi/setup-link.txt" "$work/out"
 hub_reset
 check "systemd: --no-start with an admin installs" test "$(hub_rc --no-start --public-url https://domovoi.example --admin-password-file "$adminpw")" = 0
 check "systemd: --no-start with an admin asks to open the address, not for a setup link" sh -c "grep -q 'Open https://domovoi.example and sign in as admin' '$work/out' && ! grep -q 'grep setup' '$work/out'"

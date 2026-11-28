@@ -260,7 +260,7 @@ docker run --rm domovoi:dev selftest --offline
 docker volume create domovoi-dev
 docker run -d --name domovoi-dev -p 127.0.0.1:7420:7420 -v domovoi-dev:/var/lib/domovoi domovoi:dev
 curl -fsS http://127.0.0.1:7420/healthz
-docker logs domovoi-dev 2>&1 | grep '/setup?token='
+docker cp domovoi-dev:/var/lib/domovoi/setup-link.txt - | tar -xO
 docker stop -t 20 domovoi-dev && docker rm domovoi-dev && docker volume rm domovoi-dev
 ```
 
