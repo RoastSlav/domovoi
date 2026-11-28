@@ -1,0 +1,4 @@
+/dev/mmcblk0p2 / ext4 rw 0 0
+/dev/mmcblk0p1 /boot/firmware vfat ro,relatime 0 0
+/dev/sdd1 /media/usb ext4 ro,relatime 0 0
+/dev/sdb1 /data ext4 ro,relatime 0 0

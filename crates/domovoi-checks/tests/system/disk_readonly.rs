@@ -63,6 +63,22 @@ async fn mounts_that_are_read_only_by_design_stay_quiet() {
 }
 
 #[tokio::test]
+async fn a_mount_the_agent_sandbox_made_read_only_is_not_a_fault_but_a_real_one_still_fires() {
+    let mut h = Harness::new("disk_ro_sandbox").await;
+    // `/boot/firmware` and `/media/usb` are `ro` in the agent's view and `rw` in the init
+    // namespace's (`/proc/1/mountinfo`); `/data` is `ro` in both.
+    let report = h.run(&disk(&[("/", 100)])).await;
+    assert_firing(&report, Some("ro:/data"), Severity::Warning);
+    let targets: Vec<&str> = report
+        .observations
+        .iter()
+        .filter_map(|o| o.target.as_ref().map(|t| t.as_str()))
+        .collect();
+    assert!(!targets.contains(&"ro:/boot/firmware"), "{targets:?}");
+    assert!(!targets.contains(&"ro:/media/usb"), "{targets:?}");
+}
+
+#[tokio::test]
 async fn a_mount_whose_usage_cannot_be_read_or_is_empty_is_a_warning() {
     let mut h = Harness::new("disk_odd").await;
     // `/bulk` and `/boot` are missing: their reads fail; `/mnt/c` reports 0 bytes.

@@ -30,6 +30,7 @@ use domovoi_core::ports::FsError;
 use domovoi_core::{CheckKey, Severity, SignalClass, ValidationError};
 use jiff::SignedDuration;
 
+use super::disk_ro::SANDBOX_READ_ONLY;
 use super::{GIB, key, read, target};
 use crate::framework::{Check, CheckContext, CheckError, CheckReport, Observation, number_fact};
 
@@ -58,11 +59,6 @@ pub const PSEUDO_FS: &[&str] = &[
     "tmpfs",
     "tracefs",
 ];
-
-/// Mount points that systemd makes read-only for the agent (`ProtectSystem=full`,
-/// `ProtectHome=read-only`) while the disk under them is an ordinary writable one, so a
-/// full `/boot` or `/home` must still be reported although it shows as `ro` here.
-pub const SANDBOX_READ_ONLY: &[&str] = &["/usr", "/boot", "/boot/efi", "/efi", "/etc", "/home"];
 
 /// One line of `/proc/self/mounts`.
 #[derive(Debug, Clone, PartialEq, Eq)]

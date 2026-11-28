@@ -5,11 +5,27 @@
 //! nothing says so. This finds those: a mount of a writable filesystem type on a block
 //! device, mounted `ro`, while `/etc/fstab` lists the mount point without `ro`, or while the
 //! same device and root are mounted `rw` elsewhere. Loop devices, optical drives, squashfs,
-//! the sandbox paths in [`SANDBOX_READ_ONLY`] and mounts the fstab marks `ro` stay quiet.
+//! the sandbox paths in [`SANDBOX_READ_ONLY`], mounts the init namespace has read-write (the
+//! agent's sandbox makes them read-only in its own view) and mounts the fstab marks `ro` stay
+//! quiet.
 
 use domovoi_core::ports::HostFs;
 
-use super::disk::{Mount, SANDBOX_READ_ONLY};
+use super::disk::Mount;
+
+/// Mount points that systemd makes read-only for the agent (`ProtectSystem=full`,
+/// `ProtectHome=read-only`) while the disk under them is an ordinary writable one, so a
+/// full `/boot` or `/home` must still be reported although it shows as `ro` here. Mounts nested
+/// under them, such as `/boot/firmware`, are re-mounted read-only the same way.
+pub const SANDBOX_READ_ONLY: &[&str] = &[
+    "/usr",
+    "/boot",
+    "/boot/efi",
+    "/boot/firmware",
+    "/efi",
+    "/etc",
+    "/home",
+];
 
 /// Filesystem types that are meant to be writable.
 const WRITABLE_FS: &[&str] = &[
@@ -91,6 +107,13 @@ fn why(mount: &Mount, writable: &[String], info: &[Info]) -> Option<String> {
         .map(|i| format!("the same device is mounted read-write at {}", i.mount_point))
 }
 
+/// Whether the init namespace mounts the same device at the same point read-write, which makes
+/// the read-only line of this namespace the agent's sandbox, not a fault of the disk.
+fn writable_on_the_host(init: &[Info], mount: &Mount) -> bool {
+    init.iter()
+        .any(|i| !i.read_only && i.device == mount.device && i.mount_point == mount.mount_point)
+}
+
 /// Read-only mounts of real disks that are not meant to be read-only.
 pub async fn unexpected_read_only(fs: &dyn HostFs, mounts: &[Mount]) -> Vec<UnexpectedReadOnly> {
     let fstab = fs.read_to_string("/etc/fstab").await.ok();
@@ -101,12 +124,22 @@ pub async fn unexpected_read_only(fs: &dyn HostFs, mounts: &[Mount]) -> Vec<Unex
         .ok()
         .map(|t| mountinfo(&t))
         .unwrap_or_default();
+    // The agent's own sandbox re-mounts paths read-only in its mount namespace only. The init
+    // namespace's view, when it can be read, shows what the host really did; when it cannot
+    // (not root, no `/proc/1`), nothing is excused by it.
+    let init = fs
+        .read_to_string("/proc/1/mountinfo")
+        .await
+        .ok()
+        .map(|t| mountinfo(&t))
+        .unwrap_or_default();
     let mut found: Vec<UnexpectedReadOnly> = Vec::new();
     for mount in mounts.iter().filter(|m| {
         m.read_only
             && WRITABLE_FS.contains(&m.fstype.as_str())
             && is_block_device(&m.device)
             && !SANDBOX_READ_ONLY.contains(&m.mount_point.as_str())
+            && !writable_on_the_host(&init, m)
     }) {
         if found
             .iter()
