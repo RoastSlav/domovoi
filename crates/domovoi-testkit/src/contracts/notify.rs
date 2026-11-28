@@ -16,6 +16,7 @@ fn held(line: &str) -> NotifyState {
             resolved: false,
             release_at: None,
             group: None,
+            late: false,
         }),
         ..NotifyState::default()
     }

@@ -34,6 +34,10 @@ pub struct HeldItem {
     /// The host's name, which groups the findings of one summary.
     #[serde(default)]
     pub group: Option<String>,
+    /// Whether the finding was confirmed after the host's first minutes were over and joined
+    /// the summary late, so the summary says it was found later.
+    #[serde(default)]
+    pub late: bool,
 }
 
 /// Per-incident notification state, kept between events.

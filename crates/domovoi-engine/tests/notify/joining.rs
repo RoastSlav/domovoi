@@ -133,6 +133,37 @@ fn a_due_summary_takes_every_finding_held_for_the_host() {
 }
 
 #[test]
+fn a_finding_confirmed_after_the_first_minutes_is_listed_as_found_later() {
+    let join = joining_until("2026-10-31T12:00:00Z");
+    let early = ts("2026-10-31T12:02:00Z");
+    let late = ts("2026-10-31T12:10:20Z");
+    let mut items = Vec::new();
+    for (n, (check, seen, confirmed)) in [("disk.free", early, early), ("swap.used", early, late)]
+        .into_iter()
+        .enumerate()
+    {
+        let incident = open_from(&signal(check, None, Severity::Warning, seen), 1 + n as u128);
+        let out = plan_with(
+            &event(EventKind::IncidentOpened, &incident),
+            &NotifyState::default(),
+            &settings(),
+            confirmed,
+            Some(&join),
+        );
+        items.push((incident, out.state));
+    }
+    let plan = tick(&items, &settings(), ts("2026-10-31T12:12:00Z"));
+    let text = plan.joined[0].summary.render(None);
+    insta::assert_snapshot!("summary_with_a_late_finding", text);
+
+    // When every finding is late, the summary does not claim they were found early.
+    let only_late = tick(&items[1..], &settings(), ts("2026-10-31T12:12:00Z"));
+    let text = only_late.joined[0].summary.render(None);
+    assert!(!text.contains("in its first minutes"), "{text}");
+    assert!(text.contains("after its first minutes"), "{text}");
+}
+
+#[test]
 fn the_summary_lists_the_worst_first_and_marks_the_incidents_summarized() {
     let enrolled = ts("2026-10-31T12:00:00Z");
     let join = Joining::since("qa-root".to_owned(), enrolled);

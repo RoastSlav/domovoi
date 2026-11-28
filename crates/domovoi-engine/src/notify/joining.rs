@@ -114,10 +114,19 @@ impl JoinedSummary {
     /// the hub has a public address (the card buttons live there).
     #[must_use]
     pub fn render(&self, web_url: Option<&str>) -> String {
-        let mut text = format!(
-            "What {} found in its first minutes. Critical findings were sent when they happened.\n",
-            self.host
-        );
+        let (late, early): (Vec<&JoinedFinding>, Vec<&JoinedFinding>) =
+            self.findings.iter().partition(|f| f.item.late);
+        let mut text = if early.is_empty() {
+            format!(
+                "{} found these after its first minutes. Critical findings were sent when they happened.\n",
+                self.host
+            )
+        } else {
+            format!(
+                "What {} found in its first minutes. Critical findings were sent when they happened.\n",
+                self.host
+            )
+        };
         if let Some(base) = web_url {
             _ = writeln!(
                 text,
@@ -126,23 +135,12 @@ impl JoinedSummary {
                 self.host
             );
         }
-        for finding in self.findings.iter().take(MAX_LISTED) {
-            let resolved = if finding.item.resolved {
-                " (resolved)"
-            } else {
-                ""
-            };
-            _ = write!(text, "- {}{resolved}", finding.item.line);
-            if let Some(base) = web_url {
-                _ = write!(
-                    text,
-                    " ({}/incidents/{})",
-                    base.trim_end_matches('/'),
-                    finding.incident
-                );
-            }
-            text.push('\n');
+        let mut budget = MAX_LISTED;
+        budget -= list_findings(&mut text, &early, web_url, budget);
+        if !early.is_empty() && !late.is_empty() {
+            text.push_str("Found later, after its first minutes:\n");
         }
+        list_findings(&mut text, &late, web_url, budget);
         if self.findings.len() > MAX_LISTED {
             _ = writeln!(
                 text,
@@ -152,6 +150,35 @@ impl JoinedSummary {
         }
         text
     }
+}
+
+/// Appends one line per finding, at most `budget` of them, and returns how many it wrote.
+fn list_findings(
+    text: &mut String,
+    findings: &[&JoinedFinding],
+    web_url: Option<&str>,
+    budget: usize,
+) -> usize {
+    let mut written = 0;
+    for finding in findings.iter().take(budget) {
+        let resolved = if finding.item.resolved {
+            " (resolved)"
+        } else {
+            ""
+        };
+        _ = write!(text, "- {}{resolved}", finding.item.line);
+        if let Some(base) = web_url {
+            _ = write!(
+                text,
+                " ({}/incidents/{})",
+                base.trim_end_matches('/'),
+                finding.incident
+            );
+        }
+        text.push('\n');
+        written += 1;
+    }
+    written
 }
 
 /// Groups held findings by host name into summaries, the host with the worst finding first.

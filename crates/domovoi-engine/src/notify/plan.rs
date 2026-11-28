@@ -94,6 +94,7 @@ fn opened(
             resolved: false,
             release_at: Some(join.release_at(now)),
             group: Some(join.host.clone()),
+            late: !join.is_open(now),
         };
         state.held = Some(item.clone());
         state.first_alert_at.get_or_insert(now);
@@ -107,6 +108,7 @@ fn opened(
             resolved: false,
             release_at: None,
             group: None,
+            late: false,
         };
         state.held = Some(item.clone());
         state.first_alert_at.get_or_insert(now);

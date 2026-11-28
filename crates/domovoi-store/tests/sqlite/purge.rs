@@ -300,6 +300,7 @@ async fn notification_state_is_purged_only_for_resolved_incidents_not_held() {
             resolved: false,
             release_at: None,
             group: None,
+            late: false,
         }),
         ..NotifyState::default()
     };
