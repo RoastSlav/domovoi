@@ -256,6 +256,7 @@ impl Schedulers {
                             | AdvisoryKind::ChatGatewayDown
                             | AdvisoryKind::FirewallSelftestFailed
                             | AdvisoryKind::PublicUrlUnset
+                            | AdvisoryKind::HostRebaselined
                     )
                 })
         });

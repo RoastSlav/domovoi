@@ -22,6 +22,7 @@ pub mod digest;
 pub mod error;
 pub mod experience;
 pub mod fingerprint;
+pub mod first_scan;
 pub mod helper;
 pub mod history;
 pub mod host;
@@ -76,6 +77,10 @@ pub use card::{Card, CardBadge, CardButton, CardPlan};
 pub use digest::{Digest, DigestFact, FactValue, HostDigest, Trend};
 pub use error::{TransitionError, ValidationError};
 pub use fingerprint::Fingerprint;
+pub use first_scan::{
+    FIRST_RUN_KEY, FIRST_SCAN_KEY, FirstScanClass, first_scan_class, is_first_run, is_first_scan,
+    stamp_first_scan,
+};
 pub use history::EntityHistory;
 pub use host::{
     AgentIdentity, AgentReport, AuthenticatedReport, Host, HostKind, HostName, KeyFingerprint,

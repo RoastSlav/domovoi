@@ -43,6 +43,9 @@ pub enum AdvisoryKind {
     /// The web address is not set, so links in cards and summaries point at the hub's own
     /// loopback address, which nobody else can open.
     PublicUrlUnset,
+    /// An agent that lost its local state started over and its listeners were accepted as
+    /// known conditions again; a person should look at what was accepted.
+    HostRebaselined,
 }
 
 /// One hygiene finding.
