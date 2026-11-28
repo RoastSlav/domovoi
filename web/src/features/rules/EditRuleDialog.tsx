@@ -13,6 +13,8 @@ import {
   TextInput,
   useActionFeedback,
 } from "../../components";
+import { isGuardedCheck } from "../../design/guardedChecks";
+import { useStepUp } from "../knowledge/useStepUp";
 import { HostField } from "./HostField";
 import { EXPIRIES } from "./phrase";
 import { MAX_NOTE } from "./ruleForm";
@@ -37,6 +39,27 @@ export function EditRuleDialog({ rule, onClose }: { rule: AckRule; onClose: () =
   const [note, setNote] = useState(rule.note);
   const [expiry, setExpiry] = useState(KEEP);
   const [problem, setProblem] = useState<string>();
+  const stepUp = useStepUp<{ id: string; patch: AckRulePatch }>({
+    confirmLabel: "Save",
+    reason: () => "Changing what a rule for a security check covers needs your password.",
+    run: (variables, password, callbacks) =>
+      update.mutate(
+        password === undefined
+          ? variables
+          : { ...variables, patch: { ...variables.patch, password } },
+        {
+          ...callbacks,
+          onSuccess: (data) => {
+            callbacks.onSuccess?.(data);
+            onClose();
+          },
+        },
+      ),
+    busy: update.isPending,
+    leaveOnFailure: true,
+    error: update.error,
+    reset: update.reset,
+  });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -56,8 +79,16 @@ export function EditRuleDialog({ rule, onClose }: { rule: AckRule; onClose: () =
         delete patch.expires_at;
       }
     }
-    update.mutate({ id: rule.id, patch }, { onSuccess: onClose });
+    // What the rule covers is its host, target and expiry; the note alone needs no password.
+    const widens =
+      host !== (rule.host ?? "") ||
+      target.trim() !== (rule.target_pattern ?? "") ||
+      expiry !== KEEP;
+    stepUp.start({ id: rule.id, patch }, isGuardedCheck(rule.check) && widens);
   };
+  if (stepUp.dialog) {
+    return stepUp.dialog;
+  }
 
   return (
     <Dialog
@@ -102,9 +133,9 @@ export function EditRuleDialog({ rule, onClose }: { rule: AckRule; onClose: () =
               />
             </Field>
           </Grid>
-          {update.error && (
-            <InlineMessage tone="danger" title={update.error.title}>
-              <ErrorDetail error={update.error} />
+          {stepUp.inline && (
+            <InlineMessage tone="danger" title={stepUp.inline.title}>
+              <ErrorDetail error={stepUp.inline} />
             </InlineMessage>
           )}
         </Stack>

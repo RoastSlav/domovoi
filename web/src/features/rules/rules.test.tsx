@@ -40,6 +40,8 @@ const BACKUP: AckRule = {
   predicates: [{ key: "used_percent", op: "at_most", value: "95" }],
   note: "known backup window",
   expires_at: inDays(3),
+  covers_every_host: false,
+  covers_every_target: false,
 };
 
 const OLD: AckRule = {
@@ -50,6 +52,8 @@ const OLD: AckRule = {
   predicates: [],
   note: "expected brute force",
   expires_at: inDays(-2),
+  covers_every_host: true,
+  covers_every_target: true,
 };
 
 const FOREVER: AckRule = {
@@ -60,6 +64,8 @@ const FOREVER: AckRule = {
   predicates: [],
   note: "this host is small",
   expires_at: null,
+  covers_every_host: false,
+  covers_every_target: true,
 };
 
 let stored: AckRule[];
@@ -79,6 +85,8 @@ beforeEach(() => {
       predicates: body.predicates,
       note: body.note,
       expires_at: inDays(1),
+      covers_every_host: !body.host,
+      covers_every_target: !body.target_pattern,
     };
     stored = [...stored, created];
     return created;
@@ -122,7 +130,7 @@ test("lists_each_known_condition_as_a_readable_phrase", async () => {
   expect(screen.getByText("known backup window")).toBeVisible();
   expect(screen.getByText("in 3 days")).toBeVisible();
   expect(screen.getByText("Security ssh login")).toBeVisible();
-  expect(within(rowOf("Security ssh login")).getByText("Any host")).toBeVisible();
+  expect(within(rowOf("Security ssh login")).getByText("Covers every host")).toBeVisible();
   expect(within(rowOf("Security ssh login")).getByText("Expired")).toBeVisible();
   expect(within(rowOf("Memory available")).getByText("Always")).toBeVisible();
 });
@@ -505,4 +513,69 @@ test("a_link_from_a_dismissed_incident_shows_only_the_condition_it_made", async 
   expect(screen.queryByText("Memory available")).toBeNull();
   expect(screen.getByText(/made when the incident was dismissed/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Show all known conditions" })).toBeVisible();
+});
+
+test("a_rule_with_no_host_or_target_says_it_covers_every_host_and_every_target", async () => {
+  stored = [OLD, BACKUP];
+  renderAt("/rules", "/rules", <RulesPage />);
+  await screen.findByText("Security ssh login");
+  const old = rowOf("Security ssh login");
+  expect(within(old).getByText("Covers every host")).toBeVisible();
+  expect(within(old).getByText("Covers every target")).toBeVisible();
+  const backup = rowOf("Disk usage on /srv, when used percent is at most 95");
+  expect(within(backup).queryByText("Covers every host")).toBeNull();
+  expect(within(backup).queryByText("Covers every target")).toBeNull();
+});
+
+async function fillGuarded(user: User, dialog: HTMLElement) {
+  await user.type(within(dialog).getByRole("textbox", { name: /^Check/ }), "security.ssh_login");
+  await user.type(within(dialog).getByRole("textbox", { name: /^Note/ }), "known brute force");
+  await user.click(within(dialog).getByRole("button", { name: "Add known condition" }));
+}
+
+test("a_rule_for_a_security_check_asks_for_the_password_and_sends_it", async () => {
+  const user = userEvent.setup();
+  renderAt("/rules", "/rules", <RulesPage />);
+  await screen.findByText("Security ssh login");
+  await fillGuarded(user, await openAdd(user));
+
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  expect(calls.some((call) => call.route === CREATE)).toBe(false);
+  await user.type(within(prompt).getByLabelText("Password"), "right password!");
+  await user.click(within(prompt).getByRole("button", { name: "Add known condition" }));
+
+  expect(await screen.findByText("Known condition added")).toBeVisible();
+  expect(calls.find((call) => call.route === CREATE)?.init.body).toMatchObject({
+    check: "security.ssh_login",
+    password: "right password!",
+  });
+});
+
+test("a_wrong_password_for_a_rule_is_said_in_the_prompt", async () => {
+  route(CREATE, () => failure(403, "forbidden", "wrong password"));
+  const user = userEvent.setup();
+  renderAt("/rules", "/rules", <RulesPage />);
+  await screen.findByText("Security ssh login");
+  await fillGuarded(user, await openAdd(user));
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  await user.type(within(prompt).getByLabelText("Password"), "nope");
+  await user.click(within(prompt).getByRole("button", { name: "Add known condition" }));
+  expect(await within(prompt).findByText("That password is not right.")).toBeVisible();
+});
+
+test("the_hubs_sentence_about_a_rule_that_covers_too_much_reads_in_the_form_with_the_draft_kept", async () => {
+  const sentence =
+    "a rule for security.ssh_login would cover every host and every target for ever. Name a host and a target pattern, or give it an expiry of at most 30 days";
+  route(CREATE, () => failure(400, "bad_request", sentence));
+  const user = userEvent.setup();
+  renderAt("/rules", "/rules", <RulesPage />);
+  await screen.findByText("Security ssh login");
+  await fillGuarded(user, await openAdd(user));
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  await user.type(within(prompt).getByLabelText("Password"), "right password!");
+  await user.click(within(prompt).getByRole("button", { name: "Add known condition" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Add a known condition" });
+  expect(await within(dialog).findByText(/would cover every host and every target/)).toBeVisible();
+  expect(within(dialog).getByRole("textbox", { name: /^Check/ })).toHaveValue("security.ssh_login");
 });

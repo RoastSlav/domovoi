@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { useCreateAckRule } from "../../api/hooks/rules";
+import type { AckRuleInput } from "../../api/types";
 import {
   Button,
   Card,
@@ -14,6 +15,8 @@ import {
   TextInput,
   useActionFeedback,
 } from "../../components";
+import { isGuardedCheck } from "../../design/guardedChecks";
+import { useStepUp } from "../knowledge/useStepUp";
 import { ConditionRows } from "./ConditionRows";
 import { HostField } from "./HostField";
 import { EXPIRIES, previewSentence } from "./phrase";
@@ -70,8 +73,27 @@ export function AddRuleForm({
   });
   const [fields, setFields] = useState<RuleFields>(() => emptyFields(defaultHost ?? ""));
   const [found, setFound] = useState<RuleProblems>(NO_PROBLEMS);
+  // A rule for a security check silences it, so the hub asks for the password. Its words about
+  // a rule that covers too much come back to this form, not to the prompt.
+  const stepUp = useStepUp<AckRuleInput>({
+    confirmLabel: "Add known condition",
+    reason: () => "A known condition for a security check keeps it quiet. Enter your password.",
+    run: (variables, password, callbacks) =>
+      create.mutate(password === undefined ? variables : { ...variables, password }, {
+        ...callbacks,
+        onSuccess: (data) => {
+          callbacks.onSuccess?.(data);
+          onClose();
+        },
+      }),
+    busy: create.isPending,
+    leaveOnFailure: true,
+    error: create.error,
+    reset: create.reset,
+  });
+  const failure = stepUp.inline;
 
-  const hub = sortIssues(create.error);
+  const hub = sortIssues(failure);
   const problems = mergeProblems(found, hub.problems);
   const change = (patch: Partial<RuleFields>) => {
     setFields({ ...fields, ...patch });
@@ -88,9 +110,12 @@ export function AddRuleForm({
       setFound(built);
       return;
     }
-    create.mutate(built.body, { onSuccess: onClose });
+    stepUp.start(built.body, isGuardedCheck(built.body.check));
   };
 
+  if (stepUp.dialog) {
+    return stepUp.dialog;
+  }
   return (
     <Dialog
       wide
@@ -170,9 +195,9 @@ export function AddRuleForm({
             </Field>
           </Grid>
           <Preview fields={fields} />
-          {create.error && (
-            <InlineMessage tone="danger" title={create.error.title}>
-              <ErrorDetail error={{ ...create.error, issues: hub.rest }} />
+          {failure && (
+            <InlineMessage tone="danger" title={failure.title}>
+              <ErrorDetail error={{ ...failure, issues: hub.rest }} />
             </InlineMessage>
           )}
         </Stack>
