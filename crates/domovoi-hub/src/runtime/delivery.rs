@@ -83,6 +83,7 @@ impl Delivery {
         let joining = self.joining(&event).await;
         let now = self.clock.now();
         let plan = notify::plan_with(&event, &base, &self.settings, now, joining.as_ref());
+        self.announce_holds(&plan.actions);
         let tokens = match event.kind {
             EventKind::TriageCompleted { tokens, .. } => tokens,
             _ => BTreeMap::new(),

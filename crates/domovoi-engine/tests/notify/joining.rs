@@ -76,6 +76,63 @@ fn a_finding_after_the_window_behaves_as_before() {
 }
 
 #[test]
+fn a_finding_first_seen_in_the_window_but_confirmed_after_it_is_still_held() {
+    // The check ran twice before the incident opened: first seen 12:06, confirmed 12:11.
+    let first_seen = ts("2026-10-31T12:06:00Z");
+    let now = ts("2026-10-31T12:11:00Z");
+    let join = joining_until("2026-10-31T12:00:00Z");
+    let incident = open_from(
+        &signal("disk.free", Some("/"), Severity::Warning, first_seen),
+        1,
+    );
+    let out = plan_with(
+        &event(EventKind::IncidentOpened, &incident),
+        &NotifyState::default(),
+        &settings(),
+        now,
+        Some(&join),
+    );
+    assert!(
+        matches!(out.actions.as_slice(), [NotifyAction::Hold { .. }]),
+        "{:?}",
+        out.actions
+    );
+    let held = out.state.held.expect("held");
+    assert_eq!(
+        held.release_at,
+        Some(ts("2026-10-31T12:12:00Z")),
+        "a minute for others"
+    );
+}
+
+#[test]
+fn a_due_summary_takes_every_finding_held_for_the_host() {
+    let join = joining_until("2026-10-31T12:00:00Z");
+    let early = ts("2026-10-31T12:02:00Z");
+    let late = ts("2026-10-31T12:10:20Z");
+    let mut items = Vec::new();
+    for (check, seen, confirmed) in [("disk.free", early, early), ("swap.used", early, late)] {
+        let incident = open_from(&signal(check, None, Severity::Warning, seen), 1);
+        let out = plan_with(
+            &event(EventKind::IncidentOpened, &incident),
+            &NotifyState::default(),
+            &settings(),
+            confirmed,
+            Some(&join),
+        );
+        items.push((incident, out.state));
+    }
+    // 12:10:30: the window has ended; the second finding's own time (12:11:20) has not come.
+    let plan = tick(&items, &settings(), ts("2026-10-31T12:10:30Z"));
+    assert_eq!(plan.joined.len(), 1);
+    assert_eq!(
+        plan.joined[0].summary.findings.len(),
+        2,
+        "one summary for both"
+    );
+}
+
+#[test]
 fn the_summary_lists_the_worst_first_and_marks_the_incidents_summarized() {
     let enrolled = ts("2026-10-31T12:00:00Z");
     let join = Joining::since("qa-root".to_owned(), enrolled);

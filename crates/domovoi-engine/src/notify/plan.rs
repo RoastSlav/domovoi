@@ -83,7 +83,7 @@ fn opened(
     joining: Option<&Joining>,
 ) -> Vec<NotifyAction> {
     let id = incident.id();
-    if let Some(join) = joining.filter(|j| j.is_open(now))
+    if let Some(join) = joining.filter(|j| j.holds(incident.opened_at(), now))
         && incident.severity() < Severity::Critical
         && !posted(state)
     {
@@ -92,7 +92,7 @@ fn opened(
             severity: incident.severity(),
             held_at: now,
             resolved: false,
-            release_at: Some(join.until),
+            release_at: Some(join.release_at(now)),
             group: Some(join.host.clone()),
         };
         state.held = Some(item.clone());

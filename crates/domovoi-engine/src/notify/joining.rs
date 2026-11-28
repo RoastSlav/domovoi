@@ -14,6 +14,14 @@ use jiff::{SignedDuration, Timestamp};
 /// How long after it enrolled a host's non-critical findings are gathered.
 pub const JOIN_WINDOW: SignedDuration = SignedDuration::from_mins(10);
 
+/// How long after the window ends a finding that was first seen inside it may still join:
+/// an incident opens only after `confirm_runs` runs of its check, which with a five minute
+/// check interval is later than the window.
+pub const CONFIRM_SLACK: SignedDuration = SignedDuration::from_mins(15);
+
+/// How long a finding that confirmed after the window waits for others of its host.
+pub const LATE_GATHER: SignedDuration = SignedDuration::from_mins(1);
+
 /// The most findings a summary lists; the rest are counted.
 const MAX_LISTED: usize = 20;
 
@@ -40,6 +48,25 @@ impl Joining {
     #[must_use]
     pub fn is_open(&self, now: Timestamp) -> bool {
         now < self.until
+    }
+
+    /// Whether a finding first seen at `first_seen` and confirmed at `now` belongs in the
+    /// summary: it was first seen inside the window, and confirmed inside it or within
+    /// [`CONFIRM_SLACK`] after.
+    #[must_use]
+    pub fn holds(&self, first_seen: Timestamp, now: Timestamp) -> bool {
+        first_seen < self.until && now < self.until.checked_add(CONFIRM_SLACK).unwrap_or(self.until)
+    }
+
+    /// When a finding confirmed at `now` is released: with the window, or for a late one
+    /// [`LATE_GATHER`] from now, so findings that confirm together go out together.
+    #[must_use]
+    pub fn release_at(&self, now: Timestamp) -> Timestamp {
+        if now < self.until {
+            self.until
+        } else {
+            now.checked_add(LATE_GATHER).unwrap_or(now)
+        }
     }
 }
 

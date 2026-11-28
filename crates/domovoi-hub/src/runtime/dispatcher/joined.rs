@@ -21,6 +21,13 @@ impl Dispatcher {
             0
         };
         if sent > 0 {
+            tracing::info!(
+                host = %batch.summary.host,
+                findings = batch.summary.findings.len(),
+                "sent the first-findings summary of {}: {}",
+                batch.summary.host,
+                batch.summary.title()
+            );
             for (id, state) in &batch.states {
                 self.delivery.save_state(*id, state).await;
             }
@@ -29,6 +36,12 @@ impl Dispatcher {
         if self.has_notifiers() && !batch.overdue {
             return;
         }
+        tracing::warn!(
+            host = %batch.summary.host,
+            findings = batch.summary.findings.len(),
+            "the first-findings summary of {} could not be sent; posting a card for each finding",
+            batch.summary.host
+        );
         for (id, state) in &batch.states {
             let Some((incident, before)) = items.iter().find(|(i, _)| i.id() == *id) else {
                 continue;

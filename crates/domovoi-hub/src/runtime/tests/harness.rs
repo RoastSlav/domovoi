@@ -156,7 +156,7 @@ bind = "127.0.0.1:0"
 public_url = "wss://testhub:7421"
 
 [incidents]
-confirm_runs = 1
+confirm_runs = {confirm_runs}
 
 [llm.primary]
 kind = "cli"
@@ -169,7 +169,11 @@ secret = {{ env = "TEST_SECRET" }}
 
 {extra}
 "#,
-            dir.path().display()
+            dir.path().display(),
+            confirm_runs = extra
+                .lines()
+                .find_map(|line| line.strip_prefix("#confirm_runs="))
+                .unwrap_or("1"),
         );
         let env = env.with("TEST_SECRET", SECRET);
         let (config, _) = domovoi_config::parse(&config_text, &env).unwrap();

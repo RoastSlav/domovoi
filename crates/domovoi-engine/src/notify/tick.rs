@@ -61,10 +61,22 @@ pub fn tick(
     let mut out = TickPlan::default();
     let mut held = Vec::new();
     let mut joined: Vec<(IncidentId, HeldItem, NotifyState)> = Vec::new();
+    // A host whose summary is due takes every finding held for it, so one that confirmed a
+    // moment after the window still goes out in the same message.
+    let due_hosts: std::collections::BTreeSet<&str> = items
+        .iter()
+        .filter_map(|(_, state)| state.held.as_ref())
+        .filter(|item| item.release_at.is_some_and(|at| now >= at))
+        .filter_map(|item| item.group.as_deref())
+        .collect();
     for (incident, state) in items {
         if let Some(item) = &state.held {
             if let Some(release_at) = item.release_at {
-                if !quiet && now >= release_at {
+                let host_due = item
+                    .group
+                    .as_deref()
+                    .is_some_and(|host| due_hosts.contains(host));
+                if !quiet && (now >= release_at || host_due) {
                     let mut released = state.clone();
                     released.held = None;
                     released.summarized = true;
