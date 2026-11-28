@@ -2,8 +2,10 @@
 //!
 //! - **Source:** `smartctl --scan-open`, then `smartctl --all` per device, as JSON. Disks
 //!   in standby are not woken and report nothing that run.
-//! - **Counters** fire on an **increase** over the baseline kept in state, never on a
-//!   non-zero value alone. The first sight of a counter records it without firing; a drop
+//! - **Counters** fire on an **increase** over the baseline kept in state. The first sight
+//!   of a counter is measured from zero for the critical counters and reallocated sectors,
+//!   so a disk that is already bad when the agent is installed is reported ("already N at
+//!   the first check"); the other counters record the first value without firing. A drop
 //!   (a replaced disk) re-baselines silently. A counter keeps firing until
 //!   [`acknowledge`] moves its baseline.
 //!   - ATA 197 (pending) and 198 (offline uncorrectable): critical.
@@ -58,6 +60,15 @@ pub struct Counter {
     pub severity: Severity,
     /// Advice shown with an increase.
     pub hint: Option<&'static str>,
+}
+
+impl Counter {
+    /// Whether a non-zero value at the first check is itself a finding: the critical
+    /// counters (pending and offline sectors, NVMe media errors) and reallocated sectors.
+    #[must_use]
+    pub fn reports_on_first_sight(&self) -> bool {
+        self.severity == Severity::Critical || self.ata_id == Some(5)
+    }
 }
 
 /// Every counter the check tracks.
@@ -200,20 +211,33 @@ pub fn evaluate(device: &str, report: &Report, baselines: &mut Baselines) -> Vec
         };
         let Some(current) = current else { continue };
         let key = counter_key(device, counter.name);
-        let previous = *baselines.entry(key.clone()).or_insert(current);
+        // The first sight of a counter that matters is measured from zero, so a disk that
+        // already has pending sectors or media errors is a finding at once, and it keeps
+        // firing until a person acknowledges it.
+        let first_sight_base = if counter.reports_on_first_sight() {
+            0
+        } else {
+            current
+        };
+        let first_sight = !baselines.contains_key(&key);
+        let previous = *baselines.entry(key.clone()).or_insert(first_sight_base);
         if current < previous {
             baselines.insert(key.clone(), current);
         }
         let obs = if current > previous {
             let delta = current - previous;
-            let mut obs = Observation::firing(
-                target(&key),
-                counter.severity,
-                format!("{device} {} rose by {delta} to {current}", counter.name),
-            )
-            .with("value", int(current))
-            .with("previous", int(previous))
-            .with("delta", int(delta));
+            let summary = if first_sight {
+                format!(
+                    "{device} {} was already {current} at the first check",
+                    counter.name
+                )
+            } else {
+                format!("{device} {} rose by {delta} to {current}", counter.name)
+            };
+            let mut obs = Observation::firing(target(&key), counter.severity, summary)
+                .with("value", int(current))
+                .with("previous", int(previous))
+                .with("delta", int(delta));
             if let Some(hint) = counter.hint {
                 obs = obs.with_text("hint", hint);
             }
