@@ -8,11 +8,14 @@ The hub image is `ghcr.io/roastslav/domovoi`, for `linux/amd64` and `linux/arm64
 docker volume create domovoi
 docker run -d --name domovoi --restart unless-stopped \
   -p 7420:7420 -p 7421:7421 \
+  -e DOMOVOI_AGENT_SERVER__PUBLIC_URL=wss://<docker-host>:7421 \
   -v domovoi:/var/lib/domovoi \
   --ulimit nofile=65536:65536 \
   ghcr.io/roastslav/domovoi:latest
 docker cp domovoi:/var/lib/domovoi/setup-link.txt setup-link.txt
 ```
+
+Replace `<docker-host>` with the name or address other machines use to reach the machine running Docker, for example `wss://192.168.1.20:7421`. Without it the enroll command dials the container's own name (`wss://domovoi:7421`), which no other machine can resolve. If you leave it out, the Add host dialog fills in the address you opened the UI with, on the agent port, and lets you edit it before you copy the command; the Settings page can set it permanently.
 
 `--ulimit nofile=65536:65536` raises the open-file limit. Every connection to the hub is one file descriptor, and a low limit (some hosts start containers with 1024 or less) lets idle connections use them all, so the UI and the agents stop answering with "too many open files" in the log. The hub also limits how many connections it accepts at once and drops idle ones, and it logs a warning at start (`the open-file limit is low`) when it runs with fewer than 4096.
 
@@ -26,6 +29,7 @@ The hub only accepts requests from the address it was told is its own, so the ad
 docker run -d --name domovoi --restart unless-stopped \
   -p 8080:7420 -p 7421:7421 \
   -e DOMOVOI_WEB__PUBLIC_URL=http://localhost:8080 \
+  -e DOMOVOI_AGENT_SERVER__PUBLIC_URL=wss://<docker-host>:7421 \
   -v domovoi:/var/lib/domovoi \
   --ulimit nofile=65536:65536 \
   ghcr.io/roastslav/domovoi:latest
