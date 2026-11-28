@@ -5,6 +5,34 @@ expression: spec
 {
   "components": {
     "schemas": {
+      "AcceptKnownRequest": {
+        "description": "What to write on the known conditions that are marked expected together.",
+        "properties": {
+          "note": {
+            "description": "The new note, 1 to 500 characters; absent uses `Expected: reviewed on first scan`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AcceptKnownResponse": {
+        "description": "What the bulk review of the known conditions changed.",
+        "properties": {
+          "accepted": {
+            "description": "How many known conditions were marked as reviewed and expected.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "type": "object"
+      },
       "AckDto": {
         "description": "One acknowledged publication finding.",
         "properties": {
@@ -2747,6 +2775,197 @@ expression: spec
         ],
         "type": "object"
       },
+      "FirstScanDecisionRequest": {
+        "description": "A person's decision about one first-scan finding.",
+        "properties": {
+          "decision": {
+            "description": "`problem` keeps the incident; `expected` makes it a known condition and closes it.",
+            "type": "string"
+          },
+          "expires_in_minutes": {
+            "description": "For `expected`: minutes until the known condition ends; absent means it never does.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Why it is expected, 1 to 500 characters. Required for `expected`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "description": "The admin's password, typed again. Needed for `expected` on a security check or\n`kernel.errors`, as creating such a known condition always is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "type": "object"
+      },
+      "FirstScanFindingDto": {
+        "description": "One finding of the first scan.",
+        "properties": {
+          "class": {
+            "description": "`real`, `history` or `known`; findings listed here are `real` or `history`.",
+            "type": "string"
+          },
+          "decided_at": {
+            "description": "When it was decided.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "description": "`problem` or `expected` once decided.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "incident": {
+            "$ref": "#/components/schemas/IncidentSummary",
+            "description": "The incident, with its title, severity and status."
+          },
+          "note": {
+            "description": "The reason given with an `expected` decision.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waiting": {
+            "description": "True while nobody has decided about it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "incident",
+          "class",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "FirstScanGroupDto": {
+        "description": "Findings of one kind, worst first.",
+        "properties": {
+          "class": {
+            "description": "`real` (needs a decision each) or `history` (events that already happened).",
+            "type": "string"
+          },
+          "findings": {
+            "description": "The findings.",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanFindingDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "class",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "FirstScanKnownDto": {
+        "description": "A known condition the hub made for the host from what it found when it started.",
+        "properties": {
+          "check": {
+            "description": "The check, `security.new_port` for a listener or `container.new` for a container.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the rule was made.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "The rule's note; it still reads \"Found on first run (not reviewed)\" until reviewed.",
+            "type": "string"
+          },
+          "rebaselined": {
+            "description": "True when the agent lost its state and started over, so the rule was made again.",
+            "type": "boolean"
+          },
+          "reviewed": {
+            "description": "True once somebody edited the note or marked it expected.",
+            "type": "boolean"
+          },
+          "rule_id": {
+            "description": "The rule's id, for the Known conditions page.",
+            "type": "string"
+          },
+          "target": {
+            "description": "The listener or container.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rule_id",
+          "check",
+          "note",
+          "reviewed",
+          "rebaselined"
+        ],
+        "type": "object"
+      },
+      "FirstScanReviewDto": {
+        "description": "What a host's first scan found.",
+        "properties": {
+          "groups": {
+            "description": "Real findings first, then history; a group with no findings is left out.",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanGroupDto"
+            },
+            "type": "array"
+          },
+          "host": {
+            "description": "The host's name.",
+            "type": "string"
+          },
+          "known": {
+            "description": "The listeners and containers accepted as known conditions; they stay listed.",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanKnownDto"
+            },
+            "type": "array"
+          },
+          "known_unreviewed": {
+            "description": "How many of `known` nobody has reviewed.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Findings nobody has decided about yet.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "waiting",
+          "groups",
+          "known",
+          "known_unreviewed"
+        ],
+        "type": "object"
+      },
       "FollowUpsDto": {
         "description": "The follow-up conversation the model still remembers for an incident, oldest first.",
         "properties": {
@@ -3263,6 +3482,12 @@ expression: spec
               "null"
             ]
           },
+          "first_scan_waiting": {
+            "description": "Findings of the host's first scan nobody has decided about yet; the host's review\npage (`GET /api/v1/hosts/{name}/first-scan`) lists them.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "hub_protocol": {
             "description": "The protocol this hub speaks.",
             "type": "string"
@@ -3345,7 +3570,8 @@ expression: spec
           "outdated",
           "protocol_state",
           "hub_protocol",
-          "open_incidents"
+          "open_incidents",
+          "first_scan_waiting"
         ],
         "type": "object"
       },
@@ -3784,6 +4010,10 @@ expression: spec
             "description": "What was checked, for example `disk.usage`.",
             "type": "string"
           },
+          "first_scan": {
+            "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem.",
+            "type": "boolean"
+          },
           "host_id": {
             "description": "Host id.",
             "type": "string"
@@ -3856,7 +4086,8 @@ expression: spec
           "severity",
           "opened_at",
           "last_firing_at",
-          "occurrences"
+          "occurrences",
+          "first_scan"
         ],
         "type": "object"
       },
@@ -11313,6 +11544,130 @@ expression: spec
         ]
       }
     },
+    "/api/v1/hosts/{name}/first-scan": {
+      "get": {
+        "operationId": "get_first_scan",
+        "parameters": [
+          {
+            "description": "Host name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstScanReviewDto"
+                }
+              }
+            },
+            "description": "The review"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such host"
+          }
+        },
+        "summary": "What the host's first scan found: findings by kind and the known conditions accepted.",
+        "tags": [
+          "hosts"
+        ]
+      }
+    },
+    "/api/v1/hosts/{name}/first-scan/accept-known": {
+      "post": {
+        "operationId": "accept_first_scan_known",
+        "parameters": [
+          {
+            "description": "Host name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptKnownRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptKnownResponse"
+                }
+              }
+            },
+            "description": "How many were marked"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The note is too long"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such host"
+          }
+        },
+        "summary": "Marks every unreviewed listener and container of a host as expected. Only the known group\ncan be decided together; real findings and history need a decision each.",
+        "tags": [
+          "hosts"
+        ]
+      }
+    },
     "/api/v1/hosts/{name}/helper": {
       "get": {
         "operationId": "get_host_helper",
@@ -12642,6 +12997,101 @@ expression: spec
           }
         },
         "summary": "Dismisses an incident as a known condition: closes it now with the verdict `EXPECTED`,\nand when `ignore_for_minutes` is given, creates the rule that keeps the check quiet\n(0 means always). The rule is stored before the incident closes, so a check firing in\nthe moment between the two is already silenced, and a dismiss that fails afterwards\nleaves a rule that a human can see and delete on the Known conditions page. The rule\nmatches the incident's host, check and target; `note` is the reason, so a human can\nread later what it covers. A target with `*` in it cannot be matched exactly by a rule\npattern, so dismissing such an incident with a period is refused.",
+        "tags": [
+          "incidents"
+        ]
+      }
+    },
+    "/api/v1/incidents/{id}/first-scan-decision": {
+      "post": {
+        "operationId": "decide_first_scan",
+        "parameters": [
+          {
+            "description": "Incident id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstScanDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown decision, a missing or too long note, or a target a rule cannot match"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A security check needs the password"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such incident, or it is already over"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not found on a first scan, or already decided"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too many wrong passwords"
+          }
+        },
+        "summary": "Decides whether a first-scan finding is a problem or expected.",
         "tags": [
           "incidents"
         ]

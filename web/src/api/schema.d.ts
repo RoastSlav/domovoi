@@ -540,6 +540,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/{name}/first-scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the host's first scan found: findings by kind and the known conditions accepted. */
+        get: operations["get_first_scan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/{name}/first-scan/accept-known": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks every unreviewed listener and container of a host as expected. Only the known group
+         *     can be decided together; real findings and history need a decision each.
+         */
+        post: operations["accept_first_scan_known"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/{name}/helper": {
         parameters: {
             query?: never;
@@ -848,6 +885,23 @@ export interface paths {
          *     pattern, so dismissing such an incident with a period is refused.
          */
         post: operations["dismiss_incident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/first-scan-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decides whether a first-scan finding is a problem or expected. */
+        post: operations["decide_first_scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2190,6 +2244,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description What to write on the known conditions that are marked expected together. */
+        AcceptKnownRequest: {
+            /** @description The new note, 1 to 500 characters; absent uses `Expected: reviewed on first scan`. */
+            note?: string | null;
+        };
+        /** @description What the bulk review of the known conditions changed. */
+        AcceptKnownResponse: {
+            /**
+             * Format: int32
+             * @description How many known conditions were marked as reviewed and expected.
+             */
+            accepted: number;
+        };
         /** @description One acknowledged publication finding. */
         AckDto: {
             /** @description When, RFC 3339 UTC. */
@@ -3296,6 +3363,81 @@ export interface components {
              */
             state: string;
         };
+        /** @description A person's decision about one first-scan finding. */
+        FirstScanDecisionRequest: {
+            /** @description `problem` keeps the incident; `expected` makes it a known condition and closes it. */
+            decision: string;
+            /**
+             * Format: int32
+             * @description For `expected`: minutes until the known condition ends; absent means it never does.
+             */
+            expires_in_minutes?: number | null;
+            /** @description Why it is expected, 1 to 500 characters. Required for `expected`. */
+            note?: string | null;
+            /**
+             * @description The admin's password, typed again. Needed for `expected` on a security check or
+             *     `kernel.errors`, as creating such a known condition always is.
+             */
+            password?: string | null;
+        };
+        /** @description One finding of the first scan. */
+        FirstScanFindingDto: {
+            /** @description `real`, `history` or `known`; findings listed here are `real` or `history`. */
+            class: string;
+            /** @description When it was decided. */
+            decided_at?: string | null;
+            /** @description `problem` or `expected` once decided. */
+            decision?: string | null;
+            /** @description The incident, with its title, severity and status. */
+            incident: components["schemas"]["IncidentSummary"];
+            /** @description The reason given with an `expected` decision. */
+            note?: string | null;
+            /** @description True while nobody has decided about it. */
+            waiting: boolean;
+        };
+        /** @description Findings of one kind, worst first. */
+        FirstScanGroupDto: {
+            /** @description `real` (needs a decision each) or `history` (events that already happened). */
+            class: string;
+            /** @description The findings. */
+            findings: components["schemas"]["FirstScanFindingDto"][];
+        };
+        /** @description A known condition the hub made for the host from what it found when it started. */
+        FirstScanKnownDto: {
+            /** @description The check, `security.new_port` for a listener or `container.new` for a container. */
+            check: string;
+            /** @description When the rule was made. */
+            created_at?: string | null;
+            /** @description The rule's note; it still reads "Found on first run (not reviewed)" until reviewed. */
+            note: string;
+            /** @description True when the agent lost its state and started over, so the rule was made again. */
+            rebaselined: boolean;
+            /** @description True once somebody edited the note or marked it expected. */
+            reviewed: boolean;
+            /** @description The rule's id, for the Known conditions page. */
+            rule_id: string;
+            /** @description The listener or container. */
+            target?: string | null;
+        };
+        /** @description What a host's first scan found. */
+        FirstScanReviewDto: {
+            /** @description Real findings first, then history; a group with no findings is left out. */
+            groups: components["schemas"]["FirstScanGroupDto"][];
+            /** @description The host's name. */
+            host: string;
+            /** @description The listeners and containers accepted as known conditions; they stay listed. */
+            known: components["schemas"]["FirstScanKnownDto"][];
+            /**
+             * Format: int32
+             * @description How many of `known` nobody has reviewed.
+             */
+            known_unreviewed: number;
+            /**
+             * Format: int32
+             * @description Findings nobody has decided about yet.
+             */
+            waiting: number;
+        };
         /** @description The follow-up conversation the model still remembers for an incident, oldest first. */
         FollowUpsDto: {
             /** @description The remembered questions and answers; empty when there are none or after a clear. */
@@ -3484,6 +3626,12 @@ export interface components {
             connected: boolean;
             /** @description Since when it is connected. */
             connected_since?: string | null;
+            /**
+             * Format: int32
+             * @description Findings of the host's first scan nobody has decided about yet; the host's review
+             *     page (`GET /api/v1/hosts/{name}/first-scan`) lists them.
+             */
+            first_scan_waiting: number;
             /** @description The protocol this hub speaks. */
             hub_protocol: string;
             /** @description Host id. */
@@ -3690,6 +3838,11 @@ export interface components {
         IncidentSummary: {
             /** @description What was checked, for example `disk.usage`. */
             check: string;
+            /**
+             * @description True when it was found on its host's first scan, so it is listed on the host's review
+             *     page until a person decides whether it is a problem.
+             */
+            first_scan: boolean;
             /** @description Host id. */
             host_id: string;
             /** @description Incident id. */
@@ -7467,6 +7620,101 @@ export interface operations {
             };
         };
     };
+    get_first_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstScanReviewDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_first_scan_known: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptKnownRequest"];
+            };
+        };
+        responses: {
+            /** @description How many were marked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptKnownResponse"];
+                };
+            };
+            /** @description The note is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_host_helper: {
         parameters: {
             query?: never;
@@ -8465,6 +8713,85 @@ export interface operations {
                 };
             };
             /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_first_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstScanDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown decision, a missing or too long note, or a target a rule cannot match */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such incident, or it is already over */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found on a first scan, or already decided */
             409: {
                 headers: {
                     [name: string]: unknown;
