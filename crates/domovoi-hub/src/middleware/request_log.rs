@@ -44,16 +44,17 @@ pub fn note_user(extensions: &axum::http::Extensions, username: &str) {
 }
 
 /// How loudly the line for a response with `status` is logged. A success is a debug line,
-/// so the default log is not one line per page poll. A refusal is information. A 502 or 503
-/// is an expected state (a chat platform that did not take a message, no model configured),
-/// not a fault of the hub, so it is information too. Only a 5xx the hub did not expect is
-/// an error.
+/// so the default log is not one line per page poll. A refusal is information. A 502, 503 or
+/// 504 is a refusal of a service the hub depends on or has not got (a chat platform that did
+/// not take a message, no model configured): a warning, because the person asked for
+/// something that did not happen, but not an error, because the hub is not at fault. Only a
+/// 5xx the hub did not expect is an error.
 #[must_use]
 pub fn level_for(status: StatusCode) -> tracing::Level {
     match status.as_u16() {
         500 | 501 | 505..=599 => tracing::Level::ERROR,
-        504 | 429 | 403 => tracing::Level::WARN,
-        400..=499 | 502 | 503 => tracing::Level::INFO,
+        502..=504 | 429 | 403 => tracing::Level::WARN,
+        400..=499 => tracing::Level::INFO,
         _ => tracing::Level::DEBUG,
     }
 }
@@ -111,10 +112,10 @@ mod tests {
 
     #[test]
     fn expected_failures_are_not_errors() {
-        assert_eq!(level_for(StatusCode::BAD_GATEWAY), tracing::Level::INFO);
+        assert_eq!(level_for(StatusCode::BAD_GATEWAY), tracing::Level::WARN);
         assert_eq!(
             level_for(StatusCode::SERVICE_UNAVAILABLE),
-            tracing::Level::INFO
+            tracing::Level::WARN
         );
         assert_eq!(level_for(StatusCode::BAD_REQUEST), tracing::Level::INFO);
         assert_eq!(

@@ -16,7 +16,7 @@ Each line should answer who did it, what it was trying to do, what happened and 
 
 Every API response carries an `x-request-id` header. Every line the hub logs while serving that request shows the same id in front of the message, as `request{request_id=... method=POST path=/api/v1/...}`, and the request ends with one `request` line with `status`, `user` and `duration_ms`. When someone reports "it said internal error", ask for the id (browser developer tools, Network tab, the response headers) and search the log for it: the lines with that id are everything the hub did and logged for that click.
 
-Successful requests are logged at `debug`, so the default log is not one line per page poll. Refusals (`401`, `403`, `429`) are `warn`. `400`, `404`, `409` and the expected `502` (a chat message that was not delivered) and `503` (no model is configured) are `info`. Only an unexpected `500` is `error`.
+Successful requests are logged at `debug`, so the default log is not one line per page poll. Refusals (`401`, `403`, `429`) are `warn`, and so are `502` (a chat message that was not delivered), `503` (no model is configured) and `504`: the person asked for something that did not happen, but the hub is not at fault. `400`, `404` and `409` are `info`. Only an unexpected `500` is `error`.
 
 ## Sign-in and approvals
 
