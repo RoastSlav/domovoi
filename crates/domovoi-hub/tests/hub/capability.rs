@@ -1607,22 +1607,36 @@ async fn registry_reads_helper_ops() {
 }
 
 #[tokio::test]
-async fn container_restart_is_unavailable_for_both_labels() {
+async fn container_restart_is_offered_only_when_the_helper_offers_it() {
     let fixture = Fixture::new(domovoi_core::capability::unit_contracts()).await;
-    // Whatever the helper reports and whatever the ceiling says, there is no Docker write path.
-    let mut words = helper_words(HelperState::Ready, &["container.restart", "docker.write"]);
-    words.ceiling_summary = Some(ceiling(&[("container.restart", 5)]));
+    // A ready helper with Docker's write group in its offer: available, with or without a
+    // ceiling entry (a person approves it; the ceiling is for unattended runs only).
+    let mut words = helper_words(HelperState::Ready, &["container.restart"]);
+    words.ceiling_summary = None;
     fixture.link.set_host_words(fixture.host_id(), words);
     assert_eq!(
         fixture.availability("container.restart").await,
-        missing(UnavailableReason::DockerWriteUnsupported)
+        Availability::Available
     );
+    // A ready helper that offers no Docker write (the installer leaves it out where Docker is
+    // absent): unavailable, and the reason says so in plain words.
+    fixture.link.set_host_words(
+        fixture.host_id(),
+        helper_words(HelperState::Ready, &["unit.restart", "docker.read"]),
+    );
+    assert_eq!(
+        fixture.availability("container.restart").await,
+        missing(UnavailableReason::HelperDockerGroupMissing)
+    );
+    let said = UnavailableReason::HelperDockerGroupMissing.describe();
+    assert!(said.contains("Docker may not be installed") && said.contains("docker.write"));
+    // No helper at all is said as it is for every helper operation.
     fixture
         .link
         .set_host_words(fixture.host_id(), helper_words(HelperState::Absent, &[]));
     assert_eq!(
         fixture.availability("container.restart").await,
-        missing(UnavailableReason::DockerWriteUnsupported)
+        missing(UnavailableReason::HelperMissing)
     );
 }
 

@@ -43,6 +43,9 @@ pub enum Tool {
     Ip,
     /// `du`, for `disk.read`, run only with the fixed argv of [`disk::du_args`].
     Du,
+    /// `docker`, for `docker.write`, run only as `restart` with the argv of
+    /// `docker_write::restart_argv`.
+    Docker,
 }
 
 impl Tool {
@@ -64,6 +67,7 @@ impl Tool {
             ],
             Self::Ip => &crate::attest::ip_source::IP_PROGRAMS,
             Self::Du => &["/usr/bin/du", "/bin/du"],
+            Self::Docker => &["/usr/bin/docker", "/usr/local/bin/docker", "/bin/docker"],
         }
     }
 }

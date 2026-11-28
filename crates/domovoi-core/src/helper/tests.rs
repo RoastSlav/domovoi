@@ -56,6 +56,9 @@ fn every_request() -> Vec<HelperRequest> {
         id: UnitId::parse("example.service").expect("valid"),
         identity_hash: "ab".repeat(32).parse().expect("valid"),
     });
+    out.push(HelperRequest::ContainerRestart {
+        container: ContainerRef::parse(&"ab".repeat(32)).expect("valid"),
+    });
     let block = Uuid::nil();
     let source = BlockSource::new("203.0.113.7/32").expect("valid");
     out.push(HelperRequest::FirewallApply {
@@ -271,6 +274,7 @@ fn helper_request_has_no_write_or_free_form_variant() {
             "safety_public_key",
             "unit_identity",
             "unit_restart",
+            "container_restart",
             "firewall_apply",
             "firewall_confirm",
             "firewall_rollback",
@@ -300,7 +304,8 @@ fn helper_request_has_no_write_or_free_form_variant() {
             "firewall_confirm",
             "firewall_rollback",
             "firewall_list_blocks",
-            "disk_usage"
+            "disk_usage",
+            "container_restart"
         ]
     );
     // No placeholder operation and no write verb exists.
@@ -320,12 +325,11 @@ fn helper_request_has_no_write_or_free_form_variant() {
             "{op}"
         );
     }
-    // The one write operation is `unit_restart`; it belongs to `systemd.write` and to nothing
-    // else, and every other operation names no write verb.
-    for variant in ops
-        .iter()
-        .filter(|v| *v != "unit_restart" && !v.starts_with("firewall_"))
-    {
+    // The write operations are `unit_restart` (`systemd.write`), `container_restart`
+    // (`docker.write`) and the firewall ones; every other operation names no write verb.
+    for variant in ops.iter().filter(|v| {
+        *v != "unit_restart" && *v != "container_restart" && !v.starts_with("firewall_")
+    }) {
         for bad in [
             "restart", "stop", "kill", "create", "exec", "remove", "write", "post",
         ] {
@@ -346,12 +350,29 @@ fn helper_request_has_no_write_or_free_form_variant() {
         writes,
         [
             "unit_restart",
+            "container_restart",
             "firewall_apply",
             "firewall_confirm",
             "firewall_rollback",
             "firewall_list_blocks"
         ],
-        "only the unit restart and the nft group reach a write group"
+        "only the unit restart, the container restart and the nft group reach a write group"
+    );
+    // The container restart is the only operation of `docker.write`, and it carries one slot.
+    let docker_writes: Vec<&str> = every_request()
+        .iter()
+        .filter(|r| r.group() == Some(HelperGroup::DockerWrite))
+        .map(|_| "container_restart")
+        .collect();
+    assert_eq!(docker_writes, ["container_restart"]);
+    let extra = format!(
+        r#"{{"v":1,"id":"{}","request":{{"op":"container_restart","container":"web-1","argv":"x"}}}}"#,
+        id()
+    );
+    assert_eq!(
+        decode_request(extra.as_bytes()),
+        Err(RefusalToken::FrameMalformed),
+        "a container restart carries the container and nothing else"
     );
     // No free-form field type appears in the request definitions.
     let source = include_str!("request.rs");

@@ -92,6 +92,9 @@ pub(super) async fn dispatch(
         HelperRequest::UnitIdentity { .. } | HelperRequest::UnitRestart { .. } => {
             crate::systemd::serve(request, ctx, peer_uid).await
         }
+        HelperRequest::ContainerRestart { .. } => {
+            crate::docker_write::serve(request, ctx, peer_uid).await
+        }
         HelperRequest::FirewallApply { .. }
         | HelperRequest::FirewallConfirm { .. }
         | HelperRequest::FirewallRollback { .. }

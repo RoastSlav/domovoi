@@ -345,6 +345,11 @@ fn unit_run_capability_of(req: &UnitDispatch) -> Result<RunCapability, LinkError
                 ),
             ]),
         ),
+        UnitCall::ContainerRestart { container } => (
+            "container.restart",
+            container.to_string(),
+            BTreeMap::from([(keys::ARG_CONTAINER.to_owned(), container.to_string())]),
+        ),
     };
     let target = TargetKey::parse(&unit)
         .map_err(|err| LinkError::Rejected(format!("the unit target is invalid: {err}")))?;

@@ -38,7 +38,7 @@ mutations_per_hour = 0
 
 | Key | Meaning |
 | --- | --- |
-| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read`, `net.read` or `disk.read` to turn that read group off; its requests are then answered as disabled. `systemd.write` and `nft` are the write groups that do anything in this release; `docker.write` is accepted by the parser and ignored. No write group is ever enabled by default, and both need the platform rules below. |
+| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read`, `net.read` or `disk.read` to turn that read group off; its requests are then answered as disabled. `systemd.write`, `docker.write` and `nft` are the write groups; `docker.write` serves one operation, a container restart a person approved. The installer names it only where a Docker socket exists. No write group is ever enabled by default, and all need the platform rules below. |
 | `[platform] allow_write_groups_on_untested` | The per-host switch for write groups on an Untested platform. Off by default; you edit it yourself. It lets `systemd.write` run on an Untested platform. While it is on, the helper logs a warning at every start and reports it, and every restart it allows says so in the audit log. |
 | `[docker] endpoint` | Optional. A `unix:///absolute/path` socket for the Docker read group. A `tcp://` or `http://` value, or a relative path, makes the file invalid: the root helper opens no network connection. Without it the helper tries `/var/run/docker.sock`, then `/run/podman/podman.sock`. |
 | `[smart] devices` | Device patterns for the SMART read group. A device is read only when the whole name matches one pattern; an empty list means no device. The grammar is literal `a-z`, `0-9` and `/` characters plus single-character classes `[a-z]` and `[0-9]`. Any other character (`*`, `?`, `{`, `..`) makes the file invalid. |
@@ -47,7 +47,7 @@ mutations_per_hour = 0
 | `[systemd] restart_units` | The unit ids `systemd.write` may restart. Empty means none. A unit that is not listed is refused with `target_not_allowlisted` even when the agent and the hub both allow it. |
 | `[limits]` | The request timeout and `mutations_per_hour`, the most restarts the helper accepts in an hour (0 means the helper accepts none). A restart also has a per-unit limit. The counts are kept in the helper's own state file, so they survive a restart of the helper. |
 
-`[docker] write_containers` is still accepted and not interpreted.
+`[docker] write_containers` is the allowlist of containers (by name) that `docker.write` may restart; empty means any container that is not in `[safety] protected_containers`. A restart runs `docker restart --time 10` on the container's full id, counts against `[limits] mutations_per_hour` like a unit restart, and needs the `docker` program at `/usr/bin/docker`, `/usr/local/bin/docker` or `/bin/docker`.
 
 ### Platform
 

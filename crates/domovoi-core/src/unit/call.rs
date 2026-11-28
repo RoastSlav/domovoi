@@ -7,6 +7,7 @@ use jiff::Timestamp;
 
 use super::name::{IdentityHash, UnitId, UnitName};
 use crate::action::{AuthorizationKind, PlanHash};
+use crate::capability::ContainerId;
 use crate::id::ExecutionId;
 
 /// One call to a unit operation.
@@ -23,6 +24,11 @@ pub enum UnitCall {
         id: UnitId,
         /// The identity hash that was approved.
         identity_hash: IdentityHash,
+    },
+    /// Restart the container with this full id. Human approval only (ADR 0045).
+    ContainerRestart {
+        /// The full container id the approval bound.
+        container: ContainerId,
     },
 }
 

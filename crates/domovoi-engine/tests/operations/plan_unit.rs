@@ -93,10 +93,10 @@ fn step(contract: &str, unit: Option<&str>) -> PlanStepInput {
 }
 
 #[test]
-fn only_unit_restart_and_the_block_are_executable_among_the_built_ins() {
+fn only_the_two_restarts_and_the_block_are_executable_among_the_built_ins() {
     assert_eq!(
         EXECUTABLE_BUILTINS,
-        ["unit.restart", "firewall.block_source"]
+        ["unit.restart", "firewall.block_source", "container.restart"]
     );
     assert!(is_executable(&ContractId::parse("unit.restart").unwrap()));
     assert!(is_executable(
@@ -106,7 +106,7 @@ fn only_unit_restart_and_the_block_are_executable_among_the_built_ins() {
         &ContractId::parse("firewall.list_blocks").unwrap()
     ));
     assert!(is_executable(&ContractId::parse("skill.anything").unwrap()));
-    assert!(!is_executable(
+    assert!(is_executable(
         &ContractId::parse("container.restart").unwrap()
     ));
     assert!(!is_executable(&ContractId::parse("unit.identity").unwrap()));
@@ -226,11 +226,14 @@ async fn a_bad_unit_name_and_bad_arguments_are_refused_before_any_read() {
 }
 
 #[tokio::test]
-async fn container_restart_is_refused_not_executable_and_identity_only_reads() {
+async fn container_restart_takes_only_a_container_argument_and_identity_only_reads() {
     let w = world().await;
     let scope = w.scope("example.service");
+    // It is a plan step now, checked on its own `container` argument: the unit argument that
+    // `step` writes is refused as a bad argument, never run.
     let container = w.run(&scope, step("container.restart", Some("plex"))).await;
-    assert_eq!(container.refused[0].code, PlanRefusalCode::NotExecutable);
+    assert_eq!(container.refused[0].code, PlanRefusalCode::BadArguments);
+    assert!(container.accepted.is_empty());
     let identity = w
         .run(&scope, step("unit.identity", Some("example.service")))
         .await;

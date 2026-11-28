@@ -70,29 +70,6 @@ pub struct GroupsInfo {
     pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
 }
 
-impl GroupsInfo {
-    /// The operation names this helper offers beyond its group names: `unit.identity` when
-    /// `systemd.read` is served, and `unit.restart` when `systemd.write` is configured and the
-    /// platform tier gate passes.
-    #[must_use]
-    pub fn unit_ops(&self) -> Vec<&'static str> {
-        let mut ops = Vec::new();
-        if self.enabled.contains(&HelperGroup::SystemdRead) {
-            ops.push("unit.identity");
-        }
-        let write_named = self.ignored.contains(&HelperGroup::SystemdWrite);
-        let gate = domovoi_core::helper::write_tier_gate(
-            self.platform_record,
-            self.platform_tier,
-            self.write_opt_in,
-        );
-        if write_named && gate.is_ok() {
-            ops.push("unit.restart");
-        }
-        ops
-    }
-}
-
 /// Why a helper exchange failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HelperClientError {

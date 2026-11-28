@@ -1091,9 +1091,19 @@ verify_layout() {
 write_helper_toml() {
     if [ ! -e /etc/domovoi/helper.toml ] && [ ! -L /etc/domovoi/helper.toml ]; then
         helper_toml >"$tmp/helper.toml"
+        # Container restarts a person approves need Docker; the group is named only where its
+        # socket exists (ADR 0045).
+        if [ -S /var/run/docker.sock ] || [ -S /run/docker.sock ]; then
+            sed 's/^groups = \["docker.read", /groups = ["docker.read", "docker.write", /' \
+                "$tmp/helper.toml" >"$tmp/helper.toml.docker" && mv "$tmp/helper.toml.docker" "$tmp/helper.toml"
+            docker_note=", the container restart"
+        else
+            docker_note=""
+            say "No Docker socket found: container restarts are not offered on this host. Add \"docker.write\" to groups in /etc/domovoi/helper.toml after installing Docker."
+        fi
         install -m 0600 -o root -g root "$tmp/helper.toml" /etc/domovoi/helper.toml
         manifest_add file /etc/domovoi/helper.toml
-        say "Created /etc/domovoi/helper.toml (read groups, plus the restart and firewall groups a person approves)"
+        say "Created /etc/domovoi/helper.toml (read groups, plus the restart$docker_note and firewall groups a person approves)"
     fi
     check_helper_toml /etc/domovoi/helper.toml
 }

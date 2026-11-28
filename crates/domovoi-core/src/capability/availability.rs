@@ -93,9 +93,10 @@ pub enum UnavailableReason {
     /// `disk.smart_report` on a host where neither the helper's SMART read nor `smartctl`
     /// for the agent is there.
     SmartctlMissing,
-    /// `container.restart`: Docker write access needs its own helper decision and has no
-    /// dispatch path, for either authorization kind.
-    DockerWriteUnsupported,
+    /// `container.restart`: the helper does not offer `docker.write`: the group is not in
+    /// `helper.toml` (the installer writes it only where Docker is present), or the platform
+    /// gate refuses writes.
+    HelperDockerGroupMissing,
     /// The agent runs inside a container, so it cannot reach the host's helper or skill
     /// runner. The true cause of a refusal that would otherwise read as a missing helper
     /// or runner.
@@ -240,7 +241,7 @@ impl UnavailableReason {
             Self::CatalogueInconsistent => "catalogue_inconsistent",
             Self::ContainerRuntimeUnavailable => "container_runtime_unavailable",
             Self::SmartctlMissing => "smartctl_missing",
-            Self::DockerWriteUnsupported => "docker_write_unsupported",
+            Self::HelperDockerGroupMissing => "helper_docker_group_missing",
             Self::AgentInContainer => "agent_in_container",
             Self::WriteSkillNeedsRoot => "write_skill_needs_root",
             Self::SkillNeedsServices => "skill_needs_services",
@@ -280,8 +281,13 @@ impl UnavailableReason {
             Self::SmartctlMissing => {
                 "smartctl is not installed on this host (install smartmontools), and the helper                  does not offer SMART reads"
             }
-            Self::DockerWriteUnsupported => {
-                "Docker write access needs its own helper decision and is not available"
+            Self::HelperDockerGroupMissing => {
+                "the helper on this host does not offer container restarts. Docker may not be \
+                 installed here, or one of these does not hold: (1) /etc/domovoi/helper.toml \
+                 names `docker.write` in `groups`; (2) the platform has a passed self-test \
+                 record (run `sudo systemctl start domovoi-helper-selftest.service`); (3) on a \
+                 platform not yet release-tested, `allow_write_groups_on_untested = true` is set \
+                 in helper.toml. Restart the helper afterwards"
             }
             Self::AgentInContainer => {
                 "this agent runs in a container and cannot reach the host's helper or skill runner"

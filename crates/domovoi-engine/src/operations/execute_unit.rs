@@ -9,10 +9,12 @@
 //! Nothing is retried after the hand-off: a result that does not arrive leaves the step dispatched
 //! until the agent's journal can settle it.
 
-use domovoi_core::capability::{TargetError, TargetName};
+use domovoi_core::capability::{TargetError, TargetName, container_id_of, is_human_only};
 use domovoi_core::ports::{AgentSnapshot, LinkError};
 use domovoi_core::unit::{UnitCall, UnitDispatch, UnitOutputs, UnitRefusal, keys};
-use domovoi_core::{AuthorizationKind, CapabilityPlan, ExecutionId, ExecutionRecord, StepOutcome};
+use domovoi_core::{
+    AuthorizationKind, CapabilityPlan, ExecutionId, ExecutionRecord, PlanHash, StepOutcome,
+};
 use jiff::SignedDuration;
 
 use super::effects::{Ending, settle};
@@ -53,9 +55,14 @@ pub(super) enum End {
 pub(super) fn end_of(result: Result<UnitOutputs, LinkError>) -> End {
     match result {
         Ok(outputs) => {
-            let before = outputs.get(keys::OUT_INVOCATION_BEFORE).unwrap_or_default();
-            let after = outputs.get(keys::OUT_INVOCATION_AFTER).unwrap_or_default();
-            let text = format!("restarted: invocation {before} -> {after}");
+            let text = if let Some(started) = outputs.get(keys::OUT_STARTED_BEFORE) {
+                let after = outputs.get(keys::OUT_STARTED_AFTER).unwrap_or_default();
+                format!("restarted: started {started} -> {after}")
+            } else {
+                let before = outputs.get(keys::OUT_INVOCATION_BEFORE).unwrap_or_default();
+                let after = outputs.get(keys::OUT_INVOCATION_AFTER).unwrap_or_default();
+                format!("restarted: invocation {before} -> {after}")
+            };
             if outputs.get(keys::OUT_VERIFICATION) == Some(keys::VERIFIED) {
                 End::Settle(StepOutcome::Succeeded, None, Some(text))
             } else {
@@ -107,7 +114,62 @@ fn log(result: Result<(), super::OperationError>, row: &ExecutionRecord) {
     }
 }
 
-/// Sends one authorized `unit.restart` to its host's agent, or settles the step without sending.
+/// Resolves the target of `row` again, as the engine proves it now, and recomputes the plan hash
+/// and the closed call to send. The reason when it cannot be done is what the step is refused
+/// with: a configuration change of the unit, or a container recreated since the approval, ends
+/// here and never reaches the agent.
+async fn resolve_call(
+    shared: &OpShared,
+    row: &ExecutionRecord,
+) -> Result<(PlanHash, UnitCall), String> {
+    let (host, step) = (row.host, row.step);
+    if row.contract.as_str() == "container.restart" {
+        let (identity, key) = super::proposal::resolve_container(shared, host, &row.args).await?;
+        let Some(container) = container_id_of(&identity) else {
+            return Err("the container's full id cannot be read".to_owned());
+        };
+        let plan = CapabilityPlan::container_restart(
+            host,
+            &key,
+            &identity,
+            &row.args,
+            ExecutionId::from_step(step),
+        )
+        .hash();
+        return Ok((plan, UnitCall::ContainerRestart { container }));
+    }
+    let Some(name) = row
+        .args
+        .get(keys::ARG_UNIT)
+        .and_then(|typed| TargetName::parse(typed).ok())
+    else {
+        return Err("the unit name is unreadable".to_owned());
+    };
+    let unit = match shared.deps.resolver.resolve_unit(host, &name).await {
+        Ok(unit) => unit,
+        Err(TargetError::UnitRefused { refusal, .. }) => {
+            return Err(format!("{refusal}: {}", refusal.describe()));
+        }
+        Err(_) => return Err("the unit can no longer be resolved".to_owned()),
+    };
+    let plan = CapabilityPlan::unit_restart(
+        host,
+        &unit.target.host_key,
+        &unit.target.identity,
+        &unit.identity_hash,
+        &row.args,
+        ExecutionId::from_step(step),
+    )
+    .hash();
+    let call = UnitCall::Restart {
+        id: unit.id.clone(),
+        identity_hash: unit.identity_hash,
+    };
+    Ok((plan, call))
+}
+
+/// Sends one authorized `unit.restart` or `container.restart` to its host's agent, or settles the
+/// step without sending.
 pub(super) async fn execute_unit_restart(
     shared: &OpShared,
     held: Held,
@@ -117,6 +179,12 @@ pub(super) async fn execute_unit_restart(
     let row = authorized.execution();
     let (operation, step, host) = (row.operation, row.step, row.host);
     let deps = &shared.deps;
+    // A container restart is a person's decision: a row that carries a permit is refused before
+    // anything else is read (INV-1, ADR 0045).
+    if row.permit().is_some() && is_human_only(&row.contract) {
+        let reason = "a policy permit cannot authorize this capability".to_owned();
+        return Err(refuse(shared, held, row, reason).await);
+    }
     let Some(autonomy) = &deps.autonomy else {
         let reason = "unit restarts are not set up on this hub".to_owned();
         return Err(refuse(shared, held, row, reason).await);
@@ -184,33 +252,10 @@ pub(super) async fn execute_unit_restart(
         }
     }
     // Resolve again and recompute: a configuration change since approval is a refusal.
-    let Some(name) = row
-        .args
-        .get(keys::ARG_UNIT)
-        .and_then(|typed| TargetName::parse(typed).ok())
-    else {
-        return Err(refuse(shared, held, row, "the unit name is unreadable".to_owned()).await);
+    let (plan, call) = match resolve_call(shared, row).await {
+        Ok(resolved) => resolved,
+        Err(reason) => return Err(refuse(shared, held, row, reason).await),
     };
-    let unit = match deps.resolver.resolve_unit(host, &name).await {
-        Ok(unit) => unit,
-        Err(TargetError::UnitRefused { refusal, .. }) => {
-            let reason = format!("{refusal}: {}", refusal.describe());
-            return Err(refuse(shared, held, row, reason).await);
-        }
-        Err(_) => {
-            let reason = "the unit can no longer be resolved".to_owned();
-            return Err(refuse(shared, held, row, reason).await);
-        }
-    };
-    let plan = CapabilityPlan::unit_restart(
-        host,
-        &unit.target.host_key,
-        &unit.target.identity,
-        &unit.identity_hash,
-        &row.args,
-        ExecutionId::from_step(step),
-    )
-    .hash();
     let epoch = commit_dispatch(shared, held, row, plan, &session).await?;
     // The writer's answer is not proof the step is still dispatched: an outside decision may have
     // settled it while this run held the gate.
@@ -234,10 +279,7 @@ pub(super) async fn execute_unit_restart(
         .unwrap_or(now);
     let request = UnitDispatch {
         execution: ExecutionId::from_step(step),
-        call: UnitCall::Restart {
-            id: unit.id.clone(),
-            identity_hash: unit.identity_hash,
-        },
+        call,
         plan_hash: plan,
         authorization_kind: kind,
         expires_at,

@@ -1760,22 +1760,47 @@ fn no_code_path_passes_json_to_systemctl() {
     }
 }
 
-/// `container.restart` has no dispatch path: it is on neither closed list, and no production
-/// source names a Docker helper write operation.
+/// `container.restart` has exactly one dispatch path (ADR 0045): it is executable but human-only,
+/// on neither policy list, and only the listed files name the one helper operation
+/// `container_restart`. No source names any other Docker write operation.
 #[test]
-fn container_restart_has_no_dispatch_path() {
-    use domovoi_core::capability::{EXECUTABLE_BUILTINS, POLICY_DISPATCHABLE};
-    assert!(!EXECUTABLE_BUILTINS.contains(&"container.restart"));
+fn container_restart_has_exactly_the_allowed_dispatch_path() {
+    use domovoi_core::capability::{
+        EXECUTABLE_BUILTINS, HUMAN_ONLY, POLICY_DISPATCHABLE, POLICY_ONLY,
+    };
+    assert!(EXECUTABLE_BUILTINS.contains(&"container.restart"));
+    assert_eq!(HUMAN_ONLY, ["container.restart"]);
     assert!(!POLICY_DISPATCHABLE.contains(&"container.restart"));
+    assert!(!POLICY_ONLY.contains(&"container.restart"));
+    // The files that may name the one operation: the protocol, the helper's one module and its
+    // dispatch line, the agent's two relays, the engine's proposal and dispatch, the hub's frame.
+    const ALLOWED: [&str; 12] = [
+        "domovoi-core/src/helper/request.rs",
+        "domovoi-core/src/helper/frame.rs",
+        "domovoi-core/src/helper/mod.rs",
+        "domovoi-core/src/unit/call.rs",
+        "domovoi-core/src/action/capability_plan.rs",
+        "domovoi-helper/src/docker_write/mod.rs",
+        "domovoi-helper/src/serve/dispatch.rs",
+        "domovoi-agent/src/requests/unit.rs",
+        "domovoi-agent/src/helper_client/unit.rs",
+        "domovoi-engine/src/operations/proposal.rs",
+        "domovoi-engine/src/operations/execute_unit.rs",
+        "domovoi-hub/src/agent_server/link_package.rs",
+    ];
     for (path, text) in workspace_production() {
         if path.ends_with("tests.rs") || path.contains("/tests/") {
             continue;
         }
         let code = live_code(&text);
         for needle in [
-            "DockerRestart",
-            "docker_restart",
             "DockerStop",
+            "DockerKill",
+            "DockerRemove",
+            "DockerCreate",
+            "docker_stop",
+            "docker_kill",
+            "docker_remove",
             "docker_exec",
             "restart_container_api",
         ] {
@@ -1784,7 +1809,48 @@ fn container_restart_has_no_dispatch_path() {
                 "{path} names a Docker write operation `{needle}`"
             );
         }
+        let names_it = ["ContainerRestart", "container_restart", "DockerRestart"]
+            .iter()
+            .any(|needle| code.contains(needle));
+        if names_it {
+            assert!(
+                ALLOWED.iter().any(|ok| path.ends_with(ok)),
+                "{path} names the container restart outside its allowed path"
+            );
+        }
     }
+    // The one file that builds the `docker` argv names no other verb.
+    let argv = workspace_production()
+        .into_iter()
+        .find(|(path, _)| path.ends_with("domovoi-helper/src/docker_write/restart.rs"))
+        .map(|(_, text)| live_code(&text))
+        .unwrap_or_default();
+    assert!(argv.contains("\"restart\""), "the argv file is not found");
+    for verb in [
+        "\"stop\"",
+        "\"kill\"",
+        "\"rm\"",
+        "\"exec\"",
+        "\"run\"",
+        "\"create\"",
+    ] {
+        assert!(!argv.contains(verb), "the docker argv names {verb}");
+    }
+}
+
+/// A policy permit never starts a container restart: the agent refuses a policy label, the engine
+/// refuses a row that carries a permit, and both say so in source.
+#[test]
+fn container_restart_refuses_a_policy_authorization_in_both_places() {
+    let read = |rel: &str| std::fs::read_to_string(workspace_root().join(rel)).unwrap_or_default();
+    let agent = read("crates/domovoi-agent/src/requests/unit.rs");
+    assert!(agent.contains(
+        "contract == CONTAINER_RESTART && run.authorization_kind == AuthorizationKind::Policy"
+    ));
+    let engine = read("crates/domovoi-engine/src/operations/execute_unit.rs");
+    assert!(engine.contains("row.permit().is_some() && is_human_only(&row.contract)"));
+    let dispatch = read("crates/domovoi-engine/src/operations/effects/dispatch.rs");
+    assert!(dispatch.contains("is_human_only(&row.contract)"));
 }
 
 /// The list of contracts a policy may dispatch is closed and has two entries.

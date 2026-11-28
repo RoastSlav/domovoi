@@ -286,6 +286,16 @@ pub fn canonical_container_identity(
     TargetIdentity::parse(&text)
 }
 
+/// The full container id at the end of a canonical container identity, or `None` for any other
+/// identity. The reverse of [`canonical_container_identity`], so the dispatch sends the id the
+/// approval bound and not a name.
+#[must_use]
+pub fn container_id_of(identity: &TargetIdentity) -> Option<ContainerId> {
+    let rest = identity.as_str().strip_prefix("container:")?;
+    let (_, id) = rest.rsplit_once('/')?;
+    ContainerId::parse(id).ok()
+}
+
 /// The canonical network identity: `ipnet:{canonical}@host:{host_id}/{fingerprint}`.
 ///
 /// The only place the format is written. It embeds the host text, so a re-enrolment

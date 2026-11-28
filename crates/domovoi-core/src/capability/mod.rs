@@ -58,9 +58,9 @@ pub use skill::{FloorError, SkillFloor, effective_effect, skill_contract, skill_
 pub use target::{
     ContainerId, ResolvedTarget, TargetError, TargetQuery, TargetUnresolved,
     canonical_container_identity, canonical_host_identity, canonical_network_identity,
-    validate_container_name,
+    container_id_of, validate_container_name,
 };
 pub use unit::{
-    EXECUTABLE_BUILTINS, POLICY_DISPATCHABLE, POLICY_ONLY, is_policy_dispatchable, is_policy_only,
-    unit_contracts,
+    EXECUTABLE_BUILTINS, HUMAN_ONLY, POLICY_DISPATCHABLE, POLICY_ONLY, is_human_only,
+    is_policy_dispatchable, is_policy_only, unit_contracts,
 };

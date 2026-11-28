@@ -287,15 +287,6 @@ impl HubRegistry {
                 return Availability::NotInstalled;
             }
         }
-        // `container.restart` exists so a rule can name it. Nothing dispatches it, for either
-        // authorization kind and whatever the helper reports.
-        if contract.id.as_str() == "container.restart"
-            && contract.execution == ExecutionPath::Helper
-        {
-            return Availability::Unavailable {
-                reason: UnavailableReason::DockerWriteUnsupported,
-            };
-        }
         if contract.execution == ExecutionPath::Helper && seen.words.helper == HelperState::Absent {
             return Availability::Unavailable {
                 reason: if seen.words.in_container {

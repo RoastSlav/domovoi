@@ -170,6 +170,12 @@ pub enum HelperRequest {
         /// Which root to size.
         root: DiskRoot,
     },
+    /// Restarts one container. The only Docker write operation: it carries the container's full
+    /// id as approved and nothing else, and it runs only for an authenticated person's approval.
+    ContainerRestart {
+        /// The container, by the full id the approval bound.
+        container: ContainerRef,
+    },
 }
 
 /// One request on the wire.
@@ -202,6 +208,7 @@ impl HelperRequest {
             Self::SafetyAttest { .. } | Self::SafetyPublicKey => Some(HelperGroup::SafetyAttest),
             Self::UnitIdentity { .. } => Some(HelperGroup::SystemdRead),
             Self::UnitRestart { .. } => Some(HelperGroup::SystemdWrite),
+            Self::ContainerRestart { .. } => Some(HelperGroup::DockerWrite),
             Self::FirewallApply { .. }
             | Self::FirewallConfirm { .. }
             | Self::FirewallRollback { .. }

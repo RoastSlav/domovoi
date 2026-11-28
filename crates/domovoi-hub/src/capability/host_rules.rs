@@ -51,6 +51,11 @@ pub(crate) fn helper_refusal(
     {
         return Some(UnavailableReason::HelperSystemdGroupMissing);
     }
+    if contract.id.as_str() == "container.restart"
+        && !words.helper_ops.iter().any(|op| op == "container.restart")
+    {
+        return Some(UnavailableReason::HelperDockerGroupMissing);
+    }
     // A containment contract needs the whole `nft` group: a block has three phases.
     if domovoi_core::containment::ops::is_containment_contract(contract.id.as_str())
         && !domovoi_core::containment::ops::offers_nft_group(&words.helper_ops)

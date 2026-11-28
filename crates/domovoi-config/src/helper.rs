@@ -46,7 +46,7 @@ pub struct HelperConfig {
     /// Rate and time limits.
     #[serde(default)]
     pub limits: LimitsSection,
-    /// `[docker]`: the read endpoint; `write_containers` is accepted, not interpreted yet.
+    /// `[docker]`: the read endpoint; `write_containers` lists the containers `docker.write` may restart.
     #[serde(default)]
     pub docker: DockerSection,
     /// `[systemd]`: accepted, not interpreted yet.

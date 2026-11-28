@@ -52,7 +52,7 @@ A rule is acted on in one place: when a step asks to restart a service or block 
 The guards run in this order, and the first one that fails withholds the permit. Each is recorded in the audit log with its reason:
 
 1. The **pause switch** is off. Pausing needs only your session; resuming needs your password.
-2. The capability can be allowed at all: only `unit.restart` and `firewall.block_source` can. Skills and `container.restart` never get a permit.
+2. The capability can be allowed at all: only `unit.restart` and `firewall.block_source` can. Skills and `container.restart` never get a permit; a person approves each container restart.
 3. The rule is not **suspended** by its circuit breaker. A rule is suspended when it has `[policy] circuit_failures` failed restarts inside `circuit_window`. Resetting a rule needs your password.
 4. No earlier restart of the same step has an **unknown outcome**. Resolve it yourself first, with your password.
 5. The hub and the agent agree on what will be restarted: the helper's identity of the unit still matches the plan.

@@ -94,6 +94,7 @@ pub fn decode_request(body: &[u8]) -> Result<HelperRequestFrame, RefusalToken> {
         "safety_attest" => &["nonce"],
         "unit_identity" => &["name"],
         "unit_restart" => &["id", "identity_hash"],
+        "container_restart" => &["container"],
         "firewall_apply" | "firewall_confirm" => &["block", "source", "ttl_s", "expected_safety"],
         "firewall_rollback" => &["block", "source", "ttl_s"],
         _ => &[],

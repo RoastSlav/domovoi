@@ -28,6 +28,13 @@ pub const MAX_REQUEST_BYTES: usize = 65_536;
 /// 256 KiB of logs) and a signed report as hex all fit; the helper cuts a payload rather than
 /// send a larger frame.
 pub const MAX_RESPONSE_BYTES: usize = 4_194_304;
+/// The most seconds the helper lets `docker restart` and the checks around it take. The
+/// command's own grace is 10 seconds; this bounds the whole request, and stays under the unit's
+/// `RuntimeMaxSec=60s`.
+pub const CONTAINER_RESTART_SECS: u64 = 30;
+/// How long the agent waits for the answer to a container restart: the helper's own limit and
+/// room for the exchange. Every other helper exchange keeps its 10 seconds.
+pub const CONTAINER_RESTART_EXCHANGE_SECS: u64 = 40;
 /// Where the socket unit listens.
 pub const HELPER_SOCKET: &str = "/run/domovoi-helper.sock";
 
@@ -54,4 +61,5 @@ pub(crate) const OPERATIONS: &[&str] = &[
     "firewall_rollback",
     "firewall_list_blocks",
     "disk_usage",
+    "container_restart",
 ];

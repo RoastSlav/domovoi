@@ -69,7 +69,8 @@ impl EffectHandler for DispatchHandler {
             return defer(shared, held, operation, Some(step), again, false).await;
         }
         let registry = &shared.deps.registry;
-        let is_unit_restart = row.contract.as_str() == "unit.restart";
+        // A unit restart and a container restart share the one hand-off to the agent.
+        let is_unit_restart = matches!(row.contract.as_str(), "unit.restart" | "container.restart");
         let is_contain = row.contract.as_str() == "firewall.block_source";
         if !row.contract.is_skill() && !is_unit_restart && !is_contain {
             let ending = ending(StepOutcome::Unavailable).because("contract_not_executable");
@@ -105,6 +106,11 @@ impl EffectHandler for DispatchHandler {
                 return outcome(settle(shared, ending).await);
             }
         };
+        // Only a person's approval starts a human-only contract (INV-1, ADR 0045).
+        if row.permit().is_some() && domovoi_core::capability::is_human_only(&row.contract) {
+            let reason = "a policy permit cannot authorize this capability";
+            return outcome(settle(shared, ending(StepOutcome::Refused).because(reason)).await);
+        }
         if is_contain {
             let sent = crate::operations::execute_contain::execute_containment_step(
                 shared, held, authorized, session,

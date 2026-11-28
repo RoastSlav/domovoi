@@ -93,8 +93,8 @@ fn availability_reasons_have_codes() {
         ),
         (UnavailableReason::SmartctlMissing, "smartctl_missing"),
         (
-            UnavailableReason::DockerWriteUnsupported,
-            "docker_write_unsupported",
+            UnavailableReason::HelperDockerGroupMissing,
+            "helper_docker_group_missing",
         ),
         (
             UnavailableReason::WriteSkillNeedsRoot,
@@ -406,7 +406,7 @@ fn group_names_in_reason_texts_are_known_helper_groups() {
         UnavailableReason::WriteSkillNeedsRoot,
         UnavailableReason::HelperSystemdGroupMissing,
         UnavailableReason::HelperNftGroupMissing,
-        UnavailableReason::DockerWriteUnsupported,
+        UnavailableReason::HelperDockerGroupMissing,
     ];
     let mut checked = 0;
     for reason in reasons {
