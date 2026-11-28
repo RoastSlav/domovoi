@@ -78,6 +78,7 @@ fn disk_odd() -> DiskFree {
         ("/mnt/c", (1900, 182)),
         ("/usr/lib/wsl/drivers", (1900, 182)),
         ("/bulk", (1900, 182)),
+        ("/boot", (1, 0)),
     ]))))
     .unwrap()
 }
@@ -98,6 +99,8 @@ async fn read_only_mounts_that_are_full_by_design_raise_nothing() {
     assert!(!seen.contains(&"/mnt/wsl/cli-tools"), "{seen:?}");
     assert!(!seen.contains(&"/usr/src/linux-headers"), "{seen:?}");
     assert!(seen.contains(&"/"), "{seen:?}");
+    // A partition the service sandbox makes read-only is still a real disk.
+    assert_firing(&report, Some("/boot"), Severity::Critical);
 }
 
 #[tokio::test]
@@ -125,7 +128,7 @@ async fn a_big_disk_with_plenty_free_does_not_fire_on_the_percentage_alone() {
 async fn one_filesystem_mounted_twice_through_9p_is_reported_once() {
     let mut h = Harness::new("disk_odd").await;
     let report = h.run(&disk_odd()).await;
-    assert_eq!(targets(&report), ["/", "/mnt/c", "/bulk"]);
+    assert_eq!(targets(&report), ["/", "/mnt/c", "/bulk", "/boot"]);
 }
 
 #[tokio::test]

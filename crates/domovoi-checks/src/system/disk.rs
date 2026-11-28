@@ -2,7 +2,8 @@
 //!
 //! - **Source:** `/proc/self/mounts`, then `statvfs` per mount point. Pseudo filesystems
 //!   ([`PSEUDO_FS`], `cgroup*`) and every mount made read-only (`ro`: ISO images, loop
-//!   mounts, snaps, immutable bind mounts) are skipped, as are duplicate mount points and
+//!   mounts, snaps, immutable bind mounts) are skipped, except at the paths a service
+//!   sandbox makes read-only on a real disk ([`SANDBOX_READ_ONLY`]), as are duplicate mount points and
 //!   a remote or virtual filesystem (`9p`, `nfs`, ...) that reports the same size and free
 //!   space as one already reported.
 //! - **Targets:** the mount point, such as `/srv`.
@@ -50,6 +51,11 @@ pub const PSEUDO_FS: &[&str] = &[
     "tmpfs",
     "tracefs",
 ];
+
+/// Mount points that systemd makes read-only for the agent (`ProtectSystem=full`,
+/// `ProtectHome=read-only`) while the disk under them is an ordinary writable one, so a
+/// full `/boot` or `/home` must still be reported although it shows as `ro` here.
+pub const SANDBOX_READ_ONLY: &[&str] = &["/usr", "/boot", "/boot/efi", "/efi", "/etc", "/home"];
 
 /// One line of `/proc/self/mounts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -284,7 +290,10 @@ impl Check for DiskFree {
         let thresholds: Thresholds = ctx.settings.thresholds()?;
         let mounts = parse_mounts(&read(ctx.fs, "/proc/self/mounts").await?)
             .into_iter()
-            .filter(|mount| !is_pseudo(&mount.fstype) && !mount.read_only)
+            .filter(|mount| {
+                !is_pseudo(&mount.fstype)
+                    && (!mount.read_only || SANDBOX_READ_ONLY.contains(&mount.mount_point.as_str()))
+            })
             .collect();
         let mounts = distinct_filesystems(mounts);
         let now = ctx.clock.now();
