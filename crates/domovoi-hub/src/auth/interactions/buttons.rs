@@ -79,6 +79,7 @@ fn command_reason(err: &OperationCommandError) -> String {
         OperationCommandError::Operation(err) => step_reason(err),
         OperationCommandError::WebOnly
         | OperationCommandError::TypedConfirmationRequired
+        | OperationCommandError::TypedTargetRequired
         | OperationCommandError::PasswordRequired
         | OperationCommandError::BadPassword
         | OperationCommandError::TooMany { .. } => WEB_ONLY.to_owned(),

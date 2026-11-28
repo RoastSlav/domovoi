@@ -145,6 +145,30 @@ async fn a_person_approves_a_container_restart_with_the_password_and_the_typed_n
 }
 
 #[tokio::test]
+async fn a_wrong_typed_name_for_a_restart_asks_for_the_container_or_unit_name() {
+    let a = api_with_operations().await;
+    let login = a.admin().await;
+    connect(&a);
+    a.resolver.set_container(a.nas.id, "plex", OLD_ID);
+    let (op, step) = propose(&a).await;
+    let hash = stored(&a, op, step).await.plan_hash.to_string();
+    let reply = a
+        .post(
+            &uri(op, step),
+            &login,
+            json!({ "plan_hash": hash, "confirm_text": "plex2", "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.text);
+    assert!(
+        reply.text.contains("name of the container or unit"),
+        "{}",
+        reply.text
+    );
+    assert!(!reply.text.contains("skill"), "{}", reply.text);
+}
+
+#[tokio::test]
 async fn a_wrong_plan_hash_does_not_approve_a_container_restart() {
     let a = api_with_operations().await;
     let login = a.admin().await;

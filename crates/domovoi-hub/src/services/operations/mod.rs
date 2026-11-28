@@ -41,6 +41,8 @@ pub enum OperationCommandError {
     Invalid(String),
     /// The skill's name must be typed to approve it.
     TypedConfirmationRequired,
+    /// The name of the container or unit to restart must be typed to approve the step.
+    TypedTargetRequired,
     /// Chat tried to approve a destructive or unknown-risk skill; only the web may.
     WebOnly,
     /// The operation is in a state that cannot take the command.

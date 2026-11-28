@@ -56,6 +56,9 @@ pub(crate) fn command_error(err: OperationCommandError) -> ApiError {
         OperationCommandError::TypedConfirmationRequired => {
             ApiError::Forbidden("type the skill's name to approve a destructive action".to_owned())
         }
+        OperationCommandError::TypedTargetRequired => ApiError::Forbidden(
+            "type the name of the container or unit to restart to approve this step".to_owned(),
+        ),
         OperationCommandError::WebOnly => {
             ApiError::Forbidden("Approve this one in the web UI".to_owned())
         }

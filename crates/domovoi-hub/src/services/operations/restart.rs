@@ -19,7 +19,7 @@ impl OperationCommands {
     ///
     /// # Errors
     /// [`OperationCommandError::WebOnly`] for chat, `Conflict` when the step is not a restart,
-    /// `TypedConfirmationRequired` when the typed text is not the target's name, the password
+    /// `TypedTargetRequired` when the typed text is not the target's name, the password
     /// errors, or what the writer answered (a changed plan hash, an expired window).
     pub async fn approve_restart(
         &self,
@@ -46,7 +46,7 @@ impl OperationCommands {
             .or_else(|| row.args.get("unit"))
             .map(String::as_str);
         if name.is_none() || confirm_text != name {
-            return Err(OperationCommandError::TypedConfirmationRequired);
+            return Err(OperationCommandError::TypedTargetRequired);
         }
         let Some(password) = proof.password else {
             return Err(OperationCommandError::PasswordRequired);
