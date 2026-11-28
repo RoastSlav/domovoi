@@ -497,9 +497,16 @@ fn a_report_older_than_the_refreshed_signal_says_when_it_was_written() {
     let card = build_card(&incident, Some(&report), &host(), &links, Some(&now));
     assert!(
         card.headline
-            .starts_with("As of 09:00 UTC (since updated): "),
+            .starts_with("As of 09:00 UTC, superseded (since updated): "),
         "{}",
         card.headline
+    );
+    assert!(
+        card.next_step
+            .as_deref()
+            .is_some_and(|next| next.starts_with("As of 09:00 UTC, superseded (since updated): ")),
+        "the next step is dated like the headline: {:?}",
+        card.next_step
     );
     let fresh = signal(
         "disk.free",
@@ -509,6 +516,13 @@ fn a_report_older_than_the_refreshed_signal_says_when_it_was_written() {
     );
     let card = build_card(&incident, Some(&report), &host(), &links, Some(&fresh));
     assert!(!card.headline.starts_with("As of"), "{}", card.headline);
+    assert!(
+        card.next_step
+            .as_deref()
+            .is_some_and(|next| !next.starts_with("As of")),
+        "{:?}",
+        card.next_step
+    );
 }
 
 #[test]
@@ -524,8 +538,14 @@ fn a_resolved_incident_dates_the_report_it_quotes() {
     let card = build_card(&incident, Some(&report), &host(), &links, None);
     assert!(
         card.headline
-            .starts_with("As of 09:00 UTC (now resolved): "),
+            .starts_with("As of 09:00 UTC, superseded (now resolved): "),
         "{}",
         card.headline
+    );
+    // What the chat message says: the model's words stay, dated, and the fields beside them
+    // are the refreshed ones.
+    insta::assert_snapshot!(
+        "resolved_card_with_an_older_report_markdown",
+        render::card(&card)
     );
 }

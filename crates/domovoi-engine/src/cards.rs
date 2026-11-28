@@ -57,16 +57,17 @@ pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
         .map(|e| e.at)
 }
 
-/// The headline of a report quoted at `report_at`: untouched while it is current, otherwise
-/// prefixed with the time it was written and what has changed since.
-fn dated_headline(
-    headline: &str,
+/// A line of a report (its headline or its next step) quoted at `report_at`: untouched while
+/// the report is current, otherwise prefixed with the time it was written and marked
+/// superseded, with what has changed since. The model's words stay; they are only dated.
+fn dated(
+    text: &str,
     report_at: Option<Timestamp>,
     resolved: bool,
     latest: Option<&Signal>,
 ) -> String {
     let Some(at) = report_at else {
-        return headline.to_owned();
+        return text.to_owned();
     };
     let since = if resolved {
         "now resolved"
@@ -76,9 +77,12 @@ fn dated_headline(
     }) {
         "since updated"
     } else {
-        return headline.to_owned();
+        return text.to_owned();
     };
-    format!("As of {} ({since}): {headline}", at.strftime("%H:%M UTC"))
+    format!(
+        "As of {}, superseded ({since}): {text}",
+        at.strftime("%H:%M UTC")
+    )
 }
 
 /// Security events that came after the report a card shows.
@@ -306,7 +310,7 @@ pub fn build_card(
     let headline = clip(
         &report.map_or_else(
             || incident.title().to_owned(),
-            |r| dated_headline(&r.headline, links.report_at, resolved, latest),
+            |r| dated(&r.headline, links.report_at, resolved, latest),
         ),
         HEADLINE_MAX_CHARS,
     );
@@ -351,8 +355,9 @@ pub fn build_card(
         next_step: match blind {
             Some(notice) => Some(notice.fix),
             None => report
-                .map(|r| r.next_step.trim().to_owned())
-                .filter(|s| !s.is_empty()),
+                .map(|r| r.next_step.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| dated(s, links.report_at, resolved, latest)),
         },
         buttons,
         plans,
