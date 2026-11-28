@@ -67,7 +67,9 @@ impl EffectQueue for Store {
              ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, not_before, seq LIMIT ?"
         );
         let lease_until = now.checked_add(lease).unwrap_or(now);
-        let mut dbtx = self.write.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut dbtx = crate::pool_wait::begin_immediate(&self.write, "claiming due effects")
+            .await
+            .map_err(db)?;
         let mut query = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
         for _branch in 0..2 {
             query = query.bind(ms(now));

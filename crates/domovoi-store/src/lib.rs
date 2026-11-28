@@ -27,6 +27,7 @@ mod install;
 mod integrity;
 mod permit;
 mod policy;
+mod pool_wait;
 mod purge;
 mod repos;
 mod restore;
