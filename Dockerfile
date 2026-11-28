@@ -30,6 +30,10 @@ COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --profile "$PROFILE" --locked --package domovoi --features embed-ui --recipe-path recipe.json
 COPY . .
 COPY --from=web /src/web/dist web/dist
+# The commit the binary reports. Left at `unknown`, the build reads it from the `COMMIT` file
+# that `git archive` writes into a source archive; pass
+# `--build-arg DOMOVOI_GIT_COMMIT=$(git rev-parse --short=12 HEAD)` to name it yourself.
+ARG DOMOVOI_GIT_COMMIT=unknown
 RUN cargo build --profile "$PROFILE" --locked --package domovoi --features embed-ui \
     && mkdir -p /out/bin && cp "target/$PROFILE/domovoi" /out/bin/domovoi
 # The data directory, owned by the runtime user (distroless nonroot is 65532).
