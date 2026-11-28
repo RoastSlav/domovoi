@@ -803,3 +803,66 @@ test("a_cause_the_hub_flags_as_a_repeat_of_the_summary_is_shown_once", async () 
   expect(await going.findByText(/self-test fails because the ip program/)).toBeVisible();
   expect(going.queryByText(/Cause:/)).toBeNull();
 });
+
+function securityDetail() {
+  const base = detail();
+  return {
+    ...base,
+    incident: incident({ check: "security.ssh_login", title: "SSH login from 10.0.0.9" }),
+  };
+}
+
+const WHY = /^Why is this not a real problem\?/;
+
+test("dismissing_a_security_incident_with_a_period_asks_for_the_password_and_sends_it", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => undefined);
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "My own login.");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  expect(calls.some((call) => call.route === "POST /api/v1/incidents/{id}/dismiss")).toBe(false);
+  await user.type(within(prompt).getByLabelText("Password"), "right password!");
+  await user.click(within(prompt).getByRole("button", { name: "Dismiss" }));
+
+  expect(await screen.findByText("Incident dismissed as a known condition")).toBeVisible();
+  const sent = calls.find((call) => call.route === "POST /api/v1/incidents/{id}/dismiss");
+  expect(sent?.init.body).toEqual({
+    reason: "My own login.",
+    ignore_for_minutes: 1440,
+    password: "right password!",
+  });
+});
+
+test("a_wrong_password_is_said_in_the_dismiss_prompt", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => failure(403, "forbidden", "wrong password"));
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "My own login.");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  await user.type(within(prompt).getByLabelText("Password"), "nope");
+  await user.click(within(prompt).getByRole("button", { name: "Dismiss" }));
+  expect(await within(prompt).findByText("That password is not right.")).toBeVisible();
+});
+
+test("dismissing_a_security_incident_without_a_period_needs_no_password", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => undefined);
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "Once.");
+  await user.selectOptions(within(dialog).getByLabelText("Keep the check quiet for"), "No");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+  expect(await screen.findByText("Incident dismissed as a known condition")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Confirm with your password" })).toBeNull();
+});
