@@ -16,7 +16,7 @@ use super::fold::{folded_row, status_name};
 use crate::correlate::{Candidates, Target, correlate};
 use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
-use crate::suppress::{in_maintenance, suppression};
+use crate::suppress::in_maintenance;
 
 /// What the manager knows when it decides.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -72,14 +72,14 @@ fn not_allowed(err: TransitionError) -> CommandError {
 
 /// Accumulates writes and events while one command is decided.
 pub(super) struct Builder<'a> {
-    state: State,
+    pub(super) state: State,
     policy: &'a EnginePolicy,
     pub(super) now: Timestamp,
     pub(super) out: Decision,
 }
 
 impl Builder<'_> {
-    fn timeline(
+    pub(super) fn timeline(
         &mut self,
         incident: &Incident,
         kind: &str,
@@ -171,17 +171,6 @@ impl Builder<'_> {
         }
     }
 
-    fn notify_for(&self, signal: &Signal, incident: &Incident) -> bool {
-        suppression(
-            signal,
-            incident,
-            &self.state.acks,
-            &self.state.windows,
-            self.now,
-        )
-        .is_none()
-    }
-
     fn firing_event(signal: &Signal) -> IncidentEvent {
         IncidentEvent::Firing {
             severity: signal.severity(),
@@ -247,7 +236,7 @@ impl Builder<'_> {
                 return;
             }
         };
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for(signal, &incident, true);
         self.out
             .writes
             .push(Write::InsertIncident(incident.clone()));
@@ -320,7 +309,7 @@ impl Builder<'_> {
             self.state.active.remove(pos);
             return;
         }
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for_fold(signal, &incident, &changes);
         self.out
             .writes
             .push(Write::UpdateIncident(incident.clone()));
@@ -370,7 +359,7 @@ impl Builder<'_> {
             }
         };
         incident.mark_member(fingerprint, true);
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for(signal, &incident, true);
         self.out
             .writes
             .push(Write::UpdateIncident(incident.clone()));

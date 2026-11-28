@@ -15,6 +15,7 @@ mod events;
 mod expected;
 mod fold;
 mod handle;
+mod notify_for;
 mod redact;
 
 pub use actor::{IncidentManager, ManagerDeps};
