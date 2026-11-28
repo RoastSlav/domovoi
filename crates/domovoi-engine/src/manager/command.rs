@@ -106,6 +106,15 @@ pub enum Command {
         /// Who asked for it.
         by: UserId,
     },
+    /// A human looked at an incident found on a host's first scan and said it is a real
+    /// problem; it stays an incident and leaves the list of findings waiting for review.
+    /// Works on resolved incidents too; publishes nothing.
+    ReviewFirstScan {
+        /// Which incident.
+        incident: IncidentId,
+        /// Who decided.
+        by: UserId,
+    },
 }
 
 /// Why a command was not carried out. Nothing was stored and nothing was published.

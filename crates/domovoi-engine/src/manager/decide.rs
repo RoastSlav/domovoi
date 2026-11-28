@@ -515,6 +515,9 @@ pub fn decide(
         Command::SetVerdict { incident, verdict } => {
             return super::annotate::set_verdict(state, *incident, *verdict, now);
         }
+        Command::ReviewFirstScan { incident, by } => {
+            return super::annotate::review_first_scan(state, *incident, *by, now);
+        }
     }
     Ok(builder.out)
 }

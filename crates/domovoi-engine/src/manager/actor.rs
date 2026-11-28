@@ -296,6 +296,7 @@ impl IncidentManager {
             }
             Command::AttachTriage { incident, .. }
             | Command::SetVerdict { incident, .. }
+            | Command::ReviewFirstScan { incident, .. }
             | Command::RecapSecurityVerdict { incident } => {
                 if matches!(command, Command::RecapSecurityVerdict { .. }) {
                     timeline = self.deps.incidents.timeline(*incident).await?;

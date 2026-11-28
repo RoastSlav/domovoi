@@ -101,6 +101,16 @@ impl ManagerHandle {
         .await
     }
 
+    /// Records that `by` looked at `incident`, found on its host's first scan, and decided
+    /// it is a real problem.
+    pub async fn review_first_scan(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ReviewFirstScan { incident, by }).await
+    }
+
     /// Expires mutes and resolves quiet incidents now; the ticker does this on its own.
     pub async fn tick(&self) -> Result<(), CommandError> {
         self.send(Command::Tick).await

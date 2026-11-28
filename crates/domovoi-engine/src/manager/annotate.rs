@@ -51,6 +51,31 @@ pub(crate) fn set_verdict(
     Ok(out)
 }
 
+/// Records that `by` decided `incident`, found on its host's first scan, is a real problem.
+/// The incident itself does not change; its timeline says it was reviewed.
+pub(crate) fn review_first_scan(
+    state: &State,
+    incident: IncidentId,
+    by: UserId,
+    now: Timestamp,
+) -> Result<Decision, CommandError> {
+    let found = loaded(state, incident)?;
+    if !found.first_scan() {
+        return Err(CommandError::NotAllowed(
+            "this incident was not found on a first scan".to_owned(),
+        ));
+    }
+    let mut out = Decision::default();
+    out.writes.push(Write::Timeline(IncidentTimelineEntry {
+        incident,
+        at: now,
+        kind: domovoi_core::first_scan::DECIDED_KIND.to_owned(),
+        summary: format!("reviewed by user:{by}: this is a problem"),
+        detail: serde_json::json!({ "decision": "problem", "by": by.to_string() }),
+    }));
+    Ok(out)
+}
+
 /// Withdraws an `EXPECTED` verdict from a security incident unless a person gave it by
 /// dismissing the incident since it last opened.
 pub(crate) fn recap_security(
