@@ -46,6 +46,7 @@ pub(crate) mod incidents;
 mod knowledge;
 mod knowledge_graph;
 mod logs;
+mod more_routes;
 mod notes;
 mod operation_controls;
 pub(crate) mod operation_errors;
@@ -345,7 +346,7 @@ pub fn routes() -> OpenApiRouter<ApiState> {
 /// Every route, with the package upload limited to `upload_limit` bytes of request body.
 #[must_use]
 pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let router = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(auth::session))
         .routes(routes!(auth::login))
         .routes(routes!(auth::logout))
@@ -404,30 +405,9 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(autonomy::resolve_unknown))
         .routes(routes!(policy_shadow::simulate))
         .routes(routes!(policy_shadow::list))
-        .routes(routes!(policy_shadow::detail))
-        .routes(routes!(knowledge::list, knowledge::assert_fact))
-        .routes(routes!(knowledge::get))
-        .routes(routes!(knowledge::accept))
-        .routes(routes!(knowledge::retract))
-        .routes(routes!(knowledge::verify))
-        .routes(routes!(knowledge::confirm))
-        .routes(routes!(knowledge::management_paths))
-        .routes(routes!(
-            knowledge_graph::list_relations,
-            knowledge_graph::assert_relation
-        ))
-        .routes(routes!(knowledge_graph::retract_relation))
-        .routes(routes!(
-            knowledge_graph::list_entities,
-            knowledge_graph::create_entity
-        ))
-        .routes(routes!(
-            knowledge_graph::rename_entity,
-            knowledge_graph::delete_entity
-        ))
-        .routes(routes!(first_scan::get))
-        .routes(routes!(first_scan::decide_finding))
-        .routes(routes!(first_scan::accept_known))
+        .routes(routes!(policy_shadow::detail));
+    let router = more_routes::knowledge_and_first_scan(router);
+    router
         .routes(routes!(hosts::list))
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))
