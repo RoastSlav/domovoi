@@ -77,6 +77,9 @@ pub struct HostDto {
     pub incompatible_since: Option<String>,
     /// Incidents not yet resolved (pending, open, acked or muted), counted up to 200.
     pub open_incidents: u32,
+    /// Findings of the host's first scan nobody has decided about yet; the host's review
+    /// page (`GET /api/v1/hosts/{name}/first-scan`) lists them.
+    pub first_scan_waiting: u32,
     /// When the host's profile was collected; absent while the hub has none, and then
     /// `GET /api/v1/hosts/{name}/profile` answers 404.
     pub profile_collected_at: Option<String>,

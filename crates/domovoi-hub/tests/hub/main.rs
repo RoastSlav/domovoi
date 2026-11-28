@@ -54,6 +54,8 @@ mod evidence;
 #[cfg(test)]
 mod experience_api;
 #[cfg(test)]
+mod first_scan_review;
+#[cfg(test)]
 #[path = "../gates.rs"]
 mod gates;
 #[cfg(test)]

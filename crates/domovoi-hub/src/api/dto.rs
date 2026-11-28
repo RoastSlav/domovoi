@@ -49,6 +49,9 @@ pub struct IncidentSummary {
     pub resolved_at: Option<String>,
     /// Firing signals folded into it.
     pub occurrences: u32,
+    /// True when it was found on its host's first scan, so it is listed on the host's review
+    /// page until a person decides whether it is a problem.
+    pub first_scan: bool,
 }
 
 impl From<&Incident> for IncidentSummary {
@@ -71,6 +74,7 @@ impl From<&Incident> for IncidentSummary {
             last_firing_at: i.last_firing_at().to_string(),
             resolved_at: i.resolved_at().map(|t| t.to_string()),
             occurrences: i.occurrences(),
+            first_scan: i.first_scan(),
         }
     }
 }

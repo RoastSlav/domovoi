@@ -72,6 +72,7 @@ pub(crate) async fn host_dto(
         reported_release: status.reported_release,
         incompatible_since: status.incompatible_since.map(|at| at.to_string()),
         open_incidents: status.open_incidents,
+        first_scan_waiting: status.first_scan_waiting,
     })
 }
 

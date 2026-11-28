@@ -36,6 +36,7 @@ mod containment;
 mod events;
 mod expected;
 mod experience;
+mod first_scan;
 mod followups;
 mod helper;
 mod host_docker;
@@ -424,6 +425,9 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
             knowledge_graph::rename_entity,
             knowledge_graph::delete_entity
         ))
+        .routes(routes!(first_scan::get))
+        .routes(routes!(first_scan::decide_finding))
+        .routes(routes!(first_scan::accept_known))
         .routes(routes!(hosts::list))
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))

@@ -17,6 +17,7 @@ mod briefing;
 mod caller;
 mod containment;
 mod conversations;
+pub mod first_scan;
 mod helper_trust;
 mod hosts;
 mod incidents;
