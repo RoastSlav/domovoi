@@ -197,7 +197,10 @@ export function errorText(error: unknown, context?: string): string {
  * page is opened from an address other than the hub's public URL; the hub's message says
  * which. Everything else is described as any failed request.
  */
-export function describeSetupError(error: unknown): DescribedError {
+export function describeSetupError(
+  error: unknown,
+  origin: string = window.location.origin,
+): DescribedError {
   const title = "Could not create the account";
   if (error instanceof ApiFailure) {
     if (error.status === 403) {
@@ -205,7 +208,7 @@ export function describeSetupError(error: unknown): DescribedError {
         title,
         detail:
           error.message === "cross-origin requests are not allowed"
-            ? "This address does not match the hub's public URL. Set DOMOVOI_WEB__PUBLIC_URL to this page's origin and restart the hub."
+            ? `This address does not match the hub's public URL. Restart the hub with DOMOVOI_WEB__PUBLIC_URL=${origin} (for Docker, add -e DOMOVOI_WEB__PUBLIC_URL=${origin} to the run command), then open the new setup link.`
             : "This setup link is wrong, used or expired. Use the latest link from the hub's log.",
       };
     }
