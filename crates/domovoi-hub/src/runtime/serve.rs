@@ -86,8 +86,13 @@ pub(super) async fn run(
     }));
     let report = stopped_tx.clone();
     let stop_http = intake_shutdown.clone();
+    let trusted_proxies = config.web.trusted_proxies.clone();
     intake_tasks.push(tokio::spawn(async move {
-        super::web_serve::serve(web, app, stop_http, super::web_serve::WebLimits::default()).await;
+        let limits = super::web_serve::WebLimits {
+            trusted_proxies,
+            ..super::web_serve::WebLimits::default()
+        };
+        super::web_serve::serve(web, app, stop_http, limits).await;
         // The loop only ends when the hub is stopping; a listener that failed is retried
         // inside it, so there is no error to report.
         let _ = report.send(Ok(())).await;

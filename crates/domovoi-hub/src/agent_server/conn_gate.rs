@@ -59,6 +59,16 @@ impl ConnGate {
     /// Takes a place for a connection from `source`. The place is given back when the
     /// returned permit drops.
     pub fn try_acquire(&self, source: IpAddr) -> Result<ConnPermit, Refused> {
+        self.try_acquire_under(source, self.limits)
+    }
+
+    /// Like [`try_acquire`](Self::try_acquire) but judged against `limits` for this one
+    /// connection, so a caller can give some peers more room than the gate's own limits.
+    pub fn try_acquire_under(
+        &self,
+        source: IpAddr,
+        limits: ConnLimits,
+    ) -> Result<ConnPermit, Refused> {
         // A poisoned lock only means another thread panicked while counting; the counts are
         // plain integers, so keep going rather than refuse every connection.
         let mut counts = self
@@ -66,9 +76,9 @@ impl ConnGate {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let from_source = counts.by_source.get(&source).copied().unwrap_or(0);
-        if from_source >= self.limits.per_source || counts.total >= self.limits.total {
+        if from_source >= limits.per_source || counts.total >= limits.total {
             return Err(Refused {
-                source_full: from_source >= self.limits.per_source,
+                source_full: from_source >= limits.per_source,
                 from_source,
                 in_total: counts.total,
             });

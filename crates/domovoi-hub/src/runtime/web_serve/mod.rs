@@ -8,10 +8,11 @@
 //! source address. These are constants, not settings: they protect the hub from its own
 //! descriptor limit, and a value nobody should need to change is not worth a settings key.
 
+mod reserve;
 #[cfg(test)]
 mod tests;
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -39,16 +40,34 @@ pub(crate) const WEB_LIMITS: ConnLimits = ConnLimits {
     per_source: 128,
 };
 
+/// Places kept beyond the limits, for the two kinds of caller that must still get through
+/// when a crowd (or a flood behind one shared address) has filled the port: see
+/// [`WebLimits::reserve_lane`] and [`WebLimits::loopback_reserve`].
+const RESERVE: usize = 16;
+
+/// How long a connection in the reserve lane may take to send its headers.
+const RESERVE_HEADER_READ: Duration = Duration::from_secs(3);
+
 /// How often a full port writes a line.
 const LINE_EVERY: Duration = Duration::from_secs(10);
 
 /// The limits one web server runs with.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct WebLimits {
     /// Open connections allowed.
     pub(crate) connections: ConnLimits,
     /// The header read and keep-alive idle timeout.
     pub(crate) header_read: Duration,
+    /// Extra places for connections that arrive when their address or the port is full:
+    /// they may only ask for `/healthz` and `/readyz` or carry a session cookie, so a
+    /// monitor and a signed-in person get through while a crowd behind the same address
+    /// (Docker's NAT, a reverse proxy) holds the normal places.
+    pub(crate) reserve_lane: usize,
+    /// Extra places only a loopback peer may use, for the hub's own health check.
+    pub(crate) loopback_reserve: usize,
+    /// Peers that are reverse proxies. Every client reaches the hub from their address, so
+    /// the per-address limit does not apply to them; the total limit still does.
+    pub(crate) trusted_proxies: Vec<IpAddr>,
 }
 
 impl Default for WebLimits {
@@ -56,8 +75,56 @@ impl Default for WebLimits {
         Self {
             connections: WEB_LIMITS,
             header_read: HEADER_READ_TIMEOUT,
+            reserve_lane: RESERVE,
+            loopback_reserve: RESERVE,
+            trusted_proxies: Vec::new(),
         }
     }
+}
+
+/// Where a connection was admitted, which decides what it may ask for.
+enum Admission {
+    /// A normal place, or a loopback peer's reserve: everything is served.
+    Full(ConnPermit),
+    /// A reserve-lane place: only health probes and requests with a session cookie.
+    Lane(ConnPermit),
+}
+
+/// Finds a place for a connection from `peer`, or says why there is none.
+fn admit(gate: &ConnGate, peer: IpAddr, limits: &WebLimits) -> Result<Admission, Refused> {
+    let base = limits.connections;
+    let normal = if limits.trusted_proxies.contains(&peer) {
+        ConnLimits {
+            per_source: usize::MAX,
+            ..base
+        }
+    } else {
+        base
+    };
+    let refused = match gate.try_acquire_under(peer, normal) {
+        Ok(permit) => return Ok(Admission::Full(permit)),
+        Err(refused) => refused,
+    };
+    if peer.is_loopback() && limits.loopback_reserve > 0 {
+        let extra = limits.reserve_lane + limits.loopback_reserve;
+        let wider = ConnLimits {
+            total: base.total + extra,
+            per_source: base.per_source.saturating_add(extra),
+        };
+        if let Ok(permit) = gate.try_acquire_under(peer, wider) {
+            return Ok(Admission::Full(permit));
+        }
+    }
+    if limits.reserve_lane > 0 {
+        let wider = ConnLimits {
+            total: base.total + limits.reserve_lane,
+            per_source: base.per_source.saturating_add(limits.reserve_lane),
+        };
+        if let Ok(permit) = gate.try_acquire_under(peer, wider) {
+            return Ok(Admission::Lane(permit));
+        }
+    }
+    Err(refused)
 }
 
 /// Serves `app` on `listener` until `shutdown` fires: each connection is limited as
@@ -80,14 +147,22 @@ pub(crate) async fn serve(
         match accepted {
             Ok((tcp, peer)) => {
                 errors.succeeded();
-                match gate.try_acquire(peer.ip()) {
-                    Ok(permit) => {
+                match admit(&gate, peer.ip(), &limits) {
+                    Ok(admission) => {
+                        let (app, header_read, permit) = match admission {
+                            Admission::Full(permit) => (app.clone(), limits.header_read, permit),
+                            Admission::Lane(permit) => (
+                                reserve::only_probes_and_sessions(app.clone()),
+                                limits.header_read.min(RESERVE_HEADER_READ),
+                                permit,
+                            ),
+                        };
                         connections.spawn(connection(
                             tcp,
                             peer,
-                            app.clone(),
+                            app,
                             shutdown.clone(),
-                            limits.header_read,
+                            header_read,
                             permit,
                         ));
                     }
