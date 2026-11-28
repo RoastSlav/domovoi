@@ -206,7 +206,11 @@ pub(crate) async fn restore_previous(
             clock.now(),
             "settings.rolled_back".to_owned(),
             "settings".to_owned(),
-            json!({ "revision": restored.revision, "why": why }),
+            json!({
+                "revision": restored.revision,
+                "undone_revision": current.revision,
+                "why": why,
+            }),
         ));
     store
         .commit(tx)
@@ -374,6 +378,7 @@ mod tests {
     #[tokio::test]
     async fn a_rollback_is_audited_with_its_reason() {
         use domovoi_core::ports::{AuditFilter, AuditLog, Page};
+        let (logs, _guard) = domovoi_testkit::log_capture::LogCapture::start();
         let dir = tempfile::tempdir().unwrap();
         let clock = domovoi_testkit::FakeClock::new("2026-11-01T12:00:00Z".parse().unwrap());
         super::rollback(dir.path(), &clock, "the hub could not start")
@@ -395,6 +400,17 @@ mod tests {
             .items;
         assert_eq!(rows.len(), 1);
         assert!(rows[0].detail.to_string().contains("could not start"));
+        assert_eq!(rows[0].actor, "system:settings");
+        assert_eq!(rows[0].detail["revision"], 1, "the restored revision");
+        assert_eq!(rows[0].detail["undone_revision"], 0);
+        let pointer = logs.lines_with("kind=settings.rolled_back");
+        assert_eq!(pointer.len(), 1, "{}", logs.text());
+        assert!(pointer[0].contains("seq="), "{}", pointer[0]);
+        assert!(
+            pointer[0].contains("actor=system:settings"),
+            "{}",
+            pointer[0]
+        );
         store.close().await;
     }
 
