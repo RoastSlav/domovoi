@@ -577,7 +577,8 @@ Restart=no
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/domovoi-helper
-ProtectHome=yes
+# Read-only, not hidden: the disk.read group sizes the directories under /home (ADR 0044).
+ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
 # Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other

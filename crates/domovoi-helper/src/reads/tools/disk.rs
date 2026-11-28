@@ -54,8 +54,8 @@ fn check_root(env: ToolEnv<'_>, root: DiskRoot) -> Result<(), ReadFailure> {
             "this path is a link or not a directory, so it is not read",
         ));
     }
-    // A directory with no permission bits at all is the helper unit's own mask over the home
-    // directories (ProtectHome=yes): `du` would answer "empty", which is not the truth.
+    // A directory with no permission bits at all is the mask of a helper unit installed before
+    // ADR 0044 (ProtectHome=yes): `du` would answer "empty", which is not the truth.
     if root == DiskRoot::Home && facts.mode & 0o777 == 0 {
         return Err(ReadFailure::with_detail(
             ReadToken::CommandFailed,

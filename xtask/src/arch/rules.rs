@@ -984,7 +984,7 @@ pub const HELPER_UNIT_DIRECTIVES: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("ProtectSystem", "strict"),
     ("ReadWritePaths", "/var/lib/domovoi-helper"),
-    ("ProtectHome", "yes"),
+    ("ProtectHome", "read-only"),
     ("PrivateTmp", "yes"),
     ("RestrictNamespaces", "yes"),
     ("PrivateDevices", "no"),

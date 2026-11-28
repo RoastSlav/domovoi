@@ -21,7 +21,7 @@ Restart=no
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/domovoi-helper
-ProtectHome=yes
+ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
 PrivateDevices=no
@@ -320,7 +320,10 @@ fn unit_parser_flags_exec_under_run() {
 fn unit_parser_flags_missing_or_changed_helper_directive() {
     let changed = [
         replace(HELPER_SERVICE, "RuntimeMaxSec=60s", "RuntimeMaxSec=120s"),
-        replace(HELPER_SERVICE, "ProtectHome=yes\n", ""),
+        replace(HELPER_SERVICE, "ProtectHome=read-only\n", ""),
+        // The helper sees /home read-only (ADR 0044): neither hidden nor writable passes.
+        replace(HELPER_SERVICE, "ProtectHome=read-only", "ProtectHome=yes"),
+        replace(HELPER_SERVICE, "ProtectHome=read-only", "ProtectHome=no"),
         replace(
             HELPER_SERVICE,
             "AmbientCapabilities=\n",

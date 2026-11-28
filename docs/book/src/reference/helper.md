@@ -63,7 +63,7 @@ Each operation belongs to one group. The group is the unit of enablement: there 
 | `smart.read` | scan, report | `smartctl --scan-open --json` filtered by `[smart] devices` (64 devices at most) and `smartctl --all --json --nocheck=standby <device>` for one allowed device. A non-zero exit with JSON output is a normal report. |
 | `kernel.read` | kernel log | `dmesg --kernel --time-format=iso`, cut to a window of 1 to 1,440 minutes and the last 1 to 500 lines. The agent asks only when `journalctl --dmesg` cannot open the journal. |
 | `net.read` | listening sockets | `ss --listening --tcp --udp --processes`, at most 1,000 sockets, with the owning process name and pid. |
-| `disk.read` | directory sizes | `du --null --one-file-system --max-depth=1 --block-size=1` on exactly one of `/var/log`, `/var/lib/docker` or `/home` (a closed choice, never a path from the request), at most 25 seconds. The root must be a plain directory, not a link; links below it are not followed. The answer is the 20 largest directories directly under the root. It is what the `disk_usage_top` skill reads through the agent. Read-only, so it has no platform opt-in. Reading `/home` needs the helper's service unit to show it: the proposal in `docs/adr/proposed` explains the one unit setting that hides it today. |
+| `disk.read` | directory sizes | `du --null --one-file-system --max-depth=1 --block-size=1` on exactly one of `/var/log`, `/var/lib/docker` or `/home` (a closed choice, never a path from the request), at most 25 seconds. The root must be a plain directory, not a link; links below it are not followed. The answer is the 20 largest directories directly under the root. It is what the `disk_usage_top` skill reads through the agent. Read-only, so it has no platform opt-in. The helper's unit shows `/home` read-only (`ProtectHome=read-only`), so it can size the home directories; a unit installed before that change still hides them, and the helper then says so instead of listing nothing. |
 | `systemd.read` | unit identity | One unit's loaded properties from `busctl --json=short`, its unit file and drop-in files, and the checks that bind them. It never reloads systemd and never reads an environment file. |
 | `systemd.write` | unit restart | `systemctl restart -- <unit id>` for one unit that is in `[systemd] restart_units`, not protected, and whose identity still matches the request. Needs a platform record that allows write groups. See below. |
 
@@ -124,7 +124,8 @@ Restart=no
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/domovoi-helper
-ProtectHome=yes
+# Read-only, not hidden: the disk.read group sizes the directories under /home (ADR 0044).
+ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
 # Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other
@@ -153,7 +154,7 @@ TimeoutStopSec=5s
 | no `User=` | The helper is root. The user check is its first layer, not the isolation. |
 | `StandardInput=socket`, `StandardOutput=journal`, `StandardError=journal` | The connection is the helper's standard input and carries the requests; its output goes to the journal, not to the connection. |
 | `ExecStart=` outside `/run` | `/run` can be mounted `noexec`, which stops a program there from starting. |
-| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes` | A read-only system for a root process; `strict` leaves `/home` writable, so `ProtectHome` is needed too. |
+| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes` | A read-only system for a root process; `strict` leaves `/home` writable, so `ProtectHome` is needed too. `read-only` rather than `yes` so the directory sizes of `/home` can be read; nothing under it can be written. |
 | `RestrictNamespaces=yes` | The long-lived helper never creates a namespace. Only the self-test unit and the drill command do. |
 | `After=nftables.service` | The firewall rules are loaded before the helper answers a block request. |
 | `PrivateDevices=no`, `DevicePolicy=closed`, four `DeviceAllow=` lines | `PrivateDevices=yes` hides the block devices, so `smartctl` would find none. `closed` keeps every other device out of reach except the always-allowed pseudo devices; the four lines give read access to SATA and SCSI disks, NVMe disks and controllers, and SCSI generic nodes. |
