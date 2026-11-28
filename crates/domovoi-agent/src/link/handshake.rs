@@ -94,6 +94,8 @@ impl HelloExtensions {
 #[derive(Clone)]
 pub struct AgentStatusSource {
     current: Arc<Mutex<AgentStatus>>,
+    /// Woken by [`set`](Self::set), so the link reports a change when it happens.
+    changed: Arc<tokio::sync::Notify>,
 }
 
 impl AgentStatusSource {
@@ -102,7 +104,14 @@ impl AgentStatusSource {
     pub fn new(status: AgentStatus) -> Self {
         Self {
             current: Arc::new(Mutex::new(status)),
+            changed: Arc::new(tokio::sync::Notify::new()),
         }
+    }
+
+    /// Resolves after [`set`](Self::set) was called since the last time this resolved, so a
+    /// finished firewall self-test reaches the hub within a probe, not a status interval.
+    pub async fn changed(&self) {
+        self.changed.notified().await;
     }
 
     /// The values to report now, or `None` when the lock is poisoned and the true values
@@ -126,6 +135,7 @@ impl AgentStatusSource {
         if let Ok(mut current) = self.current.lock() {
             *current = status;
         }
+        self.changed.notify_one();
     }
 }
 

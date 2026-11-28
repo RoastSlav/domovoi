@@ -446,6 +446,9 @@ impl Link {
                     frame::send(transport.as_mut(), &out.message, out.reply_to).await?;
                 }
                 () = self.parts.spool.pushed() => self.flush(transport.as_mut(), &mut sent).await?,
+                // A probe changed the status: run the status check below on the next turn
+                // instead of at the next interval.
+                () = self.parts.status.changed() => next_status = clock.now(),
                 () = clock.sleep_until(next_status) => {
                     if let Some(current) = self.parts.status.current()
                         && last_status.as_ref() != Some(&current)

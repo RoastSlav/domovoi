@@ -618,6 +618,30 @@ async fn changed_agent_status_sends_one_update() {
 }
 
 #[tokio::test]
+async fn a_changed_agent_status_is_sent_at_once_without_waiting_for_the_probe_interval() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let source = AgentStatusSource::new(status(false));
+    let link = start_link_with_status(&hub, &identity, &clock, &dir, source.clone());
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    let first = guard(conn.expect()).await;
+    assert!(matches!(first.message, Message::AgentStatus(status) if !status.runs_as_root));
+
+    // The clock does not move: the report must not wait for the next 60 second probe.
+    source.set(status(true));
+    settle().await;
+    let update = guard(conn.expect()).await;
+    assert!(
+        matches!(&update.message, Message::AgentStatus(status) if status.runs_as_root),
+        "a change is reported when it happens: {update:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
 async fn unchanged_agent_status_probe_sends_nothing() {
     let mut hub = TestHub::start().await;
     let dir = tempfile::tempdir().unwrap();
