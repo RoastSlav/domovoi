@@ -1,41 +1,45 @@
-//! Records the listeners an agent finds on its first run as one reviewable group of expected
-//! listeners, instead of one incident each.
+//! The sink in front of the incident manager for what agents report.
 //!
-//! The `security.new_port` check marks its first run's observations with `first_run`. This
-//! sink sits in front of the incident manager: for each such signal it adds a known
-//! condition (an ack rule) for that listener on that host, unless one is there already, and
-//! it does not pass the signal on. Everything else goes through untouched. The entries carry
-//! [`FIRST_RUN_NOTE`] until a person edits their note, which is how the Known conditions
-//! page counts the ones that are not reviewed yet. This is the one place where entries are
-//! made without a person dismissing an incident.
+//! The `security.new_port` and `container.new` checks mark what they find on their first run
+//! with `first_run`. For each such signal this sink adds a known condition (an ack rule) for
+//! it on that host, unless a rule covers it already, and does not pass it on; the entries
+//! carry [`FIRST_RUN_NOTE`] until a person edits their note, which is how the Known
+//! conditions page and the review page count the ones that are not reviewed yet. This is
+//! the one place where entries are made without a person dismissing an incident. Every
+//! other finding of a host that has just enrolled is stamped as found on the first scan and
+//! goes on as a normal incident (see [`super::first_scan`]).
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use domovoi_core::ports::{AckRepo, AuditEvent, AuditLog, Clock, IngestError, SignalSink};
-use domovoi_core::{AckRule, AckRuleId, EvidenceValue, HostId, Signal, TargetPattern};
+use domovoi_core::ports::{
+    AckRepo, AdvisoryRepo, AuditEvent, AuditLog, Clock, HostRepo, IngestError, SignalSink,
+};
+use domovoi_core::{AckRule, AckRuleId, HostId, Signal};
 use serde_json::json;
 
-/// The note of an entry made from a first run; editing the note marks the entry reviewed.
-pub const FIRST_RUN_NOTE: &str = "Found on first run (not reviewed)";
+use super::first_scan::{is_known_first_run, without_sender_mark};
 
-/// The check whose first run is recorded.
-const CHECK: &str = "security.new_port";
+pub use domovoi_core::first_scan::FIRST_RUN_NOTE;
 
 /// How many targets one `ack_rule.matched` row lists; the row's `rules` and `signals` give
 /// the full counts.
 const MAX_TARGETS_LISTED: usize = 10;
 
-/// A [`SignalSink`] that turns first-run listeners into known conditions.
+/// A [`SignalSink`] that turns first-run listeners into known conditions and stamps the
+/// findings of a host's first scan.
 pub struct FirstRunSink {
     /// The day (UTC date text) each known condition last wrote its audit row, per host.
     audited: std::sync::Mutex<std::collections::HashMap<(AckRuleId, HostId), String>>,
     inner: Arc<dyn SignalSink>,
-    acks: Arc<dyn AckRepo>,
-    audit: Arc<dyn AuditLog>,
-    clock: Arc<dyn Clock>,
-    /// Whether first-run listeners are turned into known conditions. Off for the webhook
-    /// path: a sender there is not an enrolled agent and must not be able to create rules.
+    pub(super) acks: Arc<dyn AckRepo>,
+    pub(super) audit: Arc<dyn AuditLog>,
+    pub(super) hosts: Arc<dyn HostRepo>,
+    pub(super) advisories: Arc<dyn AdvisoryRepo>,
+    pub(super) clock: Arc<dyn Clock>,
+    /// Whether first-run listeners are turned into known conditions and first-scan findings
+    /// are stamped. Off for the webhook path: a sender there is not an enrolled agent and
+    /// must not be able to create rules.
     records_first_runs: bool,
 }
 
@@ -48,44 +52,31 @@ pub fn for_webhooks<S>(
     clock: &Arc<dyn Clock>,
 ) -> Arc<dyn SignalSink>
 where
-    S: AckRepo + AuditLog + 'static,
+    S: AckRepo + AuditLog + HostRepo + AdvisoryRepo + 'static,
 {
-    let mut sink = FirstRunSink::new(
-        Arc::new(manager.clone()),
-        store.clone(),
-        store.clone(),
-        clock.clone(),
-    );
+    let mut sink = FirstRunSink::new(Arc::new(manager.clone()), store, clock);
     sink.records_first_runs = false;
     Arc::new(sink)
 }
 
 impl FirstRunSink {
-    /// A sink in front of `inner`.
+    /// A sink in front of `inner`, reading and writing through `store`.
     #[must_use]
-    pub fn new(
-        inner: Arc<dyn SignalSink>,
-        acks: Arc<dyn AckRepo>,
-        audit: Arc<dyn AuditLog>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new<S>(inner: Arc<dyn SignalSink>, store: &Arc<S>, clock: &Arc<dyn Clock>) -> Self
+    where
+        S: AckRepo + AuditLog + HostRepo + AdvisoryRepo + 'static,
+    {
         Self {
             audited: std::sync::Mutex::default(),
             inner,
-            acks,
-            audit,
-            clock,
+            acks: store.clone(),
+            audit: store.clone(),
+            hosts: store.clone(),
+            advisories: store.clone(),
+            clock: clock.clone(),
             records_first_runs: true,
         }
     }
-}
-
-fn is_first_run(signal: &Signal) -> bool {
-    signal.check().as_str() == CHECK
-        && matches!(
-            signal.evidence().get("first_run"),
-            Some(EvidenceValue::Bool(true))
-        )
 }
 
 impl FirstRunSink {
@@ -191,71 +182,25 @@ impl FirstRunSink {
 #[async_trait]
 impl SignalSink for FirstRunSink {
     async fn submit(&self, signals: Vec<Signal>) -> Result<(), IngestError> {
+        // Only the hub marks a signal as found on a first scan: a mark a sender brought is
+        // dropped, from webhooks too.
+        let signals: Vec<Signal> = signals.into_iter().map(without_sender_mark).collect();
         let (first, rest): (Vec<_>, Vec<_>) = if self.records_first_runs {
-            signals.into_iter().partition(is_first_run)
+            signals.into_iter().partition(is_known_first_run)
         } else {
             (Vec::new(), signals)
         };
         if !first.is_empty() {
-            let now = self.clock.now();
-            let existing = self
-                .acks
-                .list_rules()
-                .await
-                .map_err(|e| IngestError::Unavailable(e.to_string()))?;
-            let mut added = Vec::new();
-            for signal in &first {
-                let Some(target) = signal.target() else {
-                    continue;
-                };
-                let known = existing.iter().any(|rule| {
-                    rule.host == Some(signal.host())
-                        && rule.check.as_str() == CHECK
-                        && rule
-                            .target_pattern
-                            .as_ref()
-                            .is_some_and(|p| p.to_string() == target.as_str())
-                });
-                if known {
-                    continue;
-                }
-                let Ok(pattern) = TargetPattern::parse(target.as_str()) else {
-                    continue;
-                };
-                let rule = AckRule {
-                    id: AckRuleId::new(),
-                    host: Some(signal.host()),
-                    check: signal.check().clone(),
-                    target_pattern: Some(pattern),
-                    predicates: Vec::new(),
-                    note: FIRST_RUN_NOTE.to_owned(),
-                    expires_at: None,
-                    created_at: Some(now),
-                    created_by: Some("agent first run".to_owned()),
-                };
-                self.acks
-                    .put_rule(&rule)
-                    .await
-                    .map_err(|e| IngestError::Unavailable(e.to_string()))?;
-                added.push(target.as_str().to_owned());
-            }
-            if !added.is_empty() {
-                let host = first[0].host();
-                self.audit
-                    .append(&AuditEvent {
-                        at: now,
-                        actor: "agent:first-run".to_owned(),
-                        kind: "ack_rule.first_run".to_owned(),
-                        subject: format!("host:{host}"),
-                        detail: json!({ "check": CHECK, "count": added.len(), "targets": added }),
-                    })
-                    .await
-                    .map_err(|e| IngestError::Unavailable(e.to_string()))?;
-            }
+            self.record_known(&first).await?;
         }
         if rest.is_empty() {
             return Ok(());
         }
+        let rest = if self.records_first_runs {
+            self.stamp_first_scan(rest).await
+        } else {
+            rest
+        };
         self.audit_expected(&rest).await?;
         self.inner.submit(rest).await
     }
@@ -268,7 +213,15 @@ mod tests {
     use domovoi_testkit::build::T0;
     use domovoi_testkit::{FakeClock, InMemoryStore, RecordingSignalSink};
 
+    use domovoi_core::EvidenceValue;
+
     use super::*;
+
+    const CHECK: &str = "security.new_port";
+
+    fn clock() -> Arc<dyn Clock> {
+        Arc::new(FakeClock::new(T0))
+    }
 
     fn listener(host: HostId, target: &str, first_run: bool) -> Signal {
         let mut evidence = domovoi_core::Evidence::new();
@@ -290,12 +243,7 @@ mod tests {
     fn rig() -> (FirstRunSink, Arc<InMemoryStore>, Arc<RecordingSignalSink>) {
         let store = Arc::new(InMemoryStore::new());
         let inner = Arc::new(RecordingSignalSink::new());
-        let sink = FirstRunSink::new(
-            inner.clone(),
-            store.clone(),
-            store.clone(),
-            Arc::new(FakeClock::new(T0)),
-        );
+        let sink = FirstRunSink::new(inner.clone(), &store, &clock());
         (sink, store, inner)
     }
 
@@ -399,22 +347,12 @@ mod tests {
         let inner = Arc::new(RecordingSignalSink::new());
         let host = HostId::new();
         // A rule a person made.
-        let agent = FirstRunSink::new(
-            inner.clone(),
-            store.clone(),
-            store.clone(),
-            Arc::new(FakeClock::new(T0)),
-        );
+        let agent = FirstRunSink::new(inner.clone(), &store, &clock());
         agent
             .submit(vec![listener(host, "0.0.0.0:22/tcp", true)])
             .await
             .unwrap();
-        let mut hook = FirstRunSink::new(
-            inner.clone(),
-            store.clone(),
-            store.clone(),
-            Arc::new(FakeClock::new(T0)),
-        );
+        let mut hook = FirstRunSink::new(inner.clone(), &store, &clock());
         hook.records_first_runs = false;
         // A sender forging `first_run` must not make a rule; a matching signal is audited.
         hook.submit(vec![listener(host, "0.0.0.0:9999/tcp", true)])

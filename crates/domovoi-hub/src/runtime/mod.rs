@@ -10,6 +10,7 @@ mod dispatcher;
 mod error;
 pub(crate) mod every;
 pub mod first_run;
+mod first_scan;
 mod helper;
 mod knowledge;
 mod local;
@@ -188,9 +189,8 @@ impl HubRuntime {
                 facts: store.clone(),
                 sink: Arc::new(first_run::FirstRunSink::new(
                     Arc::new(manager.clone()),
-                    store.clone(),
-                    store.clone(),
-                    clock.clone(),
+                    &store,
+                    &clock,
                 )),
                 audit: store.clone(),
                 probes: Arc::new(RealNetProbes::new(clock.clone())),

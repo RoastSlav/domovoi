@@ -15,6 +15,20 @@ pub const FIRST_SCAN_KEY: &str = "first_scan";
 /// hub can tell what already existed from what is news.
 pub const FIRST_RUN_KEY: &str = "first_run";
 
+/// The note of a known condition the hub made from what an agent found on its first run;
+/// editing the note marks the entry as reviewed.
+pub const FIRST_RUN_NOTE: &str = "Found on first run (not reviewed)";
+
+/// Who a known condition made from a host's first run is attributed to.
+pub const FIRST_RUN_AUTHOR: &str = "agent first run";
+
+/// Who a known condition made when an agent lost its state and started over is attributed to.
+pub const REBASELINE_AUTHOR: &str = "agent re-baseline";
+
+/// The incident timeline kind that records a person's decision that a first-scan incident is
+/// a real problem. (Deciding that it is expected closes the incident as a dismissal.)
+pub const DECIDED_KIND: &str = "first_scan.decided";
+
 /// How a check's findings are treated when a host is scanned for the first time.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
