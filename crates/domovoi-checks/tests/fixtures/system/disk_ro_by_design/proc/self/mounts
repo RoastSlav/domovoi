@@ -1,0 +1,5 @@
+/dev/sda1 / ext4 rw 0 0
+/dev/sdb1 /archive ext4 ro 0 0
+/dev/loop3 /snap/core ext4 ro 0 0
+/dev/sr0 /media/cd iso9660 ro 0 0
+/dev/sda1 /var/lib/domovoi-packages ext4 ro 0 0

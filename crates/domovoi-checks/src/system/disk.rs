@@ -2,10 +2,17 @@
 //!
 //! - **Source:** `/proc/self/mounts`, then `statvfs` per mount point. Pseudo filesystems
 //!   ([`PSEUDO_FS`], `cgroup*`) and every mount made read-only (`ro`: ISO images, loop
-//!   mounts, snaps, immutable bind mounts) are skipped, except at the paths a service
+//!   mounts, snaps, immutable bind mounts) are skipped for free space, because a read-only
+//!   filesystem cannot fill up, except at the paths a service
 //!   sandbox makes read-only on a real disk ([`SANDBOX_READ_ONLY`]), as are duplicate mount points and
 //!   a remote or virtual filesystem (`9p`, `nfs`, ...) that reports the same size and free
 //!   space as one already reported.
+//! - **Read-only that should not be:** a real disk mounted `ro` while `/etc/fstab` says
+//!   `rw`, or while the same device is mounted `rw` elsewhere, fires a warning on target
+//!   `ro:<mount point>` ([`disk_ro`](super::disk_ro)). Mounts that are read-only by design
+//!   stay quiet.
+//! - **A mount that cannot be read:** a warning "usage of <mount> cannot be read" (or "reports
+//!   a size of 0 bytes"); a hung mount is a finding.
 //! - **Targets:** the mount point, such as `/srv`.
 //! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6) and `floor_free_gib`
 //!   (0, off: when set, a filesystem with at least this much free does not warn whatever its
@@ -226,6 +233,20 @@ fn is_shared_fs(fstype: &str) -> bool {
     ) || fstype.starts_with("fuse")
 }
 
+/// Virtual filesystems that report a size of zero when healthy.
+const ZERO_SIZE_OK: &[&str] = &["fuse.portal", "fuse.gvfsd-fuse"];
+
+/// The warning for a mount whose usage cannot be used: a hung mount is a finding.
+fn unreadable(mount: &Mount, target: domovoi_core::TargetKey, what: String) -> Observation {
+    Observation::firing(
+        Some(target),
+        Severity::Warning,
+        format!("usage of {} {what}", mount.mount_point),
+    )
+    .with_text("fstype", mount.fstype.clone())
+    .with_text("device", mount.device.clone())
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MountThresholds {
@@ -288,18 +309,39 @@ impl Check for DiskFree {
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let thresholds: Thresholds = ctx.settings.thresholds()?;
-        let mounts = parse_mounts(&read(ctx.fs, "/proc/self/mounts").await?)
-            .into_iter()
+        let every_mount = parse_mounts(&read(ctx.fs, "/proc/self/mounts").await?);
+        let mounts = every_mount
+            .iter()
             .filter(|mount| {
                 !is_pseudo(&mount.fstype)
                     && (!mount.read_only || SANDBOX_READ_ONLY.contains(&mount.mount_point.as_str()))
             })
+            .cloned()
             .collect();
         let mounts = distinct_filesystems(mounts);
         let now = ctx.clock.now();
         let mut seen = BTreeSet::new();
         let mut shared: Vec<(String, u64, u64)> = Vec::new();
         let mut report = CheckReport::default();
+        for bad in super::disk_ro::unexpected_read_only(ctx.fs, &every_mount).await {
+            if thresholds.ignore.contains(&bad.mount.mount_point) {
+                continue;
+            }
+            report.observations.push(
+                Observation::firing(
+                    target(&format!("ro:{}", bad.mount.mount_point)),
+                    Severity::Warning,
+                    format!(
+                        "{} is mounted read-only but should be writable: {}",
+                        bad.mount.mount_point, bad.reason
+                    ),
+                )
+                .with_text("mount", bad.mount.mount_point.clone())
+                .with_text("device", bad.mount.device.clone())
+                .with_text("fstype", bad.mount.fstype.clone())
+                .with_text("reason", bad.reason),
+            );
+        }
         for mount in mounts {
             if is_pseudo(&mount.fstype)
                 || thresholds.ignore.contains(&mount.mount_point)
@@ -307,16 +349,29 @@ impl Check for DiskFree {
             {
                 continue;
             }
-            let usage = match self.stats.usage(&mount.mount_point).await {
-                Ok(usage) if usage.total_bytes > 0 => usage,
-                Ok(_) => continue,
-                Err(err) => {
-                    tracing::debug!(mount = %mount.mount_point, %err, "skipping a mount without stats");
-                    continue;
-                }
-            };
             let Some(target) = target(&mount.mount_point) else {
                 continue;
+            };
+            let usage = match self.stats.usage(&mount.mount_point).await {
+                Ok(usage) if usage.total_bytes > 0 => usage,
+                Ok(_) if ZERO_SIZE_OK.contains(&mount.fstype.as_str()) => continue,
+                Ok(_) => {
+                    report.observations.push(unreadable(
+                        &mount,
+                        target,
+                        "reports a size of 0 bytes".to_owned(),
+                    ));
+                    continue;
+                }
+                Err(err) => {
+                    tracing::warn!(mount = %mount.mount_point, %err, "cannot read usage of a mount");
+                    report.observations.push(unreadable(
+                        &mount,
+                        target,
+                        format!("cannot be read ({err})"),
+                    ));
+                    continue;
+                }
             };
             if is_shared_fs(&mount.fstype) {
                 let numbers = (

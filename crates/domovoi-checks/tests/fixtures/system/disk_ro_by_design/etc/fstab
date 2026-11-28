@@ -1,0 +1,2 @@
+UUID=a / ext4 defaults 0 1
+UUID=c /archive ext4 ro,noauto 0 2
