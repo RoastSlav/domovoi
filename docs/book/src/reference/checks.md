@@ -18,6 +18,8 @@ An unknown threshold key is an error that names the key. Every check is enabled 
 
 Overrides saved in the hub (`PUT /api/v1/hosts/{name}/checks`) follow the same rules, and the hub refuses a bad one with a 400 that names the key and the allowed range: an unknown check, an unknown threshold key, a value outside its range (percentages 0 to 100, counts 1 to 1000 and so on), and an interval below the minimum for that check (60 seconds for `disk.free`, `system.reboot`, `system.reboot_required` and `security.fail2ban`, 300 for `smart.health`, 10 for the others, and at most 86400). The agent checks every override again when it receives it; it applies none of a refused check's override and tells the hub why, and the hub shows the reason as `refused` on the host's checks.
 
+Two limits of the "available" label on a host's checks: when the hub's own setting switches Docker off, `container.list` still shows as available, because the label reflects what the agent can do, not the hub's setting; and an agent older than this build shows `disk.smart_report` as available although it does not run that check until the agent is upgraded.
+
 ## Summary
 
 | Key | Source | Default cadence | Class | Fires when (defaults) |

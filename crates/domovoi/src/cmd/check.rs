@@ -7,7 +7,7 @@ use std::sync::Arc;
 use clap::{Subcommand, ValueEnum};
 use domovoi_agent::dry_run::{self, CheckRun};
 use domovoi_config::agent::AgentSection;
-use domovoi_config::{AgentConfig, ConfigIssue, SystemEnv};
+use domovoi_config::{AgentConfig, ConfigIssue, EnvSource, SystemEnv};
 use domovoi_core::CheckKey;
 use domovoi_runner::{SandboxExecutor, SkillCatalog};
 
@@ -95,12 +95,15 @@ fn config(file: &Path, kind: Option<ConfigKind>) -> anyhow::Result<ExitCode> {
         Some(kind) => kind,
         None => guess_kind(file)?,
     };
-    let issues = match kind {
+    let mut issues = match kind {
         ConfigKind::Hub => issues(domovoi_config::load_hub(file, &SystemEnv)),
         ConfigKind::Agent => issues(domovoi_config::load_agent(file, &SystemEnv)),
         // The same parser the helper's start check runs, so it says what the helper would.
         ConfigKind::Helper => issues(domovoi_config::load_helper(file)),
     };
+    if kind != ConfigKind::Helper {
+        issues.extend(errors_hidden_by_the_environment(file, kind, &issues));
+    }
     for issue in &issues {
         println!("{issue}");
     }
@@ -112,6 +115,64 @@ fn config(file: &Path, kind: Option<ConfigKind>) -> anyhow::Result<ExitCode> {
     }
     println!("{}: ok ({} warning(s))", file.display(), issues.len());
     Ok(ExitCode::SUCCESS)
+}
+
+/// Whether `name` is a setting override such as `DOMOVOI_WEB__BIND`; a variable a secret
+/// names (`DOMOVOI_ALERTS_TOKEN`) has no double underscore.
+fn is_override(name: &str) -> bool {
+    name.starts_with("DOMOVOI_") && name.contains("__")
+}
+
+/// The process environment without its setting overrides.
+struct WithoutOverrides;
+
+impl EnvSource for WithoutOverrides {
+    fn var(&self, name: &str) -> Option<String> {
+        if is_override(name) {
+            None
+        } else {
+            SystemEnv.var(name)
+        }
+    }
+
+    fn vars(&self) -> Vec<(String, String)> {
+        let mut vars = SystemEnv.vars();
+        vars.retain(|(name, _)| !is_override(name));
+        vars
+    }
+}
+
+/// The file's own errors that a `DOMOVOI_*` variable covers up. The container image sets
+/// `DOMOVOI_WEB__BIND`, which replaces the file's `web.bind` before it is checked, so a bad
+/// value there would pass; it is reported here, in the same run, as an error that applies
+/// as soon as the variable is gone.
+fn errors_hidden_by_the_environment(
+    file: &Path,
+    kind: ConfigKind,
+    seen: &[ConfigIssue],
+) -> Vec<ConfigIssue> {
+    let alone = WithoutOverrides;
+    if !SystemEnv.vars().iter().any(|(name, _)| is_override(name)) {
+        return Vec::new();
+    }
+    let from_file = match kind {
+        ConfigKind::Hub => issues(domovoi_config::load_hub(file, &alone)),
+        _ => issues(domovoi_config::load_agent(file, &alone)),
+    };
+    from_file
+        .into_iter()
+        .filter(ConfigIssue::is_error)
+        .filter(|issue| !seen.iter().any(|s| s.path == issue.path && s.is_error()))
+        .map(|issue| {
+            ConfigIssue::error(
+                issue.path,
+                format!(
+                    "{} (in the file; a DOMOVOI_* variable overrides it for now, so it takes effect when the variable is removed)",
+                    issue.message
+                ),
+            )
+        })
+        .collect()
 }
 
 fn issues<T>(result: Result<(T, Vec<ConfigIssue>), Vec<ConfigIssue>>) -> Vec<ConfigIssue> {

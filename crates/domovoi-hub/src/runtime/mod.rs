@@ -409,7 +409,7 @@ impl HubRuntime {
             IngestDeps {
                 clock: clock.clone(),
                 hosts: store.clone(),
-                sink: Arc::new(manager.clone()),
+                sink: first_run::for_webhooks(&manager, &store, &clock),
             },
         );
         let app = crate::router::router(api.clone(), Some(ingest));

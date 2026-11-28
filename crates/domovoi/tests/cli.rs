@@ -126,6 +126,33 @@ time = \"25:61\"
     }
 
     #[test]
+    fn check_config_still_reports_web_bind_when_the_environment_overrides_it() {
+        // The container image sets DOMOVOI_WEB__BIND; the file's bad value must not vanish.
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("hub.toml");
+        fs::write(
+            &bad,
+            "[hub]
+name = \"box\"
+[web]
+bind = \"nope\"
+[retention]
+signals_days = 0
+",
+        )
+        .unwrap();
+        domovoi()
+            .args(["check", "config"])
+            .arg(&bad)
+            .env("DOMOVOI_WEB__BIND", "0.0.0.0:7420")
+            .assert()
+            .failure()
+            .stdout(contains("error: web.bind"))
+            .stdout(contains("error: retention.signals_days"))
+            .stdout(contains("2 error(s)"));
+    }
+
+    #[test]
     fn check_config_judges_helper_toml_with_the_helpers_parser() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("helper.toml");
