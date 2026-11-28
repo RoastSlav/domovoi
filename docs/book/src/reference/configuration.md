@@ -311,7 +311,7 @@ Limits for a single run.
 | --- | --- | --- |
 | `output_tokens` | integer | Output tokens per model turn. Default 2000, clamped to the supported maximum of 16000. It also caps a reasoning model's reasoning, so a turn that runs out of room before finishing its answer is retried with four times as much, up to the maximum. |
 | `prompt_bytes` | integer | Largest prompt sent in one model call, in bytes. Old tool results are shortened first to fit. Default 131072 (128 KiB). |
-| `seconds` | integer | Wall-clock seconds per run. Default 90. |
+| `seconds` | integer | Wall-clock seconds per run, covering every model call, tool call and provider fallback. Default 600, so a local model that reads a large prompt slowly can finish; a run that passes it fails with the limit named. |
 | `tool_calls` | integer | Tool calls per run. Default 15. |
 | `total_tokens` | integer | Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`), one turn retried all the way to the supported maximum, and the report repair retried the same way. Optional; that sum is the default. Every request is charged before it is sent, including each retry, so the run cannot exceed it. |
 

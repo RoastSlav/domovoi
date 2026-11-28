@@ -1010,10 +1010,10 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "seconds": {
-          "description": "Wall-clock seconds per run. Default 90.",
+          "description": "Wall-clock seconds per run, covering every model call, tool call and provider\nfallback. Default 600, so a local model that reads a large prompt slowly can finish;\na run that passes it fails with the limit named.",
           "type": "integer",
           "format": "uint32",
-          "default": 90,
+          "default": 600,
           "minimum": 0
         },
         "tool_calls": {

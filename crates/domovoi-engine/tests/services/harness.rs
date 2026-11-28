@@ -62,7 +62,15 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
-            settings: TriageSettings::default(),
+            // The deadline tests move the clock in tens of seconds, so the world keeps a 90
+            // second run; the product default is asserted in `turns.rs`.
+            settings: TriageSettings {
+                budget: domovoi_core::TriageBudget {
+                    max_seconds: 90,
+                    ..TriageSettings::default().budget
+                },
+                ..TriageSettings::default()
+            },
             secondary: false,
             third: false,
             cli: false,

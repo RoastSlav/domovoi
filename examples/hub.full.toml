@@ -104,8 +104,8 @@ reserved_for_incidents = 2
 [triage.per_run]
 # Output tokens per model turn.
 output_tokens = 2000
-# Wall-clock seconds per run.
-seconds = 90
+# Wall-clock seconds per run. A local model that reads a large prompt slowly needs minutes.
+seconds = 600
 # Tool calls per run.
 tool_calls = 15
 # Largest prompt sent in one model call, in bytes.

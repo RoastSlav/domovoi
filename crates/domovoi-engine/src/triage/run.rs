@@ -341,7 +341,7 @@ async fn opening(
         let scope = tools::Scope::of(incident);
         for call in tools::prefetch(incident) {
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(agent::deadline_error());
+                return Err(run.deadline_error());
             }
             let name = call.tool().name();
             let skill = match &call {
@@ -359,7 +359,7 @@ async fn opening(
             text.push_str(&format!("\n### {name}\n\n{}\n", result.content));
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(agent::deadline_error());
+            return Err(run.deadline_error());
         }
         text.push_str("\nYou cannot call tools. Reply with the JSON report only.");
     }

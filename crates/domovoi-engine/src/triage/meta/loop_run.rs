@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::dispatch::{Handled, State, handle};
 use super::finish::{Carrier, accept, asked};
 use super::{Ctx, EvidenceRecord, ExperienceAccess, LoopOutput, LoopScope, offered_tools};
-use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, deadline_error, text_of};
+use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, text_of};
 use crate::triage::chain::AttemptError;
 use crate::triage::report::parse_report;
 
@@ -148,7 +148,7 @@ pub(crate) async fn investigate(
             // Calls stop at the run deadline, not only at their own timeout: a batch of
             // individually quick calls must not run past the run's time.
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(deadline_error().into());
+                return Err(run.deadline_error().into());
             }
             let handled = handle(
                 ctx,
@@ -192,7 +192,7 @@ pub(crate) async fn investigate(
             });
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(deadline_error().into());
+            return Err(run.deadline_error().into());
         }
         if told_before {
             // The model was told to answer and called tools instead. Its text is read as the
@@ -284,7 +284,7 @@ pub(crate) async fn converse_read(
         let mut results = Vec::with_capacity(calls.len() + 1);
         for (id, name, input) in calls {
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(deadline_error());
+                return Err(run.deadline_error());
             }
             let before = used.len();
             if let Some(sink) = run.sink() {
@@ -321,7 +321,7 @@ pub(crate) async fn converse_read(
             });
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(deadline_error());
+            return Err(run.deadline_error());
         }
         if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) {
             results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));

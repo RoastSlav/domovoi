@@ -114,7 +114,7 @@ impl Default for TriageSettings {
             max_prompt_bytes: 131_072,
             budget: TriageBudget {
                 max_tool_calls: 15,
-                max_seconds: 90,
+                max_seconds: 600,
                 max_output_tokens: 2000,
                 // Every normal turn, one full growth ladder, and the repair's ladder; see
                 // `default_total_output_tokens`.

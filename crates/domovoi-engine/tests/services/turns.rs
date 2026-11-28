@@ -555,6 +555,26 @@ async fn a_slow_model_is_cut_off_at_the_run_deadline() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_default_run_deadline_is_ten_minutes_and_the_failure_names_it() {
+    assert_eq!(TriageSettings::default().budget.max_seconds, 600);
+    let w = world(Setup {
+        settings: TriageSettings::default(),
+        ..Setup::default()
+    })
+    .await;
+    w.primary.hold();
+    let outcome = w.run_paused().await;
+    assert!(
+        matches!(
+            &outcome,
+            TriageOutcome::Failed { reason }
+                if reason.contains("the run deadline (600 s) passed; raise triage.per_run.seconds")
+        ),
+        "{outcome:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_deadline_that_has_passed_sends_no_request() {
     let settings = TriageSettings {

@@ -328,6 +328,15 @@ fn prompt_bytes_defaults_to_128_kib_and_rejects_below_32_kib() {
 }
 
 #[test]
+fn triage_run_deadline_defaults_to_ten_minutes_for_local_models() {
+    let (config, _) = hub("").expect("the default config loads");
+    assert_eq!(config.triage.per_run.seconds, 600);
+
+    let (config, _) = hub("[triage.per_run]\nseconds = 90\n").expect("an explicit value loads");
+    assert_eq!(config.triage.per_run.seconds, 90);
+}
+
+#[test]
 fn orchestration_rejects_zero_limits() {
     let errors = hub_errors("[orchestration]\nmax_running = 0\nloop_guard_per_hour = 0\n");
     assert_issue(&errors, "orchestration.max_running", "at least 1");
