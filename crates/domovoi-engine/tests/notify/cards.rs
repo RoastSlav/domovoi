@@ -549,3 +549,42 @@ fn a_resolved_incident_dates_the_report_it_quotes() {
         render::card(&card)
     );
 }
+
+#[test]
+fn a_card_shows_each_report_section_once() {
+    let mut report = report(Verdict::Monitor);
+    report.summary =
+        "Expected: the daemon exits at start because no SMART-capable disk is attached.".to_owned();
+    report.cause = "No SMART-capable disk is attached to the daemon, so it exits at start. This is expected on a Raspberry Pi.".to_owned();
+    report.details = "The daemon exits at start because no SMART-capable disk is attached, which is expected on a Raspberry Pi.".to_owned();
+    report.next_step = "Nothing to do on a Raspberry Pi without SMART-capable drives.".to_owned();
+    let incident = open(Severity::Warning, ts("2026-10-31T09:00:00Z"));
+    let card = build_card(
+        &incident,
+        Some(&report),
+        &host(),
+        &CardLinks::default(),
+        None,
+    );
+    let details = card.details.expect("the first section is kept");
+    assert_eq!(details, report.summary, "repeats are left out: {details}");
+    assert_eq!(details.matches("SMART-capable").count(), 1, "{details}");
+}
+
+#[test]
+fn a_card_keeps_sections_that_each_add_something() {
+    let mut report = report(Verdict::Monitor);
+    report.details = "Checked the restart count and the exit code; both match a failed schema migration on the new image, and the previous image still starts.".to_owned();
+    let incident = open(Severity::Warning, ts("2026-10-31T09:00:00Z"));
+    let card = build_card(
+        &incident,
+        Some(&report),
+        &host(),
+        &CardLinks::default(),
+        None,
+    );
+    let details = card.details.expect("details");
+    assert!(details.contains(&report.summary), "{details}");
+    assert!(details.contains(&report.cause), "{details}");
+    assert!(details.contains("restart count"), "{details}");
+}

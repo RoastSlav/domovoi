@@ -217,6 +217,30 @@ impl TriageReport {
     }
 }
 
+impl TriageReport {
+    /// The prose sections worth showing under the headline (summary, cause, details), each
+    /// once: a section that restates an earlier one, or the next step, is left out, so a
+    /// card or detail view never prints the same facts twice. Empty sections are left out.
+    #[must_use]
+    pub fn distinct_sections(&self) -> Vec<&str> {
+        let next = self.next_step.trim();
+        let mut kept: Vec<&str> = Vec::new();
+        for text in [&self.summary, &self.cause, &self.details] {
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            let repeats = kept.iter().any(|earlier| restates(text, earlier))
+                || adds_nothing(text, &kept)
+                || (!next.is_empty() && !kept.is_empty() && restates(text, next));
+            if !repeats {
+                kept.push(text);
+            }
+        }
+        kept
+    }
+}
+
 /// Programs whose next word, when it is one of [`COMMAND_VERBS`], makes a sentence a command.
 const COMMAND_PROGRAMS: &str = "apt apt-get dnf pacman systemctl docker";
 const COMMAND_VERBS: &str =

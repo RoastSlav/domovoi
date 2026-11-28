@@ -276,16 +276,8 @@ fn waiting_plans_and_buttons(links: &CardLinks) -> (Vec<CardPlan>, Vec<CardButto
 }
 
 fn details(report: Option<&TriageReport>) -> Option<String> {
-    let report = report?;
-    let parts: Vec<&str> = [
-        report.summary.as_str(),
-        report.cause.as_str(),
-        report.details.as_str(),
-    ]
-    .into_iter()
-    .map(str::trim)
-    .filter(|p| !p.is_empty())
-    .collect();
+    // Each section once: a cause or details that restates an earlier one is left out.
+    let parts = report?.distinct_sections();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 

@@ -186,6 +186,18 @@ fn paraphrased_report() -> TriageReport {
 }
 
 #[test]
+fn distinct_sections_keep_the_first_of_a_paraphrased_report_only() {
+    let r = paraphrased_report();
+    assert_eq!(r.distinct_sections(), vec![r.summary.as_str()]);
+    let mut r = report();
+    r.details = String::new();
+    assert_eq!(
+        r.distinct_sections(),
+        vec![r.summary.as_str(), r.cause.as_str()]
+    );
+}
+
+#[test]
 fn a_report_that_says_the_same_thing_in_four_fields_is_named_for_each() {
     let problems = paraphrased_report().field_problems();
     for expected in [
