@@ -219,10 +219,11 @@ pub(crate) async fn investigate(
                 }
             }
         }
-        if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) && !state.told
-        {
-            results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
+        if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) {
             state.told = true;
+        }
+        if state.told && !told_before {
+            results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
         }
         messages.push(LlmMessage {
             role: Role::User,
@@ -323,7 +324,8 @@ pub(crate) async fn converse_read(
         if shared.deps.clock.now() >= run.deadline() {
             return Err(run.deadline_error());
         }
-        if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) {
+        if state.told || state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls)
+        {
             results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
             state.told = true;
         }

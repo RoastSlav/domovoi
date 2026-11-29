@@ -255,6 +255,38 @@ async fn request_evidence_reads_through_the_evidence_boundary() {
 }
 
 #[tokio::test]
+async fn a_repeated_identical_read_is_answered_without_running_it_again() {
+    let w = world(Setup::default()).await;
+    w.link
+        .set_availability(host_id(), HostAvailability::Absent { since: w.now() });
+    w.primary.push_ok(read_calls(&[
+        ("c1", "docker_ps", json!({})),
+        ("c2", "docker_ps", json!({})),
+        ("c3", "docker_ps", json!({})),
+        ("c4", "docker_ps", json!({})),
+        ("c5", "docker_ps", json!({})),
+        ("c6", "docker_ps", json!({})),
+    ]));
+    w.primary.push_text(report());
+    let outcome = w.run().await;
+    assert!(matches!(outcome, TriageOutcome::Report(_)), "{outcome:?}");
+    let requests = w.primary.requests();
+    let shown = results(&requests[1]);
+    assert!(shown[0].0.starts_with("error: agent not connected"));
+    for (content, is_error) in &shown[1..4] {
+        assert!(content.starts_with("already read"), "{content}");
+        assert!(!is_error);
+    }
+    assert_eq!(
+        shown[4].0, NO_CALLS_LEFT,
+        "the turn is over after the limit"
+    );
+    assert_eq!(shown[5].0, NO_CALLS_LEFT);
+    let last = requests[1].messages.last().unwrap();
+    assert!(matches!(last.parts.last(), Some(Part::Text(t)) if t == BUDGET_EXHAUSTED));
+}
+
+#[tokio::test]
 async fn every_meta_tool_but_finish_counts_against_the_tool_call_budget() {
     let w = world(Setup::default()).await;
     let mut list: Vec<(String, String, Value)> = Vec::new();

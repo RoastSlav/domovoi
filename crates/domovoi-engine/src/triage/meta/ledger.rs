@@ -63,6 +63,31 @@ impl ReadLedger {
     }
 }
 
+/// How many times the model may repeat one failed read before the turn is ended.
+pub(crate) const REPEAT_LIMIT: u8 = 3;
+
+/// The reads that failed in one conversation, by their exact tool and arguments, so a model
+/// that asks for the same failing read again and again is stopped instead of paid for.
+#[derive(Default)]
+pub(crate) struct RepeatGuard {
+    /// Failed reads and how many times each was asked for again.
+    failed: BTreeMap<String, u8>,
+}
+
+impl RepeatGuard {
+    /// Notes that the read `key` failed.
+    pub(crate) fn failed(&mut self, key: String) {
+        self.failed.entry(key).or_insert(0);
+    }
+
+    /// When `key` failed before, counts this repeat and returns how many repeats it is.
+    pub(crate) fn repeat(&mut self, key: &str) -> Option<u8> {
+        let count = self.failed.get_mut(key)?;
+        *count = count.saturating_add(1);
+        Some(*count)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use domovoi_core::context::{ContextItemId, ContextSourceId};

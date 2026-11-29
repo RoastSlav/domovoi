@@ -5,7 +5,7 @@ use domovoi_core::{ReadTool, TriageReport};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::ledger::ReadLedger;
+use super::ledger::{ReadLedger, RepeatGuard};
 use super::{
     Ctx, EvidenceRecord, ExperienceAccess, LoopScope, MAX_QUESTIONS_PER_OPERATION, capabilities,
     evidence, experience, record,
@@ -44,6 +44,7 @@ pub(crate) struct State<'a> {
     pub(super) evidence_left: Option<u32>,
     pub(super) questions_asked: u32,
     pub(super) ledger: ReadLedger,
+    pub(super) repeats: RepeatGuard,
     pub(super) experience: ExperienceAccess,
 }
 
@@ -70,6 +71,7 @@ impl<'a> State<'a> {
             evidence_left: scope.evidence_left,
             questions_asked: scope.questions_asked,
             ledger: ReadLedger::new(),
+            repeats: RepeatGuard::default(),
             experience: scope.experience,
         }
     }
@@ -87,6 +89,7 @@ impl<'a> State<'a> {
             evidence_left: None,
             questions_asked: 0,
             ledger: ReadLedger::new(),
+            repeats: RepeatGuard::default(),
             experience,
         }
     }
