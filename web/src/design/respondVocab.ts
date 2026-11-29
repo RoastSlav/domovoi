@@ -1,4 +1,6 @@
-import type { Table, Verdict, Severity, IncidentStatus, IncidentGroup } from "./status";
+import type { IncidentSummary } from "../api/types";
+import { lookup } from "./status";
+import type { Table, Verdict, Severity, IncidentStatus, IncidentGroup, StatusMeta } from "./status";
 
 /** The vocabularies of what needs the operator: verdicts, severities, incident states and the incident list's groups. */
 
@@ -77,6 +79,36 @@ export const INCIDENT_STATUSES: Table<IncidentStatus> = {
     icon: "check-circle",
   },
 };
+
+/**
+ * A pending incident: it failed `seen` runs of the `needed` in a row that confirm it, and
+ * nobody is notified until it reaches them. One ok run in between drops it.
+ */
+function confirmingMeta(seen: number, needed: number): StatusMeta {
+  const total = Math.max(needed, 1);
+  const done = Math.min(Math.max(seen, 1), total);
+  return {
+    ...INCIDENT_STATUSES.pending,
+    label: `Confirming, ${done} of ${total} runs`,
+    hint: `It failed ${done} of the ${total} runs in a row that confirm it. Nobody is notified until it fails the rest; one ok run drops it, and a check that keeps doing that shows up as flapping.`,
+  };
+}
+
+/**
+ * The one pill that says where an incident stands: its status, except that a pending one
+ * says how far it is from confirming and an open one shows what triage concluded, once it has.
+ */
+export function incidentStateMeta(
+  incident: Pick<IncidentSummary, "status" | "verdict"> &
+    Partial<Pick<IncidentSummary, "confirm_runs_seen" | "confirm_runs_needed">>,
+): StatusMeta {
+  if (incident.status === "pending") {
+    return confirmingMeta(incident.confirm_runs_seen ?? 1, incident.confirm_runs_needed ?? 2);
+  }
+  return incident.status === "open" && incident.verdict
+    ? lookup(VERDICTS, incident.verdict)
+    : lookup(INCIDENT_STATUSES, incident.status);
+}
 
 export const INCIDENT_GROUPS: Table<IncidentGroup> = {
   needs_action: {

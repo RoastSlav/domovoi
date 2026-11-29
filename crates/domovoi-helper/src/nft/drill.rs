@@ -105,6 +105,7 @@ fn facts() -> Result<Facts, String> {
         exclusions: Ok(exclusions),
         identity: synthetic_identity().ok_or(()),
         key_text: String::new(),
+        selftest: domovoi_core::containment::FirewallSelftestState::NotStarted,
         drills: String::new(),
     })
 }

@@ -27,9 +27,9 @@ use super::{
     AgentServer, AgentServerDeps, LOCAL_SESSION_HINT, MemoryTransport, NetProbes, ServerSettings,
 };
 
-const T0: Timestamp = Timestamp::constant(1_700_000_000, 0);
+pub(super) const T0: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
-struct NoProbes;
+pub(super) struct NoProbes;
 
 #[async_trait]
 impl NetProbes for NoProbes {
@@ -42,7 +42,7 @@ impl NetProbes for NoProbes {
     }
 }
 
-fn settings(dir: &std::path::Path) -> ServerSettings {
+pub(super) fn settings(dir: &std::path::Path) -> ServerSettings {
     ServerSettings {
         hub_name: "testhub".to_owned(),
         data_dir: dir.to_path_buf(),
@@ -109,6 +109,7 @@ async fn world() -> (AgentServer, HostId, AgentId, SigningKey) {
 
 fn hello(agent: AgentId) -> Message {
     Message::Hello(Hello {
+        agent_build: None,
         agent_id: agent,
         protocol: PROTOCOL_VERSION,
         agent_version: "0.1.0".to_owned(),
@@ -128,6 +129,7 @@ fn hello(agent: AgentId) -> Message {
         catalog_hash: None,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
         skill_runner_status: SkillRunnerStatus::Absent,
         helper_status: HelperStatus::Absent,
         runs_as_root: false,
@@ -136,6 +138,8 @@ fn hello(agent: AgentId) -> Message {
         skills: Vec::new(),
         checks: Vec::new(),
         docker: None,
+        package_skills: Vec::new(),
+        missing_tools: Vec::new(),
     })
 }
 

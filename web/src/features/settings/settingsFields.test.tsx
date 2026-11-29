@@ -20,7 +20,7 @@ beforeEach(() => {
 
 test("secret_inputs_never_prefill_and_send_keep_by_default", async () => {
   const user = userEvent.setup();
-  route("PATCH /api/v1/settings", () => ({ revision: 4, applied: true }));
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: true }));
   renderSection("discord");
   const discord = await screen.findByRole("region", { name: "Discord" });
   expect(within(discord).getByText("Set")).toBeVisible();
@@ -109,7 +109,7 @@ test("sensitive_save_prompts_for_password", async () => {
   route("PATCH /api/v1/settings", (init) => {
     const body = init.body as { password?: string };
     return body.password === "right password!"
-      ? { revision: 4, applied: true }
+      ? { revision: 4, restarting: true }
       : failure(403, "forbidden", "wrong password");
   });
   renderSection("discord");
@@ -139,7 +139,7 @@ test("a_403_the_form_did_not_expect_opens_the_password_prompt", async () => {
   route("PATCH /api/v1/settings", (init) => {
     const body = init.body as { password?: string };
     return body.password === "right password!"
-      ? { revision: 4, applied: true }
+      ? { revision: 4, restarting: true }
       : failure(403, "forbidden", "enter your password to make this change");
   });
   renderSection("incidents");

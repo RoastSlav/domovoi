@@ -1,7 +1,7 @@
 //! Whether a change is told to people. Pure. Suppressed incidents still change state and
 //! are still stored; only their events carry `notify: false`.
 
-use domovoi_core::{AckRule, AckRuleId, HostId, Incident, MaintenanceWindow, Signal};
+use domovoi_core::{AckRule, AckRuleId, HostId, Incident, MaintenanceWindow, Severity, Signal};
 use jiff::Timestamp;
 
 /// Why a change is not notified.
@@ -32,7 +32,32 @@ pub fn suppression(
     if in_maintenance(incident.host(), windows, now) {
         return Some(SuppressReason::Maintenance);
     }
+    if is_critical(signal, incident) {
+        // A known condition made for a warning never silences a critical.
+        return None;
+    }
     acks.iter()
         .find(|rule| rule.matches(signal, now))
         .map(|rule| SuppressReason::Ack(rule.id))
+}
+
+fn is_critical(signal: &Signal, incident: &Incident) -> bool {
+    signal.severity() == Severity::Critical || incident.severity() == Severity::Critical
+}
+
+/// The known condition that would have silenced this change had it not been critical, so
+/// the critical goes out and says which rule covers the target.
+#[must_use]
+pub fn overridden_by_critical(
+    signal: &Signal,
+    incident: &Incident,
+    acks: &[AckRule],
+    now: Timestamp,
+) -> Option<AckRuleId> {
+    if !is_critical(signal, incident) {
+        return None;
+    }
+    acks.iter()
+        .find(|rule| rule.matches(signal, now))
+        .map(|rule| rule.id)
 }

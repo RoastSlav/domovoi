@@ -103,7 +103,7 @@ Reasoning-heavy models may count hidden reasoning against the output allowance. 
 
 `triage.per_run.output_tokens` is the allowance for one model turn (default 2000, capped at 16000). If a model stops at that allowance before finishing, Domovoi does not accept the partial answer: it does not show it, does not run any tool call in it and does not add it to the conversation. It retries the turn with four times the allowance, up to the 16000 cap.
 
-`triage.per_run.total_tokens` limits the output the whole run may ask for, including every normal turn, the growth retries and the report repair. It is optional; when unset, Domovoi calculates a default from the other settings (82,000 with defaults). Every request is charged against it before it is sent. Provider fallbacks and retries share one wall-clock deadline, `triage.per_run.seconds` (90 seconds by default).
+`triage.per_run.total_tokens` limits the output the whole run may ask for, including every normal turn, the growth retries and the report repair. It is optional; when unset, Domovoi calculates a default from the other settings (82,000 with defaults). Every request is charged against it before it is sent. Provider fallbacks and retries share one wall-clock deadline, `triage.per_run.seconds` (600 seconds by default).
 
 ## Coding-agent CLIs
 
@@ -179,7 +179,7 @@ past it fails as a timeout and the chain moves on as for any other provider fail
 
 ## Failures
 
-A provider request is cut off after 120 seconds without any data; the timer restarts whenever data arrives, including streamed bytes. Connecting has a 10-second limit. Separately, one triage, follow-up or chat run has a total wall-clock deadline (`triage.per_run.seconds`, 90 seconds by default) that no retry or provider fallback can extend. A failed turn is reported as one of:
+A provider request is cut off after 120 seconds without any data; the timer restarts whenever data arrives, including streamed bytes. Connecting has a 10-second limit. Separately, one triage, follow-up or chat run has a total wall-clock deadline (`triage.per_run.seconds`, 600 seconds by default; a local model that reads a large prompt slowly needs the time) that no retry or provider fallback can extend. A failed turn is reported as one of:
 
 | What happened | Treated as |
 | --- | --- |

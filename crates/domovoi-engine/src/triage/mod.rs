@@ -10,9 +10,11 @@
 
 pub(crate) mod admission;
 pub(crate) mod agent;
+mod attribution;
 pub(crate) mod cache;
 mod chain;
 mod chat;
+mod claims;
 mod complete;
 pub(crate) mod context;
 mod followup;
@@ -22,6 +24,8 @@ pub(crate) mod meta;
 mod prepare_tests;
 mod prompt;
 pub(crate) mod proposals;
+mod recap;
+mod refusal_log;
 pub(crate) mod report;
 pub(crate) mod run;
 pub(crate) mod tools;
@@ -29,9 +33,9 @@ pub(crate) mod tools;
 use std::sync::Arc;
 
 use domovoi_core::ports::{
-    AdmissionRepo, AdvisoryRepo, AnswerSink, CapabilityRegistry, Clock, ContextSource, HostRepo,
-    IncidentRepo, LlmProvider, NoteRepo, Redactor, SignalRepo, TargetResolver, TriageCacheRepo,
-    UsageRepo,
+    AckRepo, AdmissionRepo, AdvisoryRepo, AnswerSink, CapabilityRegistry, Clock, ContextSource,
+    HostRepo, IncidentRepo, LlmProvider, NoteRepo, Redactor, SettingsRepo, SignalRepo,
+    TargetResolver, TriageCacheRepo, UsageRepo,
 };
 use domovoi_core::{HostId, IncidentId, TriageBudget, UserId};
 use tokio::sync::broadcast;
@@ -45,10 +49,13 @@ use crate::manager::ManagerHandle;
 pub use agent::{
     BUDGET_EXHAUSTED, MAX_OUTPUT_ALLOWANCE, NO_CALLS_LEFT, ToolUse, default_total_output_tokens,
 };
-pub use chat::{CHAT_PROMPT, ChatAnswer, ChatRole, ChatTurn};
+pub use chat::{CHAT_PROMPT, ChatAnswer, ChatRole, ChatTurn, NO_TOOL_FOOTER};
+pub(crate) use claims::before_claim;
+pub use claims::{CONTRADICTED_LEAD, DRAFT_HEADING, UNVERIFIED_LEAD};
 pub use followup::{FOLLOW_UP_PROMPT, MAX_ANSWER_CHARS};
 pub use history::{CLEAR_KIND, FOLLOW_UP_KIND, Turn, count_clear, since_clear};
 pub use meta::{ExperienceAccess, META_SYSTEM_PROMPT, offered_tools};
+pub use recap::recap_security_verdicts;
 pub use report::parse_report;
 pub use tools::{MAX_RESULT_BYTES, TOOL_DEADLINE, UNKNOWN_NOTE};
 
@@ -58,8 +65,18 @@ pub const SYSTEM_PROMPT: &str = include_str!("../../prompts/triage_system.md");
 /// Consecutive failed runs that mark triage as degraded.
 pub const DEGRADED_AFTER: u32 = 3;
 
-/// How long a failed triage waits before it runs again.
-pub const FAILED_RETRY: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
+/// How long a failed triage waits before it runs again, by number of failed turns so far:
+/// a few minutes first (a flaky model comes back fast), then longer.
+pub fn failed_retry_after(failed_turns: usize) -> jiff::SignedDuration {
+    match failed_turns {
+        0 => jiff::SignedDuration::from_mins(3),
+        1 => jiff::SignedDuration::from_mins(15),
+        _ => jiff::SignedDuration::from_hours(1),
+    }
+}
+
+/// How long a turn that could not reach the model waits for the next try.
+pub const UNREACHABLE_RETRY: jiff::SignedDuration = jiff::SignedDuration::from_mins(3);
 
 /// Consecutive failed runs after which one incident stops retrying. The limit is per
 /// incident, so a success elsewhere does not refresh it.
@@ -97,7 +114,7 @@ impl Default for TriageSettings {
             max_prompt_bytes: 131_072,
             budget: TriageBudget {
                 max_tool_calls: 15,
-                max_seconds: 90,
+                max_seconds: 600,
                 max_output_tokens: 2000,
                 // Every normal turn, one full growth ladder, and the repair's ladder; see
                 // `default_total_output_tokens`.
@@ -136,10 +153,14 @@ pub struct TriageDeps {
     pub resolver: Arc<dyn TargetResolver>,
     /// Incidents, read only; changes go through `manager`.
     pub incidents: Arc<dyn IncidentRepo>,
+    /// Known conditions, read only: start-up catch-up must not triage what one covers.
+    pub acks: Arc<dyn AckRepo>,
     /// Recent signals of an incident.
     pub signals: Arc<dyn SignalRepo>,
     /// Host notes.
     pub notes: Arc<dyn NoteRepo>,
+    /// Settings, read only: the stored text of each host profile.
+    pub settings: Arc<dyn SettingsRepo>,
     /// Enrolled hosts and their agent keys, for the v2 plan target.
     pub hosts: Arc<dyn HostRepo>,
     /// Reports reused for repeat incidents.
@@ -195,6 +216,21 @@ pub enum TriageError {
     AdmissionUnavailable,
 }
 
+impl TriageError {
+    /// What to tell a person in chat: plain words, no ids, no store or provider internals.
+    #[must_use]
+    pub fn person_text(&self) -> String {
+        match self {
+            Self::UnknownIncident(_) => "That incident is not open any more.".to_owned(),
+            Self::Provider(_) => {
+                "The model is not available right now; try again later.".to_owned()
+            }
+            Self::Store(_) => "Something went wrong; try again.".to_owned(),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// The triage service's state shared by its workers and handles.
 pub(crate) struct Shared {
     pub(crate) deps: TriageDeps,
@@ -203,6 +239,12 @@ pub(crate) struct Shared {
     /// One answer in flight per worker: questions and chat hold a permit while their
     /// model call runs.
     pub(crate) questions: tokio::sync::Semaphore,
+    /// Woken when the model answers again after an outage: the failed investigations
+    /// are started again, one at a time.
+    pub(crate) recovered: tokio::sync::Notify,
+    /// Woken when the model answers after any failed run: parked retries are pulled forward,
+    /// one at a time.
+    pub(crate) pull_parked: tokio::sync::Notify,
 }
 
 impl Shared {
@@ -243,6 +285,8 @@ impl TriageService {
         let shared = Arc::new(Shared {
             limits: std::sync::Mutex::new(run::Limits::default()),
             questions: tokio::sync::Semaphore::new(usize::from(settings.concurrency.max(1))),
+            recovered: tokio::sync::Notify::new(),
+            pull_parked: tokio::sync::Notify::new(),
             deps,
             settings,
         });
@@ -323,5 +367,18 @@ impl TriageHandle {
             Err(err) => return Err(TriageError::Store(err.to_string())),
         };
         Ok(since_clear(&timeline))
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+
+    #[test]
+    fn the_first_retry_comes_within_minutes_and_later_ones_back_off() {
+        assert!(failed_retry_after(0) <= jiff::SignedDuration::from_mins(5));
+        assert!(failed_retry_after(1) > failed_retry_after(0));
+        assert!(failed_retry_after(2) > failed_retry_after(1));
+        assert!(UNREACHABLE_RETRY <= jiff::SignedDuration::from_mins(5));
     }
 }

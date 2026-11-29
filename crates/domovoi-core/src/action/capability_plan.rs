@@ -51,6 +51,27 @@ impl CapabilityPlan {
         }
     }
 
+    /// The plan to restart the container `target` on `host`. The target identity embeds the
+    /// container's full id, so a container recreated under the same name is another plan.
+    #[must_use]
+    pub fn container_restart(
+        host: HostId,
+        host_key: &KeyFingerprint,
+        target: &TargetIdentity,
+        args: &BTreeMap<String, String>,
+        execution: ExecutionId,
+    ) -> Self {
+        Self {
+            contract: "container.restart",
+            version: 1,
+            host: host_target_text(host, host_key),
+            target: Some(target.to_string()),
+            identity_hash: None,
+            args: args.clone(),
+            execution,
+        }
+    }
+
     /// The plan to read the identity of the unit `name` on `host`.
     #[must_use]
     pub fn unit_identity_read(

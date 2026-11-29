@@ -174,6 +174,10 @@ impl Check for Gate {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let now = self.active.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
@@ -233,6 +237,10 @@ impl Check for Facts {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let now = ctx.clock.now();
         Ok(CheckReport {
@@ -265,6 +273,96 @@ async fn digest_facts_publish_hourly() {
     assert_eq!(facts.facts[0].key, "test.minute");
     assert!(run.outbox.try_recv().is_err(), "facts go out once an hour");
     run.shutdown.cancel();
+}
+
+/// A check whose facts come from a script: `Some(keys)` is a run that reports those facts,
+/// `None` a run that fails. The last entry repeats.
+struct FactScript {
+    runs: std::sync::Mutex<std::collections::VecDeque<Option<Vec<&'static str>>>>,
+}
+
+#[async_trait]
+impl Check for FactScript {
+    fn key(&self) -> CheckKey {
+        key("test.disk")
+    }
+
+    fn default_cadence(&self) -> SignedDuration {
+        SignedDuration::from_mins(10)
+    }
+
+    fn class(&self) -> SignalClass {
+        SignalClass::Normal
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
+    async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
+        let now = ctx.clock.now();
+        let step = {
+            let mut runs = self.runs.lock().unwrap();
+            if runs.len() > 1 {
+                runs.pop_front().unwrap()
+            } else {
+                runs.front().cloned().unwrap()
+            }
+        };
+        let Some(keys) = step else {
+            return Err(CheckError::Helper("scripted failure".to_owned()));
+        };
+        Ok(CheckReport {
+            observations: Vec::new(),
+            facts: keys
+                .into_iter()
+                .map(|k| number_fact(ctx.host, k, k, 1.0, "", now))
+                .collect(),
+        })
+    }
+}
+
+async fn hourly_digest(
+    script: Vec<Option<Vec<&'static str>>>,
+) -> domovoi_proto::messages::DigestFacts {
+    let check = FactScript {
+        runs: std::sync::Mutex::new(script.into()),
+    };
+    let mut run = start(vec![Box::new(check)]);
+    for _ in 0..6 {
+        settle().await;
+        run.clock.advance(SignedDuration::from_mins(10));
+    }
+    let out = guard(run.outbox.recv()).await.unwrap();
+    run.shutdown.cancel();
+    let Message::DigestFacts(facts) = out.message else {
+        panic!("expected digest facts");
+    };
+    facts
+}
+
+#[tokio::test]
+async fn a_target_a_check_stops_reporting_is_retired_and_not_republished() {
+    let digest = hourly_digest(vec![
+        Some(vec!["disk./a", "disk./b"]),
+        Some(vec!["disk./a"]),
+    ])
+    .await;
+    let keys: Vec<&str> = digest.facts.iter().map(|f| f.key.as_str()).collect();
+    assert_eq!(keys, ["disk./a"], "the dropped target is not sent again");
+    assert_eq!(digest.retired, ["disk./b"]);
+}
+
+#[tokio::test]
+async fn a_failed_run_retires_nothing() {
+    let digest = hourly_digest(vec![Some(vec!["disk./a", "disk./b"]), None]).await;
+    let keys: Vec<&str> = digest.facts.iter().map(|f| f.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["disk./a", "disk./b"],
+        "stale facts are kept, not retired"
+    );
+    assert!(digest.retired.is_empty());
 }
 
 #[tokio::test]
@@ -301,6 +399,10 @@ impl Check for Shared {
 
     fn class(&self) -> SignalClass {
         self.0.class()
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        self.0.first_scan_class()
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -418,6 +520,10 @@ impl Check for Counting {
 
     fn class(&self) -> SignalClass {
         SignalClass::Normal
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -575,6 +681,10 @@ impl Check for Failing {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         ctx.state.set("attempts", "1");
         Err(CheckError::Settings("no such device".to_owned()))
@@ -604,5 +714,121 @@ async fn failing_check_keeps_its_state_as_before() {
         run.spool.lock().await.is_empty(),
         "a failing check says nothing"
     );
+    run.shutdown.cancel();
+}
+
+/// A check that reports one thing that happened, so a quiet run is no recovery.
+struct EventCheck;
+
+#[async_trait]
+impl Check for EventCheck {
+    fn key(&self) -> CheckKey {
+        key("security.ssh_login")
+    }
+
+    fn default_cadence(&self) -> SignedDuration {
+        SignedDuration::from_secs(60)
+    }
+
+    fn class(&self) -> SignalClass {
+        SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
+    fn resolves_itself(&self) -> bool {
+        false
+    }
+
+    async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
+        Ok(CheckReport::default())
+    }
+}
+
+#[test]
+fn event_check_never_sends_a_recovery_while_a_state_check_does() {
+    use std::collections::BTreeSet;
+
+    use domovoi_agent::scheduler::signals_for;
+
+    let now = jiff::Timestamp::UNIX_EPOCH;
+    let previous = BTreeSet::from(["kuker".to_owned()]);
+    let host = HostId::new();
+    // Several quiet runs in a row: the event incident is never resolved by the agent.
+    for _ in 0..3 {
+        let (signals, _) = signals_for(host, &EventCheck, &report(vec![]), &previous, now);
+        assert!(signals.is_empty(), "an event check sends no recovery");
+        let quiet = report(vec![ok("kuker")]);
+        let (signals, _) = signals_for(host, &EventCheck, &quiet, &previous, now);
+        assert!(
+            signals.is_empty(),
+            "an observation that is fine is no recovery either"
+        );
+    }
+    // A state check resolves the same way it always did.
+    let state = ScriptedCheck::new("disk.free", vec![]);
+    let (signals, _) = signals_for(host, &state, &report(vec![]), &previous, now);
+    assert_eq!(signals.len(), 1);
+    assert_eq!(signals[0].status(), SignalStatus::Resolved);
+    let (signals, _) = signals_for(host, &state, &report(vec![ok("kuker")]), &previous, now);
+    assert_eq!(signals[0].status(), SignalStatus::Resolved);
+}
+
+/// A journal check that cannot read the journal on its first run and can on the next.
+struct BlindThenReading {
+    runs: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl Check for BlindThenReading {
+    fn key(&self) -> CheckKey {
+        key("security.sudo_failure")
+    }
+
+    fn default_cadence(&self) -> SignedDuration {
+        SignedDuration::from_mins(1)
+    }
+
+    fn class(&self) -> SignalClass {
+        SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
+    fn resolves_itself(&self) -> bool {
+        false
+    }
+
+    async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
+        if self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            return Err(CheckError::JournalUnreadable(
+                "add it to the systemd-journal group".to_owned(),
+            ));
+        }
+        Ok(CheckReport::default())
+    }
+}
+
+#[tokio::test]
+async fn a_check_that_cannot_read_its_journal_says_so_until_it_can() {
+    let run = start(vec![Box::new(BlindThenReading {
+        runs: std::sync::atomic::AtomicUsize::new(0),
+    })]);
+    let blind = run.batch().await;
+    assert_eq!(
+        blind,
+        [(
+            "journal:unreadable".to_owned(),
+            SignalStatus::Firing,
+            Severity::Warning
+        )]
+    );
+    let back = run.next_run().await;
+    assert_eq!(back[0].0, "journal:unreadable");
+    assert_eq!(back[0].1, SignalStatus::Resolved);
     run.shutdown.cancel();
 }

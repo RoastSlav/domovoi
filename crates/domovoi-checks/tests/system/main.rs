@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod checks;
 #[cfg(test)]
+mod disk_readonly;
+#[cfg(test)]
 mod framework;
 #[cfg(test)]
 mod garbage;

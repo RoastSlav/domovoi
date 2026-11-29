@@ -3,7 +3,8 @@
 use domovoi_core::containment::{DrillsState, Gate, UntestedReason, Verdict, gate_for};
 use domovoi_helper::nft::drill::{DrillsFile, read, state_of, write};
 use domovoi_helper::nft::selftest::verdict::{
-    Counts, MIN_REPLACEMENTS, lowest_replacements, verdict,
+    Counts, MIN_REPLACEMENTS, RUN_SECONDS, SCENARIO_CAP_SECONDS, lowest_replacements, verdict,
+    worst_case_seconds,
 };
 use domovoi_helper::nft::selftest::{
     current_key, gate_text, read_result, up_to_date, write_result,
@@ -16,10 +17,11 @@ fn counts(leaked: u64, replacements: u64, control_leaked: u64) -> Counts {
     Counts {
         name: "host_lone".to_owned(),
         leaked,
-        sent: 1_000_000,
+        sent: 10_000_000,
         replacements,
         control_leaked,
         control_sent: 1_000_000,
+        measured_seconds: 4,
         fault: None,
     }
 }
@@ -66,6 +68,39 @@ fn leak_self_test_replacements_not_reached_is_inconclusive() {
         }
     );
     assert_eq!(lowest_replacements(&[counts(0, 5, 1), counts(0, 3, 1)]), 3);
+}
+
+#[test]
+fn too_little_exposure_is_inconclusive_even_with_enough_replacements() {
+    // Enough replacements, but so few packets crossed during them that a kernel with the
+    // smallest window ever seen would most likely have shown none either.
+    let mut c = counts(0, MIN_REPLACEMENTS, 400_000);
+    c.sent = 1_000;
+    assert_eq!(
+        verdict(&[c]),
+        Verdict::Inconclusive {
+            reason: "exposure_not_reached".to_owned()
+        }
+    );
+}
+
+#[test]
+fn a_pass_needs_the_exposure_not_a_huge_replacement_count() {
+    // The rule that replaced 20 000 replacements: 200 are enough when the packets are there.
+    assert_eq!(
+        verdict(&[counts(0, MIN_REPLACEMENTS, 400_000)]),
+        Verdict::Pass
+    );
+    assert!(counts(0, MIN_REPLACEMENTS, 400_000).exposure() >= 10.0);
+}
+
+#[test]
+fn a_full_self_test_fits_the_two_minutes_the_installer_promises() {
+    let worst = worst_case_seconds(SCENARIO_CAP_SECONDS, RUN_SECONDS);
+    assert!(
+        worst <= 120,
+        "worst case {worst} s (cap {SCENARIO_CAP_SECONDS} s per scenario) exceeds 120 s"
+    );
 }
 
 #[test]

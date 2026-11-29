@@ -18,6 +18,18 @@ pub struct EnrollmentToken {
     pub expires_at: Timestamp,
 }
 
+/// Why [`HostRepo::consume_enrollment_token`] found no usable token. For the hub's log only:
+/// the agent is never told which it was, so a guess learns nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnrollmentTokenProblem {
+    /// No token with this hash was ever issued here (a typo, or the hub's data was reset).
+    Unknown,
+    /// The token was already used to enroll an agent.
+    Used,
+    /// The token was issued but its time ran out first.
+    Expired,
+}
+
 /// Hosts, their agents and enrollment tokens.
 #[async_trait]
 pub trait HostRepo: Send + Sync {
@@ -77,4 +89,17 @@ pub trait HostRepo: Send + Sync {
         token_hash: &[u8; 32],
         now: Timestamp,
     ) -> Result<HostId, StoreError>;
+
+    /// Why `token_hash` cannot be used at `now`, after
+    /// [`consume_enrollment_token`](Self::consume_enrollment_token) failed with
+    /// [`StoreError::NotFound`]. A store that
+    /// does not keep used tokens may leave this at [`EnrollmentTokenProblem::Unknown`].
+    async fn enrollment_token_problem(
+        &self,
+        token_hash: &[u8; 32],
+        now: Timestamp,
+    ) -> Result<EnrollmentTokenProblem, StoreError> {
+        let _ = (token_hash, now);
+        Ok(EnrollmentTokenProblem::Unknown)
+    }
 }

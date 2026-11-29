@@ -6,13 +6,9 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use domovoi_core::ports::{
-    AgentSnapshot, HelperState, HostView, HostWords, LinkError, Presence, RunnerState,
-};
+use domovoi_core::ports::{AgentSnapshot, LinkError, Presence};
 use domovoi_core::{AgentId, AgentSessionId, HostId, JournalEpoch, RequestId, SkillSummary};
-use domovoi_proto::messages::{
-    AgentStatus, CheckInfo, DockerReport, HelperStatus, HostFacts, SessionId, SkillRunnerStatus,
-};
+use domovoi_proto::messages::{AgentStatus, SessionId, SkillsUpdate};
 use domovoi_proto::{Message, encode};
 use jiff::Timestamp;
 #[cfg(test)]
@@ -30,6 +26,8 @@ pub const MAX_PENDING: usize = 256;
 
 pub(crate) use super::live::{Live, Liveness, SessionFacts, SessionState, Watch};
 
+#[path = "registry_reads.rs"]
+mod reads;
 #[path = "registry_reserved.rs"]
 mod reserved;
 
@@ -174,6 +172,23 @@ impl Registry {
         }
     }
 
+    /// Replaces the skills and catalogue hash `session` announced, in one step so no reader
+    /// sees a new list under an old hash. False when `session` is no longer the host's.
+    pub fn set_skills(&self, host: HostId, session: SessionId, update: SkillsUpdate) -> bool {
+        let mut hosts = self.lock();
+        let Some(live) = hosts
+            .get_mut(&host)
+            .and_then(|entry| entry.live.as_mut())
+            .filter(|live| live.session == session)
+        else {
+            return false;
+        };
+        live.skills = update.skills;
+        live.package_skills = update.package_skills;
+        live.catalog_hash = update.catalog_hash.map(|hash| hex::encode(hash.as_bytes()));
+        true
+    }
+
     /// The latest runtime status for the host's live session.
     pub fn agent_status(&self, host: HostId) -> Option<AgentStatus> {
         self.lock()
@@ -193,6 +208,39 @@ impl Registry {
             live.in_container = status.in_container;
             live.agent_status = Some(status);
         }
+    }
+
+    /// Records the hub's saved choice for the host's container runtime, as just sent to its
+    /// live agent, so the capability rows say Docker is switched off.
+    pub fn set_docker_choice(&self, host: HostId, choice: Option<bool>) {
+        if let Some(live) = self
+            .lock()
+            .get_mut(&host)
+            .and_then(|entry| entry.live.as_mut())
+        {
+            live.docker_choice = choice;
+        }
+    }
+
+    /// Records why the agent refused the hub's check overrides for `session`.
+    pub fn set_override_refusals(&self, host: HostId, session: SessionId, refused: Vec<String>) {
+        if let Some(live) = self
+            .lock()
+            .get_mut(&host)
+            .and_then(|entry| entry.live.as_mut())
+            .filter(|live| live.session == session)
+        {
+            live.override_refusals = refused;
+        }
+    }
+
+    /// What the live agent refused of the hub's check overrides; empty offline.
+    pub fn override_refusals(&self, host: HostId) -> Vec<String> {
+        self.lock()
+            .get(&host)
+            .and_then(|e| e.live.as_ref())
+            .map(|l| l.override_refusals.clone())
+            .unwrap_or_default()
     }
 
     /// Records a frame from the host at `at`.
@@ -311,90 +359,6 @@ impl Registry {
         }
     }
 
-    /// The checks the host's agent reported when it connected; `None` while offline.
-    pub fn checks(&self, host: HostId) -> Option<Vec<CheckInfo>> {
-        self.lock()
-            .get(&host)
-            .and_then(|e| e.live.as_ref())
-            .map(|l| l.checks.clone())
-    }
-
-    /// What the host's agent said about its machine when it connected; `None` while offline.
-    pub fn facts(&self, host: HostId) -> Option<HostFacts> {
-        self.lock()
-            .get(&host)
-            .and_then(|e| e.live.as_ref())
-            .map(|l| l.facts.clone())
-    }
-
-    /// What the host's agent reported about its container runtime when it connected.
-    /// `None` while offline; `Some(None)` from an agent too old to report it.
-    pub fn docker(&self, host: HostId) -> Option<Option<DockerReport>> {
-        self.lock()
-            .get(&host)
-            .and_then(|e| e.live.as_ref())
-            .map(|l| l.docker.clone())
-    }
-
-    /// Sends `message` to the host's agent without waiting for an answer. False when the
-    /// agent is offline or its queue is full.
-    pub fn push(&self, host: HostId, message: &Message) -> bool {
-        let hosts = self.lock();
-        let Some(live) = hosts.get(&host).and_then(|e| e.live.as_ref()) else {
-            return false;
-        };
-        encode(message, RequestId::new(), None)
-            .is_ok_and(|frame| live.outbox.try_send(frame).is_ok())
-    }
-
-    /// The journal epoch the host's live session announced, or `None` when it has none.
-    pub fn journal_epoch(&self, host: HostId) -> Option<JournalEpoch> {
-        self.lock()
-            .get(&host)
-            .and_then(|e| e.live.as_ref())
-            .map(|live| JournalEpoch::from_uuid(live.journal_epoch))
-    }
-
-    /// The catalogue hash the host's live session announced, or `None` when it has none.
-    pub fn catalog_hash(&self, host: HostId) -> Option<String> {
-        self.lock()
-            .get(&host)
-            .and_then(|e| e.live.as_ref())
-            .and_then(|live| live.catalog_hash.clone())
-    }
-
-    /// The words and skills the host's live session announced, read together under one lock,
-    /// or `None` when it has none.
-    pub fn host_view(&self, host: HostId) -> Option<HostView> {
-        let hosts = self.lock();
-        let live = hosts.get(&host)?.live.as_ref()?;
-        Some(HostView {
-            words: HostWords {
-                runs_as_root: live.runs_as_root,
-                in_container: live.in_container,
-                runner: match live.skill_runner_status {
-                    SkillRunnerStatus::Absent => RunnerState::Absent,
-                    SkillRunnerStatus::Unsupported { .. } => RunnerState::Unsupported,
-                    SkillRunnerStatus::Ok { .. } => RunnerState::Ready,
-                    SkillRunnerStatus::Error { .. } => RunnerState::Failed,
-                },
-                helper: match live.helper_status {
-                    HelperStatus::Absent => HelperState::Absent,
-                    HelperStatus::Ok { .. } => HelperState::Ready,
-                    HelperStatus::Error { .. } => HelperState::Failed,
-                },
-                helper_ops: match &live.helper_status {
-                    HelperStatus::Ok { ops } => ops.clone(),
-                    _ => Vec::new(),
-                },
-                ceiling_summary: live.ceiling_summary.clone(),
-                ceiling_hash: live.ceiling_hash.clone(),
-                container_runtime: live.docker.as_ref().is_some_and(|report| report.available),
-            },
-            skills: live.skills.clone(),
-        })
-    }
-
     /// Every host with a live session right now.
     pub fn live_hosts(&self) -> Vec<HostId> {
         self.lock()
@@ -421,6 +385,18 @@ impl Registry {
             .and_then(|e| e.live.as_ref())
             .map(|l| l.skills.clone())
             .unwrap_or_default()
+    }
+
+    /// The package skills the host's agent announced, on or off; `None` without a live
+    /// session.
+    pub fn package_skills(
+        &self,
+        host: HostId,
+    ) -> Option<Vec<domovoi_proto::messages::PackageSkillState>> {
+        self.lock()
+            .get(&host)
+            .and_then(|e| e.live.as_ref())
+            .map(|l| l.package_skills.clone())
     }
 
     /// The coherent snapshot of the host's live session.

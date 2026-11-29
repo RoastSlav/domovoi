@@ -557,6 +557,7 @@ fn status(runs_as_root: bool) -> AgentStatus {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     }
 }
 
@@ -617,6 +618,30 @@ async fn changed_agent_status_sends_one_update() {
 }
 
 #[tokio::test]
+async fn a_changed_agent_status_is_sent_at_once_without_waiting_for_the_probe_interval() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let source = AgentStatusSource::new(status(false));
+    let link = start_link_with_status(&hub, &identity, &clock, &dir, source.clone());
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    let first = guard(conn.expect()).await;
+    assert!(matches!(first.message, Message::AgentStatus(status) if !status.runs_as_root));
+
+    // The clock does not move: the report must not wait for the next 60 second probe.
+    source.set(status(true));
+    settle().await;
+    let update = guard(conn.expect()).await;
+    assert!(
+        matches!(&update.message, Message::AgentStatus(status) if status.runs_as_root),
+        "a change is reported when it happens: {update:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
 async fn unchanged_agent_status_probe_sends_nothing() {
     let mut hub = TestHub::start().await;
     let dir = tempfile::tempdir().unwrap();
@@ -671,4 +696,37 @@ async fn new_session_sends_its_own_initial_status() {
         "the new session reports its own initial status"
     );
     link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn enrollment_checks_the_state_directory_before_it_contacts_the_hub() {
+    let hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(&dir, &hub);
+    // A regular file where the state directory should be: it can never be created, whoever runs
+    // the command.
+    let blocker = dir.path().join("not-a-directory");
+    std::fs::write(&blocker, b"x").unwrap();
+    let state = blocker.join("state");
+    let clock = clock();
+    let fs = empty_fs(&dir);
+    let result = enroll(
+        &hub.url,
+        EnrollToken::new("one-time-token"),
+        None,
+        &config,
+        &state,
+        EnrollEnv {
+            clock: &*clock,
+            fs: &*fs,
+        },
+    )
+    .await;
+    let Err(err @ EnrollError::StateNotWritable(_)) = &result else {
+        panic!("expected a state directory error, got {result:?}");
+    };
+    let text = err.to_string();
+    assert!(text.contains("token is still valid"), "{text}");
+    assert!(text.contains("Nothing was sent to the hub"), "{text}");
+    assert_eq!(hub.accepted(), 0, "the token must not reach the hub");
 }

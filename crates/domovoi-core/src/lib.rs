@@ -12,6 +12,7 @@ pub mod advisory;
 pub mod attest;
 pub mod audit_chain;
 pub mod baseline;
+pub mod blind;
 pub mod capability;
 pub mod card;
 pub mod containment;
@@ -21,6 +22,7 @@ pub mod digest;
 pub mod error;
 pub mod experience;
 pub mod fingerprint;
+pub mod first_scan;
 pub mod helper;
 pub mod history;
 pub mod host;
@@ -31,6 +33,8 @@ pub mod install;
 pub mod interaction;
 pub mod isolation;
 pub mod knowledge;
+pub mod log_gate;
+pub mod log_text;
 pub mod meta;
 pub mod note;
 pub mod notify;
@@ -48,7 +52,10 @@ pub mod unit;
 pub mod user;
 pub mod verdict;
 
-pub use ack::{AckRule, EvidencePredicate, MaintenanceWindow, TargetPattern};
+pub use ack::{
+    AckRule, EvidencePredicate, MATCHED_RULE_KEY, MaintenanceWindow, TargetPattern,
+    is_expected_history_check,
+};
 pub use action::{
     ApprovalChannel, ApprovalProvenance, Authorization, AuthorizationKind, CapabilityPlan,
     HumanApproval, ImplHash, JournalEpoch, PackagePlan, PermitError, PlanBinding, PlanContract,
@@ -61,6 +68,7 @@ pub use actor::{
 pub use addr::{canonical_cidr, in_cidr, valid_cidr};
 pub use advisory::{Advisory, AdvisoryKind};
 pub use baseline::{BaselineEntry, BaselineKind, Criticality};
+pub use blind::{BLIND_REASON_KEY, BLIND_TARGET, BlindNotice, blind_notice};
 pub use capability::{
     Availability, AvailabilityEntry, CapabilityContract, CatalogSnapshot, ContractId, EffectClass,
     ResolvedTarget, TargetError, TargetKind, TargetQuery,
@@ -69,10 +77,15 @@ pub use card::{Card, CardBadge, CardButton, CardPlan};
 pub use digest::{Digest, DigestFact, FactValue, HostDigest, Trend};
 pub use error::{TransitionError, ValidationError};
 pub use fingerprint::Fingerprint;
+pub use first_scan::{
+    FIRST_RUN_KEY, FIRST_SCAN_KEY, FirstScanClass, first_scan_class, is_first_run, is_first_scan,
+    stamp_first_scan,
+};
 pub use history::EntityHistory;
 pub use host::{
     AgentIdentity, AgentReport, AuthenticatedReport, Host, HostKind, HostName, KeyFingerprint,
     ProtocolParseError, REPORT_REFRESH, ReportOutcome, ReportedProtocol, host_target_text,
+    profile_text_key,
 };
 pub use id::{
     AckRuleId, AdvisoryId, AgentId, AgentSessionId, ConversationId, EffectId, EntityId,
@@ -107,8 +120,8 @@ pub use signal::{
     CheckKey, Evidence, EvidenceValue, Signal, SignalClass, SignalStatus, SourceKind, TargetKey,
 };
 pub use skill::{
-    ArgError, ManifestError, ManifestHash, ParamKind, ParamName, ParamSpec, RevertSpec, Risk,
-    SkillManifest, SkillName, SkillSummary, ValidatedArgs, VerifySpec,
+    AgentRead, ArgError, HostNeed, ManifestError, ManifestHash, ParamKind, ParamName, ParamSpec,
+    RevertSpec, Risk, SkillManifest, SkillName, SkillSummary, ValidatedArgs, VerifySpec,
 };
 pub use triage::{
     ActionProposal, EvidenceRef, ReadTool, ReadToolCall, ToolArgError, TriageBudget, TriageOutcome,

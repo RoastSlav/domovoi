@@ -454,6 +454,107 @@ test("triage_that_failed_shows_the_reason_and_retry", async () => {
   });
   expect(screen.queryByText("Triage finished"), "a failure is not a success toast").toBeNull();
 });
+/** An investigation of the incident that is still open, in `status`. */
+const openInvestigation = (status: string) => ({
+  id: "op-new",
+  kind: "investigate",
+  goal: "find out why nginx fails",
+  status,
+  waiting_for: [],
+  cycle: 0,
+  incidents: ["inc-1"],
+  hosts: [nas.id],
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+
+test("a_failed_banner_is_hidden_while_a_newer_investigation_is_open", async () => {
+  const d = detail();
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...d,
+    report: null,
+    triage: { kind: "failed", reason: "the model is not available" },
+    operations: [openInvestigation("waiting_user")],
+  }));
+  open();
+
+  expect((await screen.findAllByText(/Triage is waiting for your answer/)).length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.queryByText("Triage failed")).toBeNull();
+  expect(
+    screen.queryByText(/model is not available/i),
+    "nothing old above the question",
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: /triage/i })).toBeNull();
+});
+
+test("a_skipped_banner_is_hidden_while_a_question_is_pending", async () => {
+  const d = detail();
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...d,
+    report: null,
+    triage: { kind: "skipped", reason: "too many incidents waiting for triage" },
+    operations: [openInvestigation("waiting_user")],
+  }));
+  open();
+
+  expect((await screen.findAllByText(/Triage is waiting for your answer/)).length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.queryByText("Triage was skipped")).toBeNull();
+});
+
+test("a_parked_retry_still_says_why_it_waits", async () => {
+  const d = detail();
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...d,
+    report: null,
+    triage: { kind: "failed", reason: "the model is not available" },
+    operations: [openInvestigation("waiting_timer")],
+  }));
+  open();
+
+  expect(
+    await screen.findByText(/The attempt before failed: The model is not available/),
+  ).toBeVisible();
+  expect(screen.queryByText("Triage failed")).toBeNull();
+});
+
+test("a_blind_check_says_why_and_how_to_fix_it_and_offers_no_triage", async () => {
+  const d = detail();
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...d,
+    report: null,
+    triage: null,
+    blind: {
+      why: "this agent account may not read the system journal",
+      fix: "On nas, run `sudo usermod -aG systemd-journal domovoi-agent`.",
+    },
+  }));
+  open();
+
+  expect(await screen.findByText("This check cannot see what it watches")).toBeVisible();
+  expect(screen.getByText(/may not read the system journal/)).toBeVisible();
+  expect(screen.getByText(/usermod -aG systemd-journal/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /triage/i })).toBeNull();
+  expect(screen.queryByText(/Triage has not run/)).toBeNull();
+});
+
+test("a_verdict_says_which_later_security_events_it_does_not_cover", async () => {
+  const d = detail();
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...d,
+    uncovered: { events: 2, latest: "failed sudo authentication for bob" },
+  }));
+  open();
+
+  expect(
+    await screen.findByText("This verdict does not cover 2 later security events"),
+  ).toBeVisible();
+  expect(screen.getByText(/failed sudo authentication for bob/)).toBeVisible();
+});
+
 test("triage_that_was_skipped_says_why", async () => {
   const d = detail();
   route("GET /api/v1/incidents/{id}", () => ({
@@ -678,4 +779,90 @@ test("dismiss_is_offered_only_after_the_incident_is_confirmed", async () => {
     screen.queryByRole("button", { name: "Dismiss" }),
     "dismissing a pending incident is refused, so the page offers no refusal",
   ).toBeNull();
+});
+
+test("a_cause_the_hub_flags_as_a_repeat_of_the_summary_is_shown_once", async () => {
+  route("GET /api/v1/incidents/{id}", () => ({
+    ...detail(),
+    report: {
+      headline: "ip is missing",
+      summary: "The self-test fails because the ip program is missing from the server",
+      cause: "The ip program is missing from the server so the self-test fails",
+      evidence: [],
+      verdict: "ACTION_NEEDED",
+      next_step: "Look at the unit",
+      manual_steps: [],
+      proposals: [],
+      details: "",
+      field_problems: ["cause repeats summary"],
+    },
+  }));
+  open();
+
+  const going = within(await screen.findByRole("group", { name: "What's going on" }));
+  expect(await going.findByText(/self-test fails because the ip program/)).toBeVisible();
+  expect(going.queryByText(/Cause:/)).toBeNull();
+});
+
+function securityDetail() {
+  const base = detail();
+  return {
+    ...base,
+    incident: incident({ check: "security.ssh_login", title: "SSH login from 10.0.0.9" }),
+  };
+}
+
+const WHY = /^Why is this not a real problem\?/;
+
+test("dismissing_a_security_incident_with_a_period_asks_for_the_password_and_sends_it", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => undefined);
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "My own login.");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  expect(calls.some((call) => call.route === "POST /api/v1/incidents/{id}/dismiss")).toBe(false);
+  await user.type(within(prompt).getByLabelText("Password"), "right password!");
+  await user.click(within(prompt).getByRole("button", { name: "Dismiss" }));
+
+  expect(await screen.findByText("Incident dismissed as a known condition")).toBeVisible();
+  const sent = calls.find((call) => call.route === "POST /api/v1/incidents/{id}/dismiss");
+  expect(sent?.init.body).toEqual({
+    reason: "My own login.",
+    ignore_for_minutes: 1440,
+    password: "right password!",
+  });
+});
+
+test("a_wrong_password_is_said_in_the_dismiss_prompt", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => failure(403, "forbidden", "wrong password"));
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "My own login.");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+  const prompt = await screen.findByRole("dialog", { name: "Confirm with your password" });
+  await user.type(within(prompt).getByLabelText("Password"), "nope");
+  await user.click(within(prompt).getByRole("button", { name: "Dismiss" }));
+  expect(await within(prompt).findByText("That password is not right.")).toBeVisible();
+});
+
+test("dismissing_a_security_incident_without_a_period_needs_no_password", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/incidents/{id}", () => securityDetail());
+  route("POST /api/v1/incidents/{id}/dismiss", () => undefined);
+  open();
+
+  const dialog = await openDismiss(user);
+  await user.type(within(dialog).getByLabelText(WHY), "Once.");
+  await user.selectOptions(within(dialog).getByLabelText("Keep the check quiet for"), "No");
+  await user.click(within(dialog).getByRole("button", { name: "Dismiss" }));
+  expect(await screen.findByText("Incident dismissed as a known condition")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Confirm with your password" })).toBeNull();
 });

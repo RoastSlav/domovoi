@@ -16,12 +16,13 @@ use domovoi_core::{PlanHash, Risk, SkillName, ValidatedArgs};
 use domovoi_proto::messages::{
     RunSkill, SkillFailure, SkillFailureCode, SkillOutcome, SkillSuccess, ToolFailureCode,
 };
-use domovoi_runner::LoadedSkill;
 
-use super::{RequestCtx, ToolFail};
+use super::{Found, RequestCtx, ToolFail};
 use crate::skill_runner::RouteError;
+use domovoi_proto::Message;
+use domovoi_proto::messages::SkillResult;
 
-fn fail(code: SkillFailureCode, message: impl Into<String>) -> SkillOutcome {
+pub(super) fn fail(code: SkillFailureCode, message: impl Into<String>) -> SkillOutcome {
     SkillOutcome::Err(SkillFailure {
         code,
         message: message.into(),
@@ -40,8 +41,9 @@ fn admit<'a>(
     ctx: &'a RequestCtx,
     name: &SkillName,
     args: &std::collections::BTreeMap<String, String>,
-) -> Result<(&'a LoadedSkill, ValidatedArgs), Refusal> {
-    let skill = ctx.catalog.get(name).ok_or(Refusal::NotFound)?;
+) -> Result<(Found<'a>, ValidatedArgs), Refusal> {
+    let found = ctx.find_skill(name).ok_or(Refusal::NotFound)?;
+    let skill = &found.skill;
     let risk = skill.manifest().risk;
     if !ctx.allow_risk.contains(&risk) {
         return Err(Refusal::RiskNotAllowed(risk));
@@ -50,10 +52,10 @@ fn admit<'a>(
         .manifest()
         .validate_args(args)
         .map_err(|e| Refusal::InvalidArgs(e.to_string()))?;
-    Ok((skill, validated))
+    Ok((found, validated))
 }
 
-fn redacted(ctx: &RequestCtx, mut output: SkillOutput) -> SkillOutput {
+pub(super) fn redacted(ctx: &RequestCtx, mut output: SkillOutput) -> SkillOutput {
     output.stdout = ctx.redactor.redact(&output.stdout);
     output.stderr = ctx.redactor.redact(&output.stderr);
     output
@@ -61,7 +63,7 @@ fn redacted(ctx: &RequestCtx, mut output: SkillOutput) -> SkillOutput {
 
 /// The failure message for a route error. The wire has no value for an unavailable runner or
 /// an unsupported `run_as`, so the token leads an `Exec` message.
-fn failure_message(skill: &str, err: &RouteError) -> String {
+pub(super) fn failure_message(skill: &str, err: &RouteError) -> String {
     match err {
         RouteError::RunAsUnsupported { run_as } => format!(
             "run_as_unsupported: {skill} names run_as {run_as}; only {} is supported on this host",
@@ -71,10 +73,44 @@ fn failure_message(skill: &str, err: &RouteError) -> String {
     }
 }
 
-/// Handles `run_skill`.
-pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
+/// Whether `stdout` holds anything besides blank lines and `== ...` section headings.
+fn has_data(stdout: &str) -> bool {
+    stdout
+        .lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && !line.starts_with("== "))
+}
+
+/// Why a read skill's result is a failure: it returned no data at all. A read that found
+/// nothing has to say so in a line of its own, or the model and the owner would take an
+/// unreadable source for a quiet host.
+fn no_data(skill: &str, output: &SkillOutput) -> Option<String> {
+    if has_data(&output.stdout) {
+        return None;
+    }
+    let status = output
+        .exit_code
+        .map_or("a signal".to_owned(), |code| format!("exit status {code}"));
+    let said = output.stderr.trim();
+    let said = if said.is_empty() {
+        "it wrote nothing to its error output".to_owned()
+    } else {
+        format!("its error output: {said}")
+    };
+    Some(format!(
+        "{skill} returned no data ({status}; {said}). This is not an empty result; a skill \
+         that finds nothing must print a line that says so"
+    ))
+}
+
+fn reply(outcome: SkillOutcome) -> Message {
+    Message::SkillResult(SkillResult { outcome })
+}
+
+/// Handles `run_skill`. Skills that change the host run through the action journal.
+pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> Message {
     let skill_name = run.skill.as_str();
-    let (skill, validated) = match admit(ctx, &run.skill, &run.args) {
+    let (found, validated) = match admit(ctx, &run.skill, &run.args) {
         Ok(admitted) => admitted,
         Err(Refusal::NotFound) => {
             tracing::warn!(
@@ -82,10 +118,10 @@ pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
                 step = "catalog",
                 "refused a skill not in the local catalogue"
             );
-            return fail(
+            return reply(fail(
                 SkillFailureCode::NotFound,
                 format!("no skill named {skill_name} on this host"),
-            );
+            ));
         }
         Err(Refusal::RiskNotAllowed(risk)) => {
             tracing::warn!(
@@ -94,10 +130,10 @@ pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
                 ?risk,
                 "refused a skill whose risk is not allowed"
             );
-            return fail(
+            return reply(fail(
                 SkillFailureCode::RiskNotAllowed,
                 format!("{skill_name} has risk {risk:?}, which this host's policy does not allow"),
-            );
+            ));
         }
         Err(Refusal::InvalidArgs(reason)) => {
             tracing::warn!(
@@ -105,9 +141,10 @@ pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
                 step = "args",
                 "refused invalid arguments"
             );
-            return fail(SkillFailureCode::InvalidArgs, reason);
+            return reply(fail(SkillFailureCode::InvalidArgs, reason));
         }
     };
+    let skill = &*found.skill;
     let expected =
         PlanHash::agent_check(&run.skill, skill.manifest_hash(), ctx.host_id, &validated);
     if expected != run.plan_hash {
@@ -116,33 +153,24 @@ pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
             step = "plan_hash",
             "refused a plan that does not match the local manifest"
         );
-        return fail(
+        return reply(fail(
             SkillFailureCode::PlanMismatch,
             "the approved plan does not match this host's skill; approve it again",
-        );
+        ));
     }
-    // The legacy `run_skill` path has no journal-backed acceptance and no process identity,
-    // so a mutating skill cannot be given durable `accepted`/`started`/`finished` records or
-    // counted by the local mutation limiter. Fail closed rather than execute unjournaled.
     if skill.manifest().risk != Risk::Read {
-        tracing::warn!(
-            skill = skill_name,
-            risk = ?skill.manifest().risk,
-            "refused a mutating skill without a journal-backed execution path"
-        );
-        return fail(
-            SkillFailureCode::Exec,
-            format!(
-                "{skill_name} changes the host and needs a journal-backed execution path; \
-                 this agent refuses it"
-            ),
-        );
+        // A skill that changes the host goes through the action journal.
+        return super::skill_journal::run_journaled(ctx, run, &found, &validated).await;
     }
     tracing::info!(skill = skill_name, action = %run.action_id, "running an approved skill");
-    match ctx.skills.run(skill, &ctx.catalog, &validated).await {
+    let outcome = match ctx.run_found(&found, &validated).await {
         Ok(output) => {
             tracing::info!(skill = skill_name, exit_code = ?output.exit_code, "skill finished");
-            SkillOutcome::Ok(SkillSuccess::from(redacted(ctx, output)))
+            let output = redacted(ctx, output);
+            match no_data(skill_name, &output) {
+                Some(reason) => fail(SkillFailureCode::Exec, reason),
+                None => SkillOutcome::Ok(SkillSuccess::from(output)),
+            }
         }
         Err(RouteError::TimedOut(_)) => {
             tracing::warn!(skill = skill_name, "skill timed out");
@@ -152,7 +180,8 @@ pub async fn run_skill(ctx: &RequestCtx, run: &RunSkill) -> SkillOutcome {
             tracing::warn!(skill = skill_name, %err, "skill could not run");
             fail(SkillFailureCode::Exec, failure_message(skill_name, &err))
         }
-    }
+    };
+    reply(outcome)
 }
 
 /// The `run_read_skill` tool: like `run_skill`, but only for skills whose risk is `read`, and
@@ -162,13 +191,13 @@ pub async fn run_read_skill(
     name: &SkillName,
     args: &std::collections::BTreeMap<String, String>,
 ) -> Result<(String, bool), ToolFail> {
-    let skill = ctx.catalog.get(name).ok_or_else(|| {
+    let skill = ctx.find_skill(name).ok_or_else(|| {
         ToolFail::new(
             ToolFailureCode::InvalidArgs,
             format!("no skill named {name} on this host"),
         )
     })?;
-    if skill.manifest().risk != Risk::Read {
+    if skill.skill.manifest().risk != Risk::Read {
         tracing::warn!(
             skill = name.as_str(),
             "refused a non-read skill as a read tool"
@@ -178,7 +207,7 @@ pub async fn run_read_skill(
             format!("{name} changes the host; it needs an approved action"),
         ));
     }
-    let (skill, validated) = admit(ctx, name, args).map_err(|refusal| match refusal {
+    let (found, validated) = admit(ctx, name, args).map_err(|refusal| match refusal {
         Refusal::NotFound => ToolFail::new(ToolFailureCode::InvalidArgs, "no such skill"),
         Refusal::RiskNotAllowed(_) => ToolFail::new(
             ToolFailureCode::Unavailable,
@@ -186,9 +215,16 @@ pub async fn run_read_skill(
         ),
         Refusal::InvalidArgs(reason) => ToolFail::new(ToolFailureCode::InvalidArgs, reason),
     })?;
-    match ctx.skills.run(skill, &ctx.catalog, &validated).await {
+    match ctx.run_found(&found, &validated).await {
         Ok(output) => {
-            let mut text = output.stdout;
+            if let Some(reason) = no_data(name.as_str(), &output) {
+                return Err(ToolFail::new(ToolFailureCode::Exec, reason));
+            }
+            let mut text = String::new();
+            if output.exit_code != Some(0) {
+                text.push_str("[the skill failed; what it printed may be incomplete]\n");
+            }
+            text.push_str(&output.stdout);
             if !output.stderr.is_empty() {
                 text.push_str("\n[stderr]\n");
                 text.push_str(&output.stderr);

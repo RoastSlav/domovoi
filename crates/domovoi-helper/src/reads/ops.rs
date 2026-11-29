@@ -6,7 +6,7 @@ use domovoi_core::helper::{HelperGroup, HelperRequest, HelperResponse};
 use domovoi_core::ports::DockerReadError;
 use jiff::{SignedDuration, Timestamp};
 
-use super::tools::{ToolEnv, kernel, net, smart};
+use super::tools::{ToolEnv, disk, kernel, net, smart};
 use crate::serve::ServeContext;
 
 /// The answer for a failed read.
@@ -77,6 +77,13 @@ async fn tools(
             HelperResponse::KernelLog {
                 text: log.text,
                 truncated: log.truncated,
+            }
+        }
+        HelperRequest::DiskUsage { root } => {
+            let usage = disk::usage(env, *root).await?;
+            HelperResponse::DiskUsage {
+                entries: usage.entries,
+                truncated: usage.truncated,
             }
         }
         HelperRequest::NetListeners => {

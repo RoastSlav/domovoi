@@ -59,7 +59,7 @@ async fn saving_merges_with_the_other_layers_and_reports_sources() {
     )
     .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
-    assert_eq!(reply.body, json!({ "revision": 1, "applied": false }));
+    assert_eq!(reply.body, json!({ "revision": 1, "restarting": false }));
     let after = editable(&a, &login).await;
     assert_eq!(after["revision"], 1);
     assert_eq!(after["values"]["notify"]["digest"]["time"], "07:30");
@@ -330,7 +330,10 @@ async fn test_endpoints_persist_nothing_and_are_rate_limited() {
     let a = api().await;
     let login = a.admin().await;
     let secret_url = "http://127.0.0.1:9/ping/test-endpoint-secret";
-    let body = json!({ "changes": { "heartbeat": { "url": { "set": secret_url } } } });
+    let body = json!({
+        "changes": { "heartbeat": { "url": { "set": secret_url } } },
+        "password": PASSWORD,
+    });
     let reply = a
         .post("/api/v1/settings/test/heartbeat", &login, body.clone())
         .await;
@@ -356,6 +359,42 @@ async fn test_endpoints_persist_nothing_and_are_rate_limited() {
 }
 
 #[tokio::test]
+async fn testing_a_candidate_with_a_secret_needs_the_password_and_sends_nothing_without_it() {
+    let a = api().await;
+    let login = a.admin().await;
+    let probe = wiremock::MockServer::start().await;
+    let url = format!("{}/internal-probe", probe.uri());
+    let candidate = |password: Option<&str>| {
+        let mut body = json!({ "changes": { "heartbeat": { "url": { "set": url } } } });
+        if let Some(password) = password {
+            body["password"] = json!(password);
+        }
+        body
+    };
+    let discord = json!({ "changes": { "discord": {
+        "enabled": true, "channel_id": 42, "bot_token": { "set": DISCORD_SECRET }
+    } } });
+    for (path, body) in [
+        ("/api/v1/settings/test/heartbeat", candidate(None)),
+        ("/api/v1/settings/test/heartbeat", candidate(Some("wrong"))),
+        ("/api/v1/settings/test/discord", discord),
+    ] {
+        let reply = a.post(path, &login, body).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::FORBIDDEN,
+            "{path}: {}",
+            reply.text
+        );
+        assert!(reply.text.contains("password"), "{path}: {}", reply.text);
+    }
+    assert!(
+        probe.received_requests().await.unwrap().is_empty(),
+        "the hub must not have requested the URL without the password"
+    );
+}
+
+#[tokio::test]
 async fn discord_connection_test_passes_validation_before_approvers_are_saved() {
     let a = api().await;
     let login = a.admin().await;
@@ -363,7 +402,7 @@ async fn discord_connection_test_passes_validation_before_approvers_are_saved() 
         "enabled": true,
         "channel_id": 42,
         "bot_token": { "set": DISCORD_SECRET }
-    } } });
+    } }, "password": PASSWORD });
     let reply = a
         .post("/api/v1/settings/test/discord", &login, body.clone())
         .await;
@@ -495,7 +534,7 @@ async fn testing_the_secondary_slot_without_a_secondary_says_no_fallback_is_set_
 async fn host_check_overrides_are_stored_and_reported_offline() {
     let a = api().await;
     let login = a.admin().await;
-    let body = json!({ "overrides": { "disk.usage": { "interval_seconds": 120, "thresholds": { "warn_percent": 70 } } } });
+    let body = json!({ "overrides": { "disk.free": { "interval_seconds": 120, "thresholds": { "warning_free_pct": 70 } } } });
     let reply = a
         .send(
             Method::PUT,
@@ -508,12 +547,12 @@ async fn host_check_overrides_are_stored_and_reported_offline() {
     assert_eq!(reply.body["delivered"], false, "the agent is offline");
     let checks = a.get("/api/v1/hosts/nas/checks", &login).await;
     assert_eq!(checks.body["connected"], false);
-    assert_eq!(checks.body["checks"][0]["key"], "disk.usage");
+    assert_eq!(checks.body["checks"][0]["key"], "disk.free");
     assert_eq!(
         checks.body["checks"][0]["overrides"]["interval_seconds"],
         120
     );
-    let bad = json!({ "overrides": { "disk.usage": { "interval_seconds": 0 } } });
+    let bad = json!({ "overrides": { "disk.free": { "interval_seconds": 0 } } });
     let reply = a
         .send(
             Method::PUT,
@@ -523,6 +562,25 @@ async fn host_check_overrides_are_stored_and_reported_offline() {
         )
         .await;
     assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    for (bad, needle) in [
+        (json!({ "interval_seconds": 1 }), "interval_seconds"),
+        (json!({ "thresholds": { "bogus_key": 1 } }), "bogus_key"),
+        (
+            json!({ "thresholds": { "warning_free_pct": 500 } }),
+            "0..=100",
+        ),
+    ] {
+        let reply = a
+            .send(
+                Method::PUT,
+                "/api/v1/hosts/nas/checks",
+                Some(&login),
+                Some(json!({ "overrides": { "disk.free": bad } })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.text);
+        assert!(reply.text.contains(needle), "{}", reply.text);
+    }
 }
 
 #[tokio::test]
@@ -747,4 +805,48 @@ async fn packages_keys_are_not_web_writable() {
         );
     }
     assert_eq!(SettingsRepo::get(&*a.store, "config").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_model_test_that_succeeds_clears_the_unreachable_notice() {
+    use domovoi_core::ports::AdvisoryRepo;
+    let a = api().await;
+    let login = a.admin().await;
+    let now = jiff::Timestamp::now();
+    AdvisoryRepo::upsert(
+        &*a.store,
+        &domovoi_engine::advisories::triage_degraded("The last 3 triage runs failed", now),
+    )
+    .await
+    .unwrap();
+    assert_eq!(AdvisoryRepo::list_open(&*a.store).await.unwrap().len(), 1);
+
+    // A model that does not answer leaves the notice alone.
+    let down = json!({ "changes": { "llm": { "primary": {
+        "kind": "openai_compatible", "base_url": "http://127.0.0.1:9/v1", "model": "m"
+    }}}});
+    let reply = a.post("/api/v1/settings/test/llm", &login, down).await;
+    assert_eq!(reply.body["ok"], false, "{}", reply.text);
+    assert_eq!(AdvisoryRepo::list_open(&*a.store).await.unwrap().len(), 1);
+
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .and(wiremock::matchers::path("/v1/chat/completions"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+            "id": "c", "object": "chat.completion", "created": 0, "model": "m",
+            "choices": [{ "index": 0, "finish_reason": "stop",
+                "message": { "role": "assistant", "content": "OK" } }],
+            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+        })))
+        .mount(&server)
+        .await;
+    let up = json!({ "changes": { "llm": { "primary": {
+        "kind": "openai_compatible", "base_url": format!("{}/v1", server.uri()), "model": "m"
+    }}}});
+    let reply = a.post("/api/v1/settings/test/llm", &login, up).await;
+    assert_eq!(reply.body["ok"], true, "{}", reply.text);
+    assert!(
+        AdvisoryRepo::list_open(&*a.store).await.unwrap().is_empty(),
+        "the notice is gone after a model answered"
+    );
 }

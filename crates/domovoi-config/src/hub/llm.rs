@@ -120,7 +120,8 @@ pub struct TriageSection {
     /// Limits for a single run.
     #[serde(default)]
     pub per_run: TriageLimits,
-    /// Runs started per hour at most. Default 6.
+    /// Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn
+    /// triage off with `enabled = false` instead of setting 0.
     #[serde(default = "default_per_hour_runs")]
     pub per_hour_runs: u32,
     /// Runs the hour always keeps free for triage: questions and chat may not use these
@@ -168,7 +169,9 @@ pub struct TriageLimits {
     /// Tool calls per run. Default 15.
     #[serde(default = "default_tool_calls")]
     pub tool_calls: u16,
-    /// Wall-clock seconds per run. Default 90.
+    /// Wall-clock seconds per run, covering every model call, tool call and provider
+    /// fallback. Default 600, so a local model that reads a large prompt slowly can finish;
+    /// a run that passes it fails with the limit named.
     #[serde(default = "default_run_seconds")]
     pub seconds: u32,
     /// Output tokens per model turn. Default 2000, clamped to the supported maximum of
@@ -215,8 +218,11 @@ fn default_cache_days() -> u32 {
 fn default_tool_calls() -> u16 {
     15
 }
+/// The default `[triage] per_run.seconds`.
+pub const DEFAULT_RUN_SECONDS: u32 = 600;
+
 fn default_run_seconds() -> u32 {
-    90
+    DEFAULT_RUN_SECONDS
 }
 fn default_output_tokens() -> u32 {
     2000

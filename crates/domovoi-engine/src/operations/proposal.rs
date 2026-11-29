@@ -92,6 +92,9 @@ async fn hash_for(
     if intent.contract.as_str() == "unit.restart" {
         return unit_hash(shared, intent, step).await;
     }
+    if intent.contract.as_str() == "container.restart" {
+        return container_hash(shared, intent, step).await;
+    }
     if intent.contract.as_str() == "firewall.block_source" {
         return containment_hash(shared, intent).await;
     }
@@ -148,6 +151,51 @@ async fn unit_hash(
         ExecutionId::from_step(step),
     );
     Ok((plan.hash(), Risk::Write))
+}
+
+/// The plan hash of restarting a container as Execution step `step`, and the risk it carries. The
+/// container's full id comes from the engine at this moment and is part of the target identity,
+/// so a container recreated under the same name before approval is a different plan.
+async fn container_hash(
+    shared: &OpShared,
+    intent: &domovoi_core::ExecutionIntent,
+    step: StepId,
+) -> Result<(PlanHash, Risk), String> {
+    let (identity, key) = resolve_container(shared, intent.host, &intent.args).await?;
+    let plan = CapabilityPlan::container_restart(
+        intent.host,
+        &key,
+        &identity,
+        &intent.args,
+        ExecutionId::from_step(step),
+    );
+    Ok((plan.hash(), Risk::Write))
+}
+
+/// The identity and the enrolled key of the container a `container.restart` names, as the engine
+/// proves them now. Shared by the proposal and the dispatch, so both hash the same inputs.
+pub(super) async fn resolve_container(
+    shared: &OpShared,
+    host: domovoi_core::HostId,
+    args: &std::collections::BTreeMap<String, String>,
+) -> Result<
+    (
+        domovoi_core::capability::TargetIdentity,
+        domovoi_core::KeyFingerprint,
+    ),
+    String,
+> {
+    let name = args
+        .get(domovoi_core::unit::keys::ARG_CONTAINER)
+        .ok_or_else(|| "a container restart names its container".to_owned())?;
+    let name = domovoi_core::capability::validate_container_name(name).map_err(|err| err.reason)?;
+    let resolved = shared
+        .deps
+        .resolver
+        .resolve(TargetQuery::Container { host, name })
+        .await
+        .map_err(|err| err.to_string())?;
+    Ok((resolved.identity, resolved.host_key))
 }
 
 /// The plan hash of blocking a source, and the risk it carries: the helper's safety is assessed at

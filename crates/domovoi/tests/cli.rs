@@ -97,6 +97,233 @@ mod tests {
             .stdout(contains("llm.primary.api_key"));
     }
 
+    #[test]
+    fn check_config_lists_every_error_and_counts_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("hub.toml");
+        fs::write(
+            &bad,
+            "[hub]
+name = \"box\"
+[web]
+bind = \"nope\"
+[retention]
+signals_days = 0
+[notify.digest]
+time = \"25:61\"
+",
+        )
+        .unwrap();
+        domovoi()
+            .args(["check", "config"])
+            .arg(&bad)
+            .assert()
+            .failure()
+            .stdout(contains("error: web.bind"))
+            .stdout(contains("error: retention.signals_days"))
+            .stdout(contains("error: notify.digest.time"))
+            .stdout(contains("3 error(s)"));
+    }
+
+    #[test]
+    fn check_config_still_reports_web_bind_when_the_environment_overrides_it() {
+        // The container image sets DOMOVOI_WEB__BIND; the file's bad value must not vanish.
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("hub.toml");
+        fs::write(
+            &bad,
+            "[hub]
+name = \"box\"
+[web]
+bind = \"nope\"
+[retention]
+signals_days = 0
+",
+        )
+        .unwrap();
+        domovoi()
+            .args(["check", "config"])
+            .arg(&bad)
+            .env("DOMOVOI_WEB__BIND", "0.0.0.0:7420")
+            .assert()
+            .failure()
+            .stdout(contains("error: web.bind"))
+            .stdout(contains("error: retention.signals_days"))
+            .stdout(contains("2 error(s)"));
+    }
+
+    #[test]
+    fn check_config_judges_helper_toml_with_the_helpers_parser() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("helper.toml");
+        fs::write(&path, "groups = [\"docker.read\", \"systemd.restart\"]\n").unwrap();
+        // The kind is guessed from the name, and can be said.
+        for args in [
+            &["check", "config"][..],
+            &["check", "config", "--kind", "helper"],
+        ] {
+            domovoi()
+                .args(args)
+                .arg(&path)
+                .assert()
+                .failure()
+                .stdout(contains(
+                    "unknown helper group `systemd.restart`; known groups are",
+                ))
+                .stdout(contains("1 error(s)"));
+        }
+        fs::write(
+            &path,
+            "groups = [\"docker.read\"]\n[safety]\nmanagment_cidrs = []\n",
+        )
+        .unwrap();
+        domovoi()
+            .args(["check", "config"])
+            .arg(&path)
+            .assert()
+            .failure()
+            .stdout(contains("safety.managment_cidrs"));
+        fs::write(&path, "groups = [\"docker.read\"]\n").unwrap();
+        domovoi()
+            .args(["check", "config"])
+            .arg(&path)
+            .assert()
+            .success()
+            .stdout(contains("ok (0 warning(s))"));
+    }
+
+    #[test]
+    fn a_config_without_required_keys_names_all_of_them_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("agent.toml");
+        fs::write(&config, "[agent]\n").unwrap();
+        domovoi()
+            .args(["check", "config", "--kind", "agent"])
+            .arg(&config)
+            .assert()
+            .failure()
+            .stdout(contains(
+                "agent.host_name: missing required key `host_name`",
+            ))
+            .stdout(contains("agent.hub_url: missing required key `hub_url`"));
+    }
+
+    /// The hub address and the name come from the command line, so the file need not hold
+    /// them. The run stops later, at the hub that is not there, and leaves the file alone.
+    #[test]
+    fn enroll_does_not_ask_the_file_for_what_the_command_line_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("agent.toml");
+        let text = format!(
+            "[agent]\nstate_dir = '{}'\n[docker]\nenabled = false\n",
+            dir.path().join("state").display()
+        );
+        fs::write(&config, &text).unwrap();
+        let enroll = |name: &[&str]| {
+            let assert = domovoi()
+                .args([
+                    "agent",
+                    "enroll",
+                    "--hub",
+                    "wss://127.0.0.1:9",
+                    "--token",
+                    "t",
+                ])
+                .args(["--fingerprint", "not-a-fingerprint"])
+                .args(name)
+                .arg("--config")
+                .arg(&config)
+                .assert()
+                .failure();
+            String::from_utf8_lossy(&assert.get_output().stderr).into_owned()
+        };
+        let named = enroll(&["--name", "box"]);
+        assert!(
+            named.contains("--fingerprint"),
+            "the config loaded: {named}"
+        );
+        let unnamed = enroll(&[]);
+        assert!(
+            unnamed.contains("missing required key `host_name`"),
+            "{unnamed}"
+        );
+        assert!(!unnamed.contains("hub_url"), "{unnamed}");
+        assert!(unnamed.contains("--name"), "{unnamed}");
+        assert_eq!(fs::read_to_string(&config).unwrap(), text);
+    }
+
+    #[test]
+    fn check_skills_without_a_folder_uses_the_agents_skills_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let skills = dir.path().join("my-skills");
+        fs::create_dir(&skills).unwrap();
+        let config = dir.path().join("agent.toml");
+        fs::write(
+            &config,
+            format!(
+                "[agent]\nhost_name = \"box\"\nhub_url = \"wss://hub.example:7421\"\nskills_dir = '{}'\n",
+                skills.display()
+            ),
+        )
+        .unwrap();
+        domovoi()
+            .args(["check", "skills"])
+            .env("DOMOVOI_AGENT_CONFIG", &config)
+            .assert()
+            .success()
+            .stdout(contains(format!("{}: 0 valid", skills.display())));
+        domovoi()
+            .args(["check", "skills"])
+            .env("DOMOVOI_AGENT_CONFIG", dir.path().join("none.toml"))
+            .assert()
+            .stdout(contains("/etc/domovoi/skills: "));
+    }
+
+    /// Root reads everything, so there is nothing to refuse.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_file_is_answered_with_a_sudo_hint() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let skills = dir.path().join("skills");
+        fs::create_dir(&skills).unwrap();
+        let config = dir.path().join("agent.toml");
+        fs::write(&config, "[agent]\n").unwrap();
+        for path in [&skills, &config] {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        if fs::read_to_string(&config).is_ok() {
+            return;
+        }
+        for command in [
+            &["check", "run", "--config"][..],
+            &["agent", "status", "--config"],
+        ] {
+            domovoi()
+                .args(command)
+                .arg(&config)
+                .assert()
+                .failure()
+                .stderr(contains("Permission denied"))
+                .stderr(contains("sudo -u domovoi-agent"));
+        }
+        for command in [&["check", "skills"][..], &["check", "config"]] {
+            let path = if command[1] == "skills" {
+                &skills
+            } else {
+                &config
+            };
+            domovoi()
+                .args(command)
+                .arg(path)
+                .assert()
+                .failure()
+                .stderr(contains("sudo"));
+        }
+        fs::set_permissions(&skills, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn check_skills_lists_valid_and_invalid() {

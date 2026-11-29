@@ -2,6 +2,7 @@
 //! process. This is the only code that decides which.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use domovoi_core::identity::SKILL_ACCOUNT;
 use domovoi_core::ports::{Clock, ProcessExecutor, SkillOutput};
@@ -40,6 +41,11 @@ pub enum RouteError {
         /// The `run_as` value of the manifest.
         run_as: String,
     },
+    /// The skill needs something the runner's sandbox hides and no built-in read answers.
+    #[error(
+        "host_view_hidden: the skill runner cannot show {0}, which the skill declares it needs"
+    )]
+    HostViewHidden(String),
     /// The runner refused the request.
     #[error("{}: {detail}", .code.as_str())]
     Refused {
@@ -74,13 +80,25 @@ impl SkillRoute {
         catalog: &SkillCatalog,
         args: &ValidatedArgs,
     ) -> Result<SkillOutput, RouteError> {
+        self.run_from(skill, catalog, &SkillSource::SkillsDir, args)
+            .await
+    }
+
+    /// Runs `skill` from `source`: the owner's skills directory or an enabled package.
+    pub async fn run_from(
+        &self,
+        skill: &LoadedSkill,
+        catalog: &SkillCatalog,
+        source: &SkillSource,
+        args: &ValidatedArgs,
+    ) -> Result<SkillOutput, RouteError> {
         match self {
             Self::Legacy(executor) => match catalog.run_skill(skill, args, &**executor).await {
                 Ok(output) => Ok(output),
                 Err(RunError::TimedOut { output }) => Err(RouteError::TimedOut(output)),
                 Err(err) => Err(RouteError::Exec(err.to_string())),
             },
-            Self::Runner(route) => route.run(skill, args).await,
+            Self::Runner(route) => route.run_from(skill, source, args).await,
         }
     }
 }
@@ -92,6 +110,8 @@ pub struct RunnerRoute {
     expected: ExpectedDirs,
     clock: Arc<dyn Clock>,
     permits: Semaphore,
+    journal_unreadable: AtomicBool,
+    disk_unserved: AtomicBool,
 }
 
 impl RunnerRoute {
@@ -105,7 +125,33 @@ impl RunnerRoute {
             expected,
             clock,
             permits: Semaphore::new(MAX_CONCURRENT_RUNS),
+            journal_unreadable: AtomicBool::new(false),
+            disk_unserved: AtomicBool::new(true),
         }
+    }
+
+    /// Records whether the helper does NOT offer `disk.read`, which the built-in directory
+    /// size read needs. Until the helper has been asked, it is taken as not offered.
+    pub fn set_disk_unserved(&self, unserved: bool) {
+        self.disk_unserved.store(unserved, Ordering::Relaxed);
+    }
+
+    /// What [`set_disk_unserved`](Self::set_disk_unserved) last recorded.
+    #[must_use]
+    pub fn disk_unserved(&self) -> bool {
+        self.disk_unserved.load(Ordering::Relaxed)
+    }
+
+    /// Records whether the agent's own account failed to read the journal, which is what
+    /// the built-in journal reads need.
+    pub fn set_journal_unreadable(&self, unreadable: bool) {
+        self.journal_unreadable.store(unreadable, Ordering::Relaxed);
+    }
+
+    /// What [`set_journal_unreadable`](Self::set_journal_unreadable) last recorded.
+    #[must_use]
+    pub fn journal_unreadable(&self) -> bool {
+        self.journal_unreadable.load(Ordering::Relaxed)
     }
 
     /// The socket client, for probes.
@@ -133,6 +179,16 @@ impl RunnerRoute {
         skill: &LoadedSkill,
         args: &ValidatedArgs,
     ) -> Result<SkillOutput, RouteError> {
+        self.run_from(skill, &SkillSource::SkillsDir, args).await
+    }
+
+    /// Runs one skill through the runner from `source`.
+    pub async fn run_from(
+        &self,
+        skill: &LoadedSkill,
+        source: &SkillSource,
+        args: &ValidatedArgs,
+    ) -> Result<SkillOutput, RouteError> {
         let manifest = skill.manifest();
         if let Some(user) = manifest.run_as.as_deref()
             && user != SKILL_ACCOUNT
@@ -152,7 +208,7 @@ impl RunnerRoute {
         let request = RunRequest {
             protocol: RUNNER_PROTOCOL,
             execution_id: ExecutionId::new(),
-            source: SkillSource::SkillsDir,
+            source: source.clone(),
             skill: manifest.name.clone(),
             impl_hash: ImplHash::from_parts(skill.manifest_hash(), skill.entry_script_digest()),
             args: args.to_map(),

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Host } from "../../api/types";
 import { Count, RelativeTime, StatusPill, Tag, Text, Tooltip } from "../../components";
 import { hostConnectionMeta, hostConnectionOf, hostKindMeta } from "../../design/tone";
+import { FirewallSelftestLine } from "../capabilities/FirewallSelftestLine";
 import { openIncidentsNoun } from "./hostFacts";
 import { protocolDetail } from "./hostProtocol";
 import styles from "./hostMeta.module.css";
@@ -112,6 +113,11 @@ export function HostMeta({ host }: { host: Host }) {
       <Fact label="Open incidents">
         <Incidents host={host} />
       </Fact>
+      {host.agent_enrolled && (
+        <Fact label="Firewall self-test">
+          <FirewallSelftestLine host={host.name} />
+        </Fact>
+      )}
       <Seen host={host} />
     </dl>
   );

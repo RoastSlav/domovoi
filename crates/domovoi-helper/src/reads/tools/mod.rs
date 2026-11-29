@@ -4,6 +4,7 @@
 //! through the injected `ProcessExecutor` with a fixed argv, an empty environment and no shell.
 //! The argv builders are pure functions of the tool path and the typed slots.
 
+pub mod disk;
 pub mod kernel;
 pub mod net;
 pub mod smart;
@@ -40,6 +41,11 @@ pub enum Tool {
     Conntrack,
     /// `ip`, run by the leak self-test to build and enter its throwaway namespace.
     Ip,
+    /// `du`, for `disk.read`, run only with the fixed argv of [`disk::du_args`].
+    Du,
+    /// `docker`, for `docker.write`, run only as `restart` with the argv of
+    /// `docker_write::restart_argv`.
+    Docker,
 }
 
 impl Tool {
@@ -60,28 +66,50 @@ impl Tool {
                 "/bin/conntrack",
             ],
             Self::Ip => &crate::attest::ip_source::IP_PROGRAMS,
+            Self::Du => &["/usr/bin/du", "/bin/du"],
+            Self::Docker => &["/usr/bin/docker", "/usr/local/bin/docker", "/bin/docker"],
         }
     }
 }
 
-/// The first candidate that exists, if it is a regular file owned by root that no one but root
-/// may write. A candidate that exists and fails that test is not skipped: the answer is `None`.
+/// Why one candidate path cannot be used.
+fn unsound(facts: &domovoi_core::identity::PathFacts) -> Option<&'static str> {
+    if facts.symlink {
+        Some("a symlink")
+    } else if facts.kind != Some(PathKind::File) {
+        Some("not a regular file")
+    } else if facts.uid != 0 {
+        Some("not owned by root")
+    } else if facts.mode & 0o022 != 0 {
+        Some("writable by others")
+    } else {
+        None
+    }
+}
+
+/// The first candidate that is a regular file owned by root that no one but root may write.
+/// A candidate that exists but fails that test is skipped, not trusted: on a merged `/usr`
+/// the first candidate is often a symlink to the real file one entry later.
 #[must_use]
 pub fn locate(inspect: &dyn HostInspect, tool: Tool) -> Option<&'static str> {
+    locate_explained(inspect, tool).ok()
+}
+
+/// Like [`locate`], and when no candidate is usable says which were tried and why each was
+/// refused, so a failure names the cause.
+pub fn locate_explained(inspect: &dyn HostInspect, tool: Tool) -> Result<&'static str, String> {
+    let mut tried = Vec::new();
     for candidate in tool.candidates() {
         match inspect.lstat(Path::new(candidate)) {
-            Ok(facts) => {
-                let sound = facts.kind == Some(PathKind::File)
-                    && !facts.symlink
-                    && facts.uid == 0
-                    && facts.mode & 0o022 == 0;
-                return sound.then_some(*candidate);
-            }
-            Err(InspectError::NotFound) => {}
-            Err(_) => return None,
+            Ok(facts) => match unsound(&facts) {
+                None => return Ok(*candidate),
+                Some(why) => tried.push(format!("{candidate} ({why}, skipped)")),
+            },
+            Err(InspectError::NotFound) => tried.push(format!("{candidate} (not found)")),
+            Err(_) => tried.push(format!("{candidate} (could not be inspected)")),
         }
     }
-    None
+    Err(format!("no usable program: tried {}", tried.join(", ")))
 }
 
 /// The arguments of `smartctl` for a scan.
@@ -154,8 +182,20 @@ pub async fn run(
     tool: Tool,
     args: Vec<String>,
 ) -> Result<ProcessOutput, ReadFailure> {
+    run_for(env, tool, args, TOOL_TIMEOUT_SECS).await
+}
+
+/// Like [`run`], with the program allowed `timeout_secs` instead of the usual tool time.
+pub async fn run_for(
+    env: ToolEnv<'_>,
+    tool: Tool,
+    args: Vec<String>,
+    timeout_secs: u64,
+) -> Result<ProcessOutput, ReadFailure> {
     let program = locate(env.inspect, tool).ok_or(ReadFailure::bare(ReadToken::ToolMissing))?;
-    match env.exec.run(spec(program, args)).await {
+    let mut command = spec(program, args);
+    command.timeout = SignedDuration::from_secs(i64::try_from(timeout_secs).unwrap_or(i64::MAX));
+    match env.exec.run(command).await {
         Ok(output) if output.timed_out => Err(ReadFailure::bare(ReadToken::TimedOut)),
         Ok(output) => Ok(output),
         Err(ProcessError::NotFound | ProcessError::NotExecutable) => {

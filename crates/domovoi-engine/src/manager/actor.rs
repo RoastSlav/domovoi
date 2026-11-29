@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use super::command::{Command, CommandError};
 use super::commit::{Versions, WRITE_CONFLICTS_METRIC, build_transaction, record_versions};
 use super::decide::{Decision, State, Write, decide};
+use super::flaps::FlapLog;
 use super::handle::{COMMAND_QUEUE, Envelope, ManagerHandle};
 use super::redact::redact_command;
 use crate::events::{DomainEvent, EventKind};
@@ -54,6 +55,7 @@ pub struct IncidentManager {
     active: Vec<Incident>,
     versions: Versions,
     flaps: Arc<AtomicU64>,
+    flap_log: Arc<FlapLog>,
     write_conflicts: Arc<AtomicU64>,
 }
 
@@ -69,9 +71,11 @@ impl IncidentManager {
         let (tx, rx) = mpsc::channel(COMMAND_QUEUE);
         let flaps = Arc::new(AtomicU64::new(0));
         let write_conflicts = Arc::new(AtomicU64::new(0));
+        let flap_log = Arc::new(FlapLog::default());
         let handle = ManagerHandle {
             tx: tx.clone(),
             flaps: flaps.clone(),
+            flap_log: flap_log.clone(),
             write_conflicts: write_conflicts.clone(),
         };
         tokio::spawn(ticker(
@@ -86,6 +90,7 @@ impl IncidentManager {
             active: Vec::new(),
             versions: Versions::default(),
             flaps,
+            flap_log,
             write_conflicts,
         };
         let task = tokio::spawn(manager.run(rx));
@@ -294,7 +299,13 @@ impl IncidentManager {
             Command::RecordFollowUp { incident, .. } => {
                 timeline = self.deps.incidents.timeline(*incident).await?;
             }
-            Command::AttachTriage { incident, .. } | Command::SetVerdict { incident, .. } => {
+            Command::AttachTriage { incident, .. }
+            | Command::SetVerdict { incident, .. }
+            | Command::ReviewFirstScan { incident, .. }
+            | Command::RecapSecurityVerdict { incident } => {
+                if matches!(command, Command::RecapSecurityVerdict { .. }) {
+                    timeline = self.deps.incidents.timeline(*incident).await?;
+                }
                 if !self.active.iter().any(|i| i.id() == *incident)
                     && let Some(read) = self.deps.versions.incident(*incident).await?
                 {
@@ -362,7 +373,12 @@ impl IncidentManager {
                     self.active.push(incident.clone());
                 }
             }
-            Write::DiscardPending(id) => self.active.retain(|i| i.id() != *id),
+            Write::DiscardPending(id) => {
+                if let Some(dropped) = self.active.iter().find(|i| i.id() == *id) {
+                    self.flap_log.record(dropped, self.deps.clock.now());
+                }
+                self.active.retain(|i| i.id() != *id);
+            }
             Write::InsertSignal(..) | Write::Timeline(_) | Write::Journal(_) => {}
         }
     }

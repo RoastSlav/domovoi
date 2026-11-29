@@ -7,8 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domovoi_config::{ConfigIssue, load_hub_layered};
-use domovoi_core::User;
-use domovoi_core::ports::{AuditEvent, AuditLog, Clock, ProcessExecutor, SettingsRepo, StoreError};
+use domovoi_core::ports::{
+    AdminWrite, AuditDraft, AuditEvent, AuditLog, Clock, ProcessExecutor, SettingsRepo, StateWrite,
+    StoreError, Transaction, UnitOfWork,
+};
+use domovoi_core::{Actor, User};
 use domovoi_store::Store;
 use jiff::{SignedDuration, Timestamp};
 use secrecy::ExposeSecret;
@@ -81,9 +84,11 @@ pub enum SettingsError {
 pub struct Saved {
     /// The new revision.
     pub revision: u64,
-    /// Whether the hub restarted with the change. False when nothing changed, or when the
-    /// hub runs without a supervisor (tests); the change then applies at the next start.
-    pub applied: bool,
+    /// Whether the hub is restarting with the change. The restart can still fail after
+    /// this answer (a chat token it cannot use rolls back), so this is never "applied";
+    /// the outcome is in `last_apply`. False when the hub runs without a supervisor
+    /// (tests); the change then applies at the next start.
+    pub restarting: bool,
 }
 
 /// The settings as the UI shows them.
@@ -210,11 +215,13 @@ impl SettingsService {
             })
     }
 
-    /// Asks for the password when a connection test would run a different CLI program than
-    /// the one saved. Testing runs the candidate `llm.*.cli` command, so it needs the same
-    /// step-up as saving it; a candidate that changes nothing under `llm.*.cli` (the stored
-    /// program, or an API provider) needs none.
-    pub async fn require_cli_step_up(
+    /// Asks for the password when a connection test would use something a person has not
+    /// confirmed: a different `llm.*.cli` program, or a secret in the candidate (a heartbeat
+    /// URL, a bot token, an API key). A test sends that secret to a host the caller chooses
+    /// or runs the program, so it needs the same step-up as saving it. A candidate that
+    /// changes neither (the stored settings, or an API provider without a new secret) needs
+    /// none.
+    pub async fn require_test_step_up(
         &self,
         user: &User,
         ip: IpAddr,
@@ -224,11 +231,12 @@ impl SettingsService {
         let stored = self.stored().await?;
         let patched = patch::apply(&stored.doc.document, patch)
             .map_err(|e| SettingsError::Invalid(vec![ConfigIssue::error(e.path, e.message)]))?;
-        let runs_a_program = patched.changes.iter().any(|change| {
+        let carries_more_than_a_plain_value = patched.changes.iter().any(|change| {
             let path = change.path();
-            path.starts_with("llm.") && super::step_up::path_needs_step_up(path)
+            matches!(change, patch::Change::Secret { set: true, .. })
+                || (path.starts_with("llm.") && super::step_up::path_needs_step_up(path))
         });
-        if runs_a_program {
+        if carries_more_than_a_plain_value {
             self.confirm_step_up(user, ip, password).await?;
         }
         Ok(())
@@ -257,7 +265,7 @@ impl SettingsService {
         if patched.changes.is_empty() {
             return Ok(Saved {
                 revision,
-                applied: false,
+                restarting: false,
             });
         }
         if let Some(change) = patched
@@ -328,19 +336,36 @@ impl SettingsService {
             };
             writes.push((format!("{SECRET_PREFIX}{path}"), value));
         }
-        SettingsRepo::set_many(&*deps.store, &writes).await?;
-        self.audit(
-            user,
-            "settings.changed",
-            "settings",
+        // The settings and the audit row of the change commit together.
+        let mut tx = Transaction::new();
+        for (key, value) in writes {
+            tx = tx.write(StateWrite::Admin(AdminWrite::Setting { key, value }));
+        }
+        tx = tx.audit(AuditDraft::new(
+            Actor::User(user.id),
+            deps.clock.now(),
+            "settings.changed".to_owned(),
+            "settings".to_owned(),
             changes_detail(&patched.changes),
-        )
-        .await;
+        ));
+        deps.store
+            .commit(tx)
+            .await
+            .map_err(|err| StoreError::Backend(err.to_string()))?;
+        // Names only: the audit row has the values, and a secret's value is never logged.
+        let keys: Vec<&str> = patched.changes.iter().map(Change::path).collect();
+        tracing::info!(
+            revision = revision + 1,
+            actor = %user.username,
+            keys = %keys.join(","),
+            restart = deps.apply.is_some(),
+            "settings saved"
+        );
 
         let Some(apply) = &deps.apply else {
             return Ok(Saved {
                 revision: revision + 1,
-                applied: false,
+                restarting: false,
             });
         };
         let (reply, answer) = tokio::sync::oneshot::channel();
@@ -362,11 +387,16 @@ impl SettingsService {
                 applied(&*deps.store, &*deps.store, &*deps.clock).await;
                 Ok(Saved {
                     revision: revision + 1,
-                    applied: true,
+                    restarting: true,
                 })
             }
             Err(why) => {
                 let why = redact(&why, &candidate);
+                tracing::warn!(
+                    revision = revision + 1,
+                    %why,
+                    "the new settings could not be applied; the previous settings are restored"
+                );
                 if let Err(err) = restore_previous(&deps.store, &*deps.clock, &why).await {
                     tracing::error!(%err, "could not restore the previous settings");
                 }

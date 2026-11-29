@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use domovoi_core::ports::{ChatError, Clock, InteractionSink};
+use domovoi_core::ports::{ChatError, Clock, GatewayStatus, InteractionSink};
 use domovoi_core::{IncidentId, Interaction, InteractionKind, InteractionReply};
 use twilight_gateway::{Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _};
 use twilight_http::Client;
@@ -20,6 +20,7 @@ use twilight_model::http::interaction::{
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
+use super::close::Close;
 use super::commands::{command_kind, definitions};
 use super::gateway::PLATFORM;
 use super::ids::parse_custom_id;
@@ -218,6 +219,25 @@ impl Shared {
     }
 }
 
+/// The reason the gateway gave up, as one sentence. Discord closes a connection for good
+/// when the bot token is refused or a requested intent is not enabled; the shard then stops
+/// and does not reconnect, so what to check comes first.
+#[must_use]
+pub(crate) fn closed_for_good(last_trouble: Option<&str>, last_close: Option<&Close>) -> String {
+    let mut text = match last_close {
+        Some(close) => format!(
+            "the Discord gateway closed the connection for good and will not reconnect; {}",
+            close.text()
+        ),
+        None => "the Discord gateway closed the connection for good and will not reconnect; check that the bot token is valid and that the Message Content intent is enabled for the bot"
+            .to_owned(),
+    };
+    if let Some(trouble) = last_trouble {
+        text.push_str(&format!(" (last error before it closed: {trouble})"));
+    }
+    text
+}
+
 /// Connects as the bot with `token` and delivers events to `sink` until the connection
 /// ends for good. The shard reconnects on its own and Twilight's HTTP client honours rate
 /// limits.
@@ -227,6 +247,7 @@ pub async fn run(
     settings: DiscordSettings,
     sink: Arc<dyn InteractionSink>,
     clock: Arc<dyn Clock>,
+    status: Option<Arc<dyn GatewayStatus>>,
 ) -> Result<(), ChatError> {
     let shared = Arc::new(Shared {
         sink,
@@ -241,11 +262,17 @@ pub async fn run(
         | EventTypeFlags::INTERACTION_CREATE
         | EventTypeFlags::MESSAGE_CREATE
         | EventTypeFlags::GATEWAY_RECONNECT;
+    let mut last_trouble = None;
+    let mut last_close: Option<Close> = None;
     while let Some(item) = shard.next_event(wanted).await {
         let event = match item {
             Ok(event) => event,
             Err(err) => {
                 tracing::warn!(%err, "discord connection trouble");
+                last_trouble = Some(err.to_string());
+                if let Some(status) = &status {
+                    status.trouble("discord", &err.to_string()).await;
+                }
                 continue;
             }
         };
@@ -253,11 +280,28 @@ pub async fn run(
         match event {
             Event::Ready(ready) => {
                 tracing::info!(bot = %ready.user.name, "connected to discord");
+                if let Some(status) = &status {
+                    status.connected("discord").await;
+                }
                 if let Err(err) = shared.register(&ready).await {
                     tracing::warn!(%err, "could not register slash commands");
                 }
             }
             Event::GatewayReconnect => tracing::warn!("discord asked to reconnect"),
+            Event::GatewayClose(frame) => {
+                let close = Close {
+                    code: frame.as_ref().map_or(1006, |f| f.code),
+                    reason: frame
+                        .as_ref()
+                        .map_or_else(String::new, |f| f.reason.to_string()),
+                };
+                if close.is_fatal() {
+                    tracing::error!(code = close.code, reason = %close.reason, meaning = close.meaning(), "the discord gateway closed the connection for good");
+                } else {
+                    tracing::warn!(code = close.code, reason = %close.reason, meaning = close.meaning(), "the discord gateway closed the connection");
+                }
+                last_close = Some(close);
+            }
             Event::InteractionCreate(i) => {
                 tokio::spawn(async move { shared.on_interaction(&i.0).await });
             }
@@ -267,7 +311,35 @@ pub async fn run(
             _ => {}
         }
     }
-    Err(ChatError::Transport(
-        "the discord connection closed".to_owned(),
-    ))
+    Err(ChatError::Transport(closed_for_good(
+        last_trouble.as_deref(),
+        last_close.as_ref(),
+    )))
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::closed_for_good;
+    use crate::discord::close::Close;
+
+    #[test]
+    fn a_closed_gateway_says_it_will_not_reconnect_and_what_to_check() {
+        let text = closed_for_good(Some("authentication failed"), None);
+        assert!(text.contains("will not reconnect"), "{text}");
+        assert!(text.contains("bot token"), "{text}");
+        assert!(text.contains("authentication failed"), "{text}");
+        assert!(!closed_for_good(None, None).contains("last error"));
+    }
+
+    #[test]
+    fn the_close_code_reaches_the_reason_the_hub_logs() {
+        let close = Close {
+            code: 4014,
+            reason: "Disallowed intent(s).".to_owned(),
+        };
+        let text = closed_for_good(None, Some(&close));
+        assert!(text.contains("will not reconnect"), "{text}");
+        assert!(text.contains("close code 4014"), "{text}");
+        assert!(text.contains("Message Content intent"), "{text}");
+    }
 }

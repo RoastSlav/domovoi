@@ -168,6 +168,7 @@ impl EffectHandler for CallModel {
                 let summary = short(&question);
                 let mut output = TurnOutput::of(TurnKind::Asked);
                 output.question = Some(question);
+                output.rejected_question = generated.refused_question;
                 Conclusion {
                     step: turn,
                     outcome: StepOutcome::Succeeded,
@@ -178,9 +179,27 @@ impl EffectHandler for CallModel {
                 }
             }
             Err(reason) => {
-                tracing::warn!(incident = %incident.id(), reason = reason.as_str(), "triage failed");
+                // While the breaker is open the outage is already reported once; one line per
+                // waiting operation would only repeat it.
+                if generated.unreachable && crate::triage::run::limits(triage).degraded {
+                    tracing::debug!(incident = %incident.id(), reason = reason.as_str(), "triage failed while the model is down");
+                } else {
+                    tracing::warn!(incident = %incident.id(), reason = reason.as_str(), "triage failed");
+                }
                 failed(triage, &incident, &reason).await;
+                let manual = step_of(&snapshot, turn).is_some_and(|record| {
+                    matches!(&record.step.intent, domovoi_core::StepIntent::ReasoningTurn { context_refs }
+                        if context_refs.iter().any(|part| part == super::start::MANUAL_REF))
+                });
+                let reason = if generated.unreachable && manual {
+                    format!(
+                        "triage did not run: model unreachable ({reason}). Press Run triage to try again"
+                    )
+                } else {
+                    reason
+                };
                 let mut output = TurnOutput::of(TurnKind::Failed);
+                output.unreachable = generated.unreachable;
                 output.reason = Some(reason.clone());
                 Conclusion {
                     step: turn,
@@ -239,6 +258,8 @@ mod tests {
             ("smart_report", json!({"device": "/dev/sda"})),
             ("incident_history", json!({})),
             ("incident_history", json!({"limit": 3})),
+            ("host_binary", json!({"name": "ip"})),
+            ("host_binary", json!({"name": "ip", "package": "iproute2"})),
             ("notes_search", json!({"query": "disk"})),
             ("notes_search", json!({"query": "disk", "limit": 2})),
             ("run_read_skill", json!({"skill": "disk_report"})),

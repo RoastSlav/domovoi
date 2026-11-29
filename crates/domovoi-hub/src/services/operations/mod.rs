@@ -4,6 +4,7 @@
 
 mod controls;
 mod limits;
+mod restart;
 mod steps;
 mod summary;
 
@@ -40,12 +41,23 @@ pub enum OperationCommandError {
     Invalid(String),
     /// The skill's name must be typed to approve it.
     TypedConfirmationRequired,
+    /// The name of the container or unit to restart must be typed to approve the step.
+    TypedTargetRequired,
     /// Chat tried to approve a destructive or unknown-risk skill; only the web may.
     WebOnly,
     /// The operation is in a state that cannot take the command.
     Conflict(String),
     /// No such operation or step.
     NotFound,
+    /// A restart is approved with the password again, and none was sent.
+    PasswordRequired,
+    /// The password is wrong.
+    BadPassword,
+    /// Too many wrong passwords from this address.
+    TooMany {
+        /// Seconds until the next attempt.
+        retry_after_secs: i64,
+    },
     /// What the operation writer answered.
     Operation(OperationError),
 }
@@ -73,6 +85,7 @@ pub struct OperationCommands {
     pub(super) agents: Arc<dyn AgentAdmin>,
     pub(super) redactor: Arc<dyn Redactor>,
     pub(super) clock: Arc<dyn Clock>,
+    pub(super) auth: Arc<crate::auth::AuthState>,
 }
 
 impl OperationCommands {

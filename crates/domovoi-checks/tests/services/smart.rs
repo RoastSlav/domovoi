@@ -72,6 +72,37 @@ async fn first_run_records_baseline_without_firing() {
 }
 
 #[tokio::test]
+async fn pending_sectors_already_non_zero_on_first_sight_are_reported() {
+    let check = SmartHealth::new().unwrap();
+    let mut h = harness("ata_increased", "nvme").await;
+    let report = h.run(&check).await;
+    assert_firing(
+        &report,
+        "/dev/sda:current_pending_sector",
+        Severity::Critical,
+    );
+    let pending = find(&report, "/dev/sda:current_pending_sector");
+    assert!(pending.summary.contains("already 3 at the first check"));
+    assert_firing(&report, "/dev/sda:reallocated_sector_ct", Severity::Warning);
+    // It keeps firing on the next run until a person acknowledges it.
+    assert!(find(&h.run(&check).await, "/dev/sda:current_pending_sector").firing);
+    acknowledge(&mut h.state, "/dev/sda", "current_pending_sector", 3);
+    assert_ok(&h.run(&check).await, "/dev/sda:current_pending_sector");
+}
+
+#[tokio::test]
+async fn nvme_media_errors_already_non_zero_on_first_sight_are_reported() {
+    let check = SmartHealth::new().unwrap();
+    let mut h = harness("ata", "nvme_media_errors").await;
+    let report = h.run(&check).await;
+    assert_firing(&report, "/dev/nvme0:media_errors", Severity::Critical);
+    assert_eq!(
+        number(find(&report, "/dev/nvme0:media_errors"), "value"),
+        7.0
+    );
+}
+
+#[tokio::test]
 async fn ata_counters_fire_on_increase_not_on_nonzero() {
     let check = SmartHealth::new().unwrap();
     let mut h = harness("ata", "nvme").await;
@@ -242,4 +273,15 @@ async fn smart_check_maps_helper_errors_to_a_check_error() {
     })));
     let err = h.try_run(&check).await.unwrap_err();
     assert!(matches!(err, CheckError::Helper(text) if text.contains("not installed")));
+}
+
+#[tokio::test]
+async fn a_disk_without_smart_is_not_applicable_rather_than_a_failed_check() {
+    let check = SmartHealth::new().unwrap();
+    let mut h = Harness::new("proc/ports_base").await;
+    h.privileged = Some(port(Err(PrivilegedError::Failed(
+        ReadToken::OutputMalformed,
+    ))));
+    let report = h.run(&check).await;
+    assert!(report.observations.is_empty(), "{:?}", report.observations);
 }

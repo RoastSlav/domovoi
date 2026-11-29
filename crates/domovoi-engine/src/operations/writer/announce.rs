@@ -10,7 +10,7 @@ pub(super) async fn left_approval(shared: &OpShared, applied: &Applied) {
     let Some(incident) = applied.incident else {
         return;
     };
-    if applied.left_approval.is_empty() {
+    if applied.left_approval.is_empty() && applied.questions.is_empty() {
         return;
     }
     let incident = match shared.deps.incidents.get(incident).await {
@@ -24,6 +24,19 @@ pub(super) async fn left_approval(shared: &OpShared, applied: &Applied) {
             return;
         }
     };
+    for text in &applied.questions {
+        let kind = EventKind::QuestionAsked {
+            text: shared.deps.redactor.redact(text),
+        };
+        if shared
+            .deps
+            .bus
+            .send(DomainEvent::new(kind, &incident, true))
+            .is_err()
+        {
+            tracing::debug!("no one listens for questions");
+        }
+    }
     for execution in &applied.left_approval {
         let event = DomainEvent::new(
             EventKind::ExecutionChanged {
@@ -36,4 +49,16 @@ pub(super) async fn left_approval(shared: &OpShared, applied: &Applied) {
             tracing::debug!(%execution, "no one listens for execution changes");
         }
     }
+}
+
+/// The text of each question step a decision adds.
+pub(super) fn questions(decision: &crate::operations::decide::Decision) -> Vec<String> {
+    decision
+        .steps
+        .iter()
+        .filter_map(|step| match &step.step.intent {
+            domovoi_core::StepIntent::Question { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
 }

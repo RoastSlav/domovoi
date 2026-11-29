@@ -25,6 +25,7 @@ export const nas: Host = {
   reported_release: "0.0.1",
   incompatible_since: null,
   open_incidents: 1,
+  first_scan_waiting: 0,
 };
 
 /** An open incident on `nas`, overridable. */
@@ -41,6 +42,9 @@ export function incident(overrides: Partial<IncidentSummary> = {}): IncidentSumm
     opened_at: T0,
     last_firing_at: T0,
     occurrences: 1,
+    first_scan: false,
+    confirm_runs_seen: 0,
+    confirm_runs_needed: 2,
     ...overrides,
   };
 }

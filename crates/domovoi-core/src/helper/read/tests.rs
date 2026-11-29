@@ -153,6 +153,9 @@ fn helper_read_requests_round_trip_every_variant() {
             lines: 100,
         },
         HelperRequest::NetListeners,
+        HelperRequest::DiskUsage {
+            root: DiskRoot::VarLog,
+        },
     ];
     let mut wire = Vec::new();
     for request in requests {
@@ -177,6 +180,7 @@ fn read_op_group_mapping_is_exact() {
             "docker_logs" => r#"{"op":"docker_logs","container":"a","lines":1}"#.to_owned(),
             "smart_report" => r#"{"op":"smart_report","device":"/dev/sda"}"#.to_owned(),
             "kernel_log" => r#"{"op":"kernel_log","since_minutes":1,"lines":1}"#.to_owned(),
+            "disk_usage" => r#"{"op":"disk_usage","root":"/home"}"#.to_owned(),
             "unit_identity" => r#"{"op":"unit_identity","name":"example.service"}"#.to_owned(),
             "unit_restart" => format!(
                 r#"{{"op":"unit_restart","id":"example.service","identity_hash":"{}"}}"#,
@@ -203,6 +207,7 @@ fn read_op_group_mapping_is_exact() {
     }
     assert_eq!(ask("kernel_log"), Some(HelperGroup::KernelRead));
     assert_eq!(ask("net_listeners"), Some(HelperGroup::NetRead));
+    assert_eq!(ask("disk_usage"), Some(HelperGroup::DiskRead));
     assert_eq!(ask("health"), None);
     assert_eq!(ask("groups"), None);
     assert_eq!(ask("safety_public_key"), Some(HelperGroup::SafetyAttest));

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use domovoi_core::ports::{AggregateRef, EffectKind, EffectStatus, IncidentFilter, Page, Redactor};
+use domovoi_core::triage::current_episode;
 use domovoi_core::{
     Actor, BudgetLimits, Incident, IncidentStatus, OperationId, OperationKind, PinnedSubject,
     SYSTEM_OPERATIONS, StepId, StepIntent, StepKind, TriageOutcome,
@@ -28,6 +29,10 @@ const CONTEXT_REFS: [&str; 7] = [
     "skills",
 ];
 
+/// The extra part name on the first turn of an investigation a person asked for. Such a run is
+/// not retried on its own after it fails or is skipped: it ends, and the person sees why.
+pub(crate) const MANUAL_REF: &str = "requested";
+
 /// Why `investigate_and_wait` did not return an outcome.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum InvestigateError {
@@ -49,6 +54,7 @@ pub enum InvestigateError {
 pub(crate) fn seed_for(
     incident: &Incident,
     fresh: bool,
+    manual: bool,
     redactor: &dyn Redactor,
     defaults: &BudgetLimits,
 ) -> OperationSeed {
@@ -82,12 +88,16 @@ pub(crate) fn seed_for(
             phase: "investigate".to_owned(),
             parent: None,
             intent: StepIntent::ReasoningTurn {
-                context_refs: CONTEXT_REFS.iter().map(|part| (*part).to_owned()).collect(),
+                context_refs: CONTEXT_REFS
+                    .iter()
+                    .chain(manual.then_some(&MANUAL_REF))
+                    .map(|part| (*part).to_owned())
+                    .collect(),
             },
         }],
         effects: vec![(
             EffectKind::BuildContext,
-            json!({ "v": 1, "cycle": 0, "fresh": fresh, "retry": false }),
+            json!({ "v": 1, "cycle": 0, "fresh": fresh, "retry": false, "manual": manual }),
         )],
         actor: Actor::System(SYSTEM_OPERATIONS.to_owned()),
     }
@@ -101,7 +111,7 @@ impl OperationHandle {
         incident: &Incident,
         fresh: bool,
     ) -> Result<OperationId, OperationError> {
-        self.start_investigation(incident, fresh, false)
+        self.start_investigation(incident, fresh, false, false)
             .await
             .map(|(id, _)| id)
     }
@@ -114,11 +124,33 @@ impl OperationHandle {
         incident: &Incident,
         fresh: bool,
     ) -> Result<TriageOutcome, InvestigateError> {
+        self.wait_for_outcome(incident, fresh, false).await
+    }
+
+    /// `investigate_and_wait` for a run a person asked for: it does not retry by itself. When
+    /// the run is skipped or fails, the operation ends `failed` with the cause.
+    pub async fn investigate_on_request_and_wait(
+        &self,
+        incident: &Incident,
+        fresh: bool,
+    ) -> Result<TriageOutcome, InvestigateError> {
+        self.wait_for_outcome(incident, fresh, true).await
+    }
+
+    async fn wait_for_outcome(
+        &self,
+        incident: &Incident,
+        fresh: bool,
+        manual: bool,
+    ) -> Result<TriageOutcome, InvestigateError> {
         let runtime = self.runtime()?;
         // Registered before the operation exists, so an outcome attached at once is not
         // missed.
         let (ticket, outcome) = runtime.waiters.register(incident.id());
-        let (id, created) = match self.start_investigation(incident, fresh, true).await {
+        let (id, created) = match self
+            .start_investigation(incident, fresh, true, manual)
+            .await
+        {
             Ok(started) => started,
             Err(err) => {
                 runtime.waiters.forget(incident.id(), ticket);
@@ -161,6 +193,7 @@ impl OperationHandle {
         incident: &Incident,
         fresh: bool,
         supersede_parked: bool,
+        manual: bool,
     ) -> Result<(OperationId, bool), OperationError> {
         let runtime = self.runtime()?;
         let _one_at_a_time = runtime.start_lock.lock().await;
@@ -189,6 +222,7 @@ impl OperationHandle {
         let seed = seed_for(
             incident,
             fresh,
+            manual,
             self.shared.deps.redactor.as_ref(),
             &self.shared.settings.budgets,
         );
@@ -257,6 +291,16 @@ async fn catch_up(handle: &OperationHandle, runtime: &Runtime, only_open: bool) 
         active: Some(true),
         ..IncidentFilter::default()
     };
+    // Known conditions are history: an incident one covers is not investigated, whatever
+    // path it took here.
+    let rules = match runtime.triage.deps.acks.list_rules().await {
+        Ok(rules) => rules,
+        Err(err) => {
+            tracing::warn!(%err, "could not read known conditions; not starting investigations");
+            return;
+        }
+    };
+    let now = runtime.triage.deps.clock.now();
     let mut page = Page::first(Page::MAX_LIMIT);
     let mut started: u32 = 0;
     loop {
@@ -272,13 +316,31 @@ async fn catch_up(handle: &OperationHandle, runtime: &Runtime, only_open: bool) 
             if status == IncidentStatus::Pending || (only_open && status != IncidentStatus::Open) {
                 continue;
             }
+            // A blind check says why on its own; only a person's request investigates it.
+            if incident.is_monitoring_blind() {
+                continue;
+            }
+            let covered = rules.iter().any(|rule| {
+                rule.covers_incident(
+                    incident.host(),
+                    incident.check(),
+                    incident.target().map(|t| t.as_str()),
+                    now,
+                )
+            });
+            if covered {
+                tracing::debug!(incident = %incident.id(), "a known condition covers it; no investigation");
+                continue;
+            }
             let done = match incidents.timeline(incident.id()).await {
-                Ok(entries) => entries.iter().any(|entry| {
-                    matches!(
-                        entry.kind.as_str(),
-                        "triage.report" | "triage.cached" | "triage.skipped" | "triage.failed"
-                    )
-                }),
+                Ok(entries) => current_episode(incident.check(), &entries)
+                    .iter()
+                    .any(|entry| {
+                        matches!(
+                            entry.kind.as_str(),
+                            "triage.report" | "triage.cached" | "triage.skipped" | "triage.failed"
+                        )
+                    }),
                 Err(err) => {
                     tracing::warn!(%err, incident = %incident.id(), "could not inspect triage history");
                     continue;

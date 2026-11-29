@@ -4,6 +4,7 @@ import {
   Button,
   Cluster,
   DataTable,
+  LinkButton,
   StatusPill,
   Switch,
   Tag,
@@ -24,6 +25,11 @@ export interface SkillTableProps {
   rowActions?: (skill: Skill) => ReactNode;
   /** The skills to list, in any order. */
   skills: readonly Skill[];
+  /**
+   * Why a skill cannot be switched on here (the host has no way to run skills). A skill that is
+   * already on can still be switched off.
+   */
+  enableBlocked?: string;
   /** Extra tags after a skill's name, such as where the skill is managed. */
   tags?: (skill: Skill) => ReactNode;
 }
@@ -34,6 +40,7 @@ function columns({
   rowActions,
   onToggle,
   tags,
+  enableBlocked,
 }: Omit<SkillTableProps, "skills">): Column<Skill>[] {
   const base: Column<Skill>[] = [
     {
@@ -48,6 +55,7 @@ function columns({
             </Text>
           </Button>
           {!skill.enabled && <Tag>Disabled</Tag>}
+          {skill.package && <Tag>{`Package ${skill.package}`}</Tag>}
           {tags?.(skill)}
         </Cluster>
       ),
@@ -89,11 +97,24 @@ function columns({
       width: "6rem",
       hint: `A disabled skill stays on ${host} but Domovoi never runs or suggests it.`,
       cell: (skill) => (
-        <Switch
-          label={<span className="visually-hidden">{`Enable ${skill.name}`}</span>}
-          checked={skill.enabled}
-          onChange={(enabled) => onToggle(skill, enabled)}
-        />
+        <Cluster gap={2}>
+          <Switch
+            label={<span className="visually-hidden">{`Enable ${skill.name}`}</span>}
+            checked={skill.enabled}
+            {...(!skill.enabled && (skill.unavailable_reason ?? enableBlocked)
+              ? { disabledReason: skill.unavailable_reason ?? enableBlocked }
+              : {})}
+            onChange={(enabled) => onToggle(skill, enabled)}
+          />
+          {skill.package && skill.package_enabled === false && (
+            <LinkButton
+              size="sm"
+              to={`/capabilities?tab=packages&host=${encodeURIComponent(host)}`}
+            >
+              Enable package…
+            </LinkButton>
+          )}
+        </Cluster>
       ),
     },
   ];

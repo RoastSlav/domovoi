@@ -116,6 +116,10 @@ impl Check for ExpectedContainers {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let containers = visible(&self.deps).await?;
         let now = ctx.clock.now();

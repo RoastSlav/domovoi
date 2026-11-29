@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::dispatch::{Handled, State, handle};
 use super::finish::{Carrier, accept, asked};
 use super::{Ctx, EvidenceRecord, ExperienceAccess, LoopOutput, LoopScope, offered_tools};
-use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, deadline_error, text_of};
+use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, text_of};
 use crate::triage::chain::AttemptError;
 use crate::triage::report::parse_report;
 
@@ -15,6 +15,27 @@ const HOW_TO_ANSWER: &str = "Reply with only the JSON object described in your i
 
 /// What the model is told after a `finish` whose report did not validate.
 const FINISH_AGAIN: &str = "Your answer could not be used: call finish again with a valid report.";
+
+/// The answer when the model used every read it was given and wrote nothing. It says why and
+/// where the limit is, so the person is not left with an empty message.
+const NO_ANSWER_IN_BUDGET: &str = "I used all the reads one question may make (at most 12, and no more than Tool calls per run under Settings, Models and triage) and did not reach an answer. Ask again with a narrower question.";
+
+/// The reply when the model ran out of its output tokens after it had read things: what was
+/// read is kept and said, and nothing is made up. `used` is the reads of the conversation.
+fn partial_answer(used: &[ToolUse]) -> String {
+    let mut names: Vec<&str> = used
+        .iter()
+        .filter(|call| !call.refused)
+        .map(|call| call.tool.as_str())
+        .collect();
+    names.dedup();
+    format!(
+        "The model ran out of its output token budget before it wrote an answer. These reads ran: {}. \
+         I did not check anything else. Ask again with a narrower question, or raise 'Total tokens per \
+         run' under Settings, Models and triage.",
+        names.join(", ")
+    )
+}
 
 fn tool_calls(parts: &[Part]) -> Vec<(String, String, Value)> {
     parts
@@ -35,6 +56,20 @@ fn repair(repairs_left: &mut u8, why: &str) -> Result<(), AttemptError> {
     }
     *repairs_left -= 1;
     Ok(())
+}
+
+/// What to tell the model when a report repeats itself or puts a command where a person reads
+/// a reason: one sentence naming each problem, or `None` when the report is fine.
+fn field_complaint(report: &domovoi_core::TriageReport) -> Option<String> {
+    let problems = report.field_problems();
+    (!problems.is_empty()).then(|| {
+        format!(
+            "{}. Say why in cause and what to do in next_step, and do not repeat the summary; \
+             put commands in manual_steps, what you ruled out in details (not a second copy of \
+             the summary), and the observations the cause rests on in evidence",
+            problems.join("; ")
+        )
+    })
 }
 
 /// Runs one provider's investigation until it delivers a report or asks a question.
@@ -79,7 +114,21 @@ pub(crate) async fn investigate(
         let text = text_of(&response.parts);
         if calls.is_empty() || !offered {
             match parse_report(&text) {
-                Ok(report) => return Ok(accept(ctx, state, report, Carrier::Text).await),
+                Ok(report) => {
+                    if repairs_left > 0
+                        && let Some(why) = field_complaint(&report)
+                    {
+                        repairs_left -= 1;
+                        messages.push(LlmMessage {
+                            role: Role::User,
+                            parts: vec![Part::Text(format!(
+                                "Your report was not accepted: {why}. {HOW_TO_ANSWER}"
+                            ))],
+                        });
+                        continue;
+                    }
+                    return Ok(accept(ctx, state, report, Carrier::Text).await);
+                }
                 Err(why) => {
                     let why = shared.deps.redactor.redact(&why);
                     repair(&mut repairs_left, &why)?;
@@ -99,7 +148,7 @@ pub(crate) async fn investigate(
             // Calls stop at the run deadline, not only at their own timeout: a batch of
             // individually quick calls must not run past the run's time.
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(deadline_error().into());
+                return Err(run.deadline_error().into());
             }
             let handled = handle(
                 ctx,
@@ -114,8 +163,18 @@ pub(crate) async fn investigate(
             let result = match handled {
                 Handled::Result(result) => result,
                 Handled::Finish(report) => {
-                    // Calls after `finish` in the same response are ignored.
-                    return Ok(accept(ctx, state, *report, Carrier::Finish).await);
+                    if repairs_left > 0
+                        && let Some(why) = field_complaint(&report)
+                    {
+                        repairs_left -= 1;
+                        crate::triage::tools::ToolResult {
+                            content: format!("finish rejected: {why}. {FINISH_AGAIN}"),
+                            is_error: true,
+                        }
+                    } else {
+                        // Calls after `finish` in the same response are ignored.
+                        return Ok(accept(ctx, state, *report, Carrier::Finish).await);
+                    }
                 }
                 Handled::Asked(question) => return Ok(asked(state, question)),
                 Handled::FinishRejected(why) => {
@@ -133,13 +192,24 @@ pub(crate) async fn investigate(
             });
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(deadline_error().into());
+            return Err(run.deadline_error().into());
         }
         if told_before {
             // The model was told to answer and called tools instead. Its text is read as the
             // answer, and the one repair is spent when it is not a report.
             match parse_report(&text) {
-                Ok(report) => return Ok(accept(ctx, state, report, Carrier::Text).await),
+                Ok(report) => {
+                    if repairs_left > 0
+                        && let Some(why) = field_complaint(&report)
+                    {
+                        repairs_left -= 1;
+                        results.push(Part::Text(format!(
+                            "Your report was not accepted: {why}. {HOW_TO_ANSWER}"
+                        )));
+                    } else {
+                        return Ok(accept(ctx, state, report, Carrier::Text).await);
+                    }
+                }
                 Err(why) => {
                     let why = shared.deps.redactor.redact(&why);
                     repair(&mut repairs_left, &why)?;
@@ -149,9 +219,11 @@ pub(crate) async fn investigate(
                 }
             }
         }
-        if state.calls_used >= shared.settings.budget.max_tool_calls && !state.told {
-            results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
+        if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) {
             state.told = true;
+        }
+        if state.told && !told_before {
+            results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
         }
         messages.push(LlmMessage {
             role: Role::User,
@@ -168,6 +240,7 @@ pub(crate) async fn converse_read(
     ctx: &Ctx<'_>,
     messages: &mut Vec<LlmMessage>,
     used: &mut Vec<ToolUse>,
+    evidence: &mut Vec<EvidenceRecord>,
     run: &mut RunBudget,
 ) -> Result<String, LlmError> {
     let shared = ctx.shared;
@@ -177,10 +250,10 @@ pub(crate) async fn converse_read(
     } else {
         Vec::new()
     };
-    // Reads in a conversation are not recorded as evidence steps: there is no operation.
-    let mut evidence: Vec<EvidenceRecord> = Vec::new();
+    // Reads in a conversation are not stored as evidence steps: there is no operation. The
+    // caller keeps them to check what the answer states.
     loop {
-        let response = agent::ask(
+        let response = match agent::ask(
             shared,
             ctx.provider,
             ctx.system,
@@ -188,19 +261,31 @@ pub(crate) async fn converse_read(
             specs.clone(),
             run,
         )
-        .await?;
+        .await
+        {
+            Ok(response) => response,
+            // The reads already made are not thrown away with the failed turn.
+            Err(err) if agent::is_token_budget(&err) && !used.is_empty() => {
+                return Ok(partial_answer(used));
+            }
+            Err(err) => return Err(err),
+        };
         messages.push(LlmMessage {
             role: Role::Assistant,
             parts: response.parts.clone(),
         });
         let calls = tool_calls(&response.parts);
         if calls.is_empty() || state.told || specs.is_empty() {
-            return Ok(text_of(&response.parts));
+            let text = text_of(&response.parts);
+            if text.trim().is_empty() && !calls.is_empty() {
+                return Ok(NO_ANSWER_IN_BUDGET.to_owned());
+            }
+            return Ok(text);
         }
         let mut results = Vec::with_capacity(calls.len() + 1);
         for (id, name, input) in calls {
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(deadline_error());
+                return Err(run.deadline_error());
             }
             let before = used.len();
             if let Some(sink) = run.sink() {
@@ -212,7 +297,7 @@ pub(crate) async fn converse_read(
                 &name,
                 input,
                 used,
-                &mut evidence,
+                evidence,
                 run.deadline(),
             )
             .await;
@@ -237,9 +322,10 @@ pub(crate) async fn converse_read(
             });
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(deadline_error());
+            return Err(run.deadline_error());
         }
-        if state.calls_used >= shared.settings.budget.max_tool_calls {
+        if state.told || state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls)
+        {
             results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
             state.told = true;
         }

@@ -21,6 +21,55 @@ import styles from "./incidents.module.css";
 const RETRY_HINT =
   "Runs the model again with the current skills, notes and evidence. Counts against the hourly triage limit.";
 
+/** Whether two fields say the same thing, ignoring case, punctuation and spacing. */
+export function sameText(a: string, b: string): boolean {
+  const norm = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  return norm(a) !== "" && norm(a) === norm(b);
+}
+
+const OPEN_STATES = [
+  "queued",
+  "running",
+  "waiting_approval",
+  "waiting_user",
+  "waiting_agent",
+  "waiting_timer",
+  "paused",
+] as const;
+
+/** The status of the investigation that is still open, if one is. */
+function openStatus(detail: IncidentDetail) {
+  return (detail.operations ?? []).find(
+    (operation) =>
+      operation.kind === "investigate" &&
+      (OPEN_STATES as readonly string[]).includes(operation.status),
+  )?.status;
+}
+
+/** What an investigation that is still open is doing, in a sentence; `undefined` when none is open. */
+export function investigationState(detail: IncidentDetail): string | undefined {
+  switch (openStatus(detail)) {
+    case undefined:
+      return undefined;
+    case "queued":
+      return "Triage is queued and starts when a slot is free.";
+    case "running":
+      return "Triage is running.";
+    case "waiting_user":
+      return "Triage is waiting for your answer (see the question below).";
+    case "waiting_timer":
+      return "Triage is waiting to try again, for example while the model is unreachable.";
+    case "paused":
+      return "Triage is paused.";
+    default:
+      return "Triage is working on this incident.";
+  }
+}
+
 /** What triage said, as far as the incident has it: from the report, or from the chat card. */
 function lead(detail: IncidentDetail) {
   const { report, card, incident } = detail;
@@ -31,6 +80,7 @@ function lead(detail: IncidentDetail) {
       summary: report.summary,
       cause: report.cause,
       next: report.next_step,
+      problems: report.field_problems ?? [],
     };
   }
   const done = detail.triage?.kind === "report" || detail.triage?.kind === "cached";
@@ -44,6 +94,7 @@ function lead(detail: IncidentDetail) {
     summary: "",
     cause: "",
     next: card.next_step ?? "",
+    problems: [] as string[],
   };
 }
 
@@ -71,6 +122,7 @@ export function WhatsGoingOn({
   });
   const state = mutation.data ?? detail.triage ?? undefined;
   const said = lead(detail);
+  const working = investigationState(detail);
   const hasReport = state?.kind === "report" || state?.kind === "cached";
   const label = hasReport ? "Run triage again" : state ? "Retry triage" : "Run triage";
   const again = (variant: "ghost" | "secondary") => (
@@ -80,7 +132,7 @@ export function WhatsGoingOn({
       icon="refresh"
       hint={RETRY_HINT}
       loading={retry.isPending}
-      disabledReason={off?.reason}
+      disabledReason={off?.reason ?? (hasReport ? undefined : working)}
       // With a report in hand, only a fresh run can say anything new.
       onClick={() =>
         retry.mutate(detail.triage?.kind === "report" || detail.triage?.kind === "cached")
@@ -102,7 +154,12 @@ export function WhatsGoingOn({
       </Card>
     );
   }
-  if (!said && (state?.kind === "skipped" || state?.kind === "failed")) {
+  // The open investigation is the news, not an earlier failure, nor a skip once it asks.
+  const asking = openStatus(detail) === "waiting_user";
+  const stale =
+    (state?.kind === "failed" ? working !== undefined : state?.kind === "skipped" && asking) &&
+    !retry.isPending;
+  if (!said && !stale && (state?.kind === "skipped" || state?.kind === "failed")) {
     return (
       <Stack gap={2}>
         <InlineMessage
@@ -121,7 +178,14 @@ export function WhatsGoingOn({
       <Card label="What's going on">
         <Cluster justify="between">
           <Text muted>
-            {off ? (
+            {working ? (
+              <>
+                {working}
+                {stale && state?.reason && openStatus(detail) === "waiting_timer"
+                  ? ` The attempt before failed: ${sentence(state.reason)}`
+                  : ""}
+              </>
+            ) : off ? (
               <>
                 Triage has not run, and it cannot: {off.line.replace(/\.$/, "").toLowerCase()}.{" "}
                 <Link to={MODEL_SETTINGS}>Open model settings</Link>
@@ -130,7 +194,7 @@ export function WhatsGoingOn({
               "Triage has not run for this incident."
             )}
           </Text>
-          {again("secondary")}
+          {!asking && again("secondary")}
         </Cluster>
         {failure}
       </Card>
@@ -155,17 +219,22 @@ export function WhatsGoingOn({
           <Stack gap={3}>
             {retry.isPending && <Progress label="Triage is reading the logs…" />}
             {said.summary && <Text block>{said.summary}</Text>}
-            {said.cause && (
-              <Text block>
-                <Text muted>Cause: </Text>
-                {said.cause}
-              </Text>
-            )}
-            {said.next && (
-              <div className={styles.nextStep}>
-                <strong>Next step:</strong> {said.next}
-              </div>
-            )}
+            {said.cause &&
+              !sameText(said.cause, said.summary) &&
+              !said.problems.includes("cause repeats summary") && (
+                <Text block>
+                  <Text muted>Cause: </Text>
+                  {said.cause}
+                </Text>
+              )}
+            {said.next &&
+              !sameText(said.next, said.cause) &&
+              !sameText(said.next, said.summary) &&
+              !said.problems.includes("next_step repeats the problem") && (
+                <div className={styles.nextStep}>
+                  <strong>Next step:</strong> {said.next}
+                </div>
+              )}
             {state?.kind === "cached" && (
               <Text muted size="sm" block>
                 Triage reused the report of an earlier incident with the same evidence.

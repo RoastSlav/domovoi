@@ -48,6 +48,8 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         web_url: None,
         tokens,
         steps,
+        uncovered: None,
+        report_at: None,
     }
 }
 
@@ -441,4 +443,148 @@ fn unknown_risk_is_shown_as_destructive_on_the_card() {
     let step = waiting_step(1, None, &[], "2026-10-31T09:01:00Z");
     let card = card_of(&step_links(vec![step], true));
     assert_eq!(card.plans[0].risk, Risk::Destructive);
+}
+
+#[test]
+fn an_acked_or_muted_card_says_so_and_drops_the_buttons_that_would_be_refused() {
+    use domovoi_core::{IncidentEvent, IncidentPolicy, UserId, apply};
+
+    let at = ts("2026-10-31T09:00:00Z");
+    let mut incident = open(Severity::Warning, at);
+    let plain = |incident: &domovoi_core::Incident| {
+        build_card(incident, None, &host(), &CardLinks::default(), None)
+    };
+
+    apply(
+        &mut incident,
+        IncidentEvent::Ack { by: UserId::new() },
+        &IncidentPolicy::default(),
+        at,
+    )
+    .unwrap();
+    let acked = plain(&incident);
+    assert_eq!(acked.status.as_deref(), Some("Acknowledged"));
+    assert_eq!(acked.buttons, [CardButton::Mute1h, CardButton::Details]);
+
+    let until = ts("2026-10-31T23:35:00Z");
+    apply(
+        &mut incident,
+        IncidentEvent::Mute { until },
+        &IncidentPolicy::default(),
+        at,
+    )
+    .unwrap();
+    let muted = plain(&incident);
+    assert_eq!(muted.status.as_deref(), Some("Muted until 23:35 UTC"));
+    assert_eq!(muted.buttons, [CardButton::Unmute, CardButton::Details]);
+}
+
+#[test]
+fn a_report_older_than_the_refreshed_signal_says_when_it_was_written() {
+    let wrote = ts("2026-10-31T09:00:00Z");
+    let incident = open(Severity::Warning, wrote);
+    let report = report(Verdict::Monitor);
+    let links = CardLinks {
+        report_at: Some(wrote),
+        ..CardLinks::default()
+    };
+    let now = signal(
+        "disk.free",
+        Some("/"),
+        Severity::Warning,
+        ts("2026-10-31T09:05:01Z"),
+    );
+    let card = build_card(&incident, Some(&report), &host(), &links, Some(&now));
+    assert!(
+        card.headline
+            .starts_with("As of 09:00 UTC, superseded (since updated): "),
+        "{}",
+        card.headline
+    );
+    assert!(
+        card.next_step
+            .as_deref()
+            .is_some_and(|next| next.starts_with("As of 09:00 UTC, superseded (since updated): ")),
+        "the next step is dated like the headline: {:?}",
+        card.next_step
+    );
+    let fresh = signal(
+        "disk.free",
+        Some("/"),
+        Severity::Warning,
+        ts("2026-10-31T09:01:00Z"),
+    );
+    let card = build_card(&incident, Some(&report), &host(), &links, Some(&fresh));
+    assert!(!card.headline.starts_with("As of"), "{}", card.headline);
+    assert!(
+        card.next_step
+            .as_deref()
+            .is_some_and(|next| !next.starts_with("As of")),
+        "{:?}",
+        card.next_step
+    );
+}
+
+#[test]
+fn a_resolved_incident_dates_the_report_it_quotes() {
+    let wrote = ts("2026-10-31T09:00:00Z");
+    let mut incident = open(Severity::Warning, wrote);
+    resolve(&mut incident, ts("2026-10-31T09:30:00Z"));
+    let report = report(Verdict::Monitor);
+    let links = CardLinks {
+        report_at: Some(wrote),
+        ..CardLinks::default()
+    };
+    let card = build_card(&incident, Some(&report), &host(), &links, None);
+    assert!(
+        card.headline
+            .starts_with("As of 09:00 UTC, superseded (now resolved): "),
+        "{}",
+        card.headline
+    );
+    // What the chat message says: the model's words stay, dated, and the fields beside them
+    // are the refreshed ones.
+    insta::assert_snapshot!(
+        "resolved_card_with_an_older_report_markdown",
+        render::card(&card)
+    );
+}
+
+#[test]
+fn a_card_shows_each_report_section_once() {
+    let mut report = report(Verdict::Monitor);
+    report.summary =
+        "Expected: the daemon exits at start because no SMART-capable disk is attached.".to_owned();
+    report.cause = "No SMART-capable disk is attached to the daemon, so it exits at start. This is expected on a Raspberry Pi.".to_owned();
+    report.details = "The daemon exits at start because no SMART-capable disk is attached, which is expected on a Raspberry Pi.".to_owned();
+    report.next_step = "Nothing to do on a Raspberry Pi without SMART-capable drives.".to_owned();
+    let incident = open(Severity::Warning, ts("2026-10-31T09:00:00Z"));
+    let card = build_card(
+        &incident,
+        Some(&report),
+        &host(),
+        &CardLinks::default(),
+        None,
+    );
+    let details = card.details.expect("the first section is kept");
+    assert_eq!(details, report.summary, "repeats are left out: {details}");
+    assert_eq!(details.matches("SMART-capable").count(), 1, "{details}");
+}
+
+#[test]
+fn a_card_keeps_sections_that_each_add_something() {
+    let mut report = report(Verdict::Monitor);
+    report.details = "Checked the restart count and the exit code; both match a failed schema migration on the new image, and the previous image still starts.".to_owned();
+    let incident = open(Severity::Warning, ts("2026-10-31T09:00:00Z"));
+    let card = build_card(
+        &incident,
+        Some(&report),
+        &host(),
+        &CardLinks::default(),
+        None,
+    );
+    let details = card.details.expect("details");
+    assert!(details.contains(&report.summary), "{details}");
+    assert!(details.contains(&report.cause), "{details}");
+    assert!(details.contains("restart count"), "{details}");
 }

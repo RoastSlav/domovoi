@@ -27,6 +27,17 @@ pub struct HeldItem {
     pub held_at: Timestamp,
     /// Whether the incident resolved while held.
     pub resolved: bool,
+    /// For a finding of a host's first minutes: when it goes out, in one message with the
+    /// host's other findings. `None` for an alert held for quiet hours.
+    #[serde(default)]
+    pub release_at: Option<Timestamp>,
+    /// The host's name, which groups the findings of one summary.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// Whether the finding was confirmed after the host's first minutes were over and joined
+    /// the summary late, so the summary says it was found later.
+    #[serde(default)]
+    pub late: bool,
 }
 
 /// Per-incident notification state, kept between events.
@@ -50,6 +61,10 @@ pub struct NotifyState {
     /// The alert waiting for quiet hours to end, if any.
     #[serde(default)]
     pub held: Option<HeldItem>,
+    /// Whether the incident was reported only inside a host's join summary, so it has no
+    /// card; later changes do not post one unless it becomes critical.
+    #[serde(default)]
+    pub summarized: bool,
 }
 
 impl NotifyState {

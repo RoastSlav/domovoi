@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use domovoi_core::helper::read::{DeviceRef, KernelLogOutput, ListenerWire, SmartReportOutput};
+use domovoi_core::helper::read::{
+    DeviceRef, DiskRoot, DiskUsageOutput, KernelLogOutput, ListenerWire, SmartReportOutput,
+};
 use domovoi_core::helper::{HelperGroup, UnavailableReason};
 use domovoi_core::ports::{Clock, PrivilegedError, PrivilegedReads};
 
@@ -72,5 +74,10 @@ impl PrivilegedReads for HelperPrivilegedReads {
     async fn net_listeners(&self) -> Result<Vec<ListenerWire>, PrivilegedError> {
         let listeners = self.client.net_listeners(&*self.clock).await;
         listeners.map_err(|e| privileged_error(HelperGroup::NetRead, e))
+    }
+
+    async fn disk_usage(&self, root: DiskRoot) -> Result<DiskUsageOutput, PrivilegedError> {
+        let usage = self.client.disk_usage(&*self.clock, root).await;
+        usage.map_err(|e| privileged_error(HelperGroup::DiskRead, e))
     }
 }

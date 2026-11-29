@@ -5,6 +5,7 @@ use domovoi_core::context::{ContextQuery, ContextScope, ContextSelector, ItemSta
 use jiff::Timestamp;
 
 use super::dispatch::State;
+use super::ledger::REPEAT_LIMIT;
 use super::{Ctx, EvidenceRecord};
 use crate::context::EvidenceSource;
 use crate::triage::tools::{
@@ -16,6 +17,10 @@ const SUMMARY_CHARS: usize = 280;
 
 /// Longest output of a recorded read, in bytes.
 const OUTPUT_BYTES: usize = 16 * 1024;
+
+/// What the model reads when it repeats a read it already made.
+const ALREADY_READ: &str =
+    "already read; it failed and the result was the same, use it or ask something else";
 
 /// What a read refused for a spent tool-call budget is recorded with.
 pub(super) const CALLS_SPENT: &str = "the tool-call budget is spent";
@@ -48,6 +53,19 @@ pub(super) async fn request(
     if state.evidence_left == Some(0) {
         records.push(refused(call, EVIDENCE_SPENT));
         return finish(deps, &format!("error: {EVIDENCE_SPENT}; call finish"), true);
+    }
+    // A read that failed is not run again with the same arguments: the model is told to use
+    // what it has, and after a few repeats it is told to answer, as when the tool-call
+    // budget is spent.
+    let key = serde_json::to_string(&call).unwrap_or_default();
+    if let Some(repeat) = state.repeats.repeat(&key) {
+        if repeat >= REPEAT_LIMIT {
+            state.told = true;
+        }
+        return ToolResult {
+            content: ALREADY_READ.to_owned(),
+            is_error: false,
+        };
     }
     let query = ContextQuery {
         scope: context_scope(ctx.scope),
@@ -107,6 +125,9 @@ pub(super) async fn request(
         && let Some(left) = state.evidence_left.as_mut()
     {
         *left = left.saturating_sub(1);
+    }
+    if result.is_error {
+        state.repeats.failed(key);
     }
     records.push(EvidenceRecord {
         call,

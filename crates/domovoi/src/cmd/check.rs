@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use clap::{Subcommand, ValueEnum};
 use domovoi_agent::dry_run::{self, CheckRun};
-use domovoi_config::{AgentConfig, ConfigIssue, SystemEnv};
+use domovoi_config::agent::AgentSection;
+use domovoi_config::{AgentConfig, ConfigIssue, EnvSource, SystemEnv};
 use domovoi_core::CheckKey;
 use domovoi_runner::{SandboxExecutor, SkillCatalog};
 
@@ -26,8 +27,9 @@ pub enum CheckCommand {
     },
     /// Load a skills folder; print the valid skills and every issue.
     Skills {
-        /// The folder of skills, one sub-folder per skill.
-        dir: PathBuf,
+        /// The folder of skills, one sub-folder per skill. Default: `skills_dir` of
+        /// `/etc/domovoi/agent.toml` when it can be read, else `/etc/domovoi/skills`.
+        dir: Option<PathBuf>,
     },
     /// Run every enabled check once on this host and print what it saw. Needs no hub.
     Run {
@@ -50,12 +52,14 @@ pub enum ConfigKind {
     Hub,
     /// `agent.toml`.
     Agent,
+    /// `helper.toml`, parsed and validated by the helper's own parser.
+    Helper,
 }
 
 pub fn run(command: CheckCommand) -> anyhow::Result<ExitCode> {
     match command {
         CheckCommand::Config { file, kind } => config(&file, kind),
-        CheckCommand::Skills { dir } => skills(&dir),
+        CheckCommand::Skills { dir } => skills(&dir.unwrap_or_else(default_skills_dir)),
         CheckCommand::Run { config, only, json } => super::block_on(run_checks(config, only, json)),
     }
 }
@@ -67,11 +71,20 @@ fn guess_kind(file: &Path) -> anyhow::Result<ConfigKind> {
         text.lines()
             .any(|line| line.trim_start().starts_with(&format!("[{table}]")))
     };
+    // A helper file has no table that names it, and may hold `groups` only.
+    let named_helper = file.file_name().is_some_and(|name| name == "helper.toml");
+    let helper_keys = text
+        .lines()
+        .any(|line| line.trim_start().starts_with("groups"))
+        || ["platform", "safety", "smart", "limits", "nft"]
+            .iter()
+            .any(|table| has(table));
     match (has("hub"), has("agent")) {
         (true, false) => Ok(ConfigKind::Hub),
         (false, true) => Ok(ConfigKind::Agent),
+        (false, false) if named_helper || helper_keys => Ok(ConfigKind::Helper),
         _ => anyhow::bail!(
-            "cannot tell whether {} is a hub or an agent configuration; pass --kind",
+            "cannot tell whether {} is a hub, an agent or a helper configuration; pass --kind",
             file.display()
         ),
     }
@@ -82,13 +95,19 @@ fn config(file: &Path, kind: Option<ConfigKind>) -> anyhow::Result<ExitCode> {
         Some(kind) => kind,
         None => guess_kind(file)?,
     };
-    let issues = match kind {
+    let mut issues = match kind {
         ConfigKind::Hub => issues(domovoi_config::load_hub(file, &SystemEnv)),
         ConfigKind::Agent => issues(domovoi_config::load_agent(file, &SystemEnv)),
+        // The same parser the helper's start check runs, so it says what the helper would.
+        ConfigKind::Helper => issues(domovoi_config::load_helper(file)),
     };
+    if kind != ConfigKind::Helper {
+        issues.extend(errors_hidden_by_the_environment(file, kind, &issues));
+    }
     for issue in &issues {
         println!("{issue}");
     }
+    hint_permissions(issues.iter().map(ToString::to_string));
     let errors = issues.iter().filter(|i| i.is_error()).count();
     if errors > 0 {
         println!("{}: {errors} error(s)", file.display());
@@ -98,11 +117,79 @@ fn config(file: &Path, kind: Option<ConfigKind>) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Whether `name` is a setting override such as `DOMOVOI_WEB__BIND`; a variable a secret
+/// names (`DOMOVOI_ALERTS_TOKEN`) has no double underscore.
+fn is_override(name: &str) -> bool {
+    name.starts_with("DOMOVOI_") && name.contains("__")
+}
+
+/// The process environment without its setting overrides.
+struct WithoutOverrides;
+
+impl EnvSource for WithoutOverrides {
+    fn var(&self, name: &str) -> Option<String> {
+        if is_override(name) {
+            None
+        } else {
+            SystemEnv.var(name)
+        }
+    }
+
+    fn vars(&self) -> Vec<(String, String)> {
+        let mut vars = SystemEnv.vars();
+        vars.retain(|(name, _)| !is_override(name));
+        vars
+    }
+}
+
+/// The file's own errors that a `DOMOVOI_*` variable covers up. The container image sets
+/// `DOMOVOI_WEB__BIND`, which replaces the file's `web.bind` before it is checked, so a bad
+/// value there would pass; it is reported here, in the same run, as an error that applies
+/// as soon as the variable is gone.
+fn errors_hidden_by_the_environment(
+    file: &Path,
+    kind: ConfigKind,
+    seen: &[ConfigIssue],
+) -> Vec<ConfigIssue> {
+    let alone = WithoutOverrides;
+    if !SystemEnv.vars().iter().any(|(name, _)| is_override(name)) {
+        return Vec::new();
+    }
+    let from_file = match kind {
+        ConfigKind::Hub => issues(domovoi_config::load_hub(file, &alone)),
+        _ => issues(domovoi_config::load_agent(file, &alone)),
+    };
+    from_file
+        .into_iter()
+        .filter(ConfigIssue::is_error)
+        .filter(|issue| !seen.iter().any(|s| s.path == issue.path && s.is_error()))
+        .map(|issue| {
+            ConfigIssue::error(
+                issue.path,
+                format!(
+                    "{} (in the file; a DOMOVOI_* variable overrides it for now, so it takes effect when the variable is removed)",
+                    issue.message
+                ),
+            )
+        })
+        .collect()
+}
+
 fn issues<T>(result: Result<(T, Vec<ConfigIssue>), Vec<ConfigIssue>>) -> Vec<ConfigIssue> {
     match result {
         Ok((_, warnings)) => warnings,
         Err(issues) => issues,
     }
+}
+
+/// The skills folder of this host: where the agent's own configuration says, else the default.
+fn default_skills_dir() -> PathBuf {
+    let path = std::env::var_os("DOMOVOI_AGENT_CONFIG")
+        .map_or_else(|| PathBuf::from(DEFAULT_AGENT_CONFIG), PathBuf::from);
+    domovoi_config::load_agent(&path, &SystemEnv).map_or_else(
+        |_| AgentSection::default_dirs().skills_dir,
+        |(config, _)| config.agent.skills_dir,
+    )
 }
 
 fn skills(dir: &Path) -> anyhow::Result<ExitCode> {
@@ -125,11 +212,20 @@ fn skills(dir: &Path) -> anyhow::Result<ExitCode> {
         summaries.len(),
         issues.len()
     );
+    hint_permissions(issues.iter().map(ToString::to_string));
     Ok(if issues.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// Says once what to do when any of `messages` reports a refused file.
+fn hint_permissions(messages: impl Iterator<Item = String>) {
+    let mut messages = messages;
+    if let Some(hint) = messages.find_map(|message| super::permission_hint(&message)) {
+        super::warn(hint);
+    }
 }
 
 async fn run_checks(path: PathBuf, only: Option<String>, json: bool) -> anyhow::Result<ExitCode> {

@@ -199,7 +199,15 @@ impl Check for KernelErrors {
     }
 
     fn class(&self) -> SignalClass {
-        SignalClass::Normal
+        SignalClass::Immediate
+    }
+
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
+    fn resolves_itself(&self) -> bool {
+        false
     }
 
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
@@ -210,12 +218,7 @@ impl Check for KernelErrors {
         let spec = ctx
             .commands
             .journal_since_cursor(previous.as_ref(), JournalScope::Kernel)?;
-        let program = spec.program.clone();
-        let output = ctx
-            .exec
-            .run(spec)
-            .await
-            .map_err(|source| CheckError::Process { program, source })?;
+        let output = crate::journal::read(ctx, spec).await?;
         let (tallies, cursor) = scan(&output.stdout);
         match cursor {
             Some(cursor) => ctx.state.set(CURSOR_STATE, cursor.as_str()),

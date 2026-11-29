@@ -134,7 +134,7 @@ See [Control room, attention and search](../guide/control-room.md) for how the p
 
 `GET /api/v1/hosts/{name}/capabilities` returns the host's capability inventory: one row per contract the hub knows, with its state (`available`, `not_installed`, `disabled_by_hub`, `not_allowed_on_host`, `unavailable`, `host_unknown`, `host_absent` or `host_incompatible`), the reason code of a refusal (`agent_in_container` when a capability needs the helper or skill runner and the agent runs in a container), how much of the host's implementation list was read (`complete`, `partial` or `stale`), the effect class, the target kind, the execution path, and whether the agent runs as root or reported an isolated skill runner. `unknown_contracts` lists ids the agent reported that no contract describes. The endpoint is read-only: it enables, disables and approves nothing.
 
-`GET /api/v1/hosts/{name}/ceiling` returns what the host's agent reported as its unattended limits: `reporting` is `reported`, `not_reported` or `unreadable`, and only a reported answer carries `unattended_enabled`, `hash` and `entries` (per capability: targets, `max_per_hour`, `max_active`, `max_ttl_secs`, argument bounds), sorted by contract. `connected` says whether the host has a live agent. The endpoint is read-only: the host owns these limits and the hub cannot change them.
+`GET /api/v1/hosts/{name}/ceiling` returns what the host's agent reported as its unattended limits: `reporting` is `reported`, `not_reported` or `unreadable`, and only a reported answer carries `unattended_enabled`, `hash` and `entries` (per capability: targets, `max_per_hour`, `max_active`, `max_ttl_secs`, argument bounds, and `helper`: whether the host's helper would serve it, `offered`, `not_offered` with the reason and what to change in `/etc/domovoi/helper.toml`, or `not_applicable`), sorted by contract. A capability can be inside the agent's ceiling and still not be offered by the helper; the Limits tab shows both. `connected` says whether the host has a live agent. The endpoint is read-only: the host owns these limits and the hub cannot change them.
 
 `GET /api/v1/hosts/{name}/helper` returns what the hub knows about a host's helper: its key, the owner's pin and the verified attestation. `POST /api/v1/hosts/{name}/helper/recheck` asks the helper again. `PUT` and `DELETE` on `/api/v1/hosts/{name}/helper/key` pin and unpin its key and need the account password again. See [Helper trust](hub.md#helper-trust).
 
@@ -183,7 +183,9 @@ A message is `{"id", "ordinal", "role", "status", "turn", "text", "failure", "fa
 
 The settings answer also includes a `retention` block: the nine periods, each with `days`, `default_days`, `applies` (`now` or `later`) and `applies_once`, plus `backups_keep` and `backups_keep_pre_migrate`.
 
-`PATCH /api/v1/settings` saves a change and restarts the hub with it:
+`PATCH /api/v1/settings` saves a change and restarts the hub with it. A triage that is running when the hub restarts is stopped, and the hub starts it again after the restart (it waits a few seconds first so agents can reconnect). The settings page says so beside the Save button.
+
+The body:
 
 ```json
 {
@@ -197,12 +199,12 @@ The settings answer also includes a `retention` block: the nine periods, each wi
 - A secret takes `{ "keep": true }`, `{ "set": "…" }` or `{ "clear": true }`. No response ever contains a secret.
 - The password is needed when the change touches `discord.allowed_user_ids`, `web.trusted_proxies`, `webhooks` or any secret. Wrong passwords count against the login limit.
 - Answers:
-  - `200 { revision, applied }`.
+  - `200 { revision, applied, note? }`; `note` is present when the hub is restarting with the change, and says the restart reports its result under `last_apply` and in Advisories.
   - `400` with error `invalid` and an `issues` list of `{ path, message, severity }`.
   - `403` when the password is missing or wrong.
   - `409` for a stale revision, or a field set in `hub.toml` or the environment.
 
-`POST /api/v1/settings/test/{discord,llm,heartbeat}` takes `{ changes }` in the same shape and tries the connection with those candidate values without saving them. A Discord test whose changes list no `discord.allowed_user_ids` is tried with a placeholder approver, so Test in the first run works before you choose approvers. A secret left as `{ "keep": true }` uses the stored one. Each session may run 10 tests a minute, and each test times out after 15 seconds.
+`POST /api/v1/settings/test/{discord,llm,heartbeat}` takes `{ changes }` in the same shape and tries the connection with those candidate values without saving them. A Discord test whose changes list no `discord.allowed_user_ids` is tried with a placeholder approver, so Test in the first run works before you choose approvers. A secret left as `{ "keep": true }` uses the stored one. A test whose candidate sets a new secret (a heartbeat URL, a bot token, an API key) or a new `llm.*.cli` command needs `"password"` in the body, as saving it does: the test would otherwise send that secret to an address the caller picks, or run the program. Without it the answer is 403 `enter your password to make this change`, and nothing is requested. A candidate with no new secret or command (or `{ "keep": true }`) needs no password. Each session may run 10 tests a minute, and each test times out after 15 seconds.
 
 `GET` and `PUT /api/v1/hosts/{name}/checks` read and replace a host's check overrides. Each override has `enabled`, `interval_seconds` and `thresholds`. A saved change goes to the connected agent at once, or when it reconnects.
 
@@ -340,7 +342,7 @@ Incident lists, an incident and the overview each return `as_of_seq`, the journa
 ## Health and metrics
 
 - `GET /healthz` answers `ok` and needs no login: the process is serving requests.
-- `GET /readyz` answers whether the hub can do its job: the store takes a write, every migration is applied, and the incident manager is running. It needs no login, and reveals nothing but check names.
+- `GET /readyz` answers whether the hub can do its job: the store takes a write, every migration is applied, and the incident manager is running. It needs no login, and reveals nothing but check names and fixed sentences.
 
   ```json
   {"ready": true, "failing": []}
@@ -349,12 +351,16 @@ Incident lists, an incident and the overview each return `as_of_seq`, the journa
   When something is wrong it answers `503` and names only the checks that failed, in a fixed order: `store_writable`, `migrations`, `incident_manager`. Every check runs even after an earlier one fails.
 
   ```json
-  {"ready": false, "failing": ["store_writable", "incident_manager"]}
+  {"ready": false, "failing": ["store_writable"], "reasons": {"store_writable": "the hub cannot write to its database (the disk is full or read-only)"}}
   ```
+
+  `reasons` holds one fixed sentence per failing check and is left out when the hub is ready. When a hub that was not ready becomes ready again, the log gets one INFO line, `readiness: the hub is ready again`.
+
+  `store_writable` is a real write: the hub commits one page to its database, so a full disk or a read-only data directory fails it. The 503 answer also carries the same sentences in an `X-Domovoi-Not-Ready` header. The sentence never repeats the error's own text. While the database cannot be written, every change answers `503` with the code `store_unwritable` and a message saying the disk is probably full and what to do (a login with the right password included: it is not counted as a failed login), and the log has one ERROR line a minute with the cause and the remedy.
 
   Use `/readyz` to gate traffic and `/healthz` to decide whether to restart the process. Details of a failure go to the hub's log, never to the response.
 - `GET /metrics` serves Prometheus text to a logged-in session, or to a request carrying `Authorization: Bearer <token>` when `[metrics] token` is set. Without either it answers `401` with no metrics text. See the [CLI reference](cli.md#metrics) for a scrape configuration.
-- Bodies are limited to 1 MiB, except the package import, which allows `[packages] max_artifact_bytes` plus 64 KiB (at most 256 MiB plus 64 KiB). Requests other than the event stream time out after 120 seconds, with `408`. Two kinds get 15 minutes: the package import, and an incident's `ask` and `triage`, which run a full model conversation inside the response.
+- Bodies are limited to 1 MiB, except the package import, which allows `[packages] max_artifact_bytes` plus 64 KiB (at most 256 MiB plus 64 KiB). Requests other than the event stream time out after 120 seconds, with `408`. Two kinds get 15 minutes: the package import, and an incident's `ask` and `triage`, which run a full model conversation inside the response. The web port also closes a connection that has not sent a complete request header within 10 seconds (a connection waiting for its next request on keep-alive counts the same), and allows at most 512 open connections, 128 from one address; past that it closes new ones at once and logs a warning. These limits are fixed, not settings: they keep idle sockets from using up the hub's file descriptors.
 - Every response carries a strict `Content-Security-Policy` and the other security headers. The policy allows scripts from the hub itself plus the one inline theme script by its SHA-256 hash, computed from the built page.
 
 ## Route index
@@ -408,7 +414,7 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/api/v1/hosts` | Every host with its agent's presence, sorted by name. |
+| GET | `/api/v1/hosts` | Every host with its agent's presence, sorted by name. `profile_collected_at` says when a host's profile was collected; it is absent while there is none. |
 | GET | `/api/v1/hosts/{name}` | Host `name` with its agent and the latest value of each digest fact from the last day. |
 | GET | `/api/v1/hosts/{name}/capabilities` | The capability inventory of host `name`. |
 | GET | `/api/v1/hosts/{name}/ceiling` | The unattended limits host `name` reported. Read only. |
@@ -420,26 +426,27 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 | GET | `/api/v1/hosts/{name}/logs` | The recent log lines host `name`'s agent keeps, scrubbed again here so the page is safe even if the agent was not. An agent too old to send them is refused with a message telling the person to update it. |
 | GET | `/api/v1/hosts/{name}/profile` | What `host`'s machine looks like while it behaves normally; 404 before the hub has collected one. |
 | POST | `/api/v1/hosts/{name}/profile` | Collects the profile of `host` again now, and answers with it. 409 when its agent is not connected: there is nobody to ask. |
-| POST | `/api/v1/hosts/{name}/revoke` | Revokes the agent of host `name` and disconnects it. |
-| GET | `/api/v1/hosts/{name}/skills` | The skills host `name`'s agent reported. |
-| PUT | `/api/v1/hosts/{name}/skills/{skill}` | Turns one of a host's skills on or off. The switch is saved in the settings table and takes effect immediately: a disabled skill stays on the host, but the hub never runs it and never offers it to triage. |
+| POST | `/api/v1/hosts/{name}/revoke` | Revokes the agent of host `name` and disconnects it. The body must be `{"confirm": "<host name>"}`; any other text is refused with 400. |
+| GET | `/api/v1/hosts/{name}/skills` | The skills host `name`'s agent reported. While it is not connected, the stored package skills it last reported are listed, never as available. |
+| PUT | `/api/v1/hosts/{name}/skills/{skill}` | Turns one of a host's skills on or off. The switch is saved in the settings table and takes effect immediately: a disabled skill stays on the host, but the hub never runs it and never offers it to triage. Turning a skill on answers 409 when the host's agent has no usable skill runner. |
 
 ### Incidents routes
 
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/v1/ack-rules` | Every rule, expired ones included. Rules that never expire come last. |
-| POST | `/api/v1/ack-rules` | Creates a rule. |
+| POST | `/api/v1/ack-rules` | Creates a rule. A check name that no agent reports, no built-in check has and no incident was raised for is refused with 400 and a message that says so. For a `security.*` check or `kernel.errors` the rule must name a `host` and a `target_pattern` that is not a bare `*`, or expire within 30 days (`expires_in_minutes` up to 43200); otherwise 400 with a sentence that says what to add. Such a rule needs `password` in the body (403 `enter your password to make this change` without it, 429 after too many wrong ones). `**` is refused for every check. Each rule in the answers carries `covers_every_host` and `covers_every_target`. |
+| PATCH | `/api/v1/ack-rules/{id}` | Edits a rule: `host`, `target_pattern`, `note`, `predicates`, `expires_at` (a time, or null for never) or `expires_in_minutes`. A field left out stays; null clears `host`, `target_pattern` and `expires_at`. The check cannot change. The same validation as create applies, including the reach limits and the `password` for a security check when `host`, `target_pattern`, `predicates` or the expiry change (a note alone needs none), and the change is audited as `ack_rule.updated`. |
 | DELETE | `/api/v1/ack-rules/{id}` | Deletes a rule. |
 | GET | `/api/v1/incidents` | Incidents, newest first, with optional filters. |
 | GET | `/api/v1/incidents/{id}` | Everything about one incident: report, card, timeline and actions. |
 | POST | `/api/v1/incidents/{id}/ack` | Acknowledges an incident. |
 | POST | `/api/v1/incidents/{id}/ask` | Asks the triage model a follow-up question about an incident. It uses read-only tools and never proposes actions. |
-| POST | `/api/v1/incidents/{id}/dismiss` | Dismisses an incident as a known condition: closes it now with the verdict `EXPECTED`, and when `ignore_for_minutes` is given, creates the rule that keeps the check quiet (0 means always). The rule is stored before the incident closes, so a check firing in the moment between the two is already silenced, and a dismiss that fails afterwards leaves a rule that a human can see and delete on the Known conditions page. The rule matches the incident's host, check and target; `note` is the reason, so a human can read later what it covers. A target with `*` in it cannot be matched exactly by a rule pattern, so dismissing such an incident with a period is refused. |
+| POST | `/api/v1/incidents/{id}/dismiss` | Dismisses an incident as a known condition: closes it now with the verdict `EXPECTED`, and when `ignore_for_minutes` is given, creates the rule that keeps the check quiet (0 means always). The rule is stored before the incident closes, so a check firing in the moment between the two is already silenced, and a dismiss that fails afterwards leaves a rule that a human can see and delete on the Known conditions page. The rule matches the incident's host, check and target; `note` is the reason, so a human can read later what it covers. A target with `*` in it cannot be matched exactly by a rule pattern, so dismissing such an incident with a period is refused. For a security check or `kernel.errors`, a dismissal with a period asks for the admin's password again (`password`), as creating such a rule does: 403 `enter your password to make this change` or `wrong password`, 429 when locked out. A dismissal without a period needs none. |
 | GET | `/api/v1/incidents/{id}/followups` | The questions and answers the model still remembers for an incident, oldest first. Answers recorded before the last clear are not in the list. An id that parses but is not a stored incident gets 404, so a cleared conversation is never read as a mistyped one. |
 | POST | `/api/v1/incidents/{id}/followups/clear` | Forgets the conversation: the next question will not be shown the earlier ones. Works whether triage is on or off, and on a resolved incident too; it writes one timeline line and publishes nothing. |
 | POST | `/api/v1/incidents/{id}/mute` | Mutes an incident for a while. |
-| POST | `/api/v1/incidents/{id}/triage` | Investigates an incident again as an operation, with the same caps, and reports how it went. A report already cached for unchanged evidence is reused unless `fresh` is true. |
+| POST | `/api/v1/incidents/{id}/triage` | Investigates an incident again as an operation, with the same caps, and reports how it went. A report already cached for unchanged evidence is reused unless `fresh` is true; a `security.*` incident is always investigated anew. |
 | POST | `/api/v1/incidents/{id}/unmute` | Lifts a mute. |
 
 ### Knowledge routes
@@ -516,6 +523,7 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/v1/hosts/{name}/packages` | The packages the hub last saw installed on host `name`. |
+| PUT | `/api/v1/hosts/{name}/packages/{package}/skills` | Lets the skills of a package stored on host `name` run, or stops them. Needs the password and the package name typed out; the agent re-checks the files; audited as `package.enabled`, `package.disabled` or `package.enable_refused`. |
 | POST | `/api/v1/hosts/{name}/packages/refresh` | Asks host `name`'s agent which packages it has and replaces what the hub holds with the answer. Needs the agent connected. |
 | GET | `/api/v1/packages` | Every imported package. |
 | POST | `/api/v1/packages/import` | Imports a signed package: the archive and its detached signature file as one multipart form with the fields `archive` and `signature`. The hub checks the signature file, the archive's digest and the signing key, then stores the archive under its digest. It never opens the archive. No password is asked for: importing installs nothing. |

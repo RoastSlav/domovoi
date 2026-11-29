@@ -1,0 +1,4 @@
+UUID=a / ext4 defaults 0 1
+UUID=b /boot/firmware vfat defaults 0 2
+UUID=c /media/usb ext4 defaults 0 2
+UUID=d /data ext4 defaults 0 2

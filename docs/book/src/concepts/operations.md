@@ -40,6 +40,7 @@ tokens = 200000
 - `loop_guard_per_hour` (default `3`) limits how many runs of the same skill on the same host may start in one hour.
 - A budget that runs out pauses the operation. It stays paused until someone raises that limit.
 - A model turn counts against `model_turns` as soon as it is accepted, whether or not it reports its usage.
+- `max_running` bounds the operations that are working, plus any a person paused. An operation that waits for an approval, an answer, an agent or a retry timer holds no slot, so one overnight approval cannot stop other investigations from starting.
 - An operation that is queued because `max_running` is reached keeps the reads and questions it started with. They wait, and run once it has a slot.
 - Every value must be positive, and each duration must be longer than zero.
 
@@ -71,6 +72,7 @@ A Discord button has no room for the whole code, so it carries a short prefix. T
 - **Nothing retries on its own.** A refused or failed step stays that way. To try again, the investigation proposes a new step, and someone approves it.
 - **The loop guard limits repeat runs.** The same skill runs at most `loop_guard_per_hour` times (default 3) per host in any hour. A further approval is blocked, and the operation says so.
 - **An offline agent holds the step.** If the host's agent is not reachable, Domovoi waits for it up to `agent_wait_limit` before refusing the step; an agent this hub rejected as incompatible is refused at once.
+- **Changes are journaled.** The agent records every write or destructive skill in its action journal (accepted, started, finished) before it replies, and the same hourly limits that cap other changes apply to it.
 - **Runs are bounded.** The agent runs the skill directly, with no shell, as the skill's user and within the skill's timeout.
 - **Results are verified.** A skill with a `verify` section is checked again after its delay. A write skill that applies to the incident's check is checked after 30 seconds. The re-check is scheduled in the same commit that records the run, so a hub restart between the run and the re-check does not skip it. A re-check that cannot reach the host is retried with growing delays (30 seconds doubling up to one hour, five attempts in all) and is then recorded as verification failed, with the reason that it could not run.
 
@@ -105,6 +107,7 @@ With `[orchestration] enabled = true` (the default) and `[triage] enabled = true
 - The result is an assessment, a plan and a notification step, and the card.
 - When the model needs something only you know, it can ask you a question. The investigation then waits for your answer, shown on the Operations page, and continues with it; if nobody answers within `question_timeout`, it continues and says that no answer arrived. It asks at most twice, and never while it has a plan staged.
 - Each action the model proposes, and that passes the checks, is an **Execution** step with a plan hash that a person approves on the operation. A proposal that does not pass is listed in the report under "Proposals not offered".
+- When a triage run fails or is skipped (the model is unreachable, a limit is reached), the operation shows **waiting for a timer** and its report says why first, then when it will retry and which attempt that is. After three failed model calls in a row the model counts as unreachable: queued investigations are skipped with "the model has been unreachable since HH:MM" and retried from the time shown (five minutes, doubling up to thirty), instead of each one failing on its own, and one advisory is raised. A run you start by hand always makes one real attempt, and does not retry by itself: it ends **failed** with the cause. An operation also ends **failed**, not succeeded, when the action it led to failed or may not have run.
 - An investigation closes itself when nothing is left to do. It stays open while a proposed step waits for a person, while a retry is pending, and while it is paused.
 - When the hourly limit is reached the run is skipped with a note and tried again once an hour slot frees; a failed run is tried again after an hour, up to three failed runs.
 

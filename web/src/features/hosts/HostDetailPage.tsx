@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useHost } from "../../api/hooks/hosts";
 import { ApiFailure, type HostDetail } from "../../api/types";
 import {
+  Banner,
   EmptyState,
   InlineMessage,
   PageHeader,
@@ -9,10 +10,12 @@ import {
   Skeleton,
   Stack,
   Tabs,
+  Visible,
   type Tab,
 } from "../../components";
 import { ChecksTab } from "./ChecksTab";
 import { useFailingChecks } from "./checkState";
+import { ExpectedTab } from "./ExpectedTab";
 import { HostActions } from "./HostActions";
 import { HostMeta, isHubOnly } from "./HostMeta";
 import { HostOverview } from "./HostOverview";
@@ -21,7 +24,7 @@ import { ProfileTab } from "./ProfileTab";
 import { SshLoginsTab } from "./SshLoginsTab";
 
 /** The tabs a host's page has, by the value `?tab=` holds; the first is the default. */
-const TAB_IDS = ["overview", "profile", "checks", "logs", "ssh"] as const;
+const TAB_IDS = ["overview", "profile", "checks", "logs", "ssh", "expected"] as const;
 
 /** Why the hub's own machine has no checks, and how to give it some. */
 function HubOnlyNote({ name }: { name: string }) {
@@ -49,7 +52,9 @@ function HostTabs({ detail }: { detail: HostDetail }) {
     {
       id: "overview",
       label: "Overview",
-      content: <HostOverview name={name} facts={detail.facts} />,
+      content: (
+        <HostOverview name={name} facts={detail.facts} retired={detail.retired_facts ?? []} />
+      ),
     },
     {
       id: "profile",
@@ -64,6 +69,7 @@ function HostTabs({ detail }: { detail: HostDetail }) {
     },
     { id: "logs", label: "Logs", content: <LogsTab host={name} /> },
     { id: "ssh", label: "SSH logins", content: <SshLoginsTab host={name} /> },
+    { id: "expected", label: "Expected events", content: <ExpectedTab host={name} /> },
   ];
   return (
     <Tabs
@@ -117,6 +123,17 @@ export function HostDetailPage() {
             actions={<HostActions host={detail.host} />}
           />
           {isHubOnly(detail.host) && <HubOnlyNote name={detail.host.name} />}
+          {detail.host.first_scan_waiting > 0 && (
+            <Visible category="P0" id="host.first-scan">
+              <Banner
+                tone="warning"
+                title={`${detail.host.first_scan_waiting} finding${detail.host.first_scan_waiting === 1 ? "" : "s"} waiting for your review`}
+                action={<Link to={`/hosts/${detail.host.name}/review`}>Review what we found</Link>}
+              >
+                The first scan of this host found things that need your decision.
+              </Banner>
+            </Visible>
+          )}
           <HostTabs detail={detail} />
         </Stack>
       )}

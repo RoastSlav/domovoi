@@ -82,6 +82,8 @@ pub enum CardButton {
     Ack,
     /// Mute the incident for one hour.
     Mute1h,
+    /// Lift the mute; shown instead of [`CardButton::Mute1h`] while the incident is muted.
+    Unmute,
     /// Post the full details in the thread.
     Details,
     /// Approve a proposed execution. Only allowlisted users' presses are honoured.
@@ -133,6 +135,10 @@ pub struct Card {
     pub details: Option<String>,
     /// Whether the incident has resolved.
     pub resolved: bool,
+    /// What a person did with it, for the card to show: "Acknowledged" or "Muted until 23:35
+    /// UTC". None while nobody has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 impl Card {
@@ -171,6 +177,7 @@ mod tests {
             plans: Vec::new(),
             details: None,
             resolved: false,
+            status: None,
         };
         assert!(card.validate().is_ok());
         card.bullets.push("d".into());
@@ -205,6 +212,7 @@ mod tests {
             plans: vec![plan(Vec::new()), plan(Vec::new()), plan(Vec::new())],
             details: None,
             resolved: false,
+            status: None,
         };
         assert!(card.validate().is_ok());
         card.plans.push(plan(Vec::new()));

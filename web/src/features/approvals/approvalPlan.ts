@@ -47,6 +47,8 @@ export interface ApprovalPlan {
   confirmRequired: boolean;
   /** What must be typed to approve: the skill's name, exactly as the hub compares it. */
   confirmText: string;
+  /** Whether the person's password is asked again to approve (a unit or container restart). */
+  needsPassword: boolean;
 }
 
 /** `skill.restart_container` becomes `restart_container`; anything else is unchanged. */
@@ -57,6 +59,8 @@ export function skillName(contract: string): string {
 /** The plan of an Execution step. A missing `confirm_required` is treated as required. */
 export function planFromExecution(execution: Execution, host?: string): ApprovalPlan {
   const skill = skillName(execution.contract);
+  const restart = RESTARTS.includes(execution.contract);
+  const target = execution.args.container ?? execution.args.unit;
   return {
     id: execution.step,
     skill,
@@ -77,7 +81,11 @@ export function planFromExecution(execution: Execution, host?: string): Approval
     authorizedBy: authorizationText(execution.authorization),
     approvedAt: execution.approved_at ?? null,
     reason: execution.reason ?? null,
-    confirmRequired: (execution.confirm_required as boolean | undefined) ?? true,
-    confirmText: skill,
+    confirmRequired: restart || ((execution.confirm_required as boolean | undefined) ?? true),
+    confirmText: restart ? (target ?? skill) : skill,
+    needsPassword: restart,
   };
 }
+
+/** A unit or container restart: approved with the password and the target's name typed out. */
+const RESTARTS = ["unit.restart", "container.restart"];

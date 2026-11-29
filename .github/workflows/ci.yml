@@ -368,7 +368,7 @@ jobs:
       - run: npm test -- --shard=${{ matrix.shard }}/3
 
   # The one place the UI is built: the browser smoke test and the embedded-UI job both take this
-  # artifact. The build runs the type check and the bundle size budget.
+  # artifact. The build runs the type check.
   web-build:
     name: Build web UI
     needs: changes

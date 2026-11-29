@@ -122,6 +122,149 @@ impl TriageReport {
     }
 }
 
+/// Words too common to show that two fields say the same thing.
+const FILLER: &str = "the and this that with without because for are was were has have its not     but from into than then there which when while will would can could does did been being";
+
+/// The words of `text` that carry meaning: lowercase, longer than two characters, no filler.
+fn words(text: &str) -> std::collections::BTreeSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 2)
+        .map(str::to_lowercase)
+        .filter(|w| !FILLER.split_whitespace().any(|f| f == w))
+        .collect()
+}
+
+/// Share of words two texts have in common, from 0.0 to 1.0 (Jaccard on lowercase words).
+fn overlap(a: &str, b: &str) -> f64 {
+    let (a, b) = (words(a), words(b));
+    let union = a.union(&b).count();
+    if union == 0 {
+        return 0.0;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = a.intersection(&b).count() as f64 / union as f64;
+    ratio
+}
+
+/// Fewest meaningful words a field needs before [`restates`] judges it by how much of it
+/// another field already holds.
+const MIN_WORDS_TO_RESTATE: usize = 6;
+
+/// Share of the shorter text's words that the longer one also uses, from 0.0 to 1.0; 0.0 when
+/// the shorter has fewer than [`MIN_WORDS_TO_RESTATE`] words, since a short sentence naming
+/// the same unit as the cause is not a repeat.
+fn contained(a: &str, b: &str) -> f64 {
+    let (a, b) = (words(a), words(b));
+    let shorter = a.len().min(b.len());
+    if shorter < MIN_WORDS_TO_RESTATE {
+        return 0.0;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = a.intersection(&b).count() as f64 / shorter as f64;
+    ratio
+}
+
+/// Whether almost every meaningful word of `details` already appears in `others`, so the
+/// field adds nothing. Short details are never judged.
+fn adds_nothing(details: &str, others: &[&str]) -> bool {
+    let own = words(details);
+    if own.len() < MIN_WORDS_TO_RESTATE {
+        return false;
+    }
+    let known: std::collections::BTreeSet<String> =
+        others.iter().flat_map(|text| words(text)).collect();
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = own.intersection(&known).count() as f64 / own.len() as f64;
+    ratio >= 0.8
+}
+
+/// Whether `a` says again what `b` said: most of their words are shared, or most of the
+/// shorter one's words are in the other (a paraphrase that drops a few words).
+fn restates(a: &str, b: &str) -> bool {
+    overlap(a, b) >= 0.7 || contained(a, b) >= 0.6
+}
+
+impl TriageReport {
+    /// Names of fields that say what an earlier field already said, or that break the field's
+    /// job (a shell command in `next_step`). A soft check: the report is still kept, the
+    /// caller shows the repeated field once.
+    #[must_use]
+    pub fn field_problems(&self) -> Vec<&'static str> {
+        let mut found = Vec::new();
+        if restates(&self.cause, &self.summary) {
+            found.push("cause repeats summary");
+        }
+        if restates(&self.next_step, &self.summary) || restates(&self.next_step, &self.cause) {
+            found.push("next_step repeats the problem");
+        }
+        if adds_nothing(
+            &self.details,
+            &[&self.summary, &self.cause, &self.next_step],
+        ) {
+            found.push("details repeats the problem");
+        }
+        if self.evidence.is_empty()
+            && [&self.summary, &self.cause]
+                .iter()
+                .any(|text| text.to_lowercase().contains("evidence"))
+        {
+            found.push("cites evidence but lists none");
+        }
+        if has_shell_command(&self.next_step) {
+            found.push("next_step is a shell command");
+        }
+        found
+    }
+}
+
+impl TriageReport {
+    /// The prose sections worth showing under the headline (summary, cause, details), each
+    /// once: a section that restates an earlier one, or the next step, is left out, so a
+    /// card or detail view never prints the same facts twice. Empty sections are left out.
+    #[must_use]
+    pub fn distinct_sections(&self) -> Vec<&str> {
+        let next = self.next_step.trim();
+        let mut kept: Vec<&str> = Vec::new();
+        for text in [&self.summary, &self.cause, &self.details] {
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            let repeats = kept.iter().any(|earlier| restates(text, earlier))
+                || adds_nothing(text, &kept)
+                || (!next.is_empty() && !kept.is_empty() && restates(text, next));
+            if !repeats {
+                kept.push(text);
+            }
+        }
+        kept
+    }
+}
+
+/// Programs whose next word, when it is one of [`COMMAND_VERBS`], makes a sentence a command.
+const COMMAND_PROGRAMS: &str = "apt apt-get dnf pacman systemctl docker";
+const COMMAND_VERBS: &str =
+    "install remove purge restart start stop enable disable run rm upgrade update -S -Syu";
+
+/// Whether `text` holds a shell command: a line that starts with `$` or `sudo `, a backtick, or
+/// a package or service program followed by a verb ("apt install nginx then systemctl restart").
+fn has_shell_command(text: &str) -> bool {
+    if text.contains('`')
+        || text.lines().any(|line| {
+            line.trim_start().starts_with("sudo ") || line.trim_start().starts_with('$')
+        })
+    {
+        return true;
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.windows(2).any(|pair| {
+        let program = pair[0].trim_matches(|c: char| !c.is_alphanumeric() && c != '-');
+        let verb = pair[1].trim_matches([',', '.']);
+        COMMAND_PROGRAMS.split_whitespace().any(|p| p == program)
+            && COMMAND_VERBS.split_whitespace().any(|v| v == verb)
+    })
+}
+
 /// Limits for one triage run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TriageBudget {

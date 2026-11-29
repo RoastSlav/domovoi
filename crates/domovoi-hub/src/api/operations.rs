@@ -242,6 +242,11 @@ pub(super) async fn step(
     let is_block = snapshot
         .execution_of(step)
         .is_some_and(|stored| stored.value.contract.as_str() == "firewall.block_source");
+    // A turn an older build stored may still call a security event expected.
+    if let Some(subject) = snapshot.operation.pinned.first() {
+        let title = snapshot.operation.goal.trim_start_matches("Investigate: ");
+        dto.show_security(&subject.check, title);
+    }
     if is_block {
         let view = state
             .services()
@@ -327,6 +332,34 @@ pub(super) async fn approve_step(
             )
             .await
             .map_err(super::containment::containment_error)?;
+        let refreshed = snapshot(&state, id).await?;
+        return Ok(Json(execution(&state, &refreshed, step)?));
+    }
+    let is_restart = loaded.execution_of(step).is_some_and(|stored| {
+        matches!(
+            stored.value.contract.as_str(),
+            "unit.restart" | "container.restart"
+        )
+    });
+    if is_restart {
+        // A restart is approved with the password and the target's name typed out, web only.
+        let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+        state
+            .services()
+            .operations
+            .approve_restart(
+                &auth.caller(),
+                id,
+                step,
+                PlanBinding::Full(plan_hash),
+                req.confirm_text.as_deref(),
+                StepUp {
+                    ip,
+                    password: req.password.as_deref(),
+                },
+            )
+            .await
+            .map_err(command_error)?;
         let refreshed = snapshot(&state, id).await?;
         return Ok(Json(execution(&state, &refreshed, step)?));
     }

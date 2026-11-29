@@ -1,0 +1,2 @@
+1 0 8:1 / / rw - ext4 /dev/sda1 rw
+2 1 8:1 /var/lib/domovoi-packages /var/lib/domovoi-packages ro - ext4 /dev/sda1 rw

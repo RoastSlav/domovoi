@@ -90,13 +90,42 @@ pub enum UnavailableReason {
     /// A container-targeted contract on a host whose agent reports no usable container
     /// runtime.
     ContainerRuntimeUnavailable,
-    /// `container.restart`: Docker write access needs its own helper decision and has no
-    /// dispatch path, for either authorization kind.
-    DockerWriteUnsupported,
+    /// `disk.smart_report` on a host where neither the helper's SMART read nor `smartctl`
+    /// for the agent is there.
+    SmartctlMissing,
+    /// `container.restart`: the helper does not offer `docker.write`: the group is not in
+    /// `helper.toml` (the installer writes it only where Docker is present), or the platform
+    /// gate refuses writes.
+    HelperDockerGroupMissing,
     /// The agent runs inside a container, so it cannot reach the host's helper or skill
     /// runner. The true cause of a refusal that would otherwise read as a missing helper
     /// or runner.
     AgentInContainer,
+    /// A skill that changes the host on an agent that does not run as root: the skill
+    /// runner's account cannot change the host.
+    WriteSkillNeedsRoot,
+    /// A skill declares it needs the service manager, which the skill runner sandbox hides.
+    SkillNeedsServices,
+    /// A skill declares it needs other accounts' processes, hidden from the skill runner.
+    SkillNeedsProcesses,
+    /// A skill declares it needs the system journal, hidden from the skill runner.
+    SkillNeedsJournal,
+    /// A skill declares it needs disks or the kernel log, hidden from the skill runner.
+    SkillNeedsHardware,
+    /// A skill declares it needs directories the skill runner sandbox hides.
+    SkillNeedsFiles,
+    /// The agent would read the journal in the skill's place, but its account cannot.
+    AgentJournalUnreadable,
+    /// The helper is running but offers no `systemd.write` group, so it cannot restart a unit
+    /// or run `unit.identity`.
+    HelperSystemdGroupMissing,
+    /// The helper is running but offers no complete `nft` group, so it cannot contain a source.
+    HelperNftGroupMissing,
+    /// The firewall self-test has not passed yet: it runs once in the background after the agent
+    /// starts, and only the helper's firewall actions wait for it.
+    FirewallSelftestPending,
+    /// The firewall self-test found a leak or could not settle, so firewall blocks stay off.
+    FirewallSelftestFailed,
 }
 
 impl Availability {
@@ -211,8 +240,20 @@ impl UnavailableReason {
             Self::CatalogueStale => "catalogue_stale",
             Self::CatalogueInconsistent => "catalogue_inconsistent",
             Self::ContainerRuntimeUnavailable => "container_runtime_unavailable",
-            Self::DockerWriteUnsupported => "docker_write_unsupported",
+            Self::SmartctlMissing => "smartctl_missing",
+            Self::HelperDockerGroupMissing => "helper_docker_group_missing",
             Self::AgentInContainer => "agent_in_container",
+            Self::WriteSkillNeedsRoot => "write_skill_needs_root",
+            Self::SkillNeedsServices => "skill_needs_services",
+            Self::SkillNeedsProcesses => "skill_needs_processes",
+            Self::SkillNeedsJournal => "skill_needs_journal",
+            Self::SkillNeedsHardware => "skill_needs_hardware",
+            Self::SkillNeedsFiles => "skill_needs_files",
+            Self::AgentJournalUnreadable => "agent_journal_unreadable",
+            Self::HelperSystemdGroupMissing => "helper_systemd_group_missing",
+            Self::HelperNftGroupMissing => "helper_nft_group_missing",
+            Self::FirewallSelftestPending => "firewall_selftest_pending",
+            Self::FirewallSelftestFailed => "firewall_selftest_failed",
         }
     }
 
@@ -224,19 +265,96 @@ impl UnavailableReason {
             Self::SkillRunnerUnsupported => "the skill runner on this host cannot be used",
             Self::SkillRunnerError => "the skill runner on this host reported an error",
             Self::HelperMissing => "this host has no helper for privileged operations",
-            Self::HelperError => "the helper on this host reported an error",
+            Self::HelperError => {
+                "the helper on this host reported an error; the Helper tab shows its reason. If it \
+                 says helper_config_invalid, /etc/domovoi/helper.toml is wrong (for example an \
+                 unknown group name): `sudo domovoi check config /etc/domovoi/helper.toml` names \
+                 the exact key; until it is fixed the helper serves no reads"
+            }
             Self::CatalogueIncomplete => "this host's capability catalogue is not verified",
             Self::CatalogueHashMismatch => {
                 "the catalogue this host serves does not match what it announced"
             }
             Self::CatalogueStale => "the catalogue read for this host is out of date",
             Self::CatalogueInconsistent => "the agent's skill list and its catalogue disagree",
-            Self::ContainerRuntimeUnavailable => "this host has no usable container runtime",
-            Self::DockerWriteUnsupported => {
-                "Docker write access needs its own helper decision and is not available"
+            Self::ContainerRuntimeUnavailable => {
+                "Docker is not in use on this host: no container engine answered, the hub's \
+                 Docker setting for this host (Host > Docker) is switched off, or agent.toml \
+                 sets `[docker] enabled = false`"
+            }
+            Self::SmartctlMissing => {
+                "smartctl is not installed on this host (install smartmontools), and the helper                  does not offer SMART reads"
+            }
+            Self::HelperDockerGroupMissing => {
+                "the helper on this host does not offer container restarts. Docker may not be \
+                 installed here, or one of these does not hold: (1) /etc/domovoi/helper.toml \
+                 names `docker.write` in `groups`; (2) the platform has a passed self-test \
+                 record (run `sudo systemctl start domovoi-helper-selftest.service`); (3) on a \
+                 platform not yet release-tested, `allow_write_groups_on_untested = true` is set \
+                 in helper.toml. Restart the helper afterwards"
             }
             Self::AgentInContainer => {
                 "this agent runs in a container and cannot reach the host's helper or skill runner"
+            }
+            Self::WriteSkillNeedsRoot => {
+                "this skill changes the host and would need root. On this host skills run as the \
+                 unprivileged skill account, and the helper runs only its own fixed operations, \
+                 never skill scripts. For a unit restart use `unit.restart` (it needs the \
+                 `systemd.write` group in /etc/domovoi/helper.toml); restarting a container and \
+                 vacuuming the journal have no helper operation, so they cannot be done from here"
+            }
+            Self::SkillNeedsServices => {
+                "the skill declares that it needs the service manager. The skill runner sandbox \
+                 has no system bus, and the skill names no built-in read (`agent_read`) the agent \
+                 could answer in its place"
+            }
+            Self::SkillNeedsProcesses => {
+                "the skill declares that it needs other accounts' processes. The skill runner \
+                 sandbox hides them, and the skill names no built-in read (`agent_read`) the \
+                 agent could answer in its place"
+            }
+            Self::SkillNeedsJournal => {
+                "the skill declares that it needs the system journal. The skill runner account \
+                 cannot read it, and the skill names no built-in read (`agent_read`) the agent \
+                 could answer in its place"
+            }
+            Self::SkillNeedsHardware => {
+                "the skill declares that it needs disks or the kernel log. The skill runner \
+                 sandbox hides them, and the skill names no built-in read (`agent_read`) the \
+                 agent could answer in its place"
+            }
+            Self::SkillNeedsFiles => {
+                "the skill declares that it needs directories under /home, /root or /var/lib. The \
+                 skill runner sandbox hides them, and the helper on this host does not offer the \
+                 `disk.read` group that reads them for it: add `disk.read` to `groups` in \
+                 /etc/domovoi/helper.toml, then restart the helper and the agent"
+            }
+            Self::AgentJournalUnreadable => {
+                "the agent would read the journal for this skill, but the domovoi-agent account \
+                 cannot read it: run `sudo usermod -aG systemd-journal domovoi-agent`, then \
+                 `sudo systemctl restart domovoi-agent`"
+            }
+            Self::HelperSystemdGroupMissing => {
+                "the helper on this host does not offer unit restarts. All three must hold: \
+                 (1) /etc/domovoi/helper.toml names `systemd.write` in `groups` and lists the \
+                 unit under `[systemd] restart_units`; (2) the platform has a passed self-test \
+                 record (run `sudo systemctl start domovoi-helper-selftest.service` and read \
+                 `journalctl -u domovoi-helper-selftest.service` if it fails); (3) on a platform \
+                 not yet release-tested, `allow_write_groups_on_untested = true` is set in \
+                 helper.toml. Restart the helper afterwards"
+            }
+            Self::HelperNftGroupMissing => {
+                "the helper on this host does not offer containment. All three must hold: (1) \
+                 /etc/domovoi/helper.toml names `nft` in `groups`; (2) the platform has a passed \
+                 self-test record (`sudo systemctl start domovoi-helper-selftest.service`); (3) \
+                 on a platform not yet release-tested, `allow_write_groups_on_untested = true` is \
+                 set. Restart the helper afterwards"
+            }
+            Self::FirewallSelftestPending => {
+                "waiting for the firewall self-test: it proves that replacing a block never lets                  a blocked address through, runs once in the background after the agent starts                  (usually about 2 minutes) and only the firewall actions wait for it"
+            }
+            Self::FirewallSelftestFailed => {
+                "the firewall self-test failed, so firewall blocks stay off on this host; the                  host's helper card says why, and `sudo domovoi helper nft-selftest` runs it again"
             }
         }
     }
@@ -274,6 +392,22 @@ pub struct AvailabilityEntry {
 }
 
 impl AvailabilityEntry {
+    /// A short owner-facing sentence about this row. A package action the agent does not
+    /// offer is optional, not broken: it turns on when the owner trusts a signing key.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        if self.state == Availability::NotInstalled
+            && self.contract.as_str().starts_with("agent.package.")
+        {
+            return "optional, and nothing is wrong: this host installs packages only after you \
+                    add the signer's key under [[packages.trusted_keys]] in its agent.toml and \
+                    set `allow_install = true` under [packages], then restart the agent (the \
+                    hub cannot add keys for you)"
+                .to_owned();
+        }
+        self.state.describe()
+    }
+
     /// The row of `contract` as one host sees it, with the host's own status labels.
     #[must_use]
     pub fn new(

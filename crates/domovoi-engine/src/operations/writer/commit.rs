@@ -8,15 +8,13 @@ use domovoi_core::ports::{
     Transaction,
 };
 use domovoi_core::{
-    Actor, ApprovalChannel, ApprovalProvenance, Authorization, EffectId, ExecutionError,
-    ExecutionId, ExecutionRecord, IncidentId, JournalEpoch, OperationId, OperationSnapshot,
-    PlanBinding, StepId, StepOutcome,
+    Actor, EffectId, ExecutionId, ExecutionRecord, IncidentId, OperationId, StepId, StepOutcome,
 };
 use jiff::Timestamp;
 
 use super::OpShared;
 use super::commands::Held;
-use crate::chat_token::chat_token_ok;
+pub(crate) use super::edit::{AuthorizeEdit, Edit, PolicyEdit};
 use crate::operations::decide::{
     DecideError, Decision, EffectSpec, IdSource, OperationEvent, RECONCILE_ATTEMPTS, decide,
     reconcile_key, step_payload,
@@ -34,114 +32,6 @@ impl IdSource for UuidIds {
 
     fn effect(&mut self) -> EffectId {
         EffectId::new()
-    }
-}
-
-/// A person's approval to record on an execution row.
-pub(crate) struct AuthorizeEdit {
-    pub(crate) step: StepId,
-    pub(crate) authorization: Authorization,
-    pub(crate) binding: PlanBinding,
-    pub(crate) provenance: ApprovalProvenance,
-    /// The chat token a chat approval must carry; a web approval ignores it.
-    pub(crate) chat_token: Option<String>,
-}
-
-/// A policy permit to record on an execution row.
-pub(crate) struct PolicyEdit {
-    pub(crate) step: StepId,
-    pub(crate) authorization: Authorization,
-    pub(crate) decision: String,
-}
-
-/// A change to an execution row that is the writer's to make, not the decision's. Applied to
-/// the loaded snapshot before `decide` runs, so `decide` sees the row as it will be stored.
-pub(crate) enum Edit {
-    /// No row changes.
-    None,
-    /// Records a person's approval on the row.
-    Authorize(Box<AuthorizeEdit>),
-    /// Records a policy permit on the row.
-    AuthorizeByPolicy(Box<PolicyEdit>),
-    /// Refuses the change unless the step's outstanding chat token matches. A chat denial
-    /// carries one; the decision then clears it in the same commit.
-    CheckChatToken(StepId, String),
-    /// Records when the hub began waiting for the agent, once.
-    Waiting(StepId),
-    /// Records the journal epoch and time of the hand-off.
-    Dispatched(StepId, JournalEpoch),
-    /// Records when the result was recorded.
-    Settled(StepId),
-}
-
-impl Edit {
-    /// Applies the change to `snapshot`; returns the Execution steps whose row changed.
-    fn apply(
-        &self,
-        snapshot: &mut OperationSnapshot,
-        now: Timestamp,
-    ) -> Result<Vec<StepId>, OperationError> {
-        let step = match self {
-            Self::None => return Ok(Vec::new()),
-            Self::Authorize(edit) => edit.step,
-            Self::AuthorizeByPolicy(edit) => edit.step,
-            Self::CheckChatToken(step, _) => *step,
-            Self::Waiting(step) | Self::Dispatched(step, _) | Self::Settled(step) => *step,
-        };
-        let row = snapshot
-            .executions
-            .iter_mut()
-            .find(|row| row.value.step == step)
-            .ok_or(DecideError::UnknownStep(step))?;
-        let record = &mut row.value;
-        if let Self::CheckChatToken(_, token) = self {
-            if !chat_token_ok(Some(token), record.chat_token_hash()) {
-                return Err(OperationError::BadToken);
-            }
-            return Ok(Vec::new());
-        }
-        match self {
-            Self::None | Self::CheckChatToken(..) => {}
-            Self::Authorize(edit) => {
-                // This edit is the human path. A policy permit enters only through its own
-                // crate-private command, so a caller of the public handle can never use it.
-                if edit.authorization.human_approval().is_none() {
-                    return Err(ExecutionError::NotYetSupported.into());
-                }
-                let chat = edit
-                    .authorization
-                    .human_approval()
-                    .is_some_and(|human| matches!(human.channel(), ApprovalChannel::Chat { .. }));
-                if chat && !chat_token_ok(edit.chat_token.as_deref(), record.chat_token_hash()) {
-                    return Err(OperationError::BadToken);
-                }
-                record.authorize(
-                    edit.authorization.clone(),
-                    edit.provenance.clone(),
-                    &edit.binding,
-                    now,
-                )?;
-                record.clear_chat_token_hash();
-            }
-            Self::AuthorizeByPolicy(edit) => {
-                record.authorize_by_permit(&edit.authorization, edit.decision.clone(), now)?;
-                record.clear_chat_token_hash();
-            }
-            Self::Waiting(_) => {
-                if record.waiting_since.is_some() {
-                    return Ok(Vec::new());
-                }
-                record.waiting_since = Some(now);
-            }
-            Self::Dispatched(_, epoch) => record.dispatched = Some((*epoch, now)),
-            Self::Settled(_) => {
-                if record.settled_at.is_none() {
-                    record.settled_at = Some(now);
-                }
-            }
-        }
-        record.updated_at = now;
-        Ok(vec![step])
     }
 }
 
@@ -187,6 +77,8 @@ pub(crate) struct Applied {
     pub(crate) left_approval: Vec<ExecutionId>,
     /// The first incident the operation is about.
     pub(crate) incident: Option<IncidentId>,
+    /// The text of each question step this commit added.
+    pub(crate) questions: Vec<String>,
 }
 
 /// The error a caller sees for a failed commit.
@@ -231,7 +123,7 @@ pub(crate) fn push_decision(
         )));
     }
     for record in &decision.steps {
-        if record.progress.outcome != StepOutcome::Pending {
+        if record.progress != domovoi_core::StepProgress::pending() {
             tx = tx.write(StateWrite::Operation(OperationWrite::Progress {
                 step: record.step.id,
                 from: StepOutcome::Pending,
@@ -333,8 +225,16 @@ pub(crate) async fn release(shared: &OpShared, held: Held, err: &OperationError)
         }
         _ => return,
     };
-    if let Err(err) = shared.deps.uow.commit(tx).await {
-        tracing::warn!(%err, effect = %held.effect, "could not release a held effect");
+    match shared.deps.uow.commit(tx).await {
+        Ok(_) => {}
+        // The operation closed (a cancel or a retry that replaced it) while the handler was
+        // still working; the effect was already cancelled, so there is nothing to release.
+        Err(CommitError::StaleEffect { .. }) => {
+            tracing::debug!(effect = %held.effect, "a held effect was already settled");
+        }
+        Err(err) => {
+            tracing::warn!(%err, effect = %held.effect, "could not release a held effect");
+        }
     }
 }
 
@@ -379,6 +279,7 @@ async fn attempt(shared: &OpShared, change: &Change) -> Result<Applied, Operatio
         became_terminal: false,
         left_approval,
         incident: loaded.incidents.first().copied(),
+        questions: super::announce::questions(&decision),
     };
     if !(decision.is_noop(&state) && updated.is_empty()) {
         tx = tx.write(StateWrite::Operation(OperationWrite::Operation {

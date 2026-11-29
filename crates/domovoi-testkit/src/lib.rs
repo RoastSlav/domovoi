@@ -25,6 +25,7 @@ pub mod host_inspect;
 pub mod link;
 pub mod live;
 pub mod llm;
+pub mod log_capture;
 pub mod logs;
 pub mod package;
 pub mod package_files;

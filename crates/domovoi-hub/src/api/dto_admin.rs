@@ -77,6 +77,12 @@ pub struct HostDto {
     pub incompatible_since: Option<String>,
     /// Incidents not yet resolved (pending, open, acked or muted), counted up to 200.
     pub open_incidents: u32,
+    /// Findings of the host's first scan nobody has decided about yet; the host's review
+    /// page (`GET /api/v1/hosts/{name}/first-scan`) lists them.
+    pub first_scan_waiting: u32,
+    /// When the host's profile was collected; absent while the hub has none, and then
+    /// `GET /api/v1/hosts/{name}/profile` answers 404.
+    pub profile_collected_at: Option<String>,
 }
 
 /// One digest fact about a host.
@@ -99,8 +105,21 @@ pub struct FactDto {
 pub struct HostDetailDto {
     /// The host and its agent.
     pub host: HostDto,
-    /// The latest value of each fact seen in the last 24 hours, sorted by key.
+    /// The latest value of each fact seen in the last 24 hours, sorted by key. A fact whose
+    /// agent said its check no longer reports it is not here but in `retired_facts`.
     pub facts: Vec<FactDto>,
+    /// Facts a check stopped reporting: the last value seen and when the agent said so. They
+    /// stay searchable in the history; a new sample of the key makes it current again.
+    pub retired_facts: Vec<RetiredFactDto>,
+}
+
+/// A fact its check no longer reports.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct RetiredFactDto {
+    /// The last value the host reported.
+    pub fact: FactDto,
+    /// When the agent said the check no longer reports it.
+    pub retired_at: String,
 }
 
 /// A file a notes import left out.
@@ -136,6 +155,16 @@ pub struct InviteDto {
     pub fingerprint: String,
     /// The command to run on the host.
     pub command: String,
+    /// Set when the hub address in the command is probably not reachable from other hosts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+/// The body of a revoke: the host's name typed again, as the web page asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct RevokeRequest {
+    /// Must equal the host name in the path.
+    pub confirm: String,
 }
 
 /// Whether an agent was revoked.
@@ -188,8 +217,21 @@ pub struct SkillDto {
     pub verify: Option<VerifyDto>,
     /// The skill folder's README.md, at most 8 KiB; absent when there is none.
     pub readme: Option<String>,
-    /// Whether the hub may run and suggest this skill on the host.
+    /// Whether the hub may run and suggest this skill on the host and it can really run
+    /// there: the owner's switch and `available` both hold.
     pub enabled: bool,
+    /// Whether the host can run it now. `false` with a reason when, for example, the agent has
+    /// no skill runner or the skill belongs to a stored package nobody enabled.
+    pub available: bool,
+    /// Why it cannot run, in words; absent when it can.
+    pub unavailable_reason: Option<String>,
+    /// The package it came from; absent for the owner's own skills.
+    pub package: Option<String>,
+    /// The version of that package.
+    pub package_version: Option<String>,
+    /// Whether a person enabled that package, as its agent says now or said when it was
+    /// last connected; absent for the owner's own skills.
+    pub package_enabled: Option<bool>,
 }
 
 /// A note.
@@ -308,9 +350,7 @@ pub struct ProfileSectionDto {
 pub struct ProfileDto {
     /// When the collection started.
     pub collected_at: String,
-    /// The generated note carrying this profile, so the UI can link to it.
-    pub note: Option<String>,
-    /// The note text: the summary, then every tool output.
+    /// The profile text: the summary, then every tool output.
     pub markdown: String,
     /// One entry per tool output, in the order the tools ran.
     pub sections: Vec<ProfileSectionDto>,

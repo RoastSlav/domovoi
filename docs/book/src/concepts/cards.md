@@ -14,11 +14,15 @@ plex is crash-looping after the 1.41 image update
 Next: Pin the previous image tag and restart.
 ```
 
+- **Security events:** triage never calls a `security.*` event EXPECTED: only a person does, with a known condition or by dismissing the incident. Such a verdict becomes ACTION NEEDED. FIXED needs a cited tool result; otherwise it is lowered to MONITOR. In both cases the headline, summary and next step are rewritten to match, and the details keep the model's own text, marked as not accepted.
+- **Every security event is triaged on its own evidence.** A cached report is never used for a `security.*` check, an earlier incident is not evidence, and an incident that reopens starts without a verdict. A stored EXPECTED verdict that no person gave is withdrawn when the hub starts.
+- **Later security events:** when events arrived after the run behind the report, the first bullet says how many the verdict does not cover and what the latest was.
+- **Blind checks:** a card for a check that cannot read the journal says why, and its next step is the fix.
 - **Badge:** the triage verdict (ACTION NEEDED, MONITOR, EXPECTED, FIXED) or, before triage, the severity. A resolved card keeps its badge and is marked as resolved; the web UI shows a Resolved badge instead, with the verdict as secondary text.
 - **Headline:** one line, at most 120 characters.
 - **Up to three bullets:** evidence from triage, or from the latest signal when there is no triage yet.
 - **One next step,** when triage suggests one.
-- **Buttons:** Ack and Mute 1 h while the incident is active, Details for the full reasoning, and Approve and Deny for each proposed step. Each button names the skill and the host, and the card lists the skill, host, risk, every argument, the first characters of the plan hash and when the approval expires. The first six characters of the plan hash travel with the press as a staleness check; they do not replace the dispatch-time check of the full plan.
+- **Buttons:** Ack and Mute 1 h while the incident is active (once acknowledged the card says "Acknowledged" and drops Ack; once muted it says "Muted until HH:MM UTC" and drops both; a press that comes too late is answered in plain words such as "Already muted until 23:35 UTC."), Details for the full reasoning, and Approve and Deny for each proposed step. Each button names the skill and the host, and the card lists the skill, host, risk, every argument, the first characters of the plan hash and when the approval expires. The first six characters of the plan hash travel with the press as a staleness check; they do not replace the dispatch-time check of the full plan.
 - **A plan block for each waiting step,** written from the stored step rather than the model's text: the skill, the host, the arguments, the risk, the short plan hash and when the approval window closes. It comes before any model prose, so you read what will run first.
 
 Alerts never wait for triage: a card without triage shows the severity, the incident title and the signal's evidence, and is updated when triage finishes.
@@ -33,6 +37,12 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 | The severity rises | `Escalated to critical: …`, and the card is updated. |
 | It is still open | `Still ongoing (1d 2h): …` every 24 hours for warnings, every 4 hours for critical incidents. Settings: `[notify.renotify]`. |
 | It resolves | `Resolved after 42m`, and the card shows it as resolved. |
+
+## A new host's first ten minutes
+
+A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where the buttons are. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary.
+
+A finding told only in that summary is not forgotten: if it is still open after the usual reminder interval (24 hours for a warning) it gets a card, and if it resolves first a card says so.
 
 ## Quiet hours
 

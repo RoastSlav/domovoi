@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use domovoi_core::ports::{ClaimToken, EffectKind, EffectRecord};
+use domovoi_core::triage::current_episode;
 use domovoi_core::{
     EdgeKind, FinishOutcome, IncidentStatus, OperationSnapshot, OperationStatus, StepId,
     StepIntent, StepKind, StepOutcome,
@@ -40,6 +41,8 @@ impl BuildContext {
 struct Ask {
     cycle: u32,
     fresh: bool,
+    /// A person asked for this run: it probes a dead model once.
+    manual: bool,
     retry: bool,
     resume: Option<Resume>,
 }
@@ -50,6 +53,10 @@ fn parse(effect: &EffectRecord) -> Option<Ask> {
         cycle: u32::try_from(payload.get("cycle")?.as_u64()?).ok()?,
         fresh: payload
             .get("fresh")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        manual: payload
+            .get("manual")
             .and_then(Value::as_bool)
             .unwrap_or(false),
         retry: payload
@@ -216,7 +223,7 @@ async fn run(
         }
     }
     let skip_cache = ask.fresh || ask.cycle > 0 || ask.retry || ask.resume.is_some();
-    match prepare(triage, &incident, skip_cache).await {
+    match prepare(triage, &incident, skip_cache, ask.manual && !ask.retry).await {
         Prepared::Cached { report, from } => {
             let mut output = TurnOutput::of(TurnKind::Cached);
             output.from = Some(from);
@@ -322,7 +329,8 @@ async fn retry_gate(
     if matches!(
         incident.status(),
         IncidentStatus::Pending | IncidentStatus::Resolved | IncidentStatus::Muted { .. }
-    ) {
+    ) || incident.is_monitoring_blind()
+    {
         return Gate::Done(quiet(shared, held, operation).await);
     }
     let entries = match runtime.triage.deps.incidents.timeline(incident.id()).await {
@@ -333,7 +341,7 @@ async fn retry_gate(
             });
         }
     };
-    let newest = entries
+    let newest = current_episode(incident.check(), &entries)
         .iter()
         .rev()
         .map(|entry| entry.kind.as_str())

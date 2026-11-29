@@ -4,6 +4,7 @@
 //! executable in place. It never restarts a service: Domovoi starts no process outside the
 //! runner, so the commands that restart the hub or agent are printed for the operator.
 
+mod checks;
 mod fetch;
 mod install;
 mod package;
@@ -27,6 +28,9 @@ pub struct UpgradeArgs {
     /// Print what would be downloaded and replaced, and change nothing.
     #[arg(long)]
     dry_run: bool,
+    /// Install a release older than this binary. Refused by default, as in `install.sh`.
+    #[arg(long)]
+    allow_downgrade: bool,
 }
 
 /// Runs the upgrade.
@@ -34,11 +38,16 @@ pub async fn run(args: UpgradeArgs) -> anyhow::Result<ExitCode> {
     let target = target::for_this_machine()?;
     let exe = std::env::current_exe().context("cannot tell where this binary is installed")?;
     let base = fetch::release_base();
+    checks::check_release_base(
+        &base,
+        std::env::var("DOMOVOI_ALLOW_HTTP").as_deref() == Ok("1"),
+    )?;
     let client = fetch::client()?;
     let tag = match &args.version {
         Some(version) => normalize_tag(version)?,
         None => fetch::latest_tag(&client, &base).await?,
     };
+    checks::check_not_older(env!("CARGO_PKG_VERSION"), &tag, args.allow_downgrade)?;
     let name = format!("domovoi-{tag}-{target}");
     let archive_url = format!("{base}/download/{tag}/{name}.tar.gz");
     let checksum_url = format!("{archive_url}.sha256");
@@ -113,19 +122,39 @@ fn is_release_tag(tag: &str) -> bool {
 }
 
 fn print_restart_hint(unit_dir: &Path) {
+    for line in restart_hint_lines(unit_dir) {
+        println!("{line}");
+    }
+}
+
+/// What `domovoi upgrade` tells the operator after the swap: what to restart, and that unit
+/// files were not touched (a release may change them; only the installer replaces them).
+fn restart_hint_lines(unit_dir: &Path) -> Vec<String> {
     let units = install::installed_units(unit_dir);
+    let mut lines = Vec::new();
     if units.is_empty() {
-        println!(
+        lines.push(format!(
             "No Domovoi service unit was found in {}.",
             unit_dir.display()
-        );
-        println!("Restart domovoi yourself if it is running.");
-        return;
+        ));
+        lines.push("Restart domovoi yourself if it is running.".to_owned());
+        return lines;
     }
-    println!("Restart what runs on this machine, the hub before any agent:");
+    lines.push("Restart what runs on this machine, the hub before any agent:".to_owned());
     for unit in units {
-        println!("  sudo systemctl restart {unit}");
+        lines.push(format!("  sudo systemctl restart {unit}"));
     }
+    let all = install::all_unit_files(unit_dir);
+    lines.push(String::new());
+    lines.push(format!(
+        "Unit files were not changed (found: {}).",
+        all.join(", ")
+    ));
+    lines.push(
+        "If this release changes them, run the installer again (sudo sh install.sh --role <role>); it replaces a differing unit, saves the old text and prints what changed. Until then a sandbox fix in this release does not reach this host, the starter skills are not updated, and `domovoi agent selftest` reports `unit_modified` when a unit is out of date."
+            .to_owned(),
+    );
+    lines
 }
 
 #[cfg(test)]
@@ -143,5 +172,29 @@ mod tests {
         for bad in ["v0.9.9/../x", "v0.9.9?x=1", "latest", "v0.9.9;id", ""] {
             assert!(normalize_tag(bad).is_err(), "{bad:?} must be refused");
         }
+    }
+
+    #[test]
+    fn the_hint_says_unit_files_were_not_changed_and_lists_all_units() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "domovoi-agent.service",
+            "domovoi-helper@.service",
+            "domovoi-skill-runner@.service",
+            "other.service",
+        ] {
+            std::fs::write(dir.path().join(name), "x").unwrap();
+        }
+        let text = super::restart_hint_lines(dir.path()).join("\n");
+        assert!(
+            text.contains("sudo systemctl restart domovoi-agent"),
+            "{text}"
+        );
+        assert!(text.contains("Unit files were not changed"), "{text}");
+        assert!(text.contains("domovoi-helper@.service"), "{text}");
+        assert!(text.contains("domovoi-skill-runner@.service"), "{text}");
+        assert!(!text.contains("other.service"), "{text}");
+        assert!(text.contains("install.sh --role"), "{text}");
+        assert!(text.contains("sandbox fix"), "{text}");
     }
 }

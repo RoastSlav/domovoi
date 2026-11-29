@@ -89,6 +89,10 @@ pub struct AgentRuntime {
     transfer_policy: Option<(bool, u64)>,
     /// Whether the agent runs in a container, detected once at start.
     in_container: bool,
+    /// The build named in `hello`.
+    build: Option<String>,
+    /// What the start-up banner reports.
+    banner: crate::banner::Banner,
 }
 
 /// The container policy from `[containers]`.
@@ -138,6 +142,15 @@ pub(crate) fn tool_host(host_root: &Path) -> ToolHost {
 
 fn load_catalog(dir: &Path) -> SkillCatalog {
     let (catalog, issues) = SkillCatalog::load(dir);
+    if !dir.exists() {
+        // One line that says what to do, not a raw "No such file or directory" per issue.
+        tracing::warn!(
+            skills_dir = %dir.display(),
+            "the skills directory does not exist, so this agent has no skills; create it, or set \
+             `skills_dir` in agent.toml (a package install puts them in /etc/domovoi/skills)"
+        );
+        return catalog;
+    }
     for issue in issues {
         tracing::warn!(%issue, "skipped a skill");
     }
@@ -247,7 +260,15 @@ impl AgentRuntime {
             }
             None => None,
         };
+        let banner = crate::banner::Banner {
+            host_name: config.agent.host_name.to_string(),
+            hub_url: config.agent.hub_url.to_string(),
+            config_file: None,
+            state_dir: state_dir.clone(),
+        };
         Ok(Self {
+            build: None,
+            banner,
             effective,
             check_infos,
             identity,
@@ -269,6 +290,21 @@ impl AgentRuntime {
         })
     }
 
+    /// Names the build in `hello`, so the hub can tell two builds of one release apart.
+    /// `unknown` and an empty name are no name.
+    #[must_use]
+    pub fn with_build(mut self, build: &str) -> Self {
+        self.build = Some(build.to_owned()).filter(|b| !b.is_empty() && b != "unknown");
+        self
+    }
+
+    /// Names the configuration file the agent was started from, for the start-up banner.
+    #[must_use]
+    pub fn with_config_file(mut self, path: &Path) -> Self {
+        self.banner.config_file = Some(path.to_path_buf());
+        self
+    }
+
     /// Uses `connector` instead of dialling the hub over TLS, as single-box mode does with
     /// an in-memory link.
     #[must_use]
@@ -281,9 +317,17 @@ impl AgentRuntime {
     pub async fn run(self, shutdown: CancellationToken) -> Result<(), AgentError> {
         let stop = shutdown.child_token();
         let host = self.identity.host_id;
-        let entries = crate::requests::catalog_entries(
+        self.banner.log(
+            self.build.as_deref().unwrap_or("unknown"),
+            host,
+            self.identity.agent_id,
+            self.check_infos.iter().filter(|c| c.enabled).count(),
+            self.check_infos.len(),
+        );
+        let entries = crate::requests::catalog_entries_with(
             &self.requests.catalog,
             self.requests.package_surface(),
+            &self.requests.enabled_package_skill_names(),
         );
         let helper = self.requests.helper.client().clone();
         let helper_status = crate::helper_client::probe_status(&helper, &*self.deps.clock).await;
@@ -293,6 +337,8 @@ impl AgentRuntime {
             }
             _ => None,
         };
+        let firewall_selftest =
+            crate::helper_client::probe_firewall_selftest(&helper, &*self.deps.clock).await;
         // The runner is probed once, bounded, before `hello` is built, so the hub sees the real
         // status. A root agent runs skills itself (legacy route) and has nothing to probe.
         let runner = if let SkillRoute::Runner(route) = &self.deps.skills {
@@ -302,6 +348,7 @@ impl AgentRuntime {
             None
         };
         let extensions = HelloExtensions {
+            agent_build: self.build,
             journal_epoch: self.journal.epoch(),
             runs_as_root: runs_as_root(),
             in_container: self.in_container,
@@ -317,6 +364,8 @@ impl AgentRuntime {
                 .ceiling
                 .as_ref()
                 .map(|c| c.summary().to_owned()),
+            missing_tools: self.requests.commands.missing_tools(),
+            firewall_selftest,
             ..HelloExtensions::default()
         };
         let status = crate::link::handshake::AgentStatusSource::new(extensions.status());
@@ -349,7 +398,7 @@ impl AgentRuntime {
             identity: self.identity,
             clock: self.deps.clock.clone(),
             fs: self.deps.hostfs.clone(),
-            skills: self.requests.catalog.summaries(),
+            skills: self.requests.announced_skills().await,
             checks: self.check_infos,
             docker: self.deps.docker.as_ref().map(|d| d.report().clone()),
             extensions,
@@ -359,6 +408,12 @@ impl AgentRuntime {
             jitter: self.jitter,
             status_dir: Some(self.state_dir),
             transfers,
+            package_skills: Some(self.requests.clone()),
+            resync: self
+                .requests
+                .packages
+                .as_ref()
+                .map(|service| service.skills_changed()),
         };
         let (link, handle, requests) = Link::new(parts);
         let scheduler = Scheduler::new(

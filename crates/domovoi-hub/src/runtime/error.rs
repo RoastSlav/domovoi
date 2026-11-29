@@ -27,6 +27,9 @@ pub enum RuntimeError {
     /// A chat adapter could not be built.
     #[error("could not build a chat adapter: {0}")]
     Chat(String),
+    /// A chat platform refused the configured credentials.
+    #[error("{0}")]
+    GatewayLogin(String),
     /// A URL derived from configuration was invalid.
     #[error("invalid hub URL: {0}")]
     Url(String),

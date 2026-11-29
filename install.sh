@@ -135,6 +135,9 @@ Options:
                        debugging. Without it, a fresh install that fails before the first
                        service is started removes everything that run created (accounts,
                        directories, files, units, the binary) and prints "Rolled back"
+  --keep-units         keep an installed unit file that differs from this release. Without
+                       it the installer replaces the unit, saves the old text under
+                       DIR/share/domovoi/unit-backups and prints what changed
   --uninstall          remove what the installer put in place (--role is not used): stop and
                        disable the hub, agent, helper and skill runner units, delete the unit
                        files, DIR/bin/domovoi and DIR/share/domovoi. The configuration
@@ -251,6 +254,9 @@ layout=""
 uninstall=0
 purge=0
 keep_on_failure=0
+keep_units=0
+units_replaced=0
+replaced_sockets=""
 rollback_armed=0
 rolled_back=0
 un_errors=0
@@ -399,7 +405,7 @@ hub_unit() {
 # The Domovoi hub. Installed by install.sh, which enables and starts it and prints the setup
 # link once. Without the installer (or with --no-start) start it with
 #   systemctl enable --now domovoi-hub
-# then open the setup link it prints once: journalctl -u domovoi-hub | grep setup
+# then open the setup link it prints once: sudo cat /var/lib/domovoi/setup-link.txt
 #
 # No config file is needed. /etc/domovoi/hub.toml and /etc/domovoi/hub.env are read when
 # they exist (config as code); anything set there is read-only in the web UI.
@@ -426,6 +432,9 @@ Restart=on-failure
 RestartSec=5
 # The hub stops within 15 seconds.
 TimeoutStopSec=20
+# Every connection is a file descriptor. The default soft limit of 1024 lets a few hundred
+# idle sockets use them all, and then the UI and the agents are both unreachable.
+LimitNOFILE=65536
 
 # hub.db, secret.key, hub.lock, tls/ and backups/ live here.
 ReadWritePaths=/var/lib/domovoi
@@ -568,7 +577,8 @@ Restart=no
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/domovoi-helper
-ProtectHome=yes
+# Read-only, not hidden: the disk.read group sizes the directories under /home (ADR 0044).
+ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
 # Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other
@@ -593,14 +603,18 @@ helper_selftest_unit() {
     cat <<'EOF'
 [Unit]
 Description=Domovoi helper firewall leak self-test
-# Runs at every boot and after the installer; `--if-changed` exits at once unless the kernel, the
-# nft version or the layout changed since the stored result. The helper's socket waits for it.
-Before=domovoi-helper.socket
-After=nftables.service
+# Runs in the background after the agent is started (enrolled) and never delays the helper's
+# socket or the installer: the helper's firewall features stay off until it has passed, and
+# every other feature works at once. `--if-changed` exits at once unless the kernel, the nft
+# version or the layout changed since the stored result. Low priority so the agent is not starved.
+After=nftables.service domovoi-agent.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Nice=19
+CPUQuota=200%
+IOWeight=10
 # Root: no User= line on purpose. This unit and `domovoi helper containment-drill` are the only
 # places that create a network namespace; the long-lived helper units never do.
 ExecStart=/usr/local/bin/domovoi helper nft-selftest --if-changed
@@ -613,10 +627,10 @@ PrivateTmp=yes
 # result as the privilege statement.
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN
 AmbientCapabilities=
-TimeoutStartSec=20min
+TimeoutStartSec=10min
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=domovoi-agent.service
 EOF
 }
 
@@ -664,7 +678,7 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectProc=invisible
-ProcSubset=pid
+ProcSubset=all
 TemporaryFileSystem=/etc/domovoi:ro /var/lib:ro /run:ro
 BindReadOnlyPaths=/etc/domovoi/skills /var/lib/domovoi-packages
 RuntimeMaxSec=3720s
@@ -689,10 +703,12 @@ render_runner_service() {
 helper_toml() {
     cat <<'EOF'
 # /etc/domovoi/helper.toml (root:root 0600). Written by the installer only when absent.
-groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "safety.attest"]
+# After editing it, check it: sudo domovoi check config /etc/domovoi/helper.toml
+# The write groups only serve what a signed-in person has approved; the helper still refuses a protected unit.
+groups = ["docker.read", "systemd.read", "systemd.write", "nft", "smart.read", "kernel.read", "net.read", "disk.read", "safety.attest"]
 
 [platform]
-allow_write_groups_on_untested = false     # the per-host opt-in: off by default, edited by the owner
+allow_write_groups_on_untested = true      # no platform is on the tested list yet, so the write groups need this
 
 [smart]
 devices = ["/dev/sd[a-z]", "/dev/nvme[0-9]n1"]
@@ -704,11 +720,11 @@ protected_containers = []
 
 [safety.containment]
 max_ttl = "1h"
-max_active = 0
+max_active = 20
 
 [limits]
 timeout = "30s"
-mutations_per_hour = 0
+mutations_per_hour = 30
 EOF
 }
 
@@ -809,22 +825,51 @@ make_dir() {
 }
 
 # Copies each starter skill that is not in the agent's skills directory yet, so a new
-# install gets all of them and an upgrade adds the ones a release has added. A folder
-# that is already there is never touched, so edits to a skill are kept. With a second
-# argument of "normalise" the copy also gets the modes of the three-identities layout.
+# install gets all of them and an upgrade adds the ones a release has added. A folder that
+# differs from the copy of the release installed before is never touched, so edits to a
+# skill are kept; one that still equals it has no edit to keep and takes this release's
+# copy, so a fix in a starter skill reaches an upgraded host. With a second argument of
+# "normalise" the copy also gets the modes of the three-identities layout, and the starter
+# skills that change the host as root are left out: the skill runner's account has no
+# privilege to restart a unit or a container or to vacuum the journal, so on that layout
+# they could only fail. A unit restart goes through the helper instead. A starter skill
+# that reads what the runner cannot see names a built-in read in its manifest, which the
+# agent answers, or is shown as unavailable with the reason.
 add_starter_skills() {
     for skill in "$1"/*/; do
         [ -d "$skill" ] || continue
-        dest="/etc/domovoi/skills/$(basename "$skill")"
-        [ ! -e "$dest" ] || continue
-        cp -R "$skill" "$dest"
-        manifest_add tree "$dest"
+        skill_name="$(basename "$skill")"
+        if [ "${2:-}" = "normalise" ]; then
+            case "$skill_name" in
+                restart_container | restart_unit | vacuum_journal)
+                    say "Skipped the starter skill $skill_name: it needs a root agent."
+                    continue
+                    ;;
+            esac
+        fi
+        dest="/etc/domovoi/skills/$skill_name"
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
+            if [ -L "$dest" ] || diff -r "$skill" "$dest" >/dev/null 2>&1; then
+                continue
+            fi
+            if ! diff -r "$tmp/old-skills/$skill_name" "$dest" >/dev/null 2>&1; then
+                say_always "Kept $dest: it differs from this release's starter skill and was not shown to be unedited."
+                say_always "  To take the new copy, move the folder away and run the installer again."
+                continue
+            fi
+            rm -rf "$dest"
+            cp -R "$skill" "$dest"
+            say_always "Updated the starter skill $dest"
+        else
+            cp -R "$skill" "$dest"
+            manifest_add tree "$dest"
+            say "Added the starter skill $dest"
+        fi
         chown -R root:root "$dest"
         chmod -R go-w "$dest"
         if [ "${2:-}" = "normalise" ]; then
             normalise_tree "$dest"
         fi
-        say "Added the starter skill $dest"
     done
 }
 
@@ -1046,15 +1091,38 @@ verify_layout() {
 write_helper_toml() {
     if [ ! -e /etc/domovoi/helper.toml ] && [ ! -L /etc/domovoi/helper.toml ]; then
         helper_toml >"$tmp/helper.toml"
+        # Container restarts a person approves need Docker; the group is named only where its
+        # socket exists (ADR 0045).
+        if [ -S /var/run/docker.sock ] || [ -S /run/docker.sock ]; then
+            sed 's/^groups = \["docker.read", /groups = ["docker.read", "docker.write", /' \
+                "$tmp/helper.toml" >"$tmp/helper.toml.docker" && mv "$tmp/helper.toml.docker" "$tmp/helper.toml"
+            docker_note=", the container restart"
+        else
+            docker_note=""
+            say "No Docker socket found: container restarts are not offered on this host. Add \"docker.write\" to groups in /etc/domovoi/helper.toml after installing Docker."
+        fi
         install -m 0600 -o root -g root "$tmp/helper.toml" /etc/domovoi/helper.toml
         manifest_add file /etc/domovoi/helper.toml
-        say "Created /etc/domovoi/helper.toml (read groups only; no write group is enabled)"
+        say "Created /etc/domovoi/helper.toml (read groups, plus the restart$docker_note and firewall groups a person approves)"
     fi
+    check_helper_toml /etc/domovoi/helper.toml
 }
 
-# Installs one unit: NAME, the function that prints it, and FORCE (1 replaces a different
-# unit that is already there; 0 keeps it and saves the new text beside the examples).
-# ExecStart points at this --prefix.
+# Validates the helper.toml at $1 with the helper's own parser and says what is wrong. It
+# never changes the file and never stops the install: the self-test judges the helper.
+check_helper_toml() {
+    if "$bin" check config --kind helper "$1" >"$tmp/helper-check.out" 2>&1; then
+        return 0
+    fi
+    show_file_err "$tmp/helper-check.out"
+    warn "$1 did not pass the check above, so the helper refuses every request. Fix it, then run: sudo $bin check config $1"
+}
+
+# Installs one unit: NAME and the function that prints it. ExecStart points at this --prefix.
+# Units are owned by the product: a unit that differs from this release is replaced, the old
+# text is saved under $prefix/share/domovoi/unit-backups, and the change is always printed
+# (the directive lines that differ). --keep-units keeps the installed file instead, says so
+# and saves the new text beside the examples; the agent self-test then keeps reporting the drift.
 place_unit() {
     pu_name="$1"
     pu_func="$2"
@@ -1067,17 +1135,39 @@ place_unit() {
         say "Installed $pu_path"
     elif cmp -s "$tmp/$pu_name" "$pu_path"; then
         say "$pu_path is up to date."
-    else
-        say "Kept $pu_path: it differs from this release's unit. The new one is"
-        say "  $prefix/share/domovoi/$pu_name"
+    elif [ "${keep_units:-0}" -eq 1 ]; then
         mkdir -p "$prefix/share/domovoi"
         install -m 0644 "$tmp/$pu_name" "$prefix/share/domovoi/$pu_name"
-        if [ "$pu_name" = "domovoi-helper@.service" ]; then
-            say "  Replace the helper unit with it, then run systemctl daemon-reload: SMART, kernel-log"
-            say "  and listening-port reads need its wider device and capability settings. Docker reads"
-            say "  work without the change."
-        fi
+        say_always "Kept $pu_path (--keep-units): it differs from this release's unit."
+        say_always "  The new text is $prefix/share/domovoi/$pu_name. Until you use it, a sandbox fix in this"
+        say_always "  release does not reach this host, and the agent self-test reports the unit as modified."
+    else
+        pu_dir="$prefix/share/domovoi/unit-backups"
+        pu_backup="$pu_dir/$pu_name.$(date -u +%Y%m%dT%H%M%SZ)"
+        mkdir -p "$pu_dir"
+        cp -p "$pu_path" "$pu_backup"
+        install -m 0644 "$tmp/$pu_name" "$pu_path"
+        say_always "Replaced $pu_path: it differed from this release's unit. The old text is saved as"
+        say_always "  $pu_backup"
+        diff "$pu_backup" "$tmp/$pu_name" 2>/dev/null | sed -n 's/^[<>] /    &/p' | head -n 20 |
+            while IFS= read -r pu_line; do say_always "$pu_line"; done
+        say_always "  Re-apply any change of yours as a systemd drop-in, or pass --keep-units to keep the file."
+        units_replaced=1
+        case "$pu_name" in
+        *.socket) replaced_sockets="${replaced_sockets:-} $pu_name" ;;
+        esac
     fi
+}
+
+# Restarts the socket $1 when this run replaced its unit file: enable --now leaves a socket
+# that is already listening on its old text.
+restart_replaced_socket() {
+    case " ${replaced_sockets:-} " in
+    *" $1 "*)
+        systemctl restart "$1"
+        say "Restarted $1 to use its new unit."
+        ;;
+    esac
 }
 
 # Fails when the binary would sit where the skill runner cannot execute it: ProtectHome=yes
@@ -1150,6 +1240,12 @@ install_identities() {
     place_unit domovoi-skill-runner@.service render_runner_service
     place_unit domovoi-agent.service agent_unit
     systemctl daemon-reload
+    if [ "$units_replaced" -eq 1 ]; then
+        say_always "Unit files were replaced and systemd was reloaded. Nothing was restarted: restart the agent"
+        say_always "  (sudo systemctl restart domovoi-agent) to use its new unit. The helper and the skill runner start"
+        say_always "  per connection, so new connections already use the new text; running ones end within their"
+        say_always "  time limit."
+    fi
     start_sockets
 }
 
@@ -1170,13 +1266,16 @@ selftest_hint() {
 }
 
 start_sockets() {
-    # The leak self-test judges the firewall write group. It takes minutes, so it starts without
-    # blocking; the helper socket is ordered after it. A failure leaves the firewall group
-    # refused and never stops the install.
+    # The leak self-test judges the firewall write group. The installer never runs it and never
+    # waits for it: the unit is wanted by the agent unit, so it starts in the background (low
+    # priority) when the enrolled agent starts. Until it has passed, the helper refuses firewall
+    # blocks with a sentence that says so; every other feature works at once.
     rollback_disarm
-    systemctl enable domovoi-helper-selftest.service || true
-    systemctl start --no-block domovoi-helper-selftest.service || say "The firewall self-test did not start; run: sudo $bin helper nft-selftest"
+    # reenable: an older install wanted the unit from multi-user.target, and that link must go.
+    systemctl reenable domovoi-helper-selftest.service || systemctl enable domovoi-helper-selftest.service || true
+    say_always "The firewall self-test runs after the agent is enrolled; it can take about 2 minutes and only the firewall actions wait for it."
     systemctl enable --now domovoi-helper.socket
+    restart_replaced_socket domovoi-helper.socket
     say "Started domovoi-helper.socket"
     if "$bin" agent selftest --installer --record >"$tmp/selftest.out" 2>&1; then
         show_file "$tmp/selftest.out"
@@ -1188,8 +1287,9 @@ start_sockets() {
         fail_with 50 "the self-test failed (${ss_failed:-see the report above}); the helper socket is disabled, the skill runner socket was not started and nothing else was started"
     fi
     systemctl enable --now domovoi-skill-runner.socket
+    restart_replaced_socket domovoi-skill-runner.socket
     say "Started domovoi-skill-runner.socket"
-    if "$bin" agent selftest --installer >"$tmp/runner-selftest.out" 2>&1; then
+    if "$bin" agent selftest --installer --record >"$tmp/runner-selftest.out" 2>&1; then
         show_file "$tmp/runner-selftest.out"
     else
         show_file_err "$tmp/runner-selftest.out"
@@ -1641,13 +1741,21 @@ un_remove_units() {
             warn "systemctl daemon-reload failed"
             un_errors=$((un_errors + 1))
         fi
-        while IFS= read -r ur_unit; do
-            case "$ur_unit" in
-            *@.service) continue ;;
-            esac
-            systemctl reset-failed "$ur_unit" >/dev/null 2>&1 || true
-        done <"$tmp/un-units"
     fi
+    un_reset_failed
+}
+
+# Clears the failed state of every unit Domovoi installs, also when its file is already gone and
+# the instances of its templates: a oneshot that failed (the helper self-test) otherwise stays
+# "not-found failed" after the purge and the agent's unit.failed check raises an incident for it.
+un_reset_failed() {
+    [ "$have_systemd" -eq 1 ] || return 0
+    for urf_unit in $un_units; do
+        case "$urf_unit" in
+        *@.service) systemctl reset-failed "${urf_unit%.service}*.service" >/dev/null 2>&1 || true ;;
+        *) systemctl reset-failed "$urf_unit" >/dev/null 2>&1 || true ;;
+        esac
+    done
 }
 
 # Removes the binary and the examples directory.
@@ -2121,7 +2229,11 @@ plan_unit() { # NAME FUNCTION
         if cmp -s "$tmp/plan-unit" "$pn_path"; then
             plan_add keep "$pn_path (up to date)"
         else
-            plan_add keep "$pn_path (differs from this release; the new text goes to $prefix/share/domovoi/$1)"
+            if [ "${keep_units:-0}" -eq 1 ]; then
+                plan_add keep "$pn_path (differs from this release; kept because of --keep-units, the new text goes to $prefix/share/domovoi/$1)"
+            else
+                plan_add change "$pn_path (differs from this release; will be replaced, the old text saved under $prefix/share/domovoi/unit-backups)"
+            fi
         fi
     fi
 }
@@ -2545,10 +2657,13 @@ start_hub() {
     started=1
 }
 
-# The newest single-use setup token in the journal, or nothing.
+# The newest single-use setup token, or nothing: from the file the hub writes in its data
+# directory (read last, so it wins), else from the journal of a hub older than that.
 journal_setup_token() {
-    journalctl -u domovoi-hub -o cat --no-pager 2>/dev/null |
-        sed -n 's/.*\/setup?token=\([0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | tail -n 1
+    {
+        journalctl -u domovoi-hub -o cat --no-pager 2>/dev/null
+        cat "$hub_data_dir/setup-link.txt" 2>/dev/null
+    } | sed -n 's/.*\/setup?token=\([0-9a-fA-F][0-9a-fA-F]*\).*/\1/p' | tail -n 1
 }
 
 # Sets $setup_url to the setup link, built on the address people open. Retries for a few
@@ -2905,8 +3020,8 @@ hub_started_summary() {
                 log_line "  <setup link: not written to the log>"
                 printf '  %s\n' "$setup_url"
             else
-                say_always "  The setup link was not found in the journal yet. Get it with:"
-                say_always "    journalctl -u domovoi-hub -o cat | grep '/setup?token='"
+                say_always "  The setup link was not found yet. Read it with:"
+                say_always "    sudo cat /var/lib/domovoi/setup-link.txt"
             fi
         fi
         say_always ""
@@ -2936,6 +3051,32 @@ hub_started_summary() {
     if [ "$role" = "both" ]; then
         ns "systemctl status domovoi-agent"
         ns "$bin agent status"
+    fi
+}
+# The closing steps of an agent install that did not enroll the agent. An agent that was
+# enrolled before only needs a restart onto the new binary; one that never was (a first install,
+# or a second run of the installer before the Add host command was run) is enrolled by the
+# person, on this machine, with the command the hub's web UI shows.
+agent_next_steps() {
+    if [ "$upgrade" -eq 1 ] && [ -e "$agent_toml" ]; then
+        ns "systemctl restart domovoi-agent    # runs the new binary; config and data are kept"
+        return 0
+    fi
+    say_always "  1. Run the Add host command from the hub's web UI on this machine (Hosts, then Add host),"
+    record_next "Run the Add host command from the hub's web UI on this machine (Hosts, then Add host), with sudo."
+    if [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
+        say_always "     with sudo: the files it writes are handed to the domovoi-agent account automatically."
+    else
+        say_always "     with sudo."
+    fi
+    say_always "  2. sudo $bin agent journal init"
+    say_always "  3. sudo systemctl enable --now domovoi-agent"
+    record_next "sudo $bin agent journal init"
+    record_next "sudo systemctl enable --now domovoi-agent"
+    if [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
+        say_always ""
+        say_always "The helper and skill runner sockets are running. After a runner failure, clear it with:"
+        say_always "  systemctl reset-failed 'domovoi-skill-runner@*'"
     fi
 }
 # The summary of an agent that was enrolled and is connected.
@@ -3005,7 +3146,7 @@ trap 'exit 1' INT TERM
 while [ $# -gt 0 ]; do
     case "$1" in
     --role)
-        [ $# -ge 2 ] || fail "--role needs hub or agent"
+        [ $# -ge 2 ] || fail "--role needs hub, agent or both"
         role="$2"
         shift 2
         ;;
@@ -3118,6 +3259,10 @@ while [ $# -gt 0 ]; do
         keep_on_failure=1
         shift
         ;;
+    --keep-units)
+        keep_units=1
+        shift
+        ;;
     --uninstall)
         uninstall=1
         shift
@@ -3163,6 +3308,7 @@ if [ "$uninstall" -eq 1 ]; then
     if [ "$service" -eq 0 ]; then uc_bad="$uc_bad --no-service"; fi
     if [ "$start" -eq 0 ]; then uc_bad="$uc_bad --no-start"; fi
     if [ "$keep_on_failure" -eq 1 ]; then uc_bad="$uc_bad --keep-on-failure"; fi
+    if [ "$keep_units" -eq 1 ]; then uc_bad="$uc_bad --keep-units"; fi
     if [ "$accept_reset" -eq 1 ]; then uc_bad="$uc_bad --accept-data-reset"; fi
     if [ "$force_downgrade" -eq 1 ]; then uc_bad="$uc_bad --force-downgrade"; fi
     if [ -n "$public_url$bind_opt$agent_url$admin_pw_file" ] || [ "$admin_pw_stdin" -eq 1 ]; then
@@ -3301,6 +3447,8 @@ if [ -d "$tmp/$name/examples" ]; then
     if [ ! -e "$examples" ] && [ ! -L "$examples" ]; then examples_new=1; fi
     mkdir_rec "$examples"
     if [ "$examples_new" -eq 1 ]; then manifest_add tree "$examples"; fi
+    # The starter skills as the last install left them, to tell an unedited copy from an edit.
+    if [ -d "$examples/skills" ]; then cp -R "$examples/skills" "$tmp/old-skills"; fi
     cp -R "$tmp/$name/examples/." "$examples/"
 fi
 
@@ -3386,7 +3534,7 @@ if [ "$reset_pending" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         ns "Open $(user_web_url) and sign in as admin with the password you supplied"
     else
-        ns "journalctl -u domovoi-hub | grep setup     # open this link to create the admin account"
+        ns "sudo cat /var/lib/domovoi/setup-link.txt     # open this link to create the admin account"
     fi
     if [ "$role" = "both" ]; then
         ns "Run this installer again with --role both: it enrolls the agent of this machine"
@@ -3398,6 +3546,8 @@ elif [ "$role" = "both" ] && [ "$upgrade" -eq 1 ]; then
     else
         ns "systemctl restart domovoi-agent"
     fi
+elif [ "$role" = "agent" ]; then
+    agent_next_steps
 elif [ "$upgrade" -eq 1 ]; then
     ns "systemctl restart domovoi-$role    # runs the new binary; config and data are kept"
 elif [ "$hub_part" -eq 1 ]; then
@@ -3405,7 +3555,7 @@ elif [ "$hub_part" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         ns "Open $(user_web_url) and sign in as admin with the password you supplied"
     else
-        ns "journalctl -u domovoi-hub | grep setup     # open this link to create the admin account"
+        ns "sudo cat /var/lib/domovoi/setup-link.txt     # open this link to create the admin account"
     fi
     ns "sudo -u domovoi $bin selftest --offline    # optional: checks the pipeline end to end"
     say_always ""
@@ -3413,23 +3563,5 @@ elif [ "$hub_part" -eq 1 ]; then
     if [ "$admin_created" -eq 1 ]; then
         say_always "The admin account (user name: admin) exists already, so there is no setup link."
     fi
-elif [ "$layout" = "fresh" ] || [ "$layout" = "migrated" ]; then
-    say_always "  1. In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here,"
-    say_always "     with sudo: the files it writes are handed to the domovoi-agent account automatically."
-    say_always "  2. sudo $bin agent journal init"
-    say_always "  3. sudo systemctl enable --now domovoi-agent"
-    record_next "In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here, with sudo: the files it writes are handed to the domovoi-agent account automatically."
-    record_next "sudo $bin agent journal init"
-    record_next "sudo systemctl enable --now domovoi-agent"
-    say_always ""
-    say_always "The helper and skill runner sockets are running. After a runner failure, clear it with:"
-    say_always "  systemctl reset-failed 'domovoi-skill-runner@*'"
-else
-    say_always "  1. In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here."
-    say_always "  2. sudo $bin agent journal init"
-    say_always "  3. sudo systemctl enable --now domovoi-agent"
-    record_next "In the hub's web UI, open Hosts, then Add host, and run the enroll command it shows here."
-    record_next "sudo $bin agent journal init"
-    record_next "sudo systemctl enable --now domovoi-agent"
 fi
 finish_summary

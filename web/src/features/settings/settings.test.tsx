@@ -153,25 +153,25 @@ test("the_restart_flow_shows_progress_then_back_online", async () => {
   const user = userEvent.setup();
   let release: (healthy: boolean) => void = () => undefined;
   health.wait = () => new Promise<boolean>((resolve) => (release = resolve));
-  route("PATCH /api/v1/settings", () => ({ revision: 4, applied: true }));
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: true }));
   renderSettings("/settings/incidents");
   await user.type(await screen.findByLabelText("Reopen window"), "2h");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByText("Restarting the hub…")).toBeVisible();
+  expect(await screen.findByText("Saved. Restarting to apply it.")).toBeVisible();
   expect(screen.queryByText("Back online")).toBeNull();
   const before = calls.filter((c) => c.route === "GET /api/v1/session").length;
 
   release(true);
   expect(await screen.findByText("Back online")).toBeVisible();
   expect(calls.filter((c) => c.route === "GET /api/v1/session").length).toBeGreaterThan(before);
-  expect(screen.queryByText("Restarting the hub…")).toBeNull();
+  expect(screen.queryByText("Saved. Restarting to apply it.")).toBeNull();
 });
 
 test("a_hub_that_does_not_answer_after_a_restart_says_so_in_words", async () => {
   const user = userEvent.setup();
   health.wait = () => Promise.resolve(false);
-  route("PATCH /api/v1/settings", () => ({ revision: 4, applied: true }));
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: true }));
   renderSettings("/settings/incidents");
   await user.type(await screen.findByLabelText("Reopen window"), "2h");
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -180,7 +180,7 @@ test("a_hub_that_does_not_answer_after_a_restart_says_so_in_words", async () => 
 
 test("a_save_the_hub_cannot_restart_for_asks_the_person_to_restart_it", async () => {
   const user = userEvent.setup();
-  route("PATCH /api/v1/settings", () => ({ revision: 4, applied: false }));
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: false }));
   renderSettings("/settings/incidents");
   await user.type(await screen.findByLabelText("Reopen window"), "2h");
   await user.type(screen.getByLabelText("Grouping window"), "5m");
@@ -255,4 +255,34 @@ test("the_read_only_page_keeps_the_runs_for_triage_next_to_the_hour", async () =
   const triage = await screen.findByRole("region", { name: "Triage" });
   expect(within(triage).getByText("Runs per hour")).toBeVisible();
   expect(triage.textContent).toMatch(/Runs per hour\s*6\s*Runs kept for triage\s*2/);
+});
+
+test("the_hubs_note_about_a_restart_shows_under_the_outcome", async () => {
+  const user = userEvent.setup();
+  route("PATCH /api/v1/settings", () => ({
+    revision: 4,
+    restarting: true,
+    note: "The restart can still report a problem with the chat token under Advisories.",
+  }));
+  renderSettings("/settings/incidents");
+  await user.type(await screen.findByLabelText("Reopen window"), "2h");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("Back online")).toBeVisible();
+  expect(screen.getByText(/can still report a problem with the chat token/)).toBeVisible();
+});
+
+test("a_restart_that_rolls_the_change_back_does_not_say_the_settings_are_in_use", async () => {
+  const user = userEvent.setup();
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: true }));
+  route("GET /api/v1/settings", () =>
+    settings({ last_apply: { ok: false, at: "2026-01-01T00:00:00Z", message: "bad chat token" } }),
+  );
+  renderSettings("/settings/incidents");
+  await user.type(await screen.findByLabelText("Reopen window"), "2h");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("The new settings could not be applied")).toBeVisible();
+  expect(screen.getByText("bad chat token")).toBeVisible();
+  expect(screen.queryByText("Back online")).toBeNull();
 });

@@ -1,7 +1,7 @@
 # The Domovoi hub. Installed by install.sh, which enables and starts it and prints the setup
 # link once. Without the installer (or with --no-start) start it with
 #   systemctl enable --now domovoi-hub
-# then open the setup link it prints once: journalctl -u domovoi-hub | grep setup
+# then open the setup link it prints once: sudo cat /var/lib/domovoi/setup-link.txt
 #
 # No config file is needed. /etc/domovoi/hub.toml and /etc/domovoi/hub.env are read when
 # they exist (config as code); anything set there is read-only in the web UI.
@@ -28,6 +28,9 @@ Restart=on-failure
 RestartSec=5
 # The hub stops within 15 seconds.
 TimeoutStopSec=20
+# Every connection is a file descriptor. The default soft limit of 1024 lets a few hundred
+# idle sockets use them all, and then the UI and the agents are both unreachable.
+LimitNOFILE=65536
 
 # hub.db, secret.key, hub.lock, tls/ and backups/ live here.
 ReadWritePaths=/var/lib/domovoi

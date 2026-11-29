@@ -41,6 +41,8 @@ function skill(name: string, risk: string, enabled = true): Skill {
     description: `Does ${name}`,
     applies_to: [],
     manifest_hash: "abc",
+    available: true,
+    unavailable_reason: null,
     params: [],
     timeout_secs: 30,
   };
@@ -70,6 +72,14 @@ test("the_header_names_the_host_and_shows_its_facts_as_labelled_values", async (
 });
 
 test("every_fact_in_the_header_has_its_label_above_its_value", async () => {
+  route("GET /api/v1/hosts/{name}/firewall-selftest", () => ({
+    state: "running",
+    since: "2026-10-31T12:01:00Z",
+    at: null,
+    clock: "12:01",
+    expected_minutes: 2,
+    reason: null,
+  }));
   serve({
     ...nas,
     kind: "agent",
@@ -90,6 +100,7 @@ test("every_fact_in_the_header_has_its_label_above_its_value", async () => {
     "Kind",
     "Agent",
     "Open incidents",
+    "Firewall self-test",
     "Connected since",
   ]);
   expect(facts.every((fact) => Boolean(fact.value))).toBe(true);

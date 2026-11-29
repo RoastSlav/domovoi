@@ -139,6 +139,16 @@ export async function startServer(dist) {
     let preferences = { profile: "detailed", pages: {} };
     let preferencesAt = null;
 
+    /** A host whose firewall self-test state the hub cannot tell yet. */
+    const unknownSelftest = {
+        state: "unknown",
+        expected_minutes: 2,
+        at: null,
+        clock: null,
+        reason: null,
+        since: null,
+    };
+
     function preferencesState() {
         return { version: 1, updated_at: preferencesAt, presentation: preferences };
     }
@@ -344,6 +354,10 @@ export async function startServer(dist) {
                 user: { id: "u", username: "admin" },
             }),
             "GET /api/v1/hosts": () => data.hosts(state),
+            "GET /api/v1/ack-rules": () => [],
+            "GET /api/v1/expected-signals": () => [],
+            "GET /api/v1/hosts/nas/firewall-selftest": () => unknownSelftest,
+            "GET /api/v1/hosts/old-agent/firewall-selftest": () => unknownSelftest,
             "GET /api/v1/overview": () => data.overview(state),
             "GET /api/v1/system/update": () => ({ current: "0.1.0", latest: null, newer: false }),
             "GET /api/v1/settings": () => data.settings(),

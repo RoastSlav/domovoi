@@ -53,6 +53,8 @@ allowed_user_ids = [234567890123456789]
 webhook_url = { env = "DISCORD_WEBHOOK_URL" }
 ```
 
+One hub uses one bot. Do not put the same bot token in two hubs: both would answer the same buttons and threads.
+
 Set `[web] public_url` too. Card titles link to the incident's page in the web UI, and the bot reads that link to know which incident a thread is about.
 
 Without `webhook_url`, the bot posts the daily digest and the `/digest` command's digest in `channel_id`. With `webhook_url`, digests and the quiet-hours summary go to the webhook's channel instead. Only one of them carries these messages, so nothing is posted twice, and the bot does not repost a digest the webhook failed to deliver.
@@ -85,3 +87,7 @@ Messages in an incident's thread are follow-up questions to the triage agent, wh
 | `/digest` | Sends today's digest now |
 
 Answers are visible only to you. The commands are registered in the incident channel's server when the bot connects, so they appear right away.
+
+## One bot per hub
+
+Give each hub its own Discord bot and token. Two hubs on one token both receive every button press and slash command. A hub answers "Not possible: no such incident" for an incident it does not own, so the two answers collide and the person sees the wrong one.

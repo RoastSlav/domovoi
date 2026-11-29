@@ -17,6 +17,8 @@ const skill = (name: string, risk: string, extra = {}) => ({
   timeout_secs: 60,
   enabled: true,
   manifest_hash: "f".repeat(64),
+  available: true,
+  unavailable_reason: null,
   ...extra,
 });
 
@@ -192,6 +194,14 @@ test("a_hub_only_host_sorts_last_under_all_hosts_and_its_card_is_not_a_link", as
   );
   expect(within(hosts).queryByRole("link", { name: /alpha-hub/ })).toBeNull();
   expect(within(hosts).getByText("No agent here, so no skills.")).toBeVisible();
+});
+
+test("a_connected_host_is_listed_before_one_whose_agent_is_offline", async () => {
+  route("GET /api/v1/hosts", () => [{ ...nas, id: "host-a", name: "aaa", connected: false }, nas]);
+  renderAt("/skills", "/skills", <SkillsPage />);
+
+  const hosts = await screen.findByRole("navigation", { name: "Hosts" });
+  expect(hosts.textContent?.indexOf("nas")).toBeLessThan(hosts.textContent?.indexOf("aaa") ?? 0);
 });
 
 test("skill_detail_opens_from_the_list_with_parameters_and_readme", async () => {
@@ -383,4 +393,66 @@ test("skills_page_stays_quiet_when_a_runner_or_root_agent_can_run_them", async (
   renderAt("/skills?host=nas", "/skills", <SkillsPage />);
   await screen.findByText("docker_ps");
   expect(screen.queryByText("Skills cannot run on this host yet")).toBeNull();
+});
+
+test("a_skill_cannot_be_switched_on_where_no_runner_can_run_it", async () => {
+  route("GET /api/v1/hosts", () => [nas]);
+  route("GET /api/v1/hosts/{name}/skills", () => [
+    skill("docker_ps", "read", { enabled: false }),
+    skill("df_report", "read", { enabled: true }),
+  ]);
+  route("GET /api/v1/hosts/{name}/capabilities", () => capabilityRow(false, false));
+  renderAt("/skills?host=nas", "/skills", <SkillsPage />);
+  await screen.findByText("docker_ps");
+  expect(screen.getByRole("switch", { name: /Enable docker_ps/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  // A skill that is already on can still be switched off.
+  expect(screen.getByRole("switch", { name: "Enable df_report" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
+
+test("a_stored_package_skill_is_listed_off_with_the_reason_and_a_way_to_enable_it", async () => {
+  route("GET /api/v1/hosts", () => [nas]);
+  route("GET /api/v1/hosts/{name}/skills", () => [
+    skill("nginx_reload", "unknown", {
+      enabled: false,
+      available: false,
+      unavailable_reason: "the package is stored but not enabled",
+      package: "nginx-tools",
+      package_version: "1.2.0",
+      package_enabled: false,
+    }),
+  ]);
+  renderAt("/skills?host=nas", "/skills", <SkillsPage />);
+  await screen.findByText("nginx_reload");
+  expect(screen.getByText("Package nginx-tools")).toBeVisible();
+  expect(screen.getByRole("switch", { name: /Enable nginx_reload/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(screen.getByRole("link", { name: "Enable package…" })).toHaveAttribute(
+    "href",
+    "/capabilities?tab=packages&host=nas",
+  );
+});
+
+test("an_enabled_package_skill_of_an_absent_agent_is_not_offered_for_enabling_again", async () => {
+  route("GET /api/v1/hosts", () => [nas]);
+  route("GET /api/v1/hosts/{name}/skills", () => [
+    skill("nginx_reload", "unknown", {
+      enabled: false,
+      available: false,
+      unavailable_reason: "the agent is not connected",
+      package: "nginx-tools",
+      package_version: "1.2.0",
+      package_enabled: true,
+    }),
+  ]);
+  renderAt("/skills?host=nas", "/skills", <SkillsPage />);
+  await screen.findByText("nginx_reload");
+  expect(screen.queryByRole("link", { name: "Enable package…" })).toBeNull();
 });

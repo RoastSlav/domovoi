@@ -8,9 +8,9 @@
 use serde_json::{Value, json};
 
 use super::tool_call::{
-    DEFAULT_HISTORY, DEFAULT_LINES, DEFAULT_NOTES, DEFAULT_SINCE_MINUTES, MAX_DEVICE_CHARS,
-    MAX_HISTORY, MAX_LINES, MAX_NAME_CHARS, MAX_NOTES, MAX_QUERY_CHARS, MAX_SINCE_MINUTES,
-    MAX_SKILL_ARGS,
+    DEFAULT_HISTORY, DEFAULT_LINES, DEFAULT_NOTES, DEFAULT_SINCE_MINUTES, MAX_BINARY_CHARS,
+    MAX_DEVICE_CHARS, MAX_HISTORY, MAX_LINES, MAX_NAME_CHARS, MAX_NOTES, MAX_QUERY_CHARS,
+    MAX_SINCE_MINUTES, MAX_SKILL_ARGS,
 };
 use super::tools::ReadTool;
 
@@ -39,6 +39,49 @@ fn since_field() -> Value {
         "default": DEFAULT_SINCE_MINUTES,
         "description": "How many minutes back to look.",
     })
+}
+
+/// One line per read tool naming every argument its schema accepts, `*` marking the required
+/// ones, with the bounds or the allowed values. Built from [`ReadTool::json_schema`], for
+/// a caller that shows one schema for all of them.
+#[must_use]
+pub fn argument_summary() -> String {
+    ReadTool::ALL
+        .iter()
+        .map(|tool| {
+            let schema = tool.json_schema();
+            let required = schema["required"].as_array().cloned().unwrap_or_default();
+            let args: Vec<String> = schema["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(name, spec)| {
+                    let star = if required.iter().any(|r| r == name.as_str()) {
+                        "*"
+                    } else {
+                        ""
+                    };
+                    let bounds = match (&spec["enum"], &spec["minimum"], &spec["maximum"]) {
+                        (Value::Array(values), _, _) => {
+                            let words: Vec<&str> =
+                                values.iter().filter_map(Value::as_str).collect();
+                            format!(" ({})", words.join("|"))
+                        }
+                        (_, Value::Number(min), Value::Number(max)) => format!(" ({min}-{max})"),
+                        _ => String::new(),
+                    };
+                    format!("{name}{star}{bounds}")
+                })
+                .collect();
+            let args = if args.is_empty() {
+                "no arguments".to_owned()
+            } else {
+                args.join(", ")
+            };
+            format!("{}: {args}", tool.name())
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 impl ReadTool {
@@ -72,6 +115,11 @@ impl ReadTool {
                     "since_minutes": since_field(),
                     "lines": lines_field(),
                     "kernel": { "type": "boolean", "default": false, "description": "Kernel messages only." },
+                    "priority": {
+                        "type": "string",
+                        "enum": super::tool_call::JOURNAL_PRIORITIES,
+                        "description": "Only lines of this priority or worse (for errors use err). Leave out for every priority.",
+                    },
                 }),
                 &[],
             ),
@@ -96,6 +144,23 @@ impl ReadTool {
                     "limit": { "type": "integer", "minimum": 1, "maximum": MAX_NOTES, "default": DEFAULT_NOTES },
                 }),
                 &["query"],
+            ),
+            Self::HostBinary => object(
+                json!({
+                    "name": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._+-]*$",
+                        "maxLength": MAX_BINARY_CHARS,
+                        "description": "Program file name, for example ip.",
+                    },
+                    "package": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._+-]*$",
+                        "maxLength": MAX_BINARY_CHARS,
+                        "description": "Package name to look up, for example iproute2, when it differs from the file name.",
+                    },
+                }),
+                &["name"],
             ),
             Self::RunReadSkill => object(
                 json!({

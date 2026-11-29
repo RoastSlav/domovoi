@@ -30,6 +30,7 @@ const NAS: Host = {
   connected: true,
   agent_enrolled: true,
   open_incidents: 0,
+  first_scan_waiting: 0,
   outdated: false,
   protocol_state: "compatible",
   reported_protocol: "1.1",

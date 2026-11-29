@@ -723,6 +723,7 @@ pub const LINK_NAMES_ALLOWED_FILES: &[&str] = &[
     "crates/domovoi-hub/src/agent_server/link_helper.rs",
     "crates/domovoi-hub/src/agent_server/link_logs.rs",
     "crates/domovoi-hub/src/agent_server/link_package.rs",
+    "crates/domovoi-hub/src/agent_server/link_replies.rs",
     "crates/domovoi-hub/src/agent_server/mod.rs",
     "crates/domovoi-hub/src/runtime/caps.rs",
     "crates/domovoi-hub/src/runtime/mod.rs",
@@ -984,7 +985,7 @@ pub const HELPER_UNIT_DIRECTIVES: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("ProtectSystem", "strict"),
     ("ReadWritePaths", "/var/lib/domovoi-helper"),
-    ("ProtectHome", "yes"),
+    ("ProtectHome", "read-only"),
     ("PrivateTmp", "yes"),
     ("RestrictNamespaces", "yes"),
     ("PrivateDevices", "no"),
@@ -1015,7 +1016,11 @@ pub const SELFTEST_UNIT_DIRECTIVES: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("CapabilityBoundingSet", "CAP_NET_ADMIN CAP_SYS_ADMIN"),
     ("AmbientCapabilities", ""),
-    ("TimeoutStartSec", "20min"),
+    ("TimeoutStartSec", "10min"),
+    // Low priority: the test floods a veth pair for about a minute and must not starve the agent.
+    ("Nice", "19"),
+    ("CPUQuota", "200%"),
+    ("IOWeight", "10"),
 ];
 
 /// The `DeviceAllow=` lines of the helper unit, in order (UNIT-3): read-only access to disks.

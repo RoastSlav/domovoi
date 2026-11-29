@@ -31,6 +31,7 @@ export const PAGES = {
   digest: page(() => import("../features/digest/DigestPage").then((m) => m.DigestPage)),
   firstRun: page(() => import("../features/setup/FirstRun").then((m) => m.FirstRun)),
   host: page(() => import("../features/hosts/HostDetailPage").then((m) => m.HostDetailPage)),
+  firstScan: page(() => import("../features/hosts/FirstScanPage").then((m) => m.FirstScanPage)),
   hosts: page(() => import("../features/hosts/HostsPage").then((m) => m.HostsPage)),
   knowledge: page(() => import("../features/knowledge/KnowledgePage").then((m) => m.KnowledgePage)),
   fact: page(() => import("../features/knowledge/FactDetailPage").then((m) => m.FactDetailPage)),

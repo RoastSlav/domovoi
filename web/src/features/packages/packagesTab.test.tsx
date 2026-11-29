@@ -224,7 +224,7 @@ test("details_dialog_lists_digest_signature_and_hosts", async () => {
   expect(await within(dialog).findByText("a".repeat(64))).toBeVisible();
   expect(within(dialog).getByText('key_id = "sigtext"')).toBeVisible();
   expect(within(dialog).getByText("nas")).toBeVisible();
-  expect(within(dialog).getByText("Installed")).toBeVisible();
+  expect(within(dialog).getByText("Stored (skills off)")).toBeVisible();
   expect(within(dialog).getByText(/as last reported/)).toBeVisible();
   expect(dialog).not.toHaveTextContent(/\/var\/|\/etc\/|\.part|data_dir/);
 });
@@ -265,14 +265,59 @@ test("installed_list_is_display_only_and_says_when_it_was_last_checked", async (
     install_allowed: true,
   }));
   show("/capabilities?tab=packages&host=nas");
-  expect(await screen.findByText("Installed")).toBeVisible();
+  expect(await screen.findByText("Stored (skills off)")).toBeVisible();
   expect(screen.getByText("Isolated")).toBeVisible();
   expect(screen.getByText(/Last checked/)).toBeVisible();
-  expect(screen.getByText("Installed does not mean enabled.")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Installing stores files only. A package's skills run after a person enables them here.",
+    ),
+  ).toBeVisible();
   expect(screen.getByRole("link", { name: "Remove…" })).toHaveAttribute(
     "href",
     "/capabilities/install?kind=uninstall&package=nginx-tools&version=1.2.0&host=nas",
   );
+});
+
+test("a_stored_package_shows_skills_off_with_the_reason_and_enable_asks_password_and_name", async () => {
+  const user = userEvent.setup();
+  stub();
+  route("GET /api/v1/hosts/{name}/packages", () => ({
+    host_id: "host-nas",
+    observed_at: T0,
+    entries: [
+      hostPackage({
+        skills_enabled: false,
+        skills_off_reason: "the package is stored but not enabled",
+      }),
+    ],
+    install_allowed: true,
+  }));
+  route("PUT /api/v1/hosts/{name}/packages/{package}/skills", () => ({
+    name: "nginx-tools",
+    version: "1.2.0",
+    enabled: true,
+    changed: true,
+    plan_hash: "c".repeat(64),
+  }));
+  show("/capabilities?tab=packages&host=nas");
+  expect(await screen.findByText("Skills off")).toBeVisible();
+  expect(screen.getByText("the package is stored but not enabled")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Enable skills…" }));
+  const dialog = await screen.findByRole("dialog");
+  const confirm = within(dialog).getByRole("button", { name: "Enable" });
+  expect(confirm).toHaveAttribute("aria-disabled", "true");
+  await user.type(within(dialog).getByLabelText("Your password"), "secret");
+  await user.type(within(dialog).getByRole("textbox"), "nginx-tools");
+  await user.click(within(dialog).getByRole("button", { name: "Enable" }));
+  await waitFor(() =>
+    expect(
+      calls.some((c) => c.route === "PUT /api/v1/hosts/{name}/packages/{package}/skills"),
+    ).toBe(true),
+  );
+  const put = calls.find((c) => c.route === "PUT /api/v1/hosts/{name}/packages/{package}/skills");
+  expect(JSON.stringify(put?.init)).toContain("nginx-tools");
+  expect(JSON.stringify(put?.init)).toContain("secret");
 });
 
 test("installed_list_asks_for_a_host_under_all_hosts", async () => {
@@ -298,7 +343,7 @@ test("check_host_refreshes_and_reports_in_words", async () => {
   show("/capabilities?tab=packages&host=nas");
   expect(await screen.findByText("Not checked yet")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Check host" }));
-  expect(await screen.findByText("Installed")).toBeVisible();
+  expect(await screen.findByText("Stored (skills off)")).toBeVisible();
   expect(screen.getByText(/Last checked/)).toBeVisible();
 });
 
@@ -348,4 +393,17 @@ test("package_screens_show_no_hub_path", async () => {
   show();
   await screen.findByText("nginx-tools");
   expect(document.body).not.toHaveTextContent(/\/var\/|\.part|data_dir/);
+});
+
+test("a_stored_answer_for_an_absent_agent_says_it_is_the_last_report", async () => {
+  stub();
+  route("GET /api/v1/hosts/{name}/packages", () => ({
+    host_id: "host-nas",
+    observed_at: T0,
+    entries: [hostPackage({ skills_enabled: true, skills_live: false })],
+    install_allowed: true,
+  }));
+  show("/capabilities?tab=packages&host=nas");
+  expect(await screen.findByText("Skills on")).toBeVisible();
+  expect(screen.getByText("As last reported: the agent is not connected.")).toBeVisible();
 });

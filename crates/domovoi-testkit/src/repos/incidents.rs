@@ -5,6 +5,7 @@ use domovoi_core::ports::{
     AggregateRef, IncidentFilter, IncidentRepo, IncidentTimelineEntry, Page, Paged, SignalRepo,
     StoreError,
 };
+use domovoi_core::triage::show_timeline;
 use domovoi_core::{Fingerprint, HostId, Incident, IncidentId, IncidentStatus, Signal};
 use jiff::Timestamp;
 
@@ -63,6 +64,34 @@ impl SignalRepo for InMemoryStore {
             .signals
             .values()
             .filter(|(_, linked)| *linked == Some(incident))
+            .map(|(signal, _)| signal.clone())
+            .collect();
+        signals.sort_by(|a, b| {
+            b.observed_at()
+                .cmp(&a.observed_at())
+                .then_with(|| b.id().cmp(&a.id()))
+        });
+        signals.truncate(limit(max));
+        Ok(signals)
+    }
+
+    async fn list_matched(
+        &self,
+        host: Option<domovoi_core::HostId>,
+        max: u16,
+    ) -> Result<Vec<Signal>, StoreError> {
+        let state = self.begin()?;
+        let mut signals: Vec<Signal> = state
+            .signals
+            .values()
+            .filter(|(signal, linked)| {
+                linked.is_none()
+                    && host.is_none_or(|h| h == signal.host())
+                    && signal
+                        .evidence()
+                        .get(domovoi_core::MATCHED_RULE_KEY)
+                        .is_some()
+            })
             .map(|(signal, _)| signal.clone())
             .collect();
         signals.sort_by(|a, b| {
@@ -209,7 +238,12 @@ impl IncidentRepo for InMemoryStore {
     }
 
     async fn timeline(&self, id: IncidentId) -> Result<Vec<IncidentTimelineEntry>, StoreError> {
-        Ok(self.begin()?.timeline.get(&id).cloned().unwrap_or_default())
+        let state = self.begin()?;
+        let mut entries = state.timeline.get(&id).cloned().unwrap_or_default();
+        if let Some(incident) = state.incidents.get(&id) {
+            show_timeline(incident.check(), incident.title(), &mut entries);
+        }
+        Ok(entries)
     }
 
     async fn search(

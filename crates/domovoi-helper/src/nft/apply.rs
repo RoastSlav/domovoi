@@ -36,7 +36,10 @@ pub(super) fn require_open(st: &State) -> Result<bool, Refusal> {
         Gate::BlockedLeak => Err(Refusal::new(Token::ContainmentBlocked, "blocked_leak")),
         Gate::BlockedUntested { reason } => Err(Refusal::new(
             Token::ContainmentBlocked,
-            format!("blocked_untested: {reason:?}"),
+            match st.facts.selftest.waiting_sentence() {
+                Some(why) => format!("blocked_untested: {reason:?}: {why}"),
+                None => format!("blocked_untested: {reason:?}"),
+            },
         )),
     }
 }

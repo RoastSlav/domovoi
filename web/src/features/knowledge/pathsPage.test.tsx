@@ -195,7 +195,10 @@ test("confirming_with_coverage_available_asks_for_the_password_and_sends_version
 });
 
 test.each([
-  ["the helper does not cover this path", "the helper does not cover this path"],
+  [
+    "the helper does not cover this path: add this network to management_cidrs in /etc/domovoi/helper.toml on the host and restart the helper",
+    "the helper does not cover this path: add this network to management_cidrs in /etc/domovoi/helper.toml on the host and restart the helper",
+  ],
   ["someone changed it meanwhile; reload and try again", "someone changed it meanwhile"],
 ])(
   "a_confirm_conflict_shows_the_hubs_sentence_inside_the_prompt: %s",
@@ -232,11 +235,11 @@ test("adding_a_path_uses_the_password_prompt_and_presets_predicate_and_host", as
   show();
 
   await user.click(await screen.findByRole("button", { name: "Add a management path" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add a fact" });
+  const dialog = await screen.findByRole("dialog", { name: "Add a management path" });
   expect(within(dialog).queryByRole("combobox", { name: "Kind" })).toBeNull();
   expect(within(dialog).queryByRole("combobox", { name: "Host" })).toBeNull();
   await user.type(within(dialog).getByRole("textbox", { name: "Network" }), "10.9.0.0/24");
-  await user.click(within(dialog).getByRole("button", { name: "Save fact" }));
+  await user.click(within(dialog).getByRole("button", { name: "Save path" }));
   await askForPassword(user, "Save");
 
   await waitFor(() => expect(callsTo(ASSERT)).toHaveLength(1));
@@ -307,4 +310,33 @@ test("all_confirmed_with_coverage_available_is_not_blocked_but_says_other_condit
   ).toBeVisible();
   expect(screen.queryByText(/is blocked on nas/)).toBeNull();
   expect(document.body.textContent).not.toMatch(FORBIDDEN_WORDS);
+});
+
+test("a_refused_confirmation_the_hub_kept_is_shown_on_the_row", async () => {
+  const reason = "the helper does not cover this path: add this network to management_cidrs";
+  route(PATHS, () => ({
+    ...PATHS_AVAILABLE,
+    paths: [managementPath({ last_refusal: { at: "2026-11-03T10:00:00Z", reason } })],
+  }));
+  show();
+
+  // A fresh page with nothing kept in the browser: the words come with the list.
+  const row = within(await rowOf("10.8.0.0/24"));
+  expect(row.getByText("Not confirmed")).toBeVisible();
+  expect(row.getByText(/management_cidrs/)).toBeVisible();
+});
+
+test("an_invalid_network_is_said_before_any_password_is_asked", async () => {
+  const user = userEvent.setup();
+  route("GET /api/v1/hosts", () => [{ id: "host-nas", name: "nas" }]);
+  show();
+
+  await user.click(await screen.findByRole("button", { name: "Add a management path" }));
+  const form = await screen.findByRole("dialog", { name: "Add a management path" });
+  await user.type(within(form).getByLabelText("Network"), "not a network");
+  await user.click(within(form).getByRole("button", { name: "Save path" }));
+
+  expect(within(form).getByText(/That is not a network/)).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Confirm with your password" })).toBeNull();
+  expect(callsTo(ASSERT)).toHaveLength(0);
 });

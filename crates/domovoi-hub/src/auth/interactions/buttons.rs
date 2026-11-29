@@ -1,6 +1,7 @@
 //! Card buttons: Ack, Mute 1h, Details, and Approve or Deny with the action's single-use
 //! token. Only operation steps can be decided; a press naming a retired action is refused.
 
+use domovoi_core::triage::current_episode;
 use domovoi_core::{
     CardButton, ExecutionError, ExecutionId, IncidentId, PlanBinding, Risk, TriageOutcome,
     TriageReport,
@@ -76,9 +77,12 @@ pub fn step_reason(err: &OperationError) -> String {
 fn command_reason(err: &OperationCommandError) -> String {
     match err {
         OperationCommandError::Operation(err) => step_reason(err),
-        OperationCommandError::WebOnly | OperationCommandError::TypedConfirmationRequired => {
-            WEB_ONLY.to_owned()
-        }
+        OperationCommandError::WebOnly
+        | OperationCommandError::TypedConfirmationRequired
+        | OperationCommandError::TypedTargetRequired
+        | OperationCommandError::PasswordRequired
+        | OperationCommandError::BadPassword
+        | OperationCommandError::TooMany { .. } => WEB_ONLY.to_owned(),
         OperationCommandError::NotFound => "That action no longer exists".to_owned(),
         OperationCommandError::NotEnabled => {
             "Operations are not running; open the incident in the web UI".to_owned()
@@ -112,7 +116,7 @@ impl InteractionAuthorizer {
                     .incidents
                     .ack(&actor.caller(), incident)
                     .await
-                    .map_err(|e| format!("Not possible: {e}"))?;
+                    .map_err(|e| e.person_text())?;
                 Ok(Accepted::new("ack", subject, "Acknowledged"))
             }
             CardButton::Mute1h => {
@@ -122,9 +126,17 @@ impl InteractionAuthorizer {
                     .incidents
                     .mute(&actor.caller(), incident, until)
                     .await
-                    .map_err(|e| format!("Not possible: {e}"))?;
+                    .map_err(|e| e.person_text())?;
                 Ok(Accepted::new("mute", subject, "Muted for an hour")
                     .with_detail(json!({ "minutes": 60 })))
+            }
+            CardButton::Unmute => {
+                self.services
+                    .incidents
+                    .unmute(&actor.caller(), incident)
+                    .await
+                    .map_err(|e| e.person_text())?;
+                Ok(Accepted::new("unmute", subject, "Unmuted"))
             }
             CardButton::Details => self.details(incident, subject).await,
             CardButton::Approve {
@@ -149,7 +161,9 @@ impl InteractionAuthorizer {
             .timeline(incident)
             .await
             .map_err(|_| "Something went wrong; try again".to_owned())?;
-        let text = match latest_triage(&timeline) {
+        let found = self.chat.incidents.get(incident).await.ok().flatten();
+        let current = found.map_or(&timeline[..], |i| current_episode(i.check(), &timeline));
+        let text = match latest_triage(current) {
             Some(TriageOutcome::Report(r) | TriageOutcome::Cached { report: r, .. }) => {
                 details_text(&r)
             }

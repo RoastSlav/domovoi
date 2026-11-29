@@ -8,13 +8,13 @@ Who is served: only the `domovoi-agent` account. The helper looks up that accoun
 
 ## `helper.toml`
 
-`/etc/domovoi/helper.toml`, owner root, mode 0600. The installer writes it only when it does not exist, and nothing else edits it. An unknown key, an unknown group name or a duplicate group makes the helper refuse to start with `helper_config_invalid`.
+`/etc/domovoi/helper.toml`, owner root, mode 0600. The installer writes it only when it does not exist, and nothing else edits it. An unknown key, an unknown group name or a duplicate group makes the helper refuse to start with `helper_config_invalid`. After editing the file, check it with `sudo domovoi check config /etc/domovoi/helper.toml`, which parses it as the helper does.
 
 ```toml
-groups = ["docker.read", "systemd.read", "smart.read", "kernel.read", "net.read", "safety.attest"]
+groups = ["docker.read", "systemd.read", "systemd.write", "nft", "smart.read", "kernel.read", "net.read", "disk.read", "safety.attest"]
 
 [platform]
-allow_write_groups_on_untested = false
+allow_write_groups_on_untested = true
 
 [docker]
 endpoint = "unix:///var/run/docker.sock"
@@ -38,16 +38,16 @@ mutations_per_hour = 0
 
 | Key | Meaning |
 | --- | --- |
-| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read` or `net.read` to turn that read group off; its requests are then answered as disabled. `systemd.write` and `nft` are the write groups that do anything in this release; `docker.write` is accepted by the parser and ignored. No write group is ever enabled by default, and both need the platform rules below. |
+| `groups` | The operation groups to enable. No file, or an empty list, gives the set shown above. Remove `docker.read`, `smart.read`, `kernel.read`, `net.read` or `disk.read` to turn that read group off; its requests are then answered as disabled. `systemd.write`, `docker.write` and `nft` are the write groups; `docker.write` serves one operation, a container restart a person approved. The installer names it only where a Docker socket exists. No write group is ever enabled by default, and all need the platform rules below. |
 | `[platform] allow_write_groups_on_untested` | The per-host switch for write groups on an Untested platform. Off by default; you edit it yourself. It lets `systemd.write` run on an Untested platform. While it is on, the helper logs a warning at every start and reports it, and every restart it allows says so in the audit log. |
 | `[docker] endpoint` | Optional. A `unix:///absolute/path` socket for the Docker read group. A `tcp://` or `http://` value, or a relative path, makes the file invalid: the root helper opens no network connection. Without it the helper tries `/var/run/docker.sock`, then `/run/podman/podman.sock`. |
 | `[smart] devices` | Device patterns for the SMART read group. A device is read only when the whole name matches one pattern; an empty list means no device. The grammar is literal `a-z`, `0-9` and `/` characters plus single-character classes `[a-z]` and `[0-9]`. Any other character (`*`, `?`, `{`, `..`) makes the file invalid. |
-| `[safety]` and `[safety.containment]` | Management networks, protected units and containers and the containment limits. `protected_units` is used: a protected unit is never restarted, whoever asks. The helper always adds the four default units to the list, so removing one from the file does not unprotect it. `management_cidrs` and the `[safety.containment]` limits (`max_ttl`, `max_active`) are used by the `nft` group. |
+| `[safety]` and `[safety.containment]` | Management networks, protected units and containers and the containment limits. `protected_units` is used: a protected unit is never restarted, whoever asks. The helper always adds the four default units to the list, so removing one from the file does not unprotect it. The helper also reads `[systemd] restart_units`, the units it may restart. They are part of the signed attestation (one `restart_unit` line each; an empty list leaves the config hash unchanged), so the hub shows them under "May restart" on the Helper tab and refuses a restart of a unit that is not listed with `helper_unit_not_listed`. An old hub cannot parse the report of a helper that lists restart units: upgrade the hub first. `management_cidrs` and the `[safety.containment]` limits (`max_ttl`, `max_active`) are used by the `nft` group. |
 | `[nft]` | The firewall table and its limits, described under [Firewall operations](#firewall-operations). |
 | `[systemd] restart_units` | The unit ids `systemd.write` may restart. Empty means none. A unit that is not listed is refused with `target_not_allowlisted` even when the agent and the hub both allow it. |
 | `[limits]` | The request timeout and `mutations_per_hour`, the most restarts the helper accepts in an hour (0 means the helper accepts none). A restart also has a per-unit limit. The counts are kept in the helper's own state file, so they survive a restart of the helper. |
 
-`[docker] write_containers` is still accepted and not interpreted.
+`[docker] write_containers` is the allowlist of containers (by name) that `docker.write` may restart; empty means any container that is not in `[safety] protected_containers`. A restart runs `docker restart --time 10` on the container's full id, counts against `[limits] mutations_per_hour` like a unit restart, and needs the `docker` program at `/usr/bin/docker`, `/usr/local/bin/docker` or `/bin/docker`.
 
 ### Platform
 
@@ -63,6 +63,7 @@ Each operation belongs to one group. The group is the unit of enablement: there 
 | `smart.read` | scan, report | `smartctl --scan-open --json` filtered by `[smart] devices` (64 devices at most) and `smartctl --all --json --nocheck=standby <device>` for one allowed device. A non-zero exit with JSON output is a normal report. |
 | `kernel.read` | kernel log | `dmesg --kernel --time-format=iso`, cut to a window of 1 to 1,440 minutes and the last 1 to 500 lines. The agent asks only when `journalctl --dmesg` cannot open the journal. |
 | `net.read` | listening sockets | `ss --listening --tcp --udp --processes`, at most 1,000 sockets, with the owning process name and pid. |
+| `disk.read` | directory sizes | `du --null --one-file-system --max-depth=1 --block-size=1` on exactly one of `/var/log`, `/var/lib/docker` or `/home` (a closed choice, never a path from the request), at most 25 seconds. The root must be a plain directory, not a link; links below it are not followed. The answer is the 20 largest directories directly under the root. It is what the `disk_usage_top` skill reads through the agent. Read-only, so it has no platform opt-in. The helper's unit shows `/home` read-only (`ProtectHome=read-only`), so it can size the home directories; a unit installed before that change still hides them, and the helper then says so instead of listing nothing. |
 | `systemd.read` | unit identity | One unit's loaded properties from `busctl --json=short`, its unit file and drop-in files, and the checks that bind them. It never reloads systemd and never reads an environment file. |
 | `systemd.write` | unit restart | `systemctl restart -- <unit id>` for one unit that is in `[systemd] restart_units`, not protected, and whose identity still matches the request. Needs a platform record that allows write groups. See below. |
 
@@ -123,7 +124,8 @@ Restart=no
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/domovoi-helper
-ProtectHome=yes
+# Read-only, not hidden: the disk.read group sizes the directories under /home (ADR 0044).
+ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
 # Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other
@@ -152,7 +154,7 @@ TimeoutStopSec=5s
 | no `User=` | The helper is root. The user check is its first layer, not the isolation. |
 | `StandardInput=socket`, `StandardOutput=journal`, `StandardError=journal` | The connection is the helper's standard input and carries the requests; its output goes to the journal, not to the connection. |
 | `ExecStart=` outside `/run` | `/run` can be mounted `noexec`, which stops a program there from starting. |
-| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes` | A read-only system for a root process; `strict` leaves `/home` writable, so `ProtectHome` is needed too. |
+| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes` | A read-only system for a root process; `strict` leaves `/home` writable, so `ProtectHome` is needed too. `read-only` rather than `yes` so the directory sizes of `/home` can be read; nothing under it can be written. |
 | `RestrictNamespaces=yes` | The long-lived helper never creates a namespace. Only the self-test unit and the drill command do. |
 | `After=nftables.service` | The firewall rules are loaded before the helper answers a block request. |
 | `PrivateDevices=no`, `DevicePolicy=closed`, four `DeviceAllow=` lines | `PrivateDevices=yes` hides the block devices, so `smartctl` would find none. `closed` keeps every other device out of reach except the always-allowed pseudo devices; the four lines give read access to SATA and SCSI disks, NVMe disks and controllers, and SCSI generic nodes. |
@@ -174,6 +176,7 @@ The helper unit carries no other hardening setting on purpose: the rest have not
 | `/var/lib/domovoi-helper/platform.json` | root, 0600 | Written by `agent selftest --installer --record`. |
 | `/var/lib/domovoi-helper/containment.journal` | root, 0600 | The `nft` group's write-ahead journal, one JSON line per record. |
 | `/var/lib/domovoi-helper/nft-selftest.json` | root, 0600 | The result of the leak self-test. |
+| `/var/lib/domovoi-helper/nft-selftest-run.json` | root, 0600 | The start time of a self-test that is running now; removed when it ends. |
 | `/var/lib/domovoi-helper/drills.json` | root, 0600 | The result of `domovoi helper containment-drill`. |
 | `/etc/domovoi/helper.toml` | root, 0600 | Described above. |
 | `/run/domovoi-helper.sock` | `root:domovoi-agent`, 0660 | Created by the socket unit. |
@@ -219,7 +222,7 @@ An unknown key is still a start error. The shortest network the helper will bloc
 
 **Existing connections.** The chain has no `ct` accept, so a connection that is not offloaded is cut by the drop. On a host with an nftables flowtable the helper also runs `conntrack -D -s <source>` for a single address and for networks of at least `/24` (IPv4) or `/120` (IPv6), and reports `existing_flows` as `cut`, `n/a` (no flowtable) or `may_persist`. Hardware offload is not covered. The helper reports `bridge_gap` when a physical interface is a port of a bridge: the table does not see traffic that the bridge forwards.
 
-**The leak self-test.** Replacing an element must never leave a window in which the source is not blocked. `sudo domovoi helper nft-selftest` checks that on this kernel and this `nft` version, in a throwaway network namespace with its own table, and writes `nft-selftest.json`, keyed by kernel release, `nft` version and layout. It takes minutes. It never runs inside the long-lived helper. The one-shot unit `domovoi-helper-selftest.service` runs it with `--if-changed` at every boot and after the installer, before the helper's socket; the installer starts it too. The result decides what the helper does:
+**The leak self-test.** Replacing an element must never leave a window in which the source is not blocked. `sudo domovoi helper nft-selftest` checks that on this kernel and this `nft` version, in a throwaway network namespace with its own table, and writes `nft-selftest.json`, keyed by kernel release, `nft` version and layout. It takes about two minutes (at most two minutes by construction) and runs at the lowest priority. It never runs inside the long-lived helper and the installer never runs it. The one-shot unit `domovoi-helper-selftest.service` runs it with `--if-changed` in the background when the enrolled agent starts, after the agent and never before the helper's socket, so a fresh install does not wait for it. Until it has passed, only the firewall actions wait: the helper answers a block with `containment_blocked` and the sentence "the firewall self-test has not finished yet (running since HH:MM UTC, usually about 2 minutes)", and the web UI shows the state on the helper card and on the host page. Checks, reads, skills and the journal work at once. While a run is in progress the helper keeps `nft-selftest-run.json` (root, 0600) with the start time; it never opens anything. The result decides what the helper does:
 
 | Result | What the `nft` group does |
 | --- | --- |

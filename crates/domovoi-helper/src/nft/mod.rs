@@ -31,7 +31,7 @@ use std::path::Path;
 
 use domovoi_core::attest::{ExpectedSafety, SafetyIdentity};
 use domovoi_core::containment::templates::{MaxElements, TableName};
-use domovoi_core::containment::{Gate, Net, Token, format_message};
+use domovoi_core::containment::{FirewallSelftestState, Gate, Net, Token, format_message};
 use domovoi_core::helper::HelperResponse;
 use domovoi_core::ports::Clock;
 
@@ -154,6 +154,8 @@ pub struct Facts {
     pub identity: Result<SafetyIdentity, ()>,
     /// The kernel release, the `nft` version and the layout, for the gate text.
     pub key_text: String,
+    /// What the firewall self-test is doing, so a refusal while it has not passed can say so.
+    pub selftest: FirewallSelftestState,
     /// The drill state as JSON text.
     pub drills: String,
 }

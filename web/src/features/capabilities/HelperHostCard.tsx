@@ -13,6 +13,7 @@ import {
 import { helperStateWord } from "../../design/helperVocab";
 import { helperKeyStateMeta } from "../../design/tone";
 import { ContainmentHost } from "../containment/ContainmentHost";
+import { FirewallSelftestLine } from "./FirewallSelftestLine";
 import { HelperAttestation } from "./HelperAttestation";
 import { RELAYED, shownAttestation } from "./helperText";
 
@@ -56,6 +57,9 @@ export function HelperHostCard({ view }: { view: HelperView }) {
           </Cluster>
         </Cluster>
         <HelperAttestation view={view} />
+        <Text block>
+          Firewall self-test: <FirewallSelftestLine host={view.host} />
+        </Text>
         <ContainmentHost host={view.host} />
         <Text block muted size="sm">
           Helper, as the agent says: {helperStateWord(view.helper.state)}. {RELAYED}

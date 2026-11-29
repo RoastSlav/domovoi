@@ -133,7 +133,7 @@ cd web && npm run gen:api && cd ..  # writes web/src/api/schema.d.ts
 cargo xtask docs-config             # writes the configuration reference in the book
 ```
 
-**Web only** (in `web/`): `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` (or `npm run test:watch` while working), `npm run format:check` and `npm run build`. `npm run format` fixes formatting. `npm test` also proves colour contrast, runs axe over every page test's output and checks the voice rules; `npm run build` ends with `npm run size`, which fails when the first download, a chunk or the CSS is over budget (`web/DESIGN.md`).
+**Web only** (in `web/`): `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` (or `npm run test:watch` while working), `npm run format:check` and `npm run build`. `npm run format` fixes formatting. `npm test` also proves colour contrast, runs axe over every page test's output and checks the voice rules; `npm run build` runs the type check and builds the bundle; keep it small (`web/DESIGN.md`, Performance).
 
 To look at every page at 375, 768, 1280 and 1920 px in light and dark, start the dev hub and `npm run dev`, then run `node scripts/screens.mjs` in `web/` (it drives an installed Chrome through Playwright, writes pictures to `web/screens-out`, and lists pages that scroll sideways; the header of the script lists its settings). It is not part of CI.
 
@@ -260,7 +260,7 @@ docker run --rm domovoi:dev selftest --offline
 docker volume create domovoi-dev
 docker run -d --name domovoi-dev -p 127.0.0.1:7420:7420 -v domovoi-dev:/var/lib/domovoi domovoi:dev
 curl -fsS http://127.0.0.1:7420/healthz
-docker logs domovoi-dev 2>&1 | grep '/setup?token='
+docker cp domovoi-dev:/var/lib/domovoi/setup-link.txt - | tar -xO
 docker stop -t 20 domovoi-dev && docker rm domovoi-dev && docker volume rm domovoi-dev
 ```
 
@@ -333,11 +333,13 @@ CI runs the first group in the `Containment namespace tests` job on pull request
 ```sh
 printf '#!/bin/sh\n' | sudo tee /usr/local/bin/domovoi >/dev/null && sudo chmod 0755 /usr/local/bin/domovoi
 systemd-analyze verify --man=no deploy/systemd/domovoi-hub.service deploy/systemd/domovoi-agent.service \
-  deploy/systemd/domovoi-helper.socket deploy/systemd/domovoi-helper@.service
+  deploy/systemd/domovoi-helper.socket deploy/systemd/domovoi-helper@.service \
+  deploy/systemd/domovoi-helper-selftest.service deploy/systemd/domovoi-skill-runner.socket \
+  deploy/systemd/domovoi-skill-runner@.service
 sudo rm /usr/local/bin/domovoi
 ```
 
-The helper service is a template (`domovoi-helper@.service`) and the agent unit wants the helper socket, so all four units go in one run.
+The helper service is a template (`domovoi-helper@.service`) and the agent unit wants the helper socket, so all seven units go in one run.
 
 ## Troubleshooting
 

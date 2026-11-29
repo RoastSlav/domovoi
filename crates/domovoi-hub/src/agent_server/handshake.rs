@@ -17,10 +17,22 @@ use jiff::SignedDuration;
 
 use super::Inner;
 use super::conn::{ConnError, expect, send, within};
+use super::describe::{Peer, host_name};
 use super::tokens::token_hash;
 
-/// How long a new connection may take to send `enroll` or `hello`.
-pub const FIRST_FRAME_TIMEOUT: SignedDuration = SignedDuration::from_secs(10);
+/// How long a new connection may take to send `enroll` or `hello` once TLS and the WebSocket
+/// upgrade are done. Short on purpose: until the handshake ends the connection counts against
+/// the cap on connections that have not finished it, and an idle socket must not hold a place.
+pub const FIRST_FRAME_TIMEOUT: SignedDuration = SignedDuration::from_secs(5);
+
+/// How long a new TCP connection may take to finish TLS and the WebSocket upgrade.
+pub const UPGRADE_TIMEOUT: SignedDuration = SignedDuration::from_secs(5);
+
+/// How many connections may be between accept and the end of the handshake at once.
+pub const PREAUTH_LIMITS: super::conn_gate::ConnLimits = super::conn_gate::ConnLimits {
+    total: 64,
+    per_source: 8,
+};
 
 /// How long the agent may take to answer the challenge.
 pub const STEP_TIMEOUT: SignedDuration = SignedDuration::from_secs(10);
@@ -33,6 +45,8 @@ pub(crate) struct Accepted {
     pub agent: AgentIdentity,
     pub hello: Hello,
     pub session: SessionId,
+    /// The hub's choice for the container runtime that the welcome carried.
+    pub docker_choice: Option<bool>,
 }
 
 /// How the handshake ended.
@@ -48,6 +62,7 @@ pub(crate) async fn handshake(
     inner: &Inner,
     transport: &mut dyn Transport,
     binding: &str,
+    peer: &mut Peer,
 ) -> Result<Shaken, ConnError> {
     let clock = &*inner.deps.clock;
     let first = within(clock, FIRST_FRAME_TIMEOUT, expect(transport))
@@ -55,10 +70,10 @@ pub(crate) async fn handshake(
         .ok_or(ConnError::Timeout)??;
     match first.message {
         Message::Enroll(enroll) => {
-            enroll_agent(inner, transport, first.id, enroll).await?;
+            enroll_agent(inner, transport, first.id, enroll, peer).await?;
             Ok(Shaken::Enrolled)
         }
-        Message::Hello(hello) => authenticate(inner, transport, first.id, hello, binding)
+        Message::Hello(hello) => authenticate(inner, transport, first.id, hello, binding, peer)
             .await
             .map(|accepted| Shaken::Session(Box::new(accepted))),
         other => Err(ConnError::Protocol(format!(
@@ -84,6 +99,7 @@ async fn enroll_agent(
     transport: &mut dyn Transport,
     id: RequestId,
     enroll: Enroll,
+    peer: &mut Peer,
 ) -> Result<(), ConnError> {
     let clock = &*inner.deps.clock;
     let hosts = &*inner.deps.hosts;
@@ -96,12 +112,18 @@ async fn enroll_agent(
     {
         Ok(host) => host,
         Err(StoreError::NotFound) => {
+            // For the log only; the agent hears the same refusal whatever the cause.
+            peer.token_problem = hosts
+                .enrollment_token_problem(&token_hash(enroll.token.expose()), now)
+                .await
+                .ok();
             let until = now.saturating_add(BAD_TOKEN_DELAY).unwrap_or(now);
             clock.sleep_until(until).await;
             return Err(reject(transport, RejectReason::BadToken, id).await);
         }
         Err(err) => return Err(err.into()),
     };
+    peer.host = Some(host);
     if VerifyingKey::from_bytes(&enroll.public_key.0).is_err() {
         return Err(reject(transport, RejectReason::Unknown, id).await);
     }
@@ -110,7 +132,13 @@ async fn enroll_agent(
     if let Some(old) = hosts.live_agent(host).await? {
         hosts.revoke_agent(old.agent, now).await?;
         inner.registry.retire(old.agent, now);
-        tracing::info!(%host, agent = %old.agent, "re-enrolled; the previous agent is revoked");
+        let name = host_name(inner, host).await;
+        tracing::info!(
+            host = %name,
+            host_id = %host,
+            agent_id = %old.agent,
+            "re-enrolled; the previous agent is revoked"
+        );
     }
     let agent = AgentIdentity {
         agent: AgentId::new(),
@@ -121,7 +149,14 @@ async fn enroll_agent(
         revoked_at: None,
     };
     hosts.put_agent(&agent).await?;
-    tracing::info!(%host, agent = %agent.agent, "agent enrolled");
+    let name = host_name(inner, host).await;
+    tracing::info!(
+        host = %name,
+        host_id = %host,
+        agent_id = %agent.agent,
+        version = %agent.version,
+        "agent enrolled"
+    );
     let event = AuditEvent {
         at: now,
         actor: "system:agent_server".to_owned(),
@@ -149,12 +184,15 @@ async fn authenticate(
     id: RequestId,
     hello: Hello,
     binding: &str,
+    peer: &mut Peer,
 ) -> Result<Accepted, ConnError> {
     let clock = &*inner.deps.clock;
     let hosts = &*inner.deps.hosts;
+    peer.agent = Some(hello.agent_id);
     let Some(mut agent) = hosts.get_agent(hello.agent_id).await? else {
         return Err(reject(transport, RejectReason::UnknownAgent, id).await);
     };
+    peer.host = Some(agent.host);
     if agent.revoked_at.is_some() {
         return Err(reject(transport, RejectReason::Revoked, id).await);
     }
@@ -264,15 +302,18 @@ async fn authenticate(
         hosts.put_agent(&agent).await?;
     }
     let session = SessionId::new();
+    let config = super::overrides::agent_settings(inner, agent.host).await;
+    let docker_choice = config.docker;
     let welcome = Message::Welcome(Welcome {
         session_id: session,
         hub_version: env!("CARGO_PKG_VERSION").to_owned(),
-        config: super::overrides::agent_settings(inner, agent.host).await,
+        config,
     });
     send(transport, &welcome, Some(answer.id)).await?;
     Ok(Accepted {
         agent,
         hello,
         session,
+        docker_choice,
     })
 }

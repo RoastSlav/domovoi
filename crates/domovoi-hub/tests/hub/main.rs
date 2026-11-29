@@ -3,10 +3,12 @@
 
 #[cfg(test)]
 mod agent;
+mod agent_logging;
 #[cfg(test)]
 mod api_admin;
 #[cfg(test)]
 mod api_audit;
+mod api_audit_writes;
 #[cfg(test)]
 mod api_auth;
 #[cfg(test)]
@@ -52,6 +54,8 @@ mod evidence;
 #[cfg(test)]
 mod experience_api;
 #[cfg(test)]
+mod first_scan_review;
+#[cfg(test)]
 #[path = "../gates.rs"]
 mod gates;
 #[cfg(test)]
@@ -62,6 +66,7 @@ mod helper_trust;
 mod interactions;
 #[cfg(test)]
 mod knowledge_api;
+mod logging;
 #[cfg(test)]
 #[cfg(test)]
 mod operation_controls;
@@ -96,7 +101,12 @@ mod readiness;
 #[cfg(test)]
 mod reconciliation;
 #[cfg(test)]
+mod restart_approval;
+#[cfg(test)]
 mod rules;
+mod rules_scope;
+#[cfg(test)]
+mod security_events;
 #[cfg(test)]
 mod service_parity;
 #[cfg(test)]

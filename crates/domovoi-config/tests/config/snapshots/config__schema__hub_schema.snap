@@ -1,6 +1,5 @@
 ---
 source: crates/domovoi-config/tests/config/schema.rs
-assertion_line: 5
 expression: "HubConfig::json_schema()"
 ---
 {
@@ -689,7 +688,7 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "max_running": {
-          "description": "Operations that may be running, waiting or paused at once; the rest queue.\nDefault 4.",
+          "description": "Operations that may be working (or paused by a person) at once; the rest queue. An\noperation that waits for an approval, an answer, an agent or a retry timer holds no\nslot. Default 4.",
           "type": "integer",
           "format": "uint16",
           "default": 4,
@@ -1011,10 +1010,10 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "seconds": {
-          "description": "Wall-clock seconds per run. Default 90.",
+          "description": "Wall-clock seconds per run, covering every model call, tool call and provider\nfallback. Default 600, so a local model that reads a large prompt slowly can finish;\na run that passes it fails with the limit named.",
           "type": "integer",
           "format": "uint32",
-          "default": 90,
+          "default": 600,
           "minimum": 0
         },
         "tool_calls": {
@@ -1072,7 +1071,7 @@ expression: "HubConfig::json_schema()"
           "default": null
         },
         "per_hour_runs": {
-          "description": "Runs started per hour at most. Default 6.",
+          "description": "Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn\ntriage off with `enabled = false` instead of setting 0.",
           "type": "integer",
           "format": "uint32",
           "default": 6,

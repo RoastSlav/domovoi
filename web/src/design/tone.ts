@@ -25,6 +25,7 @@ import { HELPER_VOCABULARIES } from "./helperVocab";
 import { TURN_STATUSES } from "./operatorVocab";
 import { PACKAGE_VOCABULARIES } from "./packageVocab";
 import { POLICY_VOCABULARIES } from "./policyMeta";
+import { SELFTEST_VOCABULARIES } from "./selftestVocab";
 import { INCIDENT_GROUPS, INCIDENT_STATUSES, SEVERITIES, VERDICTS } from "./respondVocab";
 import { lookup, type HostConnection, type IncidentGroup, type StatusMeta } from "./status";
 
@@ -39,6 +40,7 @@ export { TONES } from "./status";
 export { chainStatusMeta } from "./auditVocab";
 export { blockPhaseMeta, drillsStateMeta, gateStateMeta } from "./containmentVocab";
 export { attestationStateMeta, helperKeyStateMeta } from "./helperVocab";
+export { firewallSelftestMeta } from "./selftestVocab";
 export {
   ceilingReportingMeta,
   fileStatusMeta,
@@ -128,17 +130,7 @@ export function incidentGroupOf(incident: Pick<IncidentSummary, "status" | "verd
   return incident.verdict === "EXPECTED" ? "expected" : "needs_action";
 }
 
-/**
- * The one pill that says where an incident stands: its status, except that an open incident
- * shows what triage concluded, once it has.
- */
-export function incidentStateMeta(
-  incident: Pick<IncidentSummary, "status" | "verdict">,
-): StatusMeta {
-  return incident.status === "open" && incident.verdict
-    ? verdictMeta(incident.verdict)
-    : incidentStatusMeta(incident.status);
-}
+export { incidentStateMeta } from "./respondVocab";
 
 /** How an action's status is shown. */
 export function actionStatusMeta(status: string): StatusMeta {
@@ -311,6 +303,7 @@ export const VOCABULARIES: {
   ...POLICY_VOCABULARIES,
   ...PACKAGE_VOCABULARIES,
   ...HELPER_VOCABULARIES,
+  ...SELFTEST_VOCABULARIES,
   ...CONTAINMENT_VOCABULARIES,
   ...AUDIT_VOCABULARIES,
 ];

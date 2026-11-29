@@ -76,7 +76,10 @@ fn provider_reason(result: Result<String, TriageError>) -> String {
 
 fn failed_reason(outcome: TriageOutcome) -> String {
     match outcome {
-        TriageOutcome::Failed { reason } => reason,
+        // The cause is what the chain returned; the parked retry's time follows it.
+        TriageOutcome::Failed { reason } => reason
+            .split_once("; will retry at ")
+            .map_or(reason.clone(), |(cause, _)| cause.to_owned()),
         other => panic!("not a failure: {other:?}"),
     }
 }
@@ -103,7 +106,13 @@ async fn the_chain_returns_the_first_success_and_asks_no_further_provider() {
     let w = world_with_fallbacks().await;
     w.primary.push_err(down("primary is down"));
     w.secondary.push_text("The second answers.");
-    assert_eq!(chatted(&w).await.unwrap(), "The second answers.");
+    assert_eq!(
+        chatted(&w).await.unwrap(),
+        format!(
+            "The second answers.{}",
+            domovoi_engine::triage::NO_TOOL_FOOTER
+        )
+    );
     assert_eq!(w.primary.requests().len(), 1);
     assert_eq!(w.secondary.requests().len(), 1);
     assert!(w.third.requests().is_empty(), "chat asked a third");
@@ -205,7 +214,11 @@ async fn a_capability_rejection_rebuilds_once_per_capability() {
 
 /// Splits a failure text into its per-provider reasons.
 fn parts(reason: &str) -> Vec<&str> {
-    reason.split("; ").collect()
+    // A parked retry may add its own sentence after the provider reasons.
+    reason
+        .split("; ")
+        .filter(|part| !part.starts_with("waiting for the model"))
+        .collect()
 }
 
 fn assert_reasons_in_order(reason: &str) {

@@ -2,11 +2,13 @@
 
 use std::net::IpAddr;
 
+use domovoi_checks::framework::{Check, CheckError};
 use domovoi_checks::security::{
-    Fail2banBans, Network, NewPorts, SshLogins, SudoFailures, classify_ip, parse_accepted,
-    parse_sudo_failure,
+    Fail2banBans, ListenerGone, Network, NewPorts, SshLogins, SudoFailures, classify_ip,
+    parse_accepted, parse_sudo_failure,
 };
-use domovoi_core::Severity;
+use domovoi_core::ports::ProcessOutput;
+use domovoi_core::{EvidenceValue, Severity};
 use jiff::SignedDuration;
 
 use crate::harness::{
@@ -20,7 +22,6 @@ const FAIL2BAN: &str = "/usr/bin/fail2ban-client";
 fn journal_args<'a>(scope: &[&'a str]) -> Vec<&'a str> {
     let mut args = vec![
         "--no-pager",
-        "--quiet",
         "--output=cat",
         "--show-cursor",
         "--since=-15min",
@@ -120,37 +121,114 @@ async fn fail2ban_counts_are_evidence_only() {
 }
 
 #[tokio::test]
-async fn new_listening_port_fires_after_baseline() {
+async fn every_listener_is_reported_every_run_and_only_the_first_run_is_marked() {
     let check = NewPorts::new().unwrap();
     let mut h = Harness::new("proc/ports_base").await;
-    assert!(h.run(&check).await.observations.is_empty());
+    let first = h.run(&check).await;
+    assert_eq!(
+        targets(&first),
+        ["0.0.0.0:22/tcp", "0.0.0.0:53/udp", "[::]:443/tcp"]
+    );
+    for target in targets(&first) {
+        assert_eq!(
+            find(&first, target).evidence.get("first_run"),
+            Some(&EvidenceValue::Bool(true))
+        );
+    }
+
+    // Nothing is learned: a quiet run reports the same listeners again, unmarked, so the
+    // hub's known conditions are the only list of what is fine.
     h.advance(SignedDuration::from_mins(1));
-    assert!(h.run(&check).await.observations.is_empty());
+    let second = h.run(&check).await;
+    assert_eq!(targets(&second), targets(&first));
+    assert!(
+        second
+            .observations
+            .iter()
+            .all(|o| o.evidence.get("first_run").is_none())
+    );
 
     h.use_fs("proc/ports_new");
     h.advance(SignedDuration::from_mins(1));
-    let report = h.run(&check).await;
-    assert_eq!(targets(&report), ["0.0.0.0:8080/tcp"]);
-    let obs = find(&report, "0.0.0.0:8080/tcp");
-    assert_firing(&report, "0.0.0.0:8080/tcp", Severity::Warning);
+    let third = h.run(&check).await;
+    assert!(targets(&third).contains(&"0.0.0.0:8080/tcp"));
+    let obs = find(&third, "0.0.0.0:8080/tcp");
+    assert_firing(&third, "0.0.0.0:8080/tcp", Severity::Warning);
     assert!(is_immediate(obs, &check));
     assert_eq!(number(obs, "port"), 8080.0);
 
+    // The listener goes away and comes back: still reported, never forgotten or learned.
+    h.use_fs("proc/ports_base");
+    h.advance(SignedDuration::from_hours(24 * 30));
+    assert!(!targets(&h.run(&check).await).contains(&"0.0.0.0:8080/tcp"));
+    h.use_fs("proc/ports_new");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(targets(&h.run(&check).await).contains(&"0.0.0.0:8080/tcp"));
+}
+
+#[tokio::test]
+async fn a_listener_missing_in_two_runs_in_a_row_is_reported_gone_once() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    assert!(
+        h.run(&check).await.observations.is_empty(),
+        "the first run only remembers"
+    );
+
+    // 8080 disappears: one missing run proves nothing.
+    h.use_fs("proc/ports_base");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+
+    h.advance(SignedDuration::from_mins(1));
+    let second = h.run(&check).await;
+    assert_eq!(targets(&second), ["0.0.0.0:8080/tcp"]);
+    assert_firing(&second, "0.0.0.0:8080/tcp", Severity::Warning);
+    let gone = find(&second, "0.0.0.0:8080/tcp");
+    assert_eq!(number(gone, "runs_absent"), 2.0);
+    assert_eq!(number(gone, "port"), 8080.0);
+    assert_eq!(text(gone, "proto"), "tcp");
+    assert!(is_immediate(gone, &check));
+    assert!(
+        !check.resolves_itself(),
+        "a gone listener never closes by itself"
+    );
+
+    // Reported once; later quiet runs say nothing more.
     h.advance(SignedDuration::from_mins(1));
     assert!(h.run(&check).await.observations.is_empty());
 }
 
 #[tokio::test]
-async fn port_baseline_expires_after_expiry_days() {
-    let check = NewPorts::new().unwrap();
+async fn a_listener_that_comes_back_in_time_is_not_reported_gone() {
+    let check = ListenerGone::new().unwrap();
     let mut h = Harness::new("proc/ports_new").await;
     h.run(&check).await;
     h.use_fs("proc/ports_base");
-    h.advance(SignedDuration::from_hours(24 * 8));
     assert!(h.run(&check).await.observations.is_empty());
     h.use_fs("proc/ports_new");
+    assert!(h.run(&check).await.observations.is_empty());
+    h.use_fs("proc/ports_base");
+    assert!(
+        h.run(&check).await.observations.is_empty(),
+        "the count started over"
+    );
+}
+
+#[tokio::test]
+async fn unreadable_listener_tables_never_report_everything_gone() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_base").await;
+    h.run(&check).await;
+    // No table can be read: the run fails and the memory of what was listening stays.
+    h.use_fs("proc/no_route");
+    for _ in 0..3 {
+        h.advance(SignedDuration::from_mins(1));
+        assert!(h.try_run(&check).await.is_err());
+    }
+    h.use_fs("proc/ports_base");
     h.advance(SignedDuration::from_mins(1));
-    assert_eq!(targets(&h.run(&check).await), ["0.0.0.0:8080/tcp"]);
+    assert!(h.run(&check).await.observations.is_empty());
 }
 
 #[tokio::test]
@@ -190,4 +268,49 @@ fn ip_classification_table() {
         let parsed: IpAddr = ip.parse().unwrap();
         assert_eq!(classify_ip(parsed), expected, "{ip}");
     }
+}
+
+/// What journalctl does for an account outside `systemd-journal`: exit 0, its own lines
+/// only, and a hint on the error output.
+fn refused() -> ProcessOutput {
+    ProcessOutput {
+        stderr: "Hint: You are currently not seeing messages from other users and the system.\n"
+            .to_owned(),
+        ..output("-- No entries --\n")
+    }
+}
+
+#[tokio::test]
+async fn a_journal_check_on_an_account_without_access_fails_and_says_why() {
+    let ssh = SshLogins::new().unwrap();
+    let sudo = SudoFailures::new().unwrap();
+    let scopes: [(&dyn Check, &[&str]); 2] = [
+        (&ssh, &["--unit", "ssh.service", "--unit", "sshd.service"]),
+        (&sudo, &["--identifier", "sudo"]),
+    ];
+    for (check, scope) in scopes {
+        let mut h = Harness::new("proc/ports_base").await;
+        h.exec.expect(JOURNAL, &journal_args(scope), refused());
+        let err = h.try_run(check).await.unwrap_err();
+        assert!(matches!(err, CheckError::JournalUnreadable(_)), "{err:?}");
+        assert!(err.to_string().contains("systemd-journal"), "{err}");
+        assert_eq!(h.state.get("cursor"), None, "no line is skipped");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_journalctl_is_not_a_quiet_journal() {
+    let check = SudoFailures::new().unwrap();
+    let mut h = Harness::new("proc/ports_base").await;
+    h.exec.expect(
+        JOURNAL,
+        &journal_args(&["--identifier", "sudo"]),
+        ProcessOutput {
+            exit_code: Some(1),
+            stderr: "Failed to open journal".to_owned(),
+            ..ProcessOutput::default()
+        },
+    );
+    let err = h.try_run(&check).await.unwrap_err();
+    assert!(err.to_string().contains("Failed to open journal"), "{err}");
 }

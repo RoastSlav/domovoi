@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use domovoi_core::{CheckKey, IncidentId, TriageOutcome, TriageReport};
 use domovoi_core::{ExecutionRecord, Operation, OperationSnapshot, StepRecord};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -65,6 +66,42 @@ pub struct OperationSummaryDto {
     pub updated_at: String,
     /// How a finished operation ended; `null` until its summary exists.
     pub resolution: Option<ResolutionBriefDto>,
+    /// The question the operation waits on, only while it waits for a person's answer.
+    pub question: Option<PendingQuestionDto>,
+}
+
+/// A question that triage asked the owner and still waits on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PendingQuestionDto {
+    /// The question step; answer it with `POST /api/v1/operations/{id}/steps/{step}/answer`.
+    pub step: String,
+    /// The question as asked, redacted.
+    pub text: String,
+    /// When it stops waiting. After that the operation carries on without an answer.
+    pub expires_at: String,
+}
+
+impl PendingQuestionDto {
+    /// The unanswered question of `snapshot`, if there is one.
+    #[must_use]
+    pub fn of(snapshot: &OperationSnapshot) -> Option<Self> {
+        snapshot.steps.iter().find_map(|record| {
+            if record.step.kind != domovoi_core::StepKind::Question
+                || record.progress.outcome.is_final()
+            {
+                return None;
+            }
+            let domovoi_core::StepIntent::Question { text, expires_at } = &record.step.intent
+            else {
+                return None;
+            };
+            Some(Self {
+                step: record.step.id.to_string(),
+                text: text.clone(),
+                expires_at: expires_at.to_string(),
+            })
+        })
+    }
 }
 
 impl OperationSummaryDto {
@@ -97,6 +134,7 @@ impl OperationSummaryDto {
             ended_at: operation.ended_at.map(|t| t.to_string()),
             updated_at: operation.updated_at.to_string(),
             resolution: None,
+            question: snapshot.and_then(PendingQuestionDto::of),
         }
     }
 }
@@ -286,6 +324,36 @@ pub struct StepDetailDto {
     /// A containment step only: its phase, source, TTL and how the helper's safety stood.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub containment: Option<super::dto_containment::ContainmentStepDto>,
+}
+
+impl StepDetailDto {
+    /// Rewrites a stored report of a security check as it may be shown.
+    pub(super) fn show_security(&mut self, check: &CheckKey, title: &str) {
+        let Some(mut output) = self
+            .output
+            .as_deref()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        else {
+            return;
+        };
+        let Ok(report) = serde_json::from_value::<TriageReport>(output["report"].clone()) else {
+            return;
+        };
+        let from = serde_json::from_value::<IncidentId>(output["from"].clone()).ok();
+        let mut outcome = match from {
+            Some(from) => TriageOutcome::Cached { report, from },
+            None => TriageOutcome::Report(report),
+        };
+        if !outcome.cap_security(check, title) {
+            return;
+        }
+        let (TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. }) = outcome else {
+            return;
+        };
+        self.summary = self.summary.as_ref().map(|_| report.headline.clone());
+        output["report"] = serde_json::to_value(&report).unwrap_or_default();
+        self.output = Some(output.to_string());
+    }
 }
 
 impl From<&StepRecord> for StepDetailDto {

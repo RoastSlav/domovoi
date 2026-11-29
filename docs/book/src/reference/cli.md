@@ -24,7 +24,7 @@ domovoi hub run
 domovoi hub run --config /etc/domovoi/hub.toml
 ```
 
-On a new hub with no account yet, it prints a setup link valid for 24 hours. Open it to create the admin account and go through the guided first run.
+On a new hub with no account yet, it hands out a setup link valid for 24 hours: printed on a terminal outside a container, otherwise written to `setup-link.txt` in the data directory (mode 0600) with only the path printed. Open the link to create the admin account and go through the guided first run.
 
 When settings are saved in the web UI, `hub run` checks them, answers the page, and then restarts the hub in the same process on the same data directory. The restart takes a few seconds; agents reconnect and flush what they queued. If the hub does not start with the new settings, it goes back to the previous ones and raises a `SettingsApplyFailed` advisory. The secret key for settings entered in the UI is created at first start as `<data_dir>/secret.key` (mode 0600); the hub refuses to start if others can read it.
 
@@ -61,18 +61,18 @@ Without a status file it prints `no status recorded; the agent has not run yet.`
 Checks the host's identities, modes, units and isolation, and says which platform tier the result gives. It is not `domovoi selftest`, which tests the hub pipeline.
 
 ```sh
-domovoi agent selftest --config /etc/domovoi/agent.toml
+sudo domovoi agent selftest
 sudo domovoi agent selftest --installer --record
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--installer` | Run as root. Runs the root checks itself and the agent's own checks as `domovoi-agent`, then merges both. |
+| `--installer` | Run as root. Runs the root checks itself and the agent's own checks as `domovoi-agent`, then merges both. Root does this without the flag when the `domovoi-agent` account exists. |
 | `--record` | With `--installer`, write the result to `/var/lib/domovoi-helper/platform.json`. The helper reads that record to decide about write groups. |
 | `--json` | Print the full report as JSON instead of text. |
 | `--config <agent.toml>` | The agent config to read. Default `/etc/domovoi/agent.toml`. |
 
-Without `--installer` it runs the checks the agent's account can run (ST-01, ST-02, ST-12, ST-14, ST-15, ST-16) and reports the rest as not run because they need root. The output has one line per check, such as `ST-10 fail path_mode_wrong`, then each fault with the found and the expected mode and owner, then the privilege-boundary label and the tier decision. It also lists skills whose manifest names a `run_as` other than `domovoi-skill`: one `SK-01` row each, a warning with the token `run_as_unsupported` on a migrated host, and information on a root agent, which still honours it. `SK-01` never affects the platform tier.
+Without root it runs the checks the account can run (ST-01, ST-02, ST-12, ST-14, ST-15, ST-16) and reports the rest as `nd needs_root`. When only that stands in the way, it prints `tier: not decided` with the command that decides it; a check that really failed still gives `tier: blocked`. Root on a host without the `domovoi-agent` account (the root-agent layout) runs every check in its own process. The output has one line per check, such as `ST-10 fail path_mode_wrong`, then each fault with the found and the expected mode and owner, then the privilege-boundary label and the tier decision. It also lists skills whose manifest names a `run_as` other than `domovoi-skill`: one `SK-01` row each, a warning with the token `run_as_unsupported` on a migrated host, and information on a root agent, which still honours it. `SK-01` never affects the platform tier.
 
 Exit code `0` when no check failed, `1` when any failed. A check that was not run is printed as `nd` and is never counted as a pass. It never repairs anything.
 
@@ -120,7 +120,7 @@ These commands change or read the attestation key. They are run by hand as root 
 
 ### `domovoi helper nft-selftest`, `containment-drill` and `nft-recreate`
 
-All three need root. `nft-selftest` checks, in throwaway network namespaces, that replacing a firewall element never lets a packet through, and stores the result for this kernel, `nft` version and layout. `--if-changed` exits at once when the stored result already matches, and `--interval-only` tests only the interval sets and keeps the stored plain-set verdict. `containment-drill` runs the containment drills in a throwaway namespace and records the result; unattended containment is dispatched only after they pass. `nft-recreate` deletes the helper's own firewall table when no block is live and every block set is empty, so the next request builds it again. The installer and a one-shot unit run the first two. See [Helper](helper.md) and [Blocking a network source](../guide/containment.md).
+All three need root. `nft-selftest` checks, in throwaway network namespaces, that replacing a firewall element never lets a packet through, and stores the result for this kernel, `nft` version and layout. `--if-changed` exits at once when the stored result already matches, and `--interval-only` tests only the interval sets and keeps the stored plain-set verdict. `containment-drill` runs the containment drills in a throwaway namespace and records the result; unattended containment is dispatched only after they pass. `nft-recreate` deletes the helper's own firewall table when no block is live and every block set is empty, so the next request builds it again. A one-shot unit runs the first one in the background when the enrolled agent starts; the installer does not. See [Helper](helper.md) and [Blocking a network source](../guide/containment.md).
 
 ### `domovoi skill-runner serve`
 
@@ -154,6 +154,8 @@ domovoi agent enroll --hub wss://hub.lan:7421 --token <token> --fingerprint AB:C
 
 The fingerprint may be written with or without colons. The token can also come from `DOMOVOI_ENROLL_TOKEN`.
 
+An existing `agent.toml` need not hold what the command line already says: a missing `hub_url` is taken from `--hub`, a missing `host_name` from `--name`, and both are added to the file after the enrollment succeeds. Every command that reads the file names all missing required keys at once.
+
 When `state_dir` has no action journal yet, enrolling creates one and says so, so `domovoi agent run` can start straight away. An existing journal is never touched; `agent run` itself never creates one. The agent that runs inside the hub (`--with-local-agent`) creates its own the same way when it starts.
 
 When it runs as root on a host where the `domovoi-agent` account exists, it hands the files in `state_dir` over to that account after its last write and prints one line saying so. `agent.toml` stays owned by root. `domovoi agent journal init` and `reset` do the same.
@@ -169,7 +171,7 @@ domovoi hub agent revoke old-nas
 
 ### `domovoi hub set-password`
 
-Sets the web UI password. It prompts twice without echo. Use `--password-stdin` to read it from the first line of standard input. `--username` picks the account; the default is the first (admin) account. On a hub with no account yet, it creates the admin account (named `admin` unless `--username` says otherwise). Passwords need at least 12 characters.
+Sets the web UI password. It prompts twice without echo. Use `--password-stdin` to read it from the first line of standard input. `--username` picks the account; the default is the first (admin) account. On a hub with no account yet, it creates the admin account (named `admin` unless `--username` says otherwise). Passwords need at least 12 characters. Setting a password signs the account out everywhere: every existing web session of it is deleted, the command prints how many, and the `hub.password_set` audit row records the same count (`sessions_ended`).
 
 ```sh
 domovoi hub set-password
@@ -190,19 +192,22 @@ The web UI does all of these while the hub runs. The lock is released when the h
 
 ### `domovoi check config <file>`
 
-Loads and validates a configuration file without starting anything. It prints every problem with its path in the file (for example `error: llm.primary.api_key: …`) and exits 1 if there are errors. The kind of file is guessed from its `[hub]` or `[agent]` table; `--kind hub|agent` says it explicitly. Secrets given as `{ env = … }` or `{ file = … }` are resolved, so a missing variable is reported too.
+Loads and validates a configuration file without starting anything. It prints every problem with its path in the file (for example `error: llm.primary.api_key: …`) and exits 1 if there are errors. The kind of file is guessed from its `[hub]` or `[agent]` table, or from the name `helper.toml` or its tables; `--kind hub|agent|helper` says it explicitly. A `helper.toml` is parsed by the helper's own parser, so the messages are those that make the helper refuse with `helper_config_invalid`. The installed file is readable by root only: use `sudo`. Secrets given as `{ env = … }` or `{ file = … }` are resolved, so a missing variable is reported too.
+
+A `DOMOVOI_*` variable overrides the file when the hub runs (the container image sets `DOMOVOI_WEB__BIND`), but `check config` still reports an error in the file's own value, marked as taking effect when the variable is removed.
 
 ```sh
 domovoi check config /etc/domovoi/hub.toml
 domovoi check config agent.toml --kind agent
+sudo domovoi check config /etc/domovoi/helper.toml
 ```
 
-### `domovoi check skills <dir>`
+### `domovoi check skills [dir]`
 
-Loads a skills folder (one sub-folder per skill, each with a `skill.toml`) and lists the valid skills and every problem. Exits 1 if any skill has a problem.
+Loads a skills folder (one sub-folder per skill, each with a `skill.toml`) and lists the valid skills and every problem. Exits 1 if any skill has a problem. Without a folder it reads `skills_dir` of `/etc/domovoi/agent.toml` (or `DOMOVOI_AGENT_CONFIG`) when that file can be read, else `/etc/domovoi/skills`; the last line names the folder it read. A command that is refused a file says so and suggests `sudo`.
 
 ```sh
-domovoi check skills /etc/domovoi/skills
+sudo domovoi check skills
 ```
 
 ### `domovoi check run`
@@ -268,11 +273,13 @@ domovoi restore /var/lib/domovoi/backups/domovoi-20261114T040000Z.db          # 
 domovoi restore /var/lib/domovoi/backups/domovoi-20261114T040000Z.db --yes    # do it
 ```
 
-Without `--yes` it verifies the file in full and prints what would happen, then exits with code 2: nothing changes.
+Without `--yes` it verifies the file in full, including its audit chain, and prints what would happen, then exits with code 2: nothing changes. The audit chain line says `intact (N rows checked)`, `no audit rows` or `BROKEN at seq N: <reason>`.
+
+A backup whose audit chain does not hold together (a row was edited, removed or added) is refused, with or without `--yes`: the error names the first broken row and says the backup may have been tampered with. `--allow-broken-audit` restores it anyway; the `backup.restored` audit row then carries `audit_chain_broken_accepted: true`, and the hub reports the break again when it starts.
 
 With `--yes` it prepares the backup before touching the live database, and only then installs it:
 
-1. verifies the backup in full;
+1. verifies the backup in full, including the audit chain;
 2. copies it beside the database as `hub.db.restore-tmp`;
 3. makes the copy owner-only on Unix, and syncs the file and, on Unix, its directory;
 4. opens the copy and runs any pending migrations on it, so a backup older than this release is brought up to date before it becomes live;
@@ -325,7 +332,7 @@ Prints the hub's OpenAPI document to standard output. It is not listed in `--hel
 
 ### `domovoi upgrade`
 
-Replaces this binary with a release and prints the units to restart. `--version <tag>` installs that release instead of the latest, and `--dry-run` prints what would be downloaded and replaced and changes nothing. See [Upgrading and uninstalling](../install/upgrading.md).
+Replaces this binary with a release and prints the units to restart. `--version <tag>` installs that release instead of the latest, and `--dry-run` prints what would be downloaded and replaced and changes nothing. Like `install.sh`, it refuses a release older than the installed one unless you pass `--allow-downgrade`, and it refuses a `DOMOVOI_RELEASE_BASE` that is not `https://` (plain `http` only for loopback, or with `DOMOVOI_ALLOW_HTTP=1`), or that holds a user name or a space. See [Upgrading and uninstalling](../install/upgrading.md).
 
 ### `domovoi version`
 

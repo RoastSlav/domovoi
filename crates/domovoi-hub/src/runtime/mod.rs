@@ -1,6 +1,7 @@
 //! Assembly and lifecycle of a complete hub.
 
 pub(crate) mod adapters;
+pub mod banner;
 pub mod caps;
 mod contain;
 mod conversations_build;
@@ -8,6 +9,9 @@ mod delivery;
 mod dispatcher;
 mod error;
 pub(crate) mod every;
+pub mod first_run;
+mod first_scan;
+mod gateway_check;
 mod helper;
 mod knowledge;
 mod local;
@@ -18,12 +22,14 @@ pub mod policy;
 mod schedulers;
 mod serve;
 pub(crate) mod settings;
+pub mod setup_link;
 mod start;
 mod support;
 #[cfg(test)]
 mod tests;
 mod triage_build;
 pub mod updates;
+mod web_serve;
 
 use std::sync::Arc;
 
@@ -45,7 +51,6 @@ use caps::{action_caps, evidence_caps, observer_of};
 use crate::api::{ApiDeps, ApiState, MetricsRender};
 use crate::auth::{AuthState, WebIdentity};
 use crate::digest::DigestDeps;
-use crate::ingest::{IngestDeps, IngestState};
 use crate::runtime::updates::UpdateChecker;
 
 pub(crate) use dispatcher::Dispatcher;
@@ -107,6 +112,8 @@ pub struct HubRuntime {
     pub(crate) worker_shutdown: CancellationToken,
     pub(crate) manager_shutdown: CancellationToken,
     pub(crate) delivery_shutdown: CancellationToken,
+    /// What the settings load learned, for the start-up banner.
+    pub(crate) startup: banner::StartupFacts,
 }
 
 impl HubRuntime {
@@ -127,6 +134,7 @@ impl HubRuntime {
             lock,
             store,
             settings: None,
+            startup: banner::StartupFacts::default(),
         };
         Self::assemble(opened, config, deps, overrides).await
     }
@@ -141,6 +149,7 @@ impl HubRuntime {
             lock,
             store,
             settings,
+            startup,
         } = opened;
         crate::packages::keys::PackageKeys::from_config(&config.packages)?;
         let mut secrets = Vec::new();
@@ -167,18 +176,31 @@ impl HubRuntime {
             bus: bus.clone(),
             shutdown: manager_shutdown.clone(),
         });
+        // Verdicts an older build stored on security events are withdrawn before anyone
+        // reads them.
+        if let Err(err) = domovoi_engine::triage::recap_security_verdicts(&*store, &manager).await {
+            tracing::warn!(%err, "could not check stored security verdicts");
+        }
         let server = AgentServer::new(
             ServerSettings::from_config(&config)?,
             AgentServerDeps {
                 clock: clock.clone(),
                 hosts: store.clone(),
                 facts: store.clone(),
-                sink: Arc::new(manager.clone()),
+                sink: Arc::new(first_run::FirstRunSink::new(
+                    Arc::new(manager.clone()),
+                    &store,
+                    &clock,
+                )),
                 audit: store.clone(),
                 probes: Arc::new(RealNetProbes::new(clock.clone())),
                 hub_host,
             },
         )?;
+        server.keep_package_reports(store.clone());
+        if let Err(err) = server.restore_network_degraded(&*store).await {
+            tracing::warn!(%err, "could not look for an open network incident");
+        }
         let link: Arc<dyn AgentLink> = server.link();
         let helper_hub = helper::hub(&store, caps::helper_relay(link.clone()), &clock);
         let knowledge = knowledge::build(&store, &clock, helper_hub.clone());
@@ -250,7 +272,7 @@ impl HubRuntime {
             &packages.handle,
             helper::on_hello(&helper_hub),
         ));
-        helper::on_status(&server, &helper_hub);
+        helper::on_status(&server, &helper_hub, &store, &clock);
         let public_url = support::public_url(&config)?;
         let (gateways, notifiers) = adapters::build_chat(&config, &clock, &public_url, &overrides)?;
         let identity = WebIdentity {
@@ -329,6 +351,7 @@ impl HubRuntime {
                 knowledge.clone(),
                 store.clone(),
                 auth.clone(),
+                store.clone(),
             ),
             conversations,
             settings: store.clone(),
@@ -353,6 +376,7 @@ impl HubRuntime {
                 facts: store.clone(),
                 usage: store.clone(),
                 acks: store.clone(),
+                uow: store.clone(),
                 manager: manager.clone(),
                 services: services.clone(),
                 triage: triage.0,
@@ -380,14 +404,7 @@ impl HubRuntime {
             auth.clone(),
         )
         .with_shutdown(intake_shutdown.clone());
-        let ingest = IngestState::new(
-            config.webhooks.clone(),
-            IngestDeps {
-                clock: clock.clone(),
-                hosts: store.clone(),
-                sink: Arc::new(manager.clone()),
-            },
-        );
+        let ingest = first_run::webhook_ingest(config.webhooks.clone(), &manager, &store, &clock);
         let app = crate::router::router(api.clone(), Some(ingest));
         let delivery_gateways = gateways.clone();
         let gateways = adapters::gateway_sinks(
@@ -423,6 +440,7 @@ impl HubRuntime {
             },
             dispatcher.clone(),
             digest,
+            manager.clone(),
             updates,
         );
         let knowledge_task =
@@ -455,6 +473,7 @@ impl HubRuntime {
             worker_shutdown,
             manager_shutdown,
             delivery_shutdown,
+            startup,
         })
     }
 
@@ -466,14 +485,6 @@ impl HubRuntime {
             self.store.clone(),
             self.clock.clone(),
         )
-    }
-
-    /// The first-run setup link while no account exists, issued once; `None` afterwards.
-    pub async fn setup_link(&self) -> Result<Option<String>, RuntimeError> {
-        self.auth
-            .open_setup()
-            .await
-            .map_err(|err| RuntimeError::Serve(format!("could not open setup: {err}")))
     }
 
     /// Serves until `shutdown` is cancelled, then drains and closes within 15 seconds.

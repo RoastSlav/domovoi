@@ -305,6 +305,48 @@ async fn confirm_needs_the_password_and_verified_coverage() {
     assert_eq!(paths.body["coverage_available"], false);
     assert_eq!(paths.body["paths"][0]["state"], "unconfirmed");
 
+    // 38f: the row keeps saying why, for every later reader of the list.
+    let refusal = &paths.body["paths"][0]["last_refusal"];
+    assert_eq!(refusal["reason"], blocked.body["message"], "{}", paths.text);
+    assert!(refusal["at"].as_str().is_some());
+
+    // 38f: the refusal is in the audit log with who, which host, which path and why, and
+    // still without the path's value.
+    let refusals = "knowledge.management_path.confirm_refused";
+    let events = a.audit_events(refusals).await;
+    assert_eq!(events.len(), 1);
+    assert!(events[0].actor.starts_with("user:"), "{}", events[0].actor);
+    assert_eq!(events[0].subject, format!("fact:{id}"));
+    assert_eq!(events[0].detail["host"], a.nas.id.to_string());
+    assert_eq!(events[0].detail["reason"], blocked.body["message"]);
+    assert!(!events[0].detail.to_string().contains("192.168.1.0"));
+
+    a.coverage.cover(&["10.99.0.0/16"]);
+    let uncovered = a
+        .post(
+            &uri,
+            &login,
+            json!({ "expected_version": version, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(uncovered.status, StatusCode::CONFLICT, "{}", uncovered.text);
+    let stale = a
+        .post(
+            &uri,
+            &login,
+            json!({ "expected_version": 999, "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.text);
+    let reasons: Vec<_> = a
+        .audit_events(refusals)
+        .await
+        .iter()
+        .map(|e| e.detail["reason"].clone())
+        .collect();
+    assert_eq!(reasons.len(), 3);
+    assert!(reasons.contains(&uncovered.body["message"]), "{reasons:?}");
+
     a.coverage.cover(&["192.168.1.0/24"]);
     let wrong = a
         .post(
@@ -332,6 +374,11 @@ async fn confirm_needs_the_password_and_verified_coverage() {
         .await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.text);
     assert_eq!(done.body["state"], "confirmed");
+    assert_eq!(
+        a.audit_events(refusals).await.len(),
+        3,
+        "a confirmation, a wrong password and a missing one add no refusal row"
+    );
     assert!(done.body["confirmation"]["confirmed_by"].as_str().is_some());
     assert!(done.body["confirmation"].get("evidence").is_none());
     assert!(!done.text.contains("fake-evidence"));
@@ -339,6 +386,7 @@ async fn confirm_needs_the_password_and_verified_coverage() {
         .get("/api/v1/knowledge/hosts/nas/management-paths", &login)
         .await;
     assert_eq!(paths.body["paths"][0]["state"], "confirmed");
+    assert!(paths.body["paths"][0]["last_refusal"].is_null());
 }
 
 #[tokio::test]
@@ -566,5 +614,49 @@ fn the_openapi_document_lists_every_knowledge_route() {
         "delete_entity",
     ] {
         assert!(found.iter().any(|f| f == id), "missing {id}: {found:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_relation_to_something_that_does_not_exist_is_refused() {
+    let a = api().await;
+    let login = a.admin().await;
+    for (from, to, what) in [
+        (
+            host_ref(&a),
+            "entity:01a2191a-0000-7000-8000-000000000000".to_owned(),
+            "entity",
+        ),
+        (
+            "host:01a2191a-0000-7000-8000-000000000001".to_owned(),
+            host_ref(&a),
+            "host",
+        ),
+    ] {
+        let reply = a
+            .post(
+                "/api/v1/knowledge/relations",
+                &login,
+                json!({ "from": from, "kind": "managed_from", "to": to }),
+            )
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::BAD_REQUEST,
+            "{what}: {}",
+            reply.text
+        );
+        assert!(reply.text.contains("does not exist"), "{}", reply.text);
+    }
+}
+
+/// 38c: a value that is no network is refused before any password is asked for or checked.
+#[tokio::test]
+async fn an_invalid_network_is_refused_before_the_password() {
+    let a = api().await;
+    let login = a.admin().await;
+    for password in [None, Some("nope")] {
+        let reply = assert_fact(&a, &login, path_body(&a, "not a network", password)).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.text);
     }
 }

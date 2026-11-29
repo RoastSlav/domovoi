@@ -52,6 +52,9 @@ pub enum Command {
         outcome: TriageOutcome,
         /// Plain chat tokens of the proposed actions, passed on in the event.
         tokens: BTreeMap<ExecutionId, String>,
+        /// When the run read the incident; security events after it are not covered by the
+        /// report. `None` means the moment the outcome is stored.
+        seen_until: Option<Timestamp>,
     },
     /// Sets the incident's verdict, for example `Fixed` once an action is verified. Works on
     /// resolved incidents too; publishes nothing.
@@ -60,6 +63,13 @@ pub enum Command {
         incident: IncidentId,
         /// The new verdict.
         verdict: Verdict,
+    },
+    /// Withdraws a stored `EXPECTED` verdict no person gave from a security incident: it
+    /// becomes `ACTION_NEEDED` and the timeline says why. Does nothing for any other
+    /// incident. Publishes nothing.
+    RecapSecurityVerdict {
+        /// Which incident.
+        incident: IncidentId,
     },
     /// A follow-up question and its answer, for the timeline. Publishes nothing.
     RecordFollowUp {
@@ -96,16 +106,28 @@ pub enum Command {
         /// Who asked for it.
         by: UserId,
     },
+    /// A human looked at an incident found on a host's first scan and said it is a real
+    /// problem; it stays an incident and leaves the list of findings waiting for review.
+    /// Works on resolved incidents too; publishes nothing.
+    ReviewFirstScan {
+        /// Which incident.
+        incident: IncidentId,
+        /// Who decided.
+        by: UserId,
+    },
 }
 
 /// Why a command was not carried out. Nothing was stored and nothing was published.
+///
+/// `Display` is for logs and may name ids; [`CommandError::person_text`] is what a person
+/// is told, in chat or the web UI.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CommandError {
     /// No active incident (or, for triage, no incident at all) has that id.
     #[error("no such incident {0}")]
     UnknownIncident(IncidentId),
     /// The incident cannot make that change from its current status.
-    #[error("not allowed now: {0}")]
+    #[error("{0}")]
     NotAllowed(String),
     /// The store failed; the command can be retried.
     #[error("store error: {0}")]
@@ -113,4 +135,48 @@ pub enum CommandError {
     /// The incident manager has stopped.
     #[error("the incident manager is not running")]
     Unavailable,
+}
+
+impl CommandError {
+    /// What to tell a person whose action was refused: plain words, no ids, no internal
+    /// type names, and what they can do instead.
+    #[must_use]
+    pub fn person_text(&self) -> String {
+        match self {
+            Self::UnknownIncident(_) => {
+                "That incident is not open any more; it may have resolved.".to_owned()
+            }
+            Self::NotAllowed(why) => why.clone(),
+            Self::Store(_) => "Something went wrong; try again.".to_owned(),
+            Self::Unavailable => {
+                "The incident service is restarting; try again in a moment.".to_owned()
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_person_is_told_never_names_ids_or_internals() {
+        let id = IncidentId::new();
+        for err in [
+            CommandError::UnknownIncident(id),
+            CommandError::Store("sqlite: disk I/O error".to_owned()),
+            CommandError::Unavailable,
+        ] {
+            let text = err.person_text();
+            assert!(!text.contains(&id.to_string()), "{text}");
+            assert!(
+                !text.contains("sqlite") && !text.contains("store error"),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            CommandError::NotAllowed("Already muted until 23:35 UTC.".to_owned()).person_text(),
+            "Already muted until 23:35 UTC."
+        );
+    }
 }

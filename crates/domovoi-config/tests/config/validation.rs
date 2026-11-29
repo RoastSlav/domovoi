@@ -45,15 +45,10 @@ fn llm_base_url_must_be_http_or_https() {
 }
 
 #[test]
-fn zero_triage_runs_per_hour_with_triage_on_is_a_warning_not_an_error() {
+fn zero_triage_runs_per_hour_with_triage_on_is_an_error() {
     let text = "[llm.primary]\nkind = \"openai_compatible\"\nmodel = \"m\"\nbase_url = \"http://localhost:8080/v1\"\n[triage]\nenabled = true\nper_hour_runs = 0\n";
-    let (_, issues) = hub(text).expect("zero is still a valid setting");
-    assert!(
-        issues.iter().any(|i| !i.is_error()
-            && i.path == "triage.per_hour_runs"
-            && i.message.contains("skips every")),
-        "{issues:#?}"
-    );
+    let errors = hub_errors(text);
+    assert_issue(&errors, "triage.per_hour_runs", "skip every triage run");
     let off = text.replace("enabled = true", "enabled = false");
     let (_, issues) = hub(&off).expect("valid");
     assert!(issues.iter().all(|i| i.path != "triage.per_hour_runs"));
@@ -333,6 +328,15 @@ fn prompt_bytes_defaults_to_128_kib_and_rejects_below_32_kib() {
 }
 
 #[test]
+fn triage_run_deadline_defaults_to_ten_minutes_for_local_models() {
+    let (config, _) = hub("").expect("the default config loads");
+    assert_eq!(config.triage.per_run.seconds, 600);
+
+    let (config, _) = hub("[triage.per_run]\nseconds = 90\n").expect("an explicit value loads");
+    assert_eq!(config.triage.per_run.seconds, 90);
+}
+
+#[test]
 fn orchestration_rejects_zero_limits() {
     let errors = hub_errors("[orchestration]\nmax_running = 0\nloop_guard_per_hour = 0\n");
     assert_issue(&errors, "orchestration.max_running", "at least 1");
@@ -348,4 +352,36 @@ fn orchestration_rejects_zero_limits() {
             .iter()
             .any(|e| e.path == "orchestration.question_timeout")
     );
+}
+
+#[test]
+fn every_error_of_a_file_is_reported_in_one_run() {
+    let text = "[hub]
+name = \"box\"
+nmae = \"typo\"
+        [web]
+bind = \"nope\"
+        [retention]
+signals_days = 0
+        [notify.digest]
+time = \"25:61\"
+        [llm.primary]
+kind = \"openai_compatible\"
+model = \"m\"
+base_url = \"http://localhost:8080/v1\"
+        [triage]
+enabled = true
+per_hour_runs = 0
+";
+    let errors = hub_errors(text);
+    assert_issue(&errors, "hub.nmae", "unknown key");
+    assert_issue(&errors, "web.bind", "invalid socket address");
+    assert_issue(&errors, "notify.digest.time", "");
+    assert_issue(&errors, "retention.signals_days", "must be 1 to 3650 days");
+    assert_issue(
+        &errors,
+        "triage.per_hour_runs",
+        "would skip every triage run",
+    );
+    assert_eq!(errors.len(), 5, "{errors:?}");
 }

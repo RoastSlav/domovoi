@@ -33,11 +33,11 @@ The file must be a regular file with mode 0600 or 0400, owned by you, and its fi
 
 Sign in. The guided first run then sets up the hub's name, time zone and public URL, Discord, a model, the daily digest and your first host. The address agents dial is **Agent server URL** under **Settings**, **Hub**. Every step except the first can be skipped and done later on the Settings page.
 
-If the installer cannot reach the setup link or you started the hub by hand (`--no-start`), print the link from the journal:
+If the installer cannot reach the setup link or you started the hub by hand (`--no-start`), read the link from the file the hub writes in its data directory (mode 0600, so use `sudo`):
 
 ```sh
 sudo systemctl enable --now domovoi-hub
-journalctl -u domovoi-hub -o cat | grep '/setup?token=' | tail -n 1
+sudo cat /var/lib/domovoi/setup-link.txt
 ```
 
 Restarting the hub replaces the setup token, so use the newest link.
@@ -127,6 +127,7 @@ A host in this state gets no unattended execution.
 | `--json`, `--quiet`, `--verbose` | Machine-readable, minimal or detailed output. |
 | `--force-downgrade` | Allow installing an older version than the one found. |
 | `--keep-on-failure` | Do not undo a failed fresh install. |
+| `--keep-units` | Keep an installed unit file that differs from this release. By default it is replaced and the old text saved under `<prefix>/share/domovoi/unit-backups`. |
 | `--uninstall`, `--purge` | Remove the installation. See [Upgrading and uninstalling](upgrading.md#uninstalling). |
 | `--print-unit hub` | Print the systemd unit and exit. The other values are `agent`, `helper-socket`, `helper-service`, `runner-socket`, `runner-service` and `agent-root` (the root agent unit used where the boundary cannot be set up). |
 
@@ -166,7 +167,7 @@ sudo sh install.sh --role hub
 | `/etc/systemd/system/domovoi-helper.socket` and `domovoi-helper@.service` | agent | The helper, started on demand. |
 | `/etc/systemd/system/domovoi-skill-runner.socket` and `domovoi-skill-runner@.service` | agent | The skill runner, started on demand, one process per connection, as `domovoi-skill`. The installer writes your `skills_dir` and `packages_dir` into the service. |
 
-The installer enables and starts the hub, and an agent it enrolled in the same run, and the helper and skill runner sockets on a fresh agent install; it starts nothing else. Running it again replaces the binary, restarts a hub that was running, and leaves everything else as it is; on an agent it also checks each path above and reports any wrong mode or owner without changing it (see [Troubleshooting](../troubleshooting.md#a-path-has-the-wrong-mode-or-owner)). A unit you changed is kept, and the new one is saved next to the examples so you can compare them. To change a unit, prefer a drop-in (`sudo systemctl edit domovoi-hub`), which upgrades never touch.
+The installer enables and starts the hub, and an agent it enrolled in the same run, and the helper and skill runner sockets on a fresh agent install; it starts nothing else. Running it again replaces the binary, restarts a hub that was running, and leaves everything else as it is; on an agent it also checks each path above and reports any wrong mode or owner without changing it (see [Troubleshooting](../troubleshooting.md#a-path-has-the-wrong-mode-or-owner)). A unit that differs from this release's text is replaced: the old text is saved under `<prefix>/share/domovoi/unit-backups/` and the changed lines are printed (`--keep-units` keeps the file instead). To change a unit, use a drop-in (`sudo systemctl edit domovoi-hub`), which upgrades never touch.
 
 ## The units
 
@@ -205,8 +206,23 @@ The two services stay separate. Because the hub and the agent then share `/etc/d
 
 The hub can instead run an agent for its own machine in the same process, with the `--with-local-agent` flag. [`deploy/systemd/single-box.conf`](https://github.com/RoastSlav/domovoi/blob/main/deploy/systemd/single-box.conf) is a drop-in that does this. The local agent then runs inside the hub's sandbox as the `domovoi` user, so SMART, journal checks and skills that switch users report errors, and the boundary is not in effect. It needs an agent config file, which the drop-in describes. Prefer two services unless you need a single process.
 
+The in-hub agent is the agent of the hub's own host, so that host is named by `[hub] name`. The `host_name` in the agent config is ignored, and the hub logs a warning at start when the two differ.
+
 ## Next
 
 - [Unattended install](unattended.md), for scripts and automation agents
 - [Upgrading and uninstalling](upgrading.md)
 - [Advanced: config as code](config-as-code.md), to manage the hub from files instead of the web UI.
+
+## Commands on an installed agent
+
+The files under `/etc/domovoi` are readable by root and the agent account only, so a normal user gets "Permission denied" without `sudo`. Name the config file every time:
+
+```sh
+sudo domovoi agent selftest
+sudo -u domovoi-agent domovoi agent status -c /etc/domovoi/agent.toml
+sudo -u domovoi-agent domovoi check run -c /etc/domovoi/agent.toml --only disk.free
+sudo -u domovoi-agent domovoi check skills
+```
+
+Run the self-test with `sudo`. Root runs the root checks itself and the agent's checks as `domovoi-agent`, so the tier describes the install. Any other account, `domovoi-agent` included, cannot run the root checks and prints "tier: not decided".

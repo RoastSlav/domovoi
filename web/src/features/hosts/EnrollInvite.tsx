@@ -2,15 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ENROLL_POLL_MS, useHosts } from "../../api/hooks/hosts";
 import type { Invite } from "../../api/types";
-import {
-  Cluster,
-  CopyBlock,
-  Countdown,
-  InlineMessage,
-  Spinner,
-  Text,
-  useRemaining,
-} from "../../components";
+import { Cluster, InlineMessage, Spinner, Text, useRemaining } from "../../components";
+import { EnrollCommand } from "./EnrollCommand";
 import { hostPath } from "./HostRowMenu";
 import styles from "./hostsList.module.css";
 
@@ -92,7 +85,7 @@ export function InviteSteps({
   return (
     <>
       <Step title="Copy the command" state={invite ? "active" : "pending"}>
-        {invite ? <Command invite={invite} /> : <Text muted>The command appears here.</Text>}
+        {invite ? <EnrollCommand invite={invite} /> : <Text muted>The command appears here.</Text>}
       </Step>
       <Step title="Wait for the agent" state={invite ? "active" : "pending"}>
         {invite ? (
@@ -101,27 +94,6 @@ export function InviteSteps({
           <Text muted>This page notices when the agent connects.</Text>
         )}
       </Step>
-    </>
-  );
-}
-
-function Command({ invite }: { invite: Invite }) {
-  const remaining = useRemaining(invite.expires_at);
-  return (
-    <>
-      <p>
-        Run this on the host. The token works once.{" "}
-        {remaining > 0 ? (
-          <>
-            The invite expires in <Countdown remaining={remaining} until={invite.expires_at} />.
-          </>
-        ) : (
-          "The invite has expired."
-        )}
-      </p>
-      <CopyBlock text={invite.command} label="Enrollment command" />
-      <p>The agent pins the hub by this fingerprint. Check it matches what the agent prints:</p>
-      <CopyBlock text={invite.fingerprint} label="Hub fingerprint" />
     </>
   );
 }

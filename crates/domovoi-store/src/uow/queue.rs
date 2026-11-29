@@ -67,7 +67,9 @@ impl EffectQueue for Store {
              ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, not_before, seq LIMIT ?"
         );
         let lease_until = now.checked_add(lease).unwrap_or(now);
-        let mut dbtx = self.write.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut dbtx = crate::pool_wait::begin_immediate(&self.write, "claiming due effects")
+            .await
+            .map_err(db)?;
         let mut query = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
         for _branch in 0..2 {
             query = query.bind(ms(now));
@@ -152,6 +154,37 @@ impl EffectQueue for Store {
             query = query.bind(aggregate.as_str());
         }
         let done = query.execute(&self.write).await.map_err(db)?;
+        Ok(done.rows_affected())
+    }
+
+    async fn parked_retries(&self, now: Timestamp) -> Result<u64, StoreError> {
+        let (count,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM effects \
+             WHERE status = 'pending' AND kind = 'build_context' \
+               AND aggregate_type = 'operation' AND not_before > ? \
+               AND dedup_key LIKE 'build:%:retry:%'",
+        )
+        .bind(ms(now))
+        .fetch_one(&self.write)
+        .await
+        .map_err(db)?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    async fn pull_forward_retry(&self, now: Timestamp) -> Result<u64, StoreError> {
+        let done = sqlx::query(
+            "UPDATE effects SET not_before = ? WHERE id = ( \
+               SELECT id FROM effects \
+               WHERE status = 'pending' AND kind = 'build_context' \
+                 AND aggregate_type = 'operation' AND not_before > ? \
+                 AND dedup_key LIKE 'build:%:retry:%' \
+               ORDER BY not_before, seq LIMIT 1)",
+        )
+        .bind(ms(now))
+        .bind(ms(now))
+        .execute(&self.write)
+        .await
+        .map_err(db)?;
         Ok(done.rows_affected())
     }
 }

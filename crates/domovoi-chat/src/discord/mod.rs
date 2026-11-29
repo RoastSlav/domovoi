@@ -6,6 +6,7 @@
 //! [`InteractionSink`](domovoi_core::ports::InteractionSink), which decides whether the
 //! Discord user may do anything.
 
+pub(crate) mod close;
 pub mod commands;
 pub mod components;
 pub mod embed;

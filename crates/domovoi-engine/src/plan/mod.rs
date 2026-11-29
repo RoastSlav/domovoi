@@ -7,6 +7,7 @@
 //! filter and a feedback channel, and the operation writer still checks everything again.
 
 mod contain;
+mod container;
 mod refusal;
 mod resolve;
 mod schema;

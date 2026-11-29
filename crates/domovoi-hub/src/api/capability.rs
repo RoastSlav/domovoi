@@ -83,6 +83,7 @@ pub struct CapabilityDto {
 
 impl From<AvailabilityEntry> for CapabilityDto {
     fn from(entry: AvailabilityEntry) -> Self {
+        let describe = entry.describe();
         Self {
             contract: entry.contract.to_string(),
             version: entry.version.get(),
@@ -93,7 +94,7 @@ impl From<AvailabilityEntry> for CapabilityDto {
             execution: format!("{:?}", entry.execution).to_lowercase(),
             state: entry.state.code().to_owned(),
             reason: entry.state.reason_code().map(str::to_owned),
-            describe: entry.state.describe(),
+            describe,
             catalogue: CatalogueDto::from(&entry.catalogue),
             root_agent: entry.root_agent,
             in_container: entry.in_container,

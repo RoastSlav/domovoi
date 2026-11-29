@@ -3,19 +3,23 @@
 //! investigation.
 
 use domovoi_core::ports::{
-    AggregateRef, EffectKind, JournalRead, LlmError, LlmResponse, Part, Presence, StopReason,
-    Usage, UsageSource,
+    AggregateRef, EffectKind, IncidentRepo, JournalRead, LlmError, LlmResponse, Part, Presence,
+    StopReason, Usage, UsageSource,
 };
 use domovoi_core::{
-    Actor, Availability, BudgetLimits, ContractId, EdgeKind, OperationId, OperationSnapshot,
-    OperationStatus, PauseReason, SkillName, StepId, StepIntent, StepKind, StepOutcome, StepRecord,
-    UserId,
+    Actor, Availability, BudgetLimits, ContractId, EdgeKind, Evidence, OperationId,
+    OperationSnapshot, OperationStatus, PauseReason, SkillName, StepId, StepIntent, StepKind,
+    StepOutcome, StepRecord, UserId,
 };
 use domovoi_engine::operations::{DecideError, NewEdge, OperationEvent, RecordedStep};
 use serde_json::{Value, json};
 
+use domovoi_testkit::build::open_incident;
+
 use crate::harness::host_id;
-use crate::inv::{Inv, InvSetup, inv, of_kind, output_kind, report, restart_report, turns};
+use crate::inv::{
+    Inv, InvSetup, add_signal, inv, of_kind, output_kind, report, restart_report, turns,
+};
 use crate::support::Fixture;
 
 /// A model turn that calls tools: `(id, name, input)` each.
@@ -496,6 +500,55 @@ async fn an_asked_turn_stores_a_question_and_no_notification() {
     assert!(of_kind(&snapshot, StepKind::Plan).is_empty());
     assert!(w.all_effects(op, EffectKind::Notify).await.is_empty());
     assert_eq!(snapshot.operation.status, OperationStatus::WaitingUser);
+}
+
+/// A world whose incident is a `security.ssh_login` event instead of the default container.
+async fn ssh_login_world() -> Inv {
+    let mut w = inv(InvSetup::default()).await;
+    let incident = open_incident(host_id(), "security.ssh_login", None).unwrap();
+    IncidentRepo::insert(&*w.store, &incident).await.unwrap();
+    add_signal(&w.store, &incident, Evidence::new(), w.now()).await;
+    w.incident = incident;
+    w
+}
+
+/// The question the person is shown and the model question the guard refused, if any.
+async fn asked_and_refused(w: &Inv, ask_text: &str) -> (String, Option<String>) {
+    w.llm.push_ok(ask(ask_text));
+    let op = w.start().await;
+    let snapshot = w
+        .until(op, |s| !of_kind(s, StepKind::Question).is_empty())
+        .await;
+    let StepIntent::Question { text, .. } = &of_kind(&snapshot, StepKind::Question)[0].step.intent
+    else {
+        panic!("a question");
+    };
+    let output: Value =
+        serde_json::from_str(turns(&snapshot)[0].progress.output.as_deref().unwrap()).unwrap();
+    assert_eq!(output["kind"], "asked");
+    let refused = output["rejected_question"].as_str().map(str::to_owned);
+    (text.clone(), refused)
+}
+
+#[tokio::test]
+async fn a_leading_question_about_an_ssh_login_is_refused_and_a_neutral_one_is_asked() {
+    let w = ssh_login_world().await;
+    let leading = "Is this routine, you logging in from your workstation as usual?";
+    let (asked, refused) = asked_and_refused(&w, leading).await;
+
+    assert_eq!(refused.as_deref(), Some(leading), "the refusal is recorded");
+    assert!(asked.contains("Was this you"), "{asked}");
+    assert!(!asked.contains("routine"), "{asked}");
+}
+
+#[tokio::test]
+async fn a_neutral_question_about_an_ssh_login_is_asked_as_written() {
+    let w = ssh_login_world().await;
+    let neutral = "Is 192.168.88.238 a machine you use to manage this host?";
+    let (asked, refused) = asked_and_refused(&w, neutral).await;
+
+    assert_eq!(asked, neutral);
+    assert_eq!(refused, None, "nothing was refused");
 }
 
 async fn answered(w: &Inv, op: OperationId, text: &str) {

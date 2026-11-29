@@ -31,9 +31,13 @@ pub(crate) struct Live {
     pub agent: AgentId,
     pub since: Timestamp,
     pub version: String,
+    /// `hello.agent_build`.
+    pub build: Option<String>,
     /// What the agent said about its machine, kept so the hub can profile the host.
     pub facts: HostFacts,
     pub skills: Vec<SkillSummary>,
+    /// Every skill of a stored package, enabled or not, as the agent announced them.
+    pub package_skills: Vec<domovoi_proto::messages::PackageSkillState>,
     /// The catalogue hash the agent announced in its handshake, as lowercase hex.
     pub catalog_hash: Option<String>,
     /// `hello.runs_as_root`: a label about the agent, never a refusal by itself.
@@ -53,6 +57,13 @@ pub(crate) struct Live {
     pub ceiling_hash: Option<String>,
     pub checks: Vec<CheckInfo>,
     pub docker: Option<DockerReport>,
+    /// The hub's own saved choice for the container runtime of this host, as last sent to
+    /// the agent: `Some(false)` switches it off. `None` leaves it to the agent.
+    pub docker_choice: Option<bool>,
+    /// `hello.missing_tools`: programs a built-in read needs that the host does not have.
+    pub missing_tools: Vec<String>,
+    /// `hello.firewall_selftest`; the latest `agent_status` replaces it.
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
     /// The action journal's epoch the agent announced.
     pub journal_epoch: Uuid,
     /// Whether this agent promised that every action execution is in its journal, so a
@@ -61,9 +72,21 @@ pub(crate) struct Live {
     pub authoritative_absence: bool,
     /// The last `agent_status` the agent sent, if any.
     pub agent_status: Option<AgentStatus>,
+    /// Why the agent refused the hub's last check overrides; empty when it took them.
+    pub override_refusals: Vec<String>,
     pub outbox: mpsc::Sender<String>,
     pub pending: HashMap<RequestId, oneshot::Sender<Message>>,
     pub cancel: CancellationToken,
+}
+
+impl Live {
+    /// What the firewall self-test is doing: the latest `agent_status` when it says, else `hello`.
+    pub fn firewall_selftest(&self) -> Option<domovoi_core::containment::FirewallSelftestState> {
+        self.agent_status
+            .as_ref()
+            .and_then(|status| status.firewall_selftest.clone())
+            .or_else(|| self.firewall_selftest.clone())
+    }
 }
 
 /// What the session that accepted a request promised about itself.

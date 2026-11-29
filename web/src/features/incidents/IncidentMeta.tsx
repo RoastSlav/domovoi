@@ -1,7 +1,12 @@
 import { Link } from "react-router";
 import type { IncidentDetail } from "../../api/types";
 import { RelativeTime, StatusPill, Text } from "../../components";
-import { incidentStatusMeta, severityMeta, verdictMeta } from "../../design/tone";
+import {
+  incidentStateMeta,
+  incidentStatusMeta,
+  severityMeta,
+  verdictMeta,
+} from "../../design/tone";
 
 /**
  * Everything under the title, once: the status and severity pills (and what triage
@@ -14,7 +19,13 @@ export function IncidentMeta({ detail }: { detail: IncidentDetail }) {
   const check = incident.target ? `${incident.check} ${incident.target}` : incident.check;
   return (
     <>
-      <StatusPill meta={incidentStatusMeta(incident.status)} />
+      <StatusPill
+        meta={
+          incident.status === "pending"
+            ? incidentStateMeta(incident)
+            : incidentStatusMeta(incident.status)
+        }
+      />
       {verdict && <StatusPill meta={verdictMeta(verdict)} />}
       <StatusPill meta={severityMeta(incident.severity)} />
       <Text muted size="sm">
@@ -30,6 +41,15 @@ export function IncidentMeta({ detail }: { detail: IncidentDetail }) {
           <>
             {" "}
             · resolved <RelativeTime at={incident.resolved_at} />
+          </>
+        )}
+        {detail.known_condition && (
+          <>
+            {" "}
+            · dismissed as a{" "}
+            <Link to={`/rules?rule=${encodeURIComponent(detail.known_condition)}`}>
+              known condition
+            </Link>
           </>
         )}
       </Text>

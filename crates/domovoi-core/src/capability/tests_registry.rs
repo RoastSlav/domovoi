@@ -91,9 +91,48 @@ fn availability_reasons_have_codes() {
             UnavailableReason::ContainerRuntimeUnavailable,
             "container_runtime_unavailable",
         ),
+        (UnavailableReason::SmartctlMissing, "smartctl_missing"),
         (
-            UnavailableReason::DockerWriteUnsupported,
-            "docker_write_unsupported",
+            UnavailableReason::HelperDockerGroupMissing,
+            "helper_docker_group_missing",
+        ),
+        (
+            UnavailableReason::WriteSkillNeedsRoot,
+            "write_skill_needs_root",
+        ),
+        (
+            UnavailableReason::SkillNeedsServices,
+            "skill_needs_services",
+        ),
+        (
+            UnavailableReason::SkillNeedsProcesses,
+            "skill_needs_processes",
+        ),
+        (UnavailableReason::SkillNeedsJournal, "skill_needs_journal"),
+        (
+            UnavailableReason::SkillNeedsHardware,
+            "skill_needs_hardware",
+        ),
+        (UnavailableReason::SkillNeedsFiles, "skill_needs_files"),
+        (
+            UnavailableReason::AgentJournalUnreadable,
+            "agent_journal_unreadable",
+        ),
+        (
+            UnavailableReason::HelperSystemdGroupMissing,
+            "helper_systemd_group_missing",
+        ),
+        (
+            UnavailableReason::HelperNftGroupMissing,
+            "helper_nft_group_missing",
+        ),
+        (
+            UnavailableReason::FirewallSelftestPending,
+            "firewall_selftest_pending",
+        ),
+        (
+            UnavailableReason::FirewallSelftestFailed,
+            "firewall_selftest_failed",
         ),
     ];
     for (reason, code) in unavailable {
@@ -355,4 +394,64 @@ fn unit_identity_is_never_claimed() {
         shown.contains("not proven"),
         "{shown} is too permissive about unit identity"
     );
+}
+
+/// Every group a reason text tells the owner to add must be a group the helper knows: advice
+/// with an unknown name makes the helper refuse its whole config.
+#[test]
+fn group_names_in_reason_texts_are_known_helper_groups() {
+    use crate::helper::HelperGroup;
+    let reasons = [
+        UnavailableReason::HelperError,
+        UnavailableReason::WriteSkillNeedsRoot,
+        UnavailableReason::HelperSystemdGroupMissing,
+        UnavailableReason::HelperNftGroupMissing,
+        UnavailableReason::HelperDockerGroupMissing,
+    ];
+    let mut checked = 0;
+    for reason in reasons {
+        let text = reason.describe();
+        let parts: Vec<&str> = text.split('`').collect();
+        for (index, token) in parts.iter().enumerate().skip(1).step_by(2) {
+            let before = parts[index - 1];
+            let after = parts.get(index + 1).copied().unwrap_or("");
+            let names_group = before.trim_end().ends_with("add")
+                || before.trim_end().ends_with("names")
+                || before.trim_end().ends_with("needs the")
+                || after.starts_with(" group");
+            if names_group {
+                checked += 1;
+                assert!(
+                    HelperGroup::parse(token).is_some(),
+                    "{reason:?} names the helper group {token:?}, which does not exist"
+                );
+            }
+        }
+    }
+    assert!(checked >= 2, "the scan found only {checked} group names");
+}
+
+#[test]
+fn a_package_action_that_is_off_reads_as_optional_with_the_way_to_turn_it_on() {
+    use super::availability::AvailabilityEntry;
+    let contracts = super::package::package_contracts();
+    let install = contracts
+        .iter()
+        .find(|c| c.id.as_str() == "agent.package.install")
+        .expect("the install contract exists");
+    let entry = AvailabilityEntry::new(
+        install,
+        Availability::NotInstalled,
+        CatalogueState::Complete {
+            hash: String::new(),
+        },
+        false,
+        false,
+        true,
+        false,
+    );
+    let text = entry.describe();
+    assert!(text.contains("optional"), "{text}");
+    assert!(text.contains("trusted_keys"), "{text}");
+    assert!(!text.contains("does not implement"), "{text}");
 }

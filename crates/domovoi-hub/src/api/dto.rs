@@ -49,6 +49,34 @@ pub struct IncidentSummary {
     pub resolved_at: Option<String>,
     /// Firing signals folded into it.
     pub occurrences: u32,
+    /// True when it was found on its host's first scan, so it is listed on the host's review
+    /// page until a person decides whether it is a problem.
+    pub first_scan: bool,
+    /// While `pending`: how many failing runs in a row it has seen. Zero otherwise.
+    pub confirm_runs_seen: u8,
+    /// How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
+    /// `pending` incident is still waiting for them.
+    pub confirm_runs_needed: u8,
+}
+
+impl IncidentSummary {
+    /// The summaries of `incidents`, in order, as [`Self::of`] gives them.
+    #[must_use]
+    pub fn list(incidents: &[Incident], confirm_runs: u8) -> Vec<Self> {
+        incidents
+            .iter()
+            .map(|i| Self::of(i, confirm_runs))
+            .collect()
+    }
+
+    /// The summary of `incident`, naming the configured number of runs that confirm one.
+    #[must_use]
+    pub fn of(incident: &Incident, confirm_runs: u8) -> Self {
+        Self {
+            confirm_runs_needed: confirm_runs,
+            ..Self::from(incident)
+        }
+    }
 }
 
 impl From<&Incident> for IncidentSummary {
@@ -71,6 +99,13 @@ impl From<&Incident> for IncidentSummary {
             last_firing_at: i.last_firing_at().to_string(),
             resolved_at: i.resolved_at().map(|t| t.to_string()),
             occurrences: i.occurrences(),
+            first_scan: i.first_scan(),
+            confirm_runs_seen: if i.status() == domovoi_core::IncidentStatus::Pending {
+                i.firing_streak()
+            } else {
+                0
+            },
+            confirm_runs_needed: domovoi_core::IncidentPolicy::default().confirm_runs,
         }
     }
 }
@@ -142,6 +177,9 @@ pub struct ReportDto {
     pub proposals: Vec<ProposalDto>,
     /// Anything else.
     pub details: String,
+    /// Fields that repeat an earlier one or break their job (a command in the next step),
+    /// found when the report was accepted. The page shows a repeated field once.
+    pub field_problems: Vec<String>,
 }
 
 impl From<&TriageReport> for ReportDto {
@@ -172,6 +210,7 @@ impl From<&TriageReport> for ReportDto {
                 })
                 .collect(),
             details: r.details.clone(),
+            field_problems: r.field_problems().into_iter().map(str::to_owned).collect(),
         }
     }
 }
@@ -279,6 +318,32 @@ pub struct IncidentDetail {
     pub tools_used: Vec<ToolUsageDto>,
     /// The journal position this snapshot was read at; apply only events with a greater `seq`.
     pub as_of_seq: u64,
+    /// The id of the known condition made when this incident was dismissed with a period, so
+    /// the page can link to it; null when it was not dismissed or no rule was made.
+    pub known_condition: Option<String>,
+    /// Set when the incident says a check cannot read what it watches: why, and the fix.
+    pub blind: Option<BlindDto>,
+    /// Set when security events came after the latest report: its verdict does not cover
+    /// them. They are on the timeline.
+    pub uncovered: Option<UncoveredDto>,
+}
+
+/// Why a check is blind and how to make it see again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct BlindDto {
+    /// Why the check cannot read, in the check's own words.
+    pub why: String,
+    /// What to do on the host.
+    pub fix: String,
+}
+
+/// Security events the latest report has not seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct UncoveredDto {
+    /// How many.
+    pub events: u32,
+    /// The newest one, as its timeline line says it.
+    pub latest: String,
 }
 
 /// One skill or tool used while triaging or answering a follow-up.
@@ -313,6 +378,10 @@ pub struct DismissRequest {
     /// Minutes to keep the check quiet, 1 to 525600; 0 means always; null dismisses
     /// without creating a rule, so the check alerts again.
     pub ignore_for_minutes: Option<u32>,
+    /// The admin's password, typed again. Needed when `ignore_for_minutes` is given and the
+    /// check is a security check or `kernel.errors`, as when creating such a rule.
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 /// A follow-up question.

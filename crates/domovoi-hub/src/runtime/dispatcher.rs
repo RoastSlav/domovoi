@@ -18,6 +18,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::delivery::Delivery;
 
+mod joined;
+
 /// The incident an action belongs to.
 fn incident_of(action: &NotifyAction) -> IncidentId {
     match action {
@@ -83,6 +85,8 @@ pub(crate) struct Dispatcher {
     settings: NotifySettings,
     delivery: Delivery,
     sequencer: Arc<Sequencer>,
+    /// Held for a whole tick, so two ticks never send the same summary twice.
+    tick_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Dispatcher {
@@ -108,6 +112,7 @@ impl Dispatcher {
             settings,
             delivery,
             sequencer: Arc::new(Sequencer::default()),
+            tick_lock: Arc::default(),
         }
     }
 
@@ -200,8 +205,12 @@ impl Dispatcher {
 
     /// Runs reminders and quiet-hours release once.
     pub(crate) async fn tick(&self) {
+        let _serial = self.tick_lock.lock().await;
         let items = self.notification_items().await;
         let plan = notify::tick(&items, &self.settings, self.clock.now());
+        for batch in &plan.joined {
+            self.release_joined(batch, &items).await;
+        }
         let before: BTreeMap<IncidentId, NotifyState> = items
             .iter()
             .map(|(incident, state)| (incident.id(), state.clone()))

@@ -5,6 +5,13 @@ pub const ARG_UNIT: &str = "unit";
 /// The identity hash argument of a restart.
 pub const ARG_IDENTITY_HASH: &str = "identity_hash";
 
+/// The container argument of `container.restart`: the full container id.
+pub const ARG_CONTAINER: &str = "container";
+/// Output of `container.restart`: the container's `StartedAt` before the restart.
+pub const OUT_STARTED_BEFORE: &str = "started_at_before";
+/// Output of `container.restart`: the container's `StartedAt` after the restart.
+pub const OUT_STARTED_AFTER: &str = "started_at_after";
+
 /// Output: whether the unit restarted.
 pub const OUT_RESTARTED: &str = "restarted";
 /// Output: the invocation id before the restart.
