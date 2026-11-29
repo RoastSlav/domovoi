@@ -1,6 +1,7 @@
 /** Everything that waits for the owner, grouped by urgency. Rows only navigate; nothing is approved here. */
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { Select } from "../../ui/fields";
 import { Button, SectionHeading } from "../../ui/kit";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { AttentionRow, RowList } from "./AttentionRow";
@@ -18,8 +19,6 @@ export function AttentionPage() {
   const now = useNow();
   const [host, setHost] = useState(ALL);
   const [kind, setKind] = useState<AttentionKind | typeof ALL>(ALL);
-  const hostId = useId();
-  const kindId = useId();
 
   if (attention.isLoading) {
     return <Loading label="Gathering what needs you" />;
@@ -58,28 +57,24 @@ export function AttentionPage() {
       ) : (
         <>
           <div className={styles.filters} role="group" aria-label="Filters">
-            <label htmlFor={hostId}>Host</label>
-            <select id={hostId} value={host} onChange={(event) => setHost(event.target.value)}>
-              <option value={ALL}>All hosts</option>
-              {hosts.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <label htmlFor={kindId}>Kind</label>
-            <select
-              id={kindId}
+            <Select
+              label="Host"
+              value={host}
+              onChange={setHost}
+              options={[
+                { value: ALL, label: "All hosts" },
+                ...hosts.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+            <Select<AttentionKind | typeof ALL>
+              label="Kind"
               value={kind}
-              onChange={(event) => setKind(event.target.value as AttentionKind | typeof ALL)}
-            >
-              <option value={ALL}>Everything</option>
-              {ATTENTION_ORDER.map((value) => (
-                <option key={value} value={value}>
-                  {KIND[value].group}
-                </option>
-              ))}
-            </select>
+              onChange={setKind}
+              options={[
+                { value: ALL, label: "Everything" },
+                ...ATTENTION_ORDER.map((value) => ({ value, label: KIND[value].group })),
+              ]}
+            />
           </div>
 
           {shown.length === 0 && (

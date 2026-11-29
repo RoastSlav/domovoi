@@ -12,9 +12,7 @@ export function CardSection({ detail }: { detail: Schemas["IncidentDetail"] }) {
 
   return (
     <section aria-labelledby="card-title">
-      <SectionHeading id="card-title" note={card.badge}>
-        What happened
-      </SectionHeading>
+      <SectionHeading id="card-title">What happened</SectionHeading>
       <Panel className={styles.card}>
         <p className={styles.headline}>{card.headline}</p>
         {card.bullets.length > 0 && (

@@ -7,6 +7,7 @@ import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { IncidentTable } from "./IncidentTable";
 import { TABS, useHosts, useIncidentList, type TabId } from "./queries";
 import { needsAction } from "./tone";
+import { SearchField, Select } from "../../ui/fields";
 import styles from "./IncidentsPage.module.css";
 
 function tabFrom(value: string | null): TabId {
@@ -63,27 +64,21 @@ export function IncidentsPage() {
       </header>
 
       <div className={styles.filters} role="search">
-        <label className={styles.search}>
-          <Icon name="search" />
-          <span className="visually-hidden">Search incidents</span>
-          <input
-            type="search"
-            value={q}
-            placeholder="Search title, check or target"
-            onChange={(e) => update("q", e.target.value)}
-          />
-        </label>
-        <label className={styles.hostFilter}>
-          <span>Host</span>
-          <select value={host} onChange={(e) => update("host", e.target.value)}>
-            <option value="">Every host</option>
-            {(hosts.data ?? []).map((h) => (
-              <option key={h.id} value={h.name}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SearchField
+          label="Search incidents"
+          value={q}
+          placeholder="Search title, check or target"
+          onChange={(value) => update("q", value)}
+        />
+        <Select
+          label="Host"
+          value={host}
+          onChange={(value) => update("host", value)}
+          options={[
+            { value: "", label: "Every host" },
+            ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
+          ]}
+        />
       </div>
 
       {list.isPending ? (

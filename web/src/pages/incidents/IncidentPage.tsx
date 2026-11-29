@@ -40,11 +40,11 @@ export function IncidentPage() {
         <EvidenceSection detail={detail} />
         <WorkSection detail={detail} />
         <AskSection id={incident.id} />
-        <IncidentTimeline entries={detail.timeline} />
-      </div>
-      <aside className={styles.side} aria-label="Facts and similar fixes">
-        <Facts detail={detail} />
         <SimilarFixes id={incident.id} />
+      </div>
+      <aside className={styles.side} aria-label="Facts and timeline">
+        <Facts detail={detail} />
+        <IncidentTimeline entries={detail.timeline} />
       </aside>
     </article>
   );

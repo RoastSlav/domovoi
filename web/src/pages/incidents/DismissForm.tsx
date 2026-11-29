@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { Button } from "../../ui/kit";
 import { isGuardedCheck } from "./tone";
+import { Select } from "../../ui/fields";
 import styles from "./Actions.module.css";
 
 /** How long a known condition lasts; 0 means it never expires. */
@@ -28,16 +29,13 @@ export function RuleFields({
 }) {
   return (
     <>
-      <label className={styles.field}>
-        <span>Ignore matching findings for</span>
-        <select value={minutes} onChange={(e) => onMinutes(Number(e.target.value))}>
-          {PERIODS.map((p) => (
-            <option key={p.minutes} value={p.minutes}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Ignore matching findings for"
+        layout="stacked"
+        value={String(minutes)}
+        onChange={(value) => onMinutes(Number(value))}
+        options={PERIODS.map((p) => ({ value: String(p.minutes), label: p.label }))}
+      />
       {isGuardedCheck(check) && (
         <label className={styles.field}>
           <span>Your password</span>

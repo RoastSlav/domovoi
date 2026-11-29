@@ -23,24 +23,33 @@ function Header({ id, onClose, onNew, titleRef }: HeaderProps) {
   const detail = useConversation(id ?? "", Boolean(id));
   return (
     <header className={styles.header}>
-      <h2 id="operator-panel-title" className={styles.title} tabIndex={-1} ref={titleRef}>
-        Operator
-      </h2>
-      {id && detail.data && <ScopeChip scope={detail.data.scope} />}
-      <span className={styles.spacer} />
-      {onNew && (
-        <Button variant="link" onClick={onNew}>
-          New chat
-        </Button>
+      <div className={styles.headRow}>
+        <h2 id="operator-panel-title" className={styles.title} tabIndex={-1} ref={titleRef}>
+          Operator
+        </h2>
+        <Button
+          icon="close"
+          onClick={onClose}
+          aria-label="Close the Operator"
+          className={styles.close}
+        />
+      </div>
+      {(id || onNew) && (
+        <div className={styles.subRow}>
+          {id && detail.data && <ScopeChip scope={detail.data.scope} />}
+          <span className={styles.spacer} />
+          {onNew && (
+            <Button variant="link" onClick={onNew}>
+              New chat
+            </Button>
+          )}
+          {id && (
+            <Link className={styles.link} to={`/operator/${id}`} onClick={onClose}>
+              Open full page
+            </Link>
+          )}
+        </div>
       )}
-      {id && (
-        <Link className={styles.link} to={`/operator/${id}`} onClick={onClose}>
-          Open full page
-        </Link>
-      )}
-      <Button icon="close" onClick={onClose} aria-label="Close the Operator">
-        Close
-      </Button>
     </header>
   );
 }

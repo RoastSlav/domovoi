@@ -36,21 +36,6 @@
   font-size: var(--size-small);
 }
 
-.filters select {
-  height: 30px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-inset);
-  box-shadow: var(--shadow-inset);
-  color: var(--text);
-  font-size: var(--size-body);
-}
-
-.filters label + select {
-  margin-right: var(--space-3);
-}
-
 @media (max-width: 767px) {
   .sentence {
     font-size: calc(var(--size-display) * 0.7);

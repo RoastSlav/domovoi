@@ -1,0 +1,138 @@
+.field {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.inline {
+  align-items: center;
+}
+
+.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.label {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.selectWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.select {
+  appearance: none;
+  height: 34px;
+  min-width: 150px;
+  padding: 0 34px 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.select:hover,
+.select:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.chevron {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+/* Customizable select: the open list is drawn in the design where the browser allows it. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+
+  .select {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .select::picker-icon {
+    display: none;
+  }
+
+  .select::picker(select) {
+    margin-top: 6px;
+    padding: var(--space-1);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-panel);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-2);
+    color: var(--text);
+  }
+
+  .select option {
+    min-height: 32px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius);
+    font-weight: 500;
+  }
+
+  .select option:hover,
+  .select option:focus-visible {
+    background: var(--surface-hover);
+  }
+
+  .select option:checked {
+    background: var(--surface-current);
+  }
+
+  .select option::checkmark {
+    color: var(--red-ink);
+  }
+}
+
+.search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 280px;
+  height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text-soft);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.search:focus-within {
+  border-color: var(--text-soft);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+}
+
+.search input::placeholder {
+  color: var(--text-soft);
+}
+
+.search input::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(1.4);
+  cursor: pointer;
+}

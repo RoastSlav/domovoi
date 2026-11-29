@@ -59,54 +59,6 @@
   gap: var(--space-3);
 }
 
-.search,
-.hostFilter select {
-  height: 34px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-inset);
-  box-shadow: var(--shadow-inset);
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 260px;
-  max-width: 420px;
-  padding: 0 10px;
-  color: var(--text-soft);
-}
-
-.search:focus-within {
-  border-color: var(--text-soft);
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: 0;
-  outline: 0;
-  color: var(--text);
-}
-
-.search input::placeholder {
-  color: var(--text-soft);
-}
-
-.hostFilter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-soft);
-}
-
-.hostFilter select {
-  padding: 0 var(--space-2);
-  color: var(--text);
-}
-
 .tableWrap {
   overflow-x: auto;
 }
