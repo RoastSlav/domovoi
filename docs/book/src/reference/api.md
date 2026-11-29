@@ -2,7 +2,7 @@
 
 The hub serves a JSON API under `/api/v1` on its web listener (`[web] bind`). The web UI uses the same API, so anything the UI can do, a script can do too.
 
-The full OpenAPI 3.1 document is committed as [`web/src/api/openapi.json`](https://github.com/RoastSlav/domovoi/blob/main/web/src/api/openapi.json). To print it from your hub's own binary, run `domovoi openapi`. It is generated from the hub's routes, so it always matches the version you run.
+The full OpenAPI 3.1 document is committed as [`api/openapi.json`](https://github.com/RoastSlav/domovoi/blob/main/api/openapi.json). To print it from your hub's own binary, run `domovoi openapi`. It is generated from the hub's routes, so it always matches the version you run.
 
 ## First run
 
@@ -125,8 +125,6 @@ Lists return `{"items": […], "next_cursor": "…"}`, newest first. Pass `curso
 - `hosts_offline` and `hosts_total`;
 - `attention_total`: `incident_groups.needs_action` + `operations_waiting_approval` + `operations_waiting_user` + `operations_paused` + `hosts_offline`;
 - `as_of_seq`: the journal position the counts were read at.
-
-See [Control room, attention and search](../guide/control-room.md) for how the pages use them.
 
 ## Hosts
 
@@ -257,7 +255,7 @@ Both routes only read. See [Audit log](../guide/audit.md) for what the check can
 - `pages` maps a page key to a profile that overrides `profile` on that page. A key matches `^[a-z][a-z0-9_-]{0,31}$`, and there are at most 32.
 - `400 bad_request` with a message for an unknown profile, a bad page key or too many pages.
 
-Preferences change only what the web UI draws. They do not change what a person may do, what is recorded, or what the UI asks the hub for. See [Detail level](../guide/display.md).
+Preferences change only what the web UI draws. They do not change what a person may do, what is recorded, or what the UI asks the hub for.
 
 ## Importing notes
 

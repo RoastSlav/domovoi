@@ -27,8 +27,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       rust: ${{ steps.classify.outputs.rust }}
-      web: ${{ steps.classify.outputs.web }}
-      embedded_ui: ${{ steps.classify.outputs.embedded_ui }}
       architecture: ${{ steps.classify.outputs.architecture }}
       openapi: ${{ steps.classify.outputs.openapi }}
       config_docs: ${{ steps.classify.outputs.config_docs }}
@@ -59,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          outputs=(rust web embedded_ui architecture openapi config_docs docs_links metadata_only deny msrv musl workflow shell installer units coverage privileged containment)
+          outputs=(rust architecture openapi config_docs docs_links metadata_only deny msrv musl workflow shell installer units coverage privileged containment)
           fail_open() {
             echo "::warning::Could not determine the changed files; running all CI checks."
             for output in "${outputs[@]}"; do
@@ -96,8 +94,6 @@ jobs:
           fi
 
           rust=false
-          web=false
-          embedded_ui=false
           architecture=false
           openapi=false
           config_docs=false
@@ -147,9 +143,6 @@ jobs:
                   crates/domovoi-helper/*)
                     privileged=true
                     ;;
-                  crates/domovoi-hub/src/spa.rs|crates/domovoi-hub/Cargo.toml|crates/domovoi/Cargo.toml)
-                    embedded_ui=true
-                    ;;
                 esac
                 case "$file" in
                   crates/domovoi-core/src/containment/*|crates/domovoi-helper/src/nft/*|crates/domovoi-helper/tests/nft_ns/*|crates/domovoi-agent/src/containment/*)
@@ -187,20 +180,13 @@ jobs:
                   config_docs=true
                 fi
                 ;;
-              web/*)
-                if [[ "$file" != *.md && "$file" != web/LICENSE* ]]; then
-                  web=true
-                  embedded_ui=true
-                fi
-                release_files_only=false
-                # cargo xtask docs-links checks the UI's docs="..." targets against the book, so a
-                # UI source change has to run it, not just the web job.
-                if [[ "$file" == web/src/* ]]; then
-                  docs_links=true
-                fi
-                if [[ "$file" == web/src/api/openapi.json ]]; then
+              api/*)
+                # The API document and the wire fixtures the Rust tests compare against.
+                rust=true
+                if [[ "$file" == api/openapi.json ]]; then
                   openapi=true
                 fi
+                release_files_only=false
                 ;;
               .github/workflows/*)
                 workflow=true
@@ -259,8 +245,6 @@ jobs:
 
           if [[ "$ci_workflow" == true ]]; then
             rust=true
-            web=true
-            embedded_ui=true
             architecture=true
             openapi=true
             config_docs=true
@@ -285,8 +269,6 @@ jobs:
           for output in "${outputs[@]}"; do
             case "$output" in
               rust) value="$rust" ;;
-              web) value="$web" ;;
-              embedded_ui) value="$embedded_ui" ;;
               architecture) value="$architecture" ;;
               openapi) value="$openapi" ;;
               config_docs) value="$config_docs" ;;
@@ -319,140 +301,6 @@ jobs:
             echo "::error::PR title must follow Conventional Commits, e.g. 'feat(engine): add digest builder'"
             exit 1
           fi
-
-  # The web checks run as separate jobs side by side, and `web` below gathers them under the name
-  # the branch ruleset requires.
-  web-lint:
-    name: Web lint, format and API types
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - name: Generated API types are up to date (ARCHITECTURE.md R12)
-        run: |
-          npm run gen:api
-          git diff --exit-code -- src/api
-
-  web-test:
-    name: Web tests (shard ${{ matrix.shard }}/3)
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/3
-
-  # The one place the UI is built: the browser smoke test and the embedded-UI job both take this
-  # artifact. The build runs the type check.
-  web-build:
-    name: Build web UI
-    needs: changes
-    if: needs.changes.outputs.embedded_ui == 'true' || needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-dist
-          path: web/dist
-          retention-days: 7
-
-  web-smoke:
-    name: Web browser smoke test
-    needs: [changes, web-build]
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-dist
-          path: web/dist
-      - name: Playwright version
-        id: playwright
-        run: echo "version=$(npx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium and its system libraries
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system libraries (browser restored from cache)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - name: Browser smoke test
-        run: npm run smoke
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: web-smoke-out
-          path: web/smoke-out
-          if-no-files-found: ignore
-          retention-days: 7
-
-  web:
-    name: Web (lint, typecheck, test, build)
-    if: ${{ !cancelled() && needs.changes.outputs.web == 'true' }}
-    needs: [changes, web-lint, web-test, web-build, web-smoke]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Every web job passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          for result in $RESULTS; do
-            if [[ "$result" == failure || "$result" == cancelled ]]; then
-              echo "::error::A web job did not pass (results: $RESULTS)."
-              exit 1
-            fi
-          done
 
   docs-links:
     name: Book links, anchors and pages
@@ -602,42 +450,10 @@ jobs:
             fi
           done
 
-  embedded-ui:
-    name: Embedded UI (build, hub clippy, tests)
-    if: ${{ !cancelled() && needs.changes.outputs.embedded_ui == 'true' }}
-    needs: [changes, web-build]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check the web build
-        env:
-          WEB_BUILD_RESULT: ${{ needs.web-build.result }}
-        run: |
-          [[ "$WEB_BUILD_RESULT" == success ]] || { echo "::error::The web build did not pass."; exit 1; }
-      - name: Install the pinned toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-      # Restores the cache the Rust test job saves on main: the dependencies are the same, so
-      # only the workspace crates compile here. Nothing is saved from this job.
-      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
-        with:
-          shared-key: rust
-          save-if: false
-          cache-on-failure: true
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-dist
-          path: web/dist
-      - name: Hub with embedded UI (clippy, tests)
-        run: |
-          cargo clippy --package domovoi-hub --features embed-ui --all-targets --locked -- -D warnings
-          cargo test --package domovoi-hub --features embed-ui --locked
-      - name: The application builds with the embedded UI
-        run: cargo check --package domovoi --features embed-ui --locked
-
   gate:
     name: CI passed
     if: ${{ always() }}
-    needs: [changes, pr-title, web, web-build, docs-links, metadata, rust, embedded-ui, deny, msrv, musl, actionlint, shellcheck, installer, units]
+    needs: [changes, pr-title, docs-links, metadata, rust, deny, msrv, musl, actionlint, shellcheck, installer, units]
     runs-on: ubuntu-24.04
     steps:
       - name: Every check that ran passed

@@ -12,7 +12,7 @@ If the prompt and `ARCHITECTURE.md` disagree, stop and say so. Do not pick one s
 
 ## Commands
 
-[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub, agents and web UI by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. The `Ubuntu` distro has Rust and a working C compiler; the default `docker-desktop` distro has no shell, so always name it: `wsl.exe -d Ubuntu -- …`.
+[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub and agents by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. The `Ubuntu` distro has Rust and a working C compiler; the default `docker-desktop` distro has no shell, so always name it: `wsl.exe -d Ubuntu -- …`.
 
 WSL notes:
 
@@ -24,18 +24,16 @@ WSL notes:
 
 | Task                                                          | Command                                                                                                                                                                                                             |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny and the web checks; `--web` adds the UI and the hub with it embedded)                                                                                                         |
+| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny)                                                                                                                                                                              |
 | Architecture rules only                                       | `cargo xtask arch-check` (CI also runs `--base origin/main`)                                                                                                                                                        |
 | Format                                                        | `cargo fmt --all`                                                                                                                                                                                                   |
 | Lint                                                          | `cargo clippy --workspace --all-targets -- -D warnings`                                                                                                                                                             |
 | Tests for what you changed                                    | `cargo nextest run -p <crate>`, or `cargo nextest run -E 'rdeps(<crate>)'` when a public item changed; `cargo test -p <crate>` without nextest                                                                      |
 | Snapshot review                                               | `cargo insta review` (only accept snapshots you have read)                                                                                                                                                          |
-| Web                                                           | `cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run format:check && npm run build`, then `npm run smoke` (needs the build; browser smoke test of the operations pages against a mock hub) |
-| Regenerate API types                                          | `cargo xtask openapi && cd web && npm run gen:api`                                                                                                                                                                  |
+| Regenerate the API document                                   | `cargo xtask openapi` (writes `api/openapi.json`)                                                                                                                                                                   |
 | Regenerate the config reference                               | `cargo xtask docs-config`                                                                                                                                                                                           |
 | Book links, anchors and pages                                 | `cargo xtask docs-links`                                                                                                                                                                                            |
-| Checks `cargo xtask ci` leaves out                            | Rustdoc, web `format:check` and `gen:api`, `arch-check --base`: see [Before you push](TESTING.md#before-you-push)                                                                                                   |
-| Run the UI against a dev hub                                  | `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`                                                                                                                                          |
+| Checks `cargo xtask ci` leaves out                            | Rustdoc, `arch-check --base`: see [Before you push](TESTING.md#before-you-push)                                                                                                   |
 
 ## Hard rules (CI enforces these; do not work around them)
 
@@ -48,27 +46,20 @@ WSL notes:
 7. **Errors** (R9). `thiserror` enums in libraries; `anyhow` only in `domovoi` and `xtask`.
 8. **Docs** (R10). Every public item has a doc comment saying what it is for, not restating its name.
 9. **Migrations** (R13). Never edit a merged migration; add a new one.
-10. **Generated files** (R12). Never hand-edit `web/src/api/openapi.json` or `web/src/api/schema.d.ts`; regenerate them.
+10. **Generated files** (R12). Never hand-edit `api/openapi.json`; regenerate it. The wire fixtures in `api/fixtures/` are rewritten only by the Rust tests that own them.
 11. **Time.** Anything time-dependent takes the `Clock` port. Tests never sleep; they advance the fake clock from `domovoi-testkit`.
 12. **Secrets.** Secret config values are `secrecy::SecretString`. Never log, format into prompts, or return them from the API.
 13. **Hub layering** (MOD-1 to MOD-4, CALLER-1, ADR 0026). HTTP and chat handlers call `crate::services`, never import each other and never hold `OperationHandle` or `PackageHandle`. A new command is a service method that takes a `&Caller`; only the session extractor and the chat authorizer build one. Enforced by `cargo xtask arch-check`.
 
 ## Web UI
 
-Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`.
+The previous web UI has been removed and a new one is being designed with the maintainer. Do not add anything under `web/` until that design is agreed. The hub, built without the `embed-ui` feature, serves a short page saying the UI is not included.
 
-- Build pages from the kit in `web/src/components/`, imported from its barrel (`from "../../components"`); do not invent styled primitives in feature code. A new primitive goes into the kit, `DESIGN.md` and `/dev/design` together.
-- Every mutation reports its result through `useActionFeedback`; every load goes through `QueryBoundary` or shows `Loading`, `LoadError` and `EmptyState` itself. A failed request never reads as an empty list.
-- Error text comes only from `describeError` in `web/src/design/messages.ts`; never show a raw code or write error sentences in a feature.
-- Explain with `Tooltip`, `InfoTip`, a `Field` hint or a button's `hint`; a control that cannot be used gets `disabledReason`.
-- Colours, spacing, radii, shadows, motion and layers come only from tokens in `web/src/styles/tokens.css`. No other stylesheet has a raw colour.
-- A status's label, tone, hint and icon come only from `web/src/design/tone.ts`; icons only through `Icon` in `web/src/design/icons.tsx`.
-- No inline `style`, no native `title` and no raw `<button>` in `src/features` and `src/app`; a source file stays at or under 250 lines, with no exemptions.
-- Every page test is also an accessibility check (axe runs over what it leaves on screen). Token colour pairs must pass WCAG AA (`web/src/styles/contrast.test.ts`). Keep the bundle as small as realistically possible: lazy-load heavy parts and add no needless dependencies. There is no fixed size limit.
-- The graph library (`@dagrejs/dagre`) is imported only inside `web/src/components/graph/`, only by the engine, through a dynamic import, so it stays its own lazy chunk. Graph motion durations come from `motionMs` in `web/src/design/motion.ts`, never a literal; the graph writes no `style` attribute.
-- Package install jobs are created or retried only from the confirm button of the Capability Center's authorization dialogs (password plus typed package name). Never add automation, a chat path or a policy path for them. The helper and key-enrollment views stay placeholders until the hub has helper endpoints.
-- Every element of an operations-style screen carries a visibility category P0 to P3 through `Visible`, `visibilityAttrs` or `useVisibility`. P0 (safety, approval, audit, current state) is never hidden or collapsed in any profile, and no approval, banner or request code may read the profile. See "Presentation profiles" in `web/DESIGN.md`.
-- The guardrails run with `cd web && npm run lint && npm test`; `DESIGN.md` lists each one under "Checks that will fail your PR". Check new work at `/dev/design` (dev server) in both themes, and with `node scripts/screens.mjs` for every page at four widths.
+Safety rules any web UI must keep:
+
+- Approvals, the audit log and current state are always visible; nothing hides or collapses them.
+- Package install jobs are created or retried only by a person confirming with their password and the typed package name. Never add automation, a chat path or a policy path for them.
+- Only an authenticated person approves anything (hard rule 3).
 
 ## Tests
 
@@ -84,7 +75,7 @@ General rules for debugging, delegation and staging live in the global `~/.confi
 
 - Run one failing test with `cargo test -p <crate> --test <bin> <name> -- --nocapture` (`--lib` in place of `--test <bin>` for unit tests).
 - Temporary debug output means `eprintln!` or `dbg!` in test code. Hard rule 5 still applies to library code.
-- The checks that go through `general` are `cargo xtask ci`, `cargo test`, `cargo nextest`, `npm test` and `git diff`. Scoped runs (one crate, or one web area) are short: run those yourself when you are fixing a failure.
+- The checks that go through `general` are `cargo xtask ci`, `cargo test`, `cargo nextest` and `git diff`. Scoped runs (one crate) are short: run those yourself when you are fixing a failure.
 - Use subagents freely and run several in parallel to speed the work up. Split a job into independent pieces (one crate, one test file, one web area, one search) and start those subagents in the same message. Never give two subagents the same files, and do not parallelise steps that depend on each other's output.
 - Pick the cheapest model that can do the job, to conserve usage. Searches, file reads, running a check and reporting the result, mechanical edits and renames go to the smallest model; routine implementation from a clear spec goes to a mid-size one; keep design decisions, ambiguous requirements and the final review for the main session. A subagent runs on the same model as the main session unless you set a different one, smaller or bigger, so choose the model on purpose for each subagent. Give smaller models well-specified jobs and verify their reports.
 
@@ -93,7 +84,7 @@ General rules for debugging, delegation and staging live in the global `~/.confi
 1. Create a branch named after the change (`incident-ttl`, `runner-argv`), never after the prompt number.
 2. Plan first: list the files you will create or change and the tests you will write. If anything in the prompt is ambiguous, ask before coding.
 3. Implement in small commits using Conventional Commits (`feat(engine): ...`, `fix(runner): ...`, `test(store): ...`, `docs: ...`, `chore: ...`).
-4. Run only the checks for what you changed, as in [While you work](TESTING.md#while-you-work): `cargo fmt --all`, `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo nextest run -p <crate>` for each crate you edited, `cargo nextest run -E 'rdeps(<crate>)'` when you changed a public item other crates use, `cargo xtask arch-check` when you added or moved modules or touched a `Cargo.toml`, and for `web/` the vitest run for the changed area plus `npm run lint` and `npm run typecheck`. Do not run the whole workspace suite or `cargo xtask ci`: CI on GitHub runs everything on the pull request. Do not stop with a red scoped check.
+4. Run only the checks for what you changed, as in [While you work](TESTING.md#while-you-work): `cargo fmt --all`, `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo nextest run -p <crate>` for each crate you edited, `cargo nextest run -E 'rdeps(<crate>)'` when you changed a public item other crates use, and `cargo xtask arch-check` when you added or moved modules or touched a `Cargo.toml`. Do not run the whole workspace suite or `cargo xtask ci`: CI on GitHub runs everything on the pull request. Do not stop with a red scoped check.
 5. Update docs the prompt names (book pages, `ARCHITECTURE.md` only if the prompt says so).
 6. Write the PR description: what changed, which acceptance criteria are met and how, anything deferred.
 
@@ -144,7 +135,7 @@ Query with identifiers (`HumanApproval`, `TriageReport`, `ReadTool`), not senten
 Skip it when:
 
 - You already know the file, or the change is inside one file or one function.
-- The task is docs, config, migrations or `web/` styling.
+- The task is docs, config or migrations.
 - You need the exact current text. Use grep and read `offset`/`limit` instead.
 - Output looks wrong or stale. Say so, run `graphify update .`, retry once, then fall back to grep.
 

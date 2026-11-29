@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// Run the local pipeline.
-pub fn run(root: &Path, fast: bool, web: bool) -> anyhow::Result<()> {
+pub fn run(root: &Path, fast: bool) -> anyhow::Result<()> {
     step(root, "fmt", "cargo", &["fmt", "--all", "--check"])?;
     step(
         root,
@@ -43,7 +43,7 @@ pub fn run(root: &Path, fast: bool, web: bool) -> anyhow::Result<()> {
         step(root, "test", "cargo", &["test", "--workspace", "--locked"])?;
     }
     // Feature-gated code is not built by the workspace steps above; `--all-features`
-    // on the workspace would also turn on `domovoi/embed-ui`, which needs the web build.
+    // on the workspace would also turn on `domovoi/embed-ui`, which needs a built web UI.
     step(
         root,
         "checks features clippy",
@@ -113,50 +113,9 @@ pub fn run(root: &Path, fast: bool, web: bool) -> anyhow::Result<()> {
             println!("skip deny: install with `cargo install cargo-deny --locked`");
         }
     }
-    if web && !fast {
-        let web_dir = root.join("web");
-        step(&web_dir, "web install", NPM, &["ci"])?;
-        step(&web_dir, "web lint", NPM, &["run", "lint"])?;
-        step(&web_dir, "web test", NPM, &["test"])?;
-        step(&web_dir, "web build", NPM, &["run", "build"])?;
-        // The hub with the built UI embedded, now that web/dist exists.
-        step(
-            root,
-            "hub embed-ui clippy",
-            "cargo",
-            &[
-                "clippy",
-                "--package",
-                "domovoi-hub",
-                "--features",
-                "embed-ui",
-                "--all-targets",
-                "--locked",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        )?;
-        step(
-            root,
-            "hub embed-ui test",
-            "cargo",
-            &[
-                "test",
-                "--package",
-                "domovoi-hub",
-                "--features",
-                "embed-ui",
-                "--locked",
-            ],
-        )?;
-    }
     println!("ci: all gates passed");
     Ok(())
 }
-
-/// npm's launcher: a batch file on Windows, which `Command` does not find by bare name.
-const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
 
 fn has_nextest(root: &Path) -> bool {
     Command::new("cargo")

@@ -1,6 +1,6 @@
-//! The web UI: the built React app from `web/dist`, embedded with `rust-embed` behind the
+//! The web UI: the built bundle from `web/dist`, embedded with `rust-embed` behind the
 //! `embed-ui` feature, with an `index.html` fallback for client-side routes. Without the
-//! feature, a short page explains how to build the UI.
+//! feature, a short page says the UI is not included.
 
 use axum::Json;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
@@ -30,14 +30,14 @@ pub const NO_UI_PAGE: &str = r#"<!doctype html>
 <main>
 <h1>Domovoi</h1>
 <p>This hub was built without the web UI. The API is available under <code>/api/v1</code>.</p>
-<p>To include the UI, run <code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, then build the hub with <code>--features embed-ui</code>.</p>
+<p>The web UI is being rebuilt. Until it returns, use Discord, the command line or the API.</p>
 </main>
 </body>
 </html>
 "#;
 
-/// Serves everything no other route matched: the web UI, or the page explaining how to
-/// build it.
+/// Serves everything no other route matched: the web UI, or the page saying it is not
+/// included.
 pub async fn handler(method: Method, uri: Uri) -> Response {
     #[cfg(feature = "embed-ui")]
     {

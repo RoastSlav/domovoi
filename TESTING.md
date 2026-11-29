@@ -1,6 +1,6 @@
 # Testing Domovoi locally
 
-This page covers running every CI check on your own machine, and running the hub, agents and web UI locally to try a change by hand. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules the checks enforce.
+This page covers running every CI check on your own machine, and running the hub and agents locally to try a change by hand. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules the checks enforce.
 
 CI runs on Linux (Ubuntu 24.04). The hub and the agent are Linux programs, so on Windows run everything below inside WSL 2.
 
@@ -9,7 +9,6 @@ CI runs on Linux (Ubuntu 24.04). The hub and the agent are Linux programs, so on
 | Tool               | Needed for                                          | Install                                                                                         |
 | ------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Rust via rustup    | everything                                          | <https://rustup.rs>; the pinned toolchain in `rust-toolchain.toml` installs itself on first use |
-| Node.js 22 and npm | web UI checks and dev server                        | <https://nodejs.org> or your package manager                                                    |
 | cargo-nextest      | tests with per-test timeouts, as in CI              | `cargo install cargo-nextest --locked`                                                          |
 | cargo-deny         | supply-chain check                                  | `cargo install cargo-deny --locked`                                                             |
 | cargo-insta        | reviewing snapshot changes                          | `cargo install cargo-insta --locked`                                                            |
@@ -28,21 +27,19 @@ cargo fmt --all
 cargo clippy -p <crate> --all-targets -- -D warnings
 cargo nextest run -p <crate>                      # the crate you changed
 cargo nextest run -E 'rdeps(<crate>)'             # the crate and every crate that depends on it
-cd web && npx vitest run src/features/<area>      # web: only the tests for the area you changed
 ```
 
 - Changed one crate and only its internals: test that crate.
 - Changed a public type, function, trait, protocol message or migration of a crate other crates use (`domovoi-core`, `domovoi-proto`, `domovoi-store`, `domovoi-testkit`): test the crate and its dependents with `rdeps(<crate>)`.
 - Changed several crates: run each one's tests.
 - Added or moved a module, or touched a `Cargo.toml`: also run `cargo xtask arch-check`, which is quick.
-- Touched `web/`: run the tests for the changed area, plus `npm run lint` and `npm run typecheck`.
 - Without nextest, use `cargo test -p <crate>`.
 
 When a changed crate has a `tests/gates.rs`, run it too; it is part of the crate's tests already. The engine's and the hub's execution-boundary gates compile `xtask` as a dev-only dependency and call the same checker `cargo xtask arch-check` runs, so a boundary finding arrives from one implementation to both the tool and the gate. The checker follows `mod`, `#[path]` and `include!` from the Cargo targets to tell test-only files from production ones, and refuses (`SRC-1`) Rust it cannot inspect; its unit tests build real files in temporary directories (`cargo test -p xtask`).
 
 `domovoi-hub`'s `test-support` feature and `domovoi`'s matching dev-dependency are what let the hub and binary integration tests drive an agent's wire directly. The feature is non-default and those packages' test and development builds turn it on through their dev-dependencies, so the plain commands above need no feature flag, and a normal production build has no such accessor. The test builds in CI therefore compile it; selecting it explicitly (`--features test-support`, or `--all-features`) compiles it in any build, as with any Cargo feature.
 
-CI on GitHub runs the whole workspace, the web checks, deny and the rest on the pull request. A failure there that your scoped run missed is expected now and then; fix it on the branch. Run the full `cargo xtask ci` below only when you want the whole picture before pushing, for example after a change to a shared crate.
+CI on GitHub runs the whole workspace, deny and the rest on the pull request. A failure there that your scoped run missed is expected now and then; fix it on the branch. Run the full `cargo xtask ci` below only when you want the whole picture before pushing, for example after a change to a shared crate.
 
 ## Before you push
 
@@ -51,12 +48,11 @@ To run everything CI runs, use one command from the repository root:
 ```sh
 cargo xtask ci --fast   # fmt, clippy, tests, feature-gated checks, arch-check, generated-file checks
 cargo xtask ci          # the above plus cargo-deny
-cargo xtask ci --web    # the above plus the web UI and the hub with the UI embedded
 ```
 
-Use `--web` whenever you touch `web/` or the hub's API. The run stops at the first failing step and names it. Each step is killed after 30 minutes so a hung test cannot block it forever; set `DOMOVOI_CI_STEP_TIMEOUT_MINS` to change the limit.
+The run stops at the first failing step and names it. Each step is killed after 30 minutes so a hung test cannot block it forever; set `DOMOVOI_CI_STEP_TIMEOUT_MINS` to change the limit.
 
-`cargo xtask ci --web` covers almost everything the main CI workflow runs. These checks are not in it; run them yourself when they apply:
+`cargo xtask ci` covers almost everything the main CI workflow runs. These checks are not in it; run them yourself when they apply:
 
 ```sh
 # Architecture rules that compare against main (append-only migrations, ADR required)
@@ -65,12 +61,6 @@ git fetch origin main && cargo xtask arch-check --base origin/main
 # Rustdoc with warnings as errors
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --package domovoi-checks --all-features --no-deps --locked
-
-# Web formatting and generated API types (in web/)
-cd web && npm run format:check && npm run gen:api && git diff --exit-code -- src/api && cd ..
-
-# The release binary with the UI embedded (needs web/dist from `npm run build`)
-cargo build --package domovoi --features embed-ui --locked
 ```
 
 ## Every CI job and how to run it locally
@@ -79,11 +69,9 @@ CI (`.github/workflows/ci.yml`) only runs a job when files it covers change. The
 
 | CI job                                      | Runs when                                                      | Local command                                                                                                                                       |
 | ------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR title follows Conventional Commits       | every PR                                                       | Title like `feat(engine): …`, `fix(web): …`, `docs: …`                                                                                              |
+| PR title follows Conventional Commits       | every PR                                                       | Title like `feat(engine): …`, `fix(hub): …`, `docs: …`                                                                                              |
 | Rust (fmt, clippy, tests, docs, arch-check) | `crates/`, `xtask/`, `Cargo.*`, `ARCHITECTURE.md`, `docs/adr/` | `cargo xtask ci`, plus `arch-check --base` and rustdoc above                                                                                        |
-| Web (lint, typecheck, test, build)          | `web/`                                                         | `cargo xtask ci --web`, plus `format:check` and `gen:api` above                                                                                     |
-| Build web UI for embedding                  | hub UI embedding files                                         | `cd web && npm ci && npm run build`                                                                                                                 |
-| Book links, anchors and pages               | `docs/book/`, `web/src/`                                       | `cargo xtask docs-links`                                                                                                                            |
+| Book links, anchors and pages               | `docs/book/`                                                   | `cargo xtask docs-links`                                                                                                                            |
 | Locked workspace metadata                   | version-only `Cargo.*` bumps                                   | `cargo metadata --locked --no-deps --format-version 1 > /dev/null`                                                                                  |
 | Supply chain (cargo-deny)                   | `Cargo.*`, `deny.toml`                                         | `cargo deny check`                                                                                                                                  |
 | MSRV                                        | `Cargo.*`, `rust-toolchain.toml`                               | `rustup toolchain install 1.94 --profile minimal && cargo +1.94 check --workspace --locked` (the version is `rust-version` in `Cargo.toml`)         |
@@ -128,16 +116,9 @@ Commit the updated `.snap` files with the change. Never commit `*.pending-snap` 
 **Generated files.** If the OpenAPI check or the configuration reference check fails, regenerate the files and commit them:
 
 ```sh
-cargo xtask openapi                 # writes web/src/api/openapi.json
-cd web && npm run gen:api && cd ..  # writes web/src/api/schema.d.ts
+cargo xtask openapi                 # writes api/openapi.json
 cargo xtask docs-config             # writes the configuration reference in the book
 ```
-
-**Web only** (in `web/`): `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` (or `npm run test:watch` while working), `npm run format:check` and `npm run build`. `npm run format` fixes formatting. `npm test` also proves colour contrast, runs axe over every page test's output and checks the voice rules; `npm run build` runs the type check and builds the bundle; keep it small (`web/DESIGN.md`, Performance).
-
-To look at every page at 375, 768, 1280 and 1920 px in light and dark, start the dev hub and `npm run dev`, then run `node scripts/screens.mjs` in `web/` (it drives an installed Chrome through Playwright, writes pictures to `web/screens-out`, and lists pages that scroll sideways; the header of the script lists its settings). It is not part of CI.
-
-**Browser smoke test.** `npm run smoke` (in `web/`) drives the built bundle in a real browser against a mock hub, to check what jsdom cannot: layout, focus, the right-hand slot, reduced motion and colour contrast. It serves the hub's real Content-Security-Policy (the `BASE_POLICY` constant read from `crates/domovoi-hub/src/csp.rs`, plus `script-src 'self'` and the hash of each inline script of `dist/index.html`), proves it is enforced with a blocked inline script, and fails on any violation; for that reason axe is injected with `page.evaluate`, not a script tag. It also checks the operation graph: the default view, the keyboard, selection shared with the list, reduced motion, and that the graph writes no `style` attribute. It also replays an operation: the mock hub serves `GET /api/v1/operations/{id}/history` (built from the trace fixtures) and the checks open the replay bar, scrub, step, autoplay, check that the rest of the page stays live, and press the replay keys, with and without reduced motion. It needs a built `dist/`, so run `npm run build` first. It uses Playwright's Chromium (`npx playwright install chromium`), or set `SMOKE_CHANNEL=chrome` to drive an installed Chrome. CI runs it in job `web`. `SCREENS_OPERATION=<id>` makes `scripts/screens.mjs` also capture `/operations/<id>`.
 
 ### Crash sweep
 
@@ -166,7 +147,7 @@ For an OpenAI-compatible server, such as a local Ollama, use `DOMOVOI_DRILLS_PRO
 
 ## Running the app locally
 
-### UI work: the dev hub and the Vite dev server
+### The dev hub
 
 The dev example hub serves the real API over a temporary database. It comes with fake agents for two hosts, a seeded incident and two proposed actions:
 
@@ -174,15 +155,7 @@ The dev example hub serves the real API over a temporary database. It comes with
 cargo run -p domovoi-hub --example dev_hub   # 127.0.0.1:7420, agent server on 127.0.0.1:7421
 ```
 
-In a second terminal:
-
-```sh
-cd web
-npm ci
-npm run dev   # http://localhost:5173, proxies /api and /hooks to 127.0.0.1:7420
-```
-
-Open the setup link the dev hub printed, with port `5173` in place of `7420`, and create the admin account. Press Enter in the dev hub's terminal to fire another incident. [web/README.md](web/README.md) has more detail.
+Press Enter in its terminal to fire another incident.
 
 ### A real hub
 
@@ -193,7 +166,7 @@ cargo build -p domovoi
 DOMOVOI_HUB__DATA_DIR=./data/hub ./target/debug/domovoi hub run
 ```
 
-The hub listens on <http://127.0.0.1:7420> for the web UI and `0.0.0.0:7421` for agents. A new hub prints a setup link: open it to create the admin account. Without `--features embed-ui` the hub serves a page explaining how to build the UI. Either build it in (`cd web && npm run build && cd .. && cargo build -p domovoi --features embed-ui`) or use the Vite dev server above against this hub.
+The hub listens on <http://127.0.0.1:7420> for the API and `0.0.0.0:7421` for agents. The web UI is being rebuilt, so the hub serves a page saying it is not included; create the admin account with `domovoi hub set-password` while the hub is stopped.
 
 To start over, stop the hub and delete `./data`.
 
@@ -231,7 +204,7 @@ With the hub stopped (the command opens its database), create a token:
 DOMOVOI_HUB__DATA_DIR=./data/hub ./target/debug/domovoi hub token create laptop
 ```
 
-While the hub runs you can instead use **Hosts → Add host** in the web UI. Start the hub again, then enroll the agent. Use `wss://127.0.0.1:7421`, not the host name in the printed command:
+Start the hub again, then enroll the agent. Use `wss://127.0.0.1:7421`, not the host name in the printed command:
 
 ```sh
 ./target/debug/domovoi agent enroll --config data/laptop.toml \
@@ -344,7 +317,7 @@ The helper service is a template (`domovoi-helper@.service`) and the agent unit 
 ## Troubleshooting
 
 - **Port 7420 or 7421 is in use.** Another hub or the dev hub is still running. Stop it, or set `DOMOVOI_WEB__BIND` / `DOMOVOI_AGENT_SERVER__BIND` to other addresses.
-- **`error: a hub is already running on …`.** `hub token create`, `hub set-password` and similar commands need the hub stopped. Stop it, or use the web UI.
+- **`error: a hub is already running on …`.** `hub token create`, `hub set-password` and similar commands need the hub stopped. Stop it first.
 - **The hub refuses a database from an earlier development build.** The schema starts at one baseline migration, so a database created before it holds migration versions this build does not know. Delete the database file (and its `-wal` and `-shm` files) and let the hub create a new one.
 - **Tests hang.** Install cargo-nextest: `.config/nextest.toml` kills a test after 2 minutes, while plain `cargo test` waits forever.
-- **A web check says generated API types are stale.** Run the [generated files](#running-part-of-the-test-suite) commands, then commit the results.
+- **The OpenAPI check says `api/openapi.json` is stale.** Run the [generated files](#running-part-of-the-test-suite) commands, then commit the results.

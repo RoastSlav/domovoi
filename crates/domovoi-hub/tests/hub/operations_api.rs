@@ -15,35 +15,35 @@ const GOLDEN: [(&str, &str); 5] = [
         "failed-verification-new-cycle",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operation-trace/failed-verification-new-cycle.json"
+            "/../../api/fixtures/operation-trace/failed-verification-new-cycle.json"
         )),
     ),
     (
         "outcome-unknown-paused",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operation-trace/outcome-unknown-paused.json"
+            "/../../api/fixtures/operation-trace/outcome-unknown-paused.json"
         )),
     ),
     (
         "question-and-budget-pause",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operation-trace/question-and-budget-pause.json"
+            "/../../api/fixtures/operation-trace/question-and-budget-pause.json"
         )),
     ),
     (
         "verified-success",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operation-trace/verified-success.json"
+            "/../../api/fixtures/operation-trace/verified-success.json"
         )),
     ),
     (
         "waiting-approval",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operation-trace/waiting-approval.json"
+            "/../../api/fixtures/operation-trace/waiting-approval.json"
         )),
     ),
 ];

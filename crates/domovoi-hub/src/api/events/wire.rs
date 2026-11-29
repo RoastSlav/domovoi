@@ -246,7 +246,7 @@ mod tests {
     fn live_frames_match_the_committed_fixture() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../web/src/test/fixtures/operator-live/frames.json"
+            "/../../api/fixtures/operator-live/frames.json"
         );
         let rendered = live_fixture();
         if std::env::var_os("OPERATOR_LIVE_UPDATE").is_some() {
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn journal_frames_match_the_committed_fixture() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../../../web/src/test/fixtures/journal-frames/frames.json"
+            "../../../../../api/fixtures/journal-frames/frames.json"
         ))
         .unwrap();
         let mut checked = 0;

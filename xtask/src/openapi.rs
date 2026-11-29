@@ -1,11 +1,11 @@
-//! `cargo xtask openapi`: regenerate `web/src/api/openapi.json` from the hub's routes by
+//! `cargo xtask openapi`: regenerate `api/openapi.json` from the hub's routes by
 //! running the hidden `domovoi openapi` subcommand, or check that it is up to date.
 
 use std::path::Path;
 use std::process::Command;
 
 /// Where the generated document is committed.
-pub const SPEC_PATH: &str = "web/src/api/openapi.json";
+pub const SPEC_PATH: &str = "api/openapi.json";
 
 /// Writes the spec, or with `check` fails when the committed file is stale.
 pub fn run(root: &Path, check: bool) -> anyhow::Result<()> {
@@ -25,9 +25,7 @@ pub fn run(root: &Path, check: bool) -> anyhow::Result<()> {
     if check {
         let committed = std::fs::read_to_string(&path).unwrap_or_default();
         if committed.replace("\r\n", "\n") != spec {
-            anyhow::bail!(
-                "{SPEC_PATH} is stale: run `cargo xtask openapi`, then `npm run gen:api` in web/"
-            );
+            anyhow::bail!("{SPEC_PATH} is stale: run `cargo xtask openapi`");
         }
         println!("openapi: {SPEC_PATH} is up to date");
     } else {

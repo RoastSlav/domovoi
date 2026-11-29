@@ -4,10 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - "web/**"
       - ".github/workflows/**"
   pull_request:
-    paths: ["web/**", ".github/workflows/**"]
+    paths: [".github/workflows/**"]
   schedule:
     - cron: "23 5 * * 3"
 
@@ -23,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions]
+        language: [actions]
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4

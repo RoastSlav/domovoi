@@ -1,12 +1,12 @@
 //! Developer tasks for the Domovoi workspace.
 //!
 //! - `cargo xtask arch-check [--base <ref>]`: enforce ARCHITECTURE.md rules.
-//! - `cargo xtask ci [--fast] [--web]`: run the same gates CI runs.
-//! - `cargo xtask openapi [--check]`: write (or check) `web/src/api/openapi.json`.
+//! - `cargo xtask ci [--fast]`: run the same gates CI runs.
+//! - `cargo xtask openapi [--check]`: write (or check) `api/openapi.json`.
 //! - `cargo xtask docs-config [--check]`: write (or check) the configuration reference.
-//! - `cargo xtask docs-links`: check the book's links, anchors and pages, and the UI's docs links.
+//! - `cargo xtask docs-links`: check the book's links, anchors and pages.
 //!
-//! xtask is not part of the product; it may spawn processes (cargo, git, npm).
+//! xtask is not part of the product; it may spawn processes (cargo, git).
 
 #![allow(clippy::print_stdout, clippy::print_stderr, clippy::disallowed_methods)]
 
@@ -39,14 +39,11 @@ enum Command {
     },
     /// Run the local CI pipeline: fmt, clippy, tests, arch-check, deny.
     Ci {
-        /// Skip cargo-deny and the web checks.
+        /// Skip cargo-deny.
         #[arg(long)]
         fast: bool,
-        /// Also run the web checks (npm ci, lint, typecheck, test, build).
-        #[arg(long)]
-        web: bool,
     },
-    /// Write the hub's OpenAPI document to web/src/api/openapi.json.
+    /// Write the hub's OpenAPI document to api/openapi.json.
     Openapi {
         /// Fail if the committed file differs instead of writing it.
         #[arg(long)]
@@ -67,7 +64,7 @@ fn main() -> anyhow::Result<()> {
     let root = workspace_root()?;
     match cli.command {
         Command::ArchCheck { base } => arch::run(&root, base.as_deref()),
-        Command::Ci { fast, web } => ci::run(&root, fast, web),
+        Command::Ci { fast } => ci::run(&root, fast),
         Command::Openapi { check } => openapi::run(&root, check),
         Command::DocsConfig { check } => docs_config::run(&root, check),
         Command::DocsLinks => {
