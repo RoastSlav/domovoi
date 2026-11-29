@@ -25,7 +25,7 @@ export const MODEL_SECTIONS: SectionSpec[] = [
         path: "triage.per_run.seconds",
         label: "Seconds per run",
         kind: "number",
-        hint: "After this long the model is told to answer with what it has. It does not cut a model call short.",
+        hint: "How long one triage run may take in total, counted from its start. A run that goes over fails and can be retried. Default 600.",
       },
       { path: "triage.per_run.output_tokens", label: "Output tokens per run", kind: "number" },
       {
