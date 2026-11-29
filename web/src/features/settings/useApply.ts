@@ -4,9 +4,10 @@ import { useState } from "react";
 import { waitForHealthy } from "../../api/health";
 import { useSaveSettings, type SaveRequest } from "../../api/hooks/settings";
 import { keys } from "../../api/queryClient";
+import type { Settings } from "../../api/types";
 
 /** Where a save is: idle, waiting for the restart, back online, saved for later, or slow. */
-export type ApplyPhase = "idle" | "applying" | "applied" | "saved" | "slow";
+export type ApplyPhase = "idle" | "applying" | "applied" | "failed" | "saved" | "slow";
 
 /**
  * Saves settings and, when the hub restarts to apply them, waits until it answers again.
@@ -19,13 +20,15 @@ export function useApplySettings() {
   const client = useQueryClient();
   const [phase, setPhase] = useState<ApplyPhase>("idle");
   const [note, setNote] = useState<string | undefined>();
+  const [failure, setFailure] = useState<string | undefined>();
 
   const run = async (request: SaveRequest) => {
     setPhase("idle");
     setNote(undefined);
+    setFailure(undefined);
     const saved = await save.mutateAsync(request);
     setNote(saved.note ?? undefined);
-    if (saved.applied) {
+    if (saved.restarting) {
       setPhase("applying");
       const healthy = await waitForHealthy();
       let back = healthy;
@@ -41,7 +44,17 @@ export function useApplySettings() {
           client.invalidateQueries({ queryKey }),
         ),
       );
-      setPhase(back ? "applied" : "slow");
+      // The restart can still roll the change back; the reply cannot say, the settings can.
+      const last = client.getQueryData<Settings>(keys.settings)?.editable?.last_apply as
+        | { ok?: boolean; message?: string }
+        | null
+        | undefined;
+      if (back && last?.ok === false) {
+        setFailure(last.message);
+        setPhase("failed");
+      } else {
+        setPhase(back ? "applied" : "slow");
+      }
     } else {
       await client.invalidateQueries({ queryKey: keys.settings });
       setPhase("saved");
@@ -52,8 +65,10 @@ export function useApplySettings() {
   return {
     run,
     phase,
-    /** What the hub said about the restart beyond "applied", when it said something. */
+    /** What the hub said about the restart beyond "saved", when it said something. */
     note,
+    /** Why the hub rolled the change back, when the restart could not apply it. */
+    failure,
     pending: save.isPending || phase === "applying",
     /** Forgets the outcome, once the person has read it. */
     dismiss: () => setPhase("idle"),
@@ -64,9 +79,11 @@ export function useApplySettings() {
 export function phaseText(phase: ApplyPhase): string | undefined {
   switch (phase) {
     case "applying":
-      return "Restarting the hub…";
+      return "Saved. Restarting to apply it.";
     case "applied":
       return "Back online. The new settings are in use.";
+    case "failed":
+      return "Back online, but the new settings could not be applied. The previous ones are back.";
     case "saved":
       return "Saved. The new settings apply when the hub next starts.";
     case "slow":

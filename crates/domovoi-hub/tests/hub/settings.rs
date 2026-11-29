@@ -59,7 +59,7 @@ async fn saving_merges_with_the_other_layers_and_reports_sources() {
     )
     .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
-    assert_eq!(reply.body, json!({ "revision": 1, "applied": false }));
+    assert_eq!(reply.body, json!({ "revision": 1, "restarting": false }));
     let after = editable(&a, &login).await;
     assert_eq!(after["revision"], 1);
     assert_eq!(after["values"]["notify"]["digest"]["time"], "07:30");

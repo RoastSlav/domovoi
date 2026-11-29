@@ -29,7 +29,7 @@ test("retention_is_a_section_with_nine_period_fields_and_the_kept_list", async (
 
 test("changing_a_retention_period_asks_for_the_password_before_any_request", async () => {
   const user = userEvent.setup();
-  route("PATCH /api/v1/settings", () => ({ revision: 4, applied: true }));
+  route("PATCH /api/v1/settings", () => ({ revision: 4, restarting: true }));
   section("retention");
   const field = await screen.findByLabelText("Signals (days)");
   await user.clear(field);

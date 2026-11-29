@@ -27,6 +27,7 @@ export function SettingsEditor({ editable }: { editable: Editable }) {
         phase={apply.phase}
         changes={saved}
         note={apply.note}
+        failure={apply.failure}
         onDismiss={apply.dismiss}
       />
       <EditorForm

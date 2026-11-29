@@ -5140,14 +5140,18 @@ export interface components {
         };
         /** @description A saved change. */
         SavedDto: {
-            /** @description Whether the hub restarted with the change. */
-            applied: boolean;
             /**
              * @description Set when the hub is restarting with the change: the restart can still report a
              *     problem (a chat token it cannot use), which shows under `last_apply` in the
              *     settings and in Advisories, not in this answer.
              */
             note?: string | null;
+            /**
+             * @description Whether the hub is restarting to apply the change. The change is saved either way,
+             *     but it is only in use once the restart finishes; the result is `last_apply` in the
+             *     settings and Advisories.
+             */
+            restarting: boolean;
             /**
              * Format: int64
              * @description The new revision.
@@ -12764,7 +12768,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved and applied */
+            /** @description Saved; when restarting is true the change is not applied yet */
             200: {
                 headers: {
                     [name: string]: unknown;

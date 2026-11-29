@@ -8785,7 +8785,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved and applied",
+            "description": "Saved; when restarting is true the change is not applied yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -16731,19 +16731,19 @@
         "description": "A saved change.",
         "required": [
           "revision",
-          "applied"
+          "restarting"
         ],
         "properties": {
-          "applied": {
-            "type": "boolean",
-            "description": "Whether the hub restarted with the change."
-          },
           "note": {
             "type": [
               "string",
               "null"
             ],
             "description": "Set when the hub is restarting with the change: the restart can still report a\nproblem (a chat token it cannot use), which shows under `last_apply` in the\nsettings and in Advisories, not in this answer."
+          },
+          "restarting": {
+            "type": "boolean",
+            "description": "Whether the hub is restarting to apply the change. The change is saved either way,\nbut it is only in use once the restart finishes; the result is `last_apply` in the\nsettings and Advisories."
           },
           "revision": {
             "type": "integer",

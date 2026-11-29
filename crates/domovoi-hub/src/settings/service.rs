@@ -84,9 +84,11 @@ pub enum SettingsError {
 pub struct Saved {
     /// The new revision.
     pub revision: u64,
-    /// Whether the hub restarted with the change. False when nothing changed, or when the
-    /// hub runs without a supervisor (tests); the change then applies at the next start.
-    pub applied: bool,
+    /// Whether the hub is restarting with the change. The restart can still fail after
+    /// this answer (a chat token it cannot use rolls back), so this is never "applied";
+    /// the outcome is in `last_apply`. False when the hub runs without a supervisor
+    /// (tests); the change then applies at the next start.
+    pub restarting: bool,
 }
 
 /// The settings as the UI shows them.
@@ -263,7 +265,7 @@ impl SettingsService {
         if patched.changes.is_empty() {
             return Ok(Saved {
                 revision,
-                applied: false,
+                restarting: false,
             });
         }
         if let Some(change) = patched
@@ -363,7 +365,7 @@ impl SettingsService {
         let Some(apply) = &deps.apply else {
             return Ok(Saved {
                 revision: revision + 1,
-                applied: false,
+                restarting: false,
             });
         };
         let (reply, answer) = tokio::sync::oneshot::channel();
@@ -385,7 +387,7 @@ impl SettingsService {
                 applied(&*deps.store, &*deps.store, &*deps.clock).await;
                 Ok(Saved {
                     revision: revision + 1,
-                    applied: true,
+                    restarting: true,
                 })
             }
             Err(why) => {
