@@ -1,5 +1,7 @@
 /** Choose how long to mute an incident: 1 hour, 4 hours, until 08:00 tomorrow, or a set time. */
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { Collapse } from "../../ui/Collapse";
+import { Segmented } from "../../ui/fields";
 import { Button } from "../../ui/kit";
 import { MUTE_MAX_MINUTES, minutesUntilMorning } from "./rules";
 import styles from "./Actions.module.css";
@@ -7,8 +9,8 @@ import styles from "./Actions.module.css";
 const CHOICES = [
   { id: "1h", label: "1 hour" },
   { id: "4h", label: "4 hours" },
-  { id: "morning", label: "Until tomorrow 08:00" },
-  { id: "custom", label: "Until a time I choose" },
+  { id: "morning", label: "Until 08:00" },
+  { id: "custom", label: "Pick a time" },
 ] as const;
 
 type ChoiceId = (typeof CHOICES)[number]["id"];
@@ -47,7 +49,6 @@ export function MuteForm({
   onMute: (minutes: number) => void;
   onCancel: () => void;
 }) {
-  const id = useId();
   const [choice, setChoice] = useState<ChoiceId>("1h");
   const [custom, setCustom] = useState("");
   const minutes = minutesFor(choice, custom);
@@ -61,26 +62,18 @@ export function MuteForm({
 
   return (
     <form className={styles.form} onSubmit={submit} aria-label="Mute this incident">
-      <fieldset className={styles.choices}>
-        <legend>Mute for</legend>
-        {CHOICES.map((c) => (
-          <label key={c.id} className={styles.choice}>
-            <input
-              type="radio"
-              name={`${id}-mute`}
-              checked={choice === c.id}
-              onChange={() => setChoice(c.id)}
-            />
-            {c.label}
-          </label>
-        ))}
-      </fieldset>
-      {choice === "custom" && (
+      <Segmented
+        label="Mute for"
+        value={choice}
+        onChange={setChoice}
+        options={CHOICES.map((c) => ({ value: c.id, label: c.label }))}
+      />
+      <Collapse open={choice === "custom"}>
         <label className={styles.field}>
           <span>Mute ends at</span>
           <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} />
         </label>
-      )}
+      </Collapse>
       <p className={styles.hint}>
         A muted incident still records every firing and keeps its severity. It opens again by itself
         when the mute ends.

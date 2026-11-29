@@ -1,5 +1,11 @@
 /** Loads and changes incidents through the typed client; every key sits under `keys.incidents`. */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
 
@@ -20,6 +26,9 @@ export function useIncidentList(tab: TabId, q: string, host: string) {
   const group = TABS.find((t) => t.id === tab)?.group;
   return useInfiniteQuery({
     queryKey: [...keys.incidents, "list", tab, q, host],
+    // A tab or filter change keeps the current rows on screen until the new ones arrive,
+    // so the list never collapses to a loading line and back.
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(

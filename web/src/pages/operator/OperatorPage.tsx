@@ -64,7 +64,7 @@ export function OperatorPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Operator</h1>
+      <h1 className="visually-hidden">Operator</h1>
       {/* On a phone only one of the list and the chat shows; the route decides which. */}
       <div className={styles.layout} data-view={id || creating ? "chat" : "list"}>
         <Panel as="section" className={styles.side} aria-labelledby="operator-list">

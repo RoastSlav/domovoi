@@ -10,6 +10,8 @@
 html {
   color-scheme: dark;
   background: var(--ground);
+  /* The scrollbar's space is always reserved, so content never shifts when a page grows. */
+  scrollbar-gutter: stable;
 }
 
 body {

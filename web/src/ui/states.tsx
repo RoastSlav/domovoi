@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from "react";
 import { ApiError } from "../api/client";
+import { DomovoiMark } from "./Domovoi";
 import { Icon } from "./icons";
 import { Button } from "./kit";
 import styles from "./states.module.css";
@@ -72,7 +73,30 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry?: () => 
   );
 }
 
-/** Shown when a list is truly empty. */
+/** A quiet sentence inside a section that has nothing to show; it aligns with the section text. */
 export function EmptyState({ children }: { children: ReactNode }) {
   return <p className={styles.empty}>{children}</p>;
+}
+
+/**
+ * A whole list or page with nothing in it: a short title, one plain line, and the next step when
+ * there is one. Centred in its panel so an empty view reads as finished, not broken.
+ */
+export function EmptyPanel({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={styles.emptyPanel}>
+      <DomovoiMark size={26} />
+      <p className={styles.emptyTitle}>{title}</p>
+      {children && <p className={styles.emptyText}>{children}</p>}
+      {action && <div className={styles.emptyAction}>{action}</div>}
+    </div>
+  );
 }

@@ -3,7 +3,7 @@ import { useDeferredValue } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Icon } from "../../ui/icons";
 import { Button, Panel } from "../../ui/kit";
-import { EmptyState, LoadError, Loading } from "../../ui/states";
+import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { IncidentTable } from "./IncidentTable";
 import { TABS, useHosts, useIncidentList, type TabId } from "./queries";
 import { needsAction } from "./tone";
@@ -47,7 +47,9 @@ export function IncidentsPage() {
   return (
     <section className={styles.page} aria-labelledby="incidents-title">
       <header className={styles.head}>
-        <h1 id="incidents-title">Incidents</h1>
+        <h1 id="incidents-title" className="visually-hidden">
+          Incidents
+        </h1>
         <nav aria-label="Incident groups" className={styles.tabs}>
           {TABS.map((t) => (
             <Link
@@ -61,64 +63,78 @@ export function IncidentsPage() {
             </Link>
           ))}
         </nav>
+        <div className={styles.filters} role="search">
+          <SearchField
+            label="Search incidents"
+            value={q}
+            placeholder="Search title, check or target"
+            onChange={(value) => update("q", value)}
+          />
+          <Select
+            label="Host"
+            value={host}
+            onChange={(value) => update("host", value)}
+            options={[
+              { value: "", label: "Every host" },
+              ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
+            ]}
+          />
+        </div>
       </header>
 
-      <div className={styles.filters} role="search">
-        <SearchField
-          label="Search incidents"
-          value={q}
-          placeholder="Search title, check or target"
-          onChange={(value) => update("q", value)}
-        />
-        <Select
-          label="Host"
-          value={host}
-          onChange={(value) => update("host", value)}
-          options={[
-            { value: "", label: "Every host" },
-            ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
-          ]}
-        />
-      </div>
-
-      {list.isPending ? (
-        <Loading label="Loading incidents" />
-      ) : list.isError && !list.data ? (
-        <LoadError error={list.error} onRetry={() => void list.refetch()} />
-      ) : ordered.length === 0 ? (
-        <Panel className={styles.empty}>
-          {filtered ? (
-            <EmptyState>No incidents match this search.</EmptyState>
-          ) : tab === "needs" ? (
-            <>
-              <EmptyState>Nothing needs action.</EmptyState>
-              <Link to={tabLink("watching")} replace className={styles.emptyLink}>
-                See what is being watched
-                <Icon name="chevron" />
-              </Link>
-            </>
-          ) : (
-            <EmptyState>No incidents in this group.</EmptyState>
-          )}
-        </Panel>
-      ) : (
-        <>
-          <IncidentTable items={ordered} hostNames={hostNames} />
-          {list.hasNextPage && (
-            <div className={styles.more}>
-              <Button
-                onClick={() => void list.fetchNextPage()}
-                disabledReason={list.isFetchingNextPage ? "Loading the next page." : undefined}
+      {/* While a new tab or filter loads, the current rows stay and dim; nothing collapses. */}
+      <div
+        className={styles.results}
+        data-stale={list.isPlaceholderData || undefined}
+        aria-busy={list.isFetching || undefined}
+      >
+        {list.isPending ? (
+          <Loading label="Loading incidents" />
+        ) : list.isError && !list.data ? (
+          <LoadError error={list.error} onRetry={() => void list.refetch()} />
+        ) : ordered.length === 0 ? (
+          <Panel>
+            {filtered ? (
+              <EmptyPanel title="No incidents match this search">
+                Try fewer words or another host.
+              </EmptyPanel>
+            ) : tab === "needs" ? (
+              <EmptyPanel
+                title="Nothing needs action"
+                action={
+                  <Link to={tabLink("watching")} replace className={styles.emptyLink}>
+                    See what is being watched
+                    <Icon name="chevron" />
+                  </Link>
+                }
               >
-                {list.isFetchingNextPage ? "Loading…" : "Load more"}
-              </Button>
-            </div>
-          )}
-          {list.isFetchNextPageError && (
-            <LoadError error={list.error} onRetry={() => void list.fetchNextPage()} />
-          )}
-        </>
-      )}
+                When a check finds something you should look at, it shows up here.
+              </EmptyPanel>
+            ) : (
+              <EmptyPanel title="Nothing here">
+                No incidents are in this group right now.
+              </EmptyPanel>
+            )}
+          </Panel>
+        ) : (
+          <>
+            <IncidentTable items={ordered} hostNames={hostNames} />
+            {list.hasNextPage && (
+              <div className={styles.more}>
+                <Button
+                  onClick={() => void list.fetchNextPage()}
+                  disabledReason={list.isFetchingNextPage ? "Loading the next page." : undefined}
+                >
+                  {list.isFetchingNextPage ? "Loading…" : "Load more"}
+                </Button>
+              </div>
+            )}
+            {list.isFetchNextPageError && (
+              <LoadError error={list.error} onRetry={() => void list.fetchNextPage()} />
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

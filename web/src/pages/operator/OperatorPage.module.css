@@ -7,14 +7,6 @@
   min-height: 480px;
 }
 
-.heading {
-  margin: 0;
-  font-size: var(--size-title);
-  line-height: 36px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
 .layout {
   flex: 1;
   min-height: 0;

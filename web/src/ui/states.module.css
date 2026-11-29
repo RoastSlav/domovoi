@@ -1,7 +1,38 @@
-.loading,
-.empty {
+.loading {
   padding: var(--space-5);
   color: var(--text-soft);
+}
+
+.empty {
+  color: var(--text-soft);
+}
+
+.emptyPanel {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+  animation: fade-in var(--duration-enter) var(--ease-out);
+}
+
+.emptyPanel svg {
+  opacity: 0.85;
+  margin-bottom: var(--space-1);
+}
+
+.emptyTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.emptyText {
+  max-width: 44ch;
+  color: var(--text-soft);
+}
+
+.emptyAction {
+  margin-top: var(--space-2);
 }
 
 .error {

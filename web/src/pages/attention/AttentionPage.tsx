@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Select } from "../../ui/fields";
-import { Button, SectionHeading } from "../../ui/kit";
-import { EmptyState, LoadError, Loading } from "../../ui/states";
+import { Button, Panel, SectionHeading } from "../../ui/kit";
+import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { AttentionRow, RowList } from "./AttentionRow";
 import { countWord } from "./format";
 import { ATTENTION_ORDER, HOME_KINDS, KIND, type AttentionKind } from "./tone";
@@ -19,6 +19,8 @@ export function AttentionPage() {
   const now = useNow();
   const [host, setHost] = useState(ALL);
   const [kind, setKind] = useState<AttentionKind | typeof ALL>(ALL);
+  // Set once the owner changes a filter; from then on results cross-fade instead of rising.
+  const [filtered, setFiltered] = useState(false);
 
   if (attention.isLoading) {
     return <Loading label="Gathering what needs you" />;
@@ -48,19 +50,28 @@ export function AttentionPage() {
       </header>
 
       {count === 0 ? (
-        <EmptyState>
-          The house is quiet.{" "}
-          <Link className={styles.link} to="/">
-            Back to Home
-          </Link>
-        </EmptyState>
+        <Panel>
+          <EmptyPanel
+            title="The house is quiet"
+            action={
+              <Link className={styles.link} to="/">
+                Back to Home
+              </Link>
+            }
+          >
+            Approvals, questions and anything that needs you will wait here.
+          </EmptyPanel>
+        </Panel>
       ) : (
         <>
           <div className={styles.filters} role="group" aria-label="Filters">
             <Select
               label="Host"
               value={host}
-              onChange={setHost}
+              onChange={(value) => {
+                setFiltered(true);
+                setHost(value);
+              }}
               options={[
                 { value: ALL, label: "All hosts" },
                 ...hosts.map((name) => ({ value: name, label: name })),
@@ -69,7 +80,10 @@ export function AttentionPage() {
             <Select<AttentionKind | typeof ALL>
               label="Kind"
               value={kind}
-              onChange={setKind}
+              onChange={(value) => {
+                setFiltered(true);
+                setKind(value);
+              }}
               options={[
                 { value: ALL, label: "Everything" },
                 ...ATTENTION_ORDER.map((value) => ({ value, label: KIND[value].group })),
@@ -77,38 +91,49 @@ export function AttentionPage() {
             />
           </div>
 
-          {shown.length === 0 && (
-            <EmptyState>
-              Nothing matches these filters.{" "}
-              <Button
-                variant="link"
-                onClick={() => {
-                  setHost(ALL);
-                  setKind(ALL);
-                }}
-              >
-                Show everything
-              </Button>
-            </EmptyState>
-          )}
+          {/* A filter change swaps the groups with one quick cross-fade; rows do not rise again. */}
+          <div
+            key={`${host}|${kind}`}
+            className={styles.results}
+            data-swapped={filtered || undefined}
+          >
+            {shown.length === 0 && (
+              <Panel>
+                <EmptyPanel
+                  title="Nothing matches these filters"
+                  action={
+                    <Button
+                      variant="link"
+                      onClick={() => {
+                        setHost(ALL);
+                        setKind(ALL);
+                      }}
+                    >
+                      Show everything
+                    </Button>
+                  }
+                />
+              </Panel>
+            )}
 
-          {ATTENTION_ORDER.map((group) => {
-            const rows = shown.filter((item) => item.kind === group);
-            if (rows.length === 0) return null;
-            const id = `attention-${group}`;
-            return (
-              <section key={group} aria-labelledby={id}>
-                <SectionHeading id={id} note={`${rows.length}`}>
-                  {KIND[group].group}
-                </SectionHeading>
-                <RowList level={HOME_KINDS.has(group) ? 2 : 1} label={KIND[group].group}>
-                  {rows.map((item) => (
-                    <AttentionRow key={item.key} item={item} now={now} />
-                  ))}
-                </RowList>
-              </section>
-            );
-          })}
+            {ATTENTION_ORDER.map((group) => {
+              const rows = shown.filter((item) => item.kind === group);
+              if (rows.length === 0) return null;
+              const id = `attention-${group}`;
+              return (
+                <section key={group} aria-labelledby={id}>
+                  <SectionHeading id={id} note={`${rows.length}`}>
+                    {KIND[group].group}
+                  </SectionHeading>
+                  <RowList level={HOME_KINDS.has(group) ? 2 : 1} label={KIND[group].group}>
+                    {rows.map((item) => (
+                      <AttentionRow key={item.key} item={item} now={now} />
+                    ))}
+                  </RowList>
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
     </div>

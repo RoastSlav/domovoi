@@ -75,3 +75,81 @@ export function SearchField({ label, value, placeholder, onChange }: SearchField
     </label>
   );
 }
+
+type SegmentedProps<T extends string> = {
+  /** What the choice is about; the group's accessible name. */
+  label: string;
+  value: T;
+  options: ReadonlyArray<Option<T>>;
+  onChange: (value: T) => void;
+};
+
+/** A small set of mutually exclusive choices shown side by side, like the incident tabs. */
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: SegmentedProps<T>) {
+  const name = useId();
+  return (
+    <div className={styles.segmentedField}>
+      <span className={styles.label} id={`${name}-label`}>
+        {label}
+      </span>
+      <div className={styles.segmented} role="radiogroup" aria-labelledby={`${name}-label`}>
+        {options.map((option) => (
+          <label key={option.value} className={styles.segment}>
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type CheckboxProps = {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  /** The choice in a few words. */
+  children: React.ReactNode;
+  /** One quiet line on what the choice does. */
+  description?: React.ReactNode;
+  /** Why it cannot be chosen now; disables it. */
+  disabledReason?: string;
+};
+
+/** A checkbox drawn in the design, with its label and an optional line of explanation. */
+export function Checkbox({
+  checked,
+  onChange,
+  children,
+  description,
+  disabledReason,
+}: CheckboxProps) {
+  return (
+    <label className={styles.checkbox} data-disabled={disabledReason ? "" : undefined}>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={Boolean(disabledReason)}
+        aria-description={disabledReason}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className={styles.box} aria-hidden="true">
+        <Icon name="check" size={12} />
+      </span>
+      <span className={styles.checkText}>
+        <span>{children}</span>
+        {(description || disabledReason) && <small>{disabledReason ?? description}</small>}
+      </span>
+    </label>
+  );
+}

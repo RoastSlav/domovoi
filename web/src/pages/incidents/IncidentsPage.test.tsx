@@ -41,13 +41,13 @@ describe("IncidentsPage", () => {
     renderAt("/incidents", routes);
     expect(await screen.findByRole("alert")).toHaveTextContent("The store is unwritable.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText("Nothing needs action.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs action")).not.toBeInTheDocument();
   });
 
   it("says nothing needs action and offers the Watching tab when empty", async () => {
     mockApi(listWith([]));
     renderAt("/incidents", routes);
-    expect(await screen.findByText("Nothing needs action.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing needs action")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /being watched/ })).toHaveAttribute(
       "href",
       "/incidents?tab=watching",

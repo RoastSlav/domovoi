@@ -6,16 +6,9 @@
 .head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-start;
   gap: var(--space-4);
-}
-
-.head h1 {
-  font-size: var(--size-title);
-  line-height: 36px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .tabs {
@@ -57,6 +50,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+  margin-left: auto;
 }
 
 .tableWrap {
@@ -164,13 +158,6 @@
   color: var(--text-soft);
 }
 
-.empty {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  padding: var(--space-6);
-}
-
 .emptyLink {
   display: inline-flex;
   align-items: center;
@@ -184,4 +171,14 @@
 .more {
   display: flex;
   justify-content: center;
+}
+
+.results {
+  display: grid;
+  gap: var(--space-4);
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.results[data-stale] {
+  opacity: 0.55;
 }

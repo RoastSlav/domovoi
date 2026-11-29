@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { Button } from "../../ui/kit";
 import { isGuardedCheck } from "./tone";
-import { Select } from "../../ui/fields";
+import { Collapse } from "../../ui/Collapse";
+import { Checkbox, Segmented } from "../../ui/fields";
 import styles from "./Actions.module.css";
 
 /** How long a known condition lasts; 0 means it never expires. */
@@ -29,9 +30,8 @@ export function RuleFields({
 }) {
   return (
     <>
-      <Select
-        label="Ignore matching findings for"
-        layout="stacked"
+      <Segmented
+        label="Treat it as expected for"
         value={String(minutes)}
         onChange={(value) => onMinutes(Number(value))}
         options={PERIODS.map((p) => ({ value: String(p.minutes), label: p.label }))}
@@ -115,26 +115,25 @@ export function DismissForm({
         />
         <small>Kept with the incident and in the audit log.</small>
       </label>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={rule}
-          disabled={Boolean(blockedRule)}
-          aria-description={blockedRule}
-          onChange={(e) => setRule(e.target.checked)}
-        />
-        Also create a known condition, so the same finding on this host and target is expected
-      </label>
-      {blockedRule && <p className={styles.hint}>{blockedRule}</p>}
-      {rule && (
-        <RuleFields
-          check={check}
-          minutes={minutes}
-          password={password}
-          onMinutes={setMinutes}
-          onPassword={setPassword}
-        />
-      )}
+      <Checkbox
+        checked={rule}
+        onChange={setRule}
+        disabledReason={blockedRule}
+        description="The same finding on this host and target will not open an incident."
+      >
+        Also make it a known condition
+      </Checkbox>
+      <Collapse open={rule}>
+        <div className={styles.ruleFields}>
+          <RuleFields
+            check={check}
+            minutes={minutes}
+            password={password}
+            onMinutes={setMinutes}
+            onPassword={setPassword}
+          />
+        </div>
+      </Collapse>
       <div className={styles.formActions}>
         <Button
           type="submit"

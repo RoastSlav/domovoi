@@ -1,6 +1,7 @@
 /** Acknowledge, mute, unmute and dismiss, each legal only in the states the hub allows. */
 import { useState } from "react";
 import type { Schemas } from "../../api/client";
+import { Collapse } from "../../ui/Collapse";
 import { Button } from "../../ui/kit";
 import { DismissForm } from "./DismissForm";
 import { MuteForm } from "./MuteForm";
@@ -15,6 +16,11 @@ type Open = "mute" | "dismiss" | null;
 export function IncidentActions({ incident }: { incident: Schemas["IncidentSummary"] }) {
   const commands = useIncidentCommands(incident.id);
   const [open, setOpen] = useState<Open>(null);
+  // The form last opened stays rendered while the collapse closes, so Cancel animates too.
+  const [shown, setShown] = useState<Exclude<Open, null>>("mute");
+  if (open && open !== shown) {
+    setShown(open);
+  }
   const { ack, mute, unmute, dismiss } = commands;
   const muted = incident.status === "muted";
   const reset = () => [ack, mute, unmute, dismiss].forEach((m) => m.reset());
@@ -69,22 +75,23 @@ export function IncidentActions({ incident }: { incident: Schemas["IncidentSumma
         </Button>
       </div>
 
-      {open === "mute" && !muted && (
-        <MuteForm
-          pending={mute.isPending}
-          onCancel={() => setOpen(null)}
-          onMute={(minutes) => mute.mutate(minutes, { onSuccess: () => setOpen(null) })}
-        />
-      )}
-      {open === "dismiss" && (
-        <DismissForm
-          check={incident.check}
-          target={incident.target}
-          pending={dismiss.isPending}
-          onCancel={() => setOpen(null)}
-          onDismiss={(body) => dismiss.mutate(body, { onSuccess: () => setOpen(null) })}
-        />
-      )}
+      <Collapse open={open !== null && !(open === "mute" && muted)}>
+        {shown === "mute" ? (
+          <MuteForm
+            pending={mute.isPending}
+            onCancel={() => setOpen(null)}
+            onMute={(minutes) => mute.mutate(minutes, { onSuccess: () => setOpen(null) })}
+          />
+        ) : (
+          <DismissForm
+            check={incident.check}
+            target={incident.target}
+            pending={dismiss.isPending}
+            onCancel={() => setOpen(null)}
+            onDismiss={(body) => dismiss.mutate(body, { onSuccess: () => setOpen(null) })}
+          />
+        )}
+      </Collapse>
 
       <div aria-live="polite">
         <Result of={ack} success="Acknowledged. It stays open until it stops firing." />
