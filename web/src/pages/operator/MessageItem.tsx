@@ -15,6 +15,8 @@ type RetryState = { onRetry: () => void; pending: boolean; error: unknown };
 type Props = {
   message: Message;
   host: string | null;
+  /** True for a message that arrived while the conversation was open; only those animate in. */
+  fresh?: boolean;
   /** The answer as it is being written, for a pending answer. */
   live?: LiveAnswer | null;
   /** Set only for the last answer after it failed or was stopped. */
@@ -22,10 +24,10 @@ type Props = {
 };
 
 /** Draws a question or an answer. A stored answer always replaces the streamed text. */
-export function MessageItem({ message, host, live, retry }: Props) {
+export function MessageItem({ message, host, live, retry, fresh = false }: Props) {
   if (message.role === "user") {
     return (
-      <li className={styles.user}>
+      <li className={`${styles.user} ${fresh ? styles.fresh : ""}`}>
         <p className={styles.text}>{message.text}</p>
         <When at={message.created_at} />
       </li>
@@ -35,7 +37,7 @@ export function MessageItem({ message, host, live, retry }: Props) {
   const pending = message.status === "pending";
   const streamed = pending && live ? live : null;
   return (
-    <li className={styles.answer}>
+    <li className={`${styles.answer} ${fresh ? styles.fresh : ""}`}>
       <div className={styles.who}>
         <DomovoiMark size={18} />
         <span>Operator</span>

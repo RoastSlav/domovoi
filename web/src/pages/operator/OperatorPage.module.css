@@ -161,3 +161,11 @@
 .back:hover {
   color: var(--text);
 }
+
+.paneHeader {
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.paneHeader[data-stale] {
+  opacity: 0.55;
+}

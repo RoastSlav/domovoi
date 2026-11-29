@@ -18,7 +18,7 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
   const conversation = query.data;
   return (
     <>
-      <header className={styles.paneHeader}>
+      <header className={styles.paneHeader} data-stale={query.isPlaceholderData || undefined}>
         <div className={styles.paneTitle}>
           <h2>{conversation.title || "New conversation"}</h2>
           <span className={styles.paneMeta}>
@@ -28,7 +28,12 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
             </span>
           </span>
         </div>
-        <DeleteConversation id={id} answering={isAnswering(conversation)} onDeleted={onDeleted} />
+        <DeleteConversation
+          key={id}
+          id={id}
+          answering={isAnswering(conversation)}
+          onDeleted={onDeleted}
+        />
       </header>
       <ConversationView id={id} />
     </>

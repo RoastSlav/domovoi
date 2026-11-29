@@ -3,18 +3,16 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  /* A newly opened conversation slides in a little from the side the list sits on. */
-  animation: switch-in var(--duration-enter) var(--ease-out);
+  transition: opacity var(--duration) var(--ease-out);
 }
 
-@keyframes switch-in {
-  from {
-    opacity: 0;
-    transform: translateX(10px);
-  }
+/* While the next conversation loads, the current one stays and dims; then it cross-fades in. */
+.view[data-stale] {
+  opacity: 0.55;
 }
 
 .scroll {
+  animation: fade-in var(--duration) var(--ease-out);
   flex: 1;
   min-height: 0;
   overflow-y: auto;

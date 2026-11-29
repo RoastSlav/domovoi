@@ -5,7 +5,7 @@
   height: 0;
   overflow: clip;
   overflow-clip-margin: 4px;
-  transition: height var(--duration-exit) var(--ease-in);
+  transition: height var(--duration) var(--ease-in-out);
 }
 
 .collapse[data-open] {

@@ -1,5 +1,5 @@
 /** The conversation itself: messages, the answer as it is written, Stop, Retry and the composer. */
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/kit";
 import { EmptyState, LoadError, Loading, describeError } from "../../ui/states";
 import { isAnswering, useCancelTurn, useConversation, useRetryMessage } from "./data";
@@ -22,13 +22,25 @@ export function ConversationView({ id }: { id: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const conversation = query.data;
   const messageCount = conversation?.messages.length ?? 0;
+  const shownId = conversation?.id ?? "";
 
-  useEffect(() => {
+  // The messages already there when a conversation opens appear at once; only the ones that
+  // arrive while it is open rise in.
+  const [opened, setOpened] = useState<{ id: string; ids: Set<string> }>({
+    id: "",
+    ids: new Set(),
+  });
+  if (conversation && !query.isPlaceholderData && opened.id !== conversation.id) {
+    setOpened({ id: conversation.id, ids: new Set(conversation.messages.map((m) => m.id)) });
+  }
+
+  // Before paint, so a conversation never shows its top for a frame before jumping down.
+  useLayoutEffect(() => {
     const element = scroller.current;
     if (element) {
       element.scrollTop = element.scrollHeight;
     }
-  }, [messageCount, live?.text, live?.tools.length]);
+  }, [shownId, messageCount, live?.text, live?.tools.length]);
 
   if (query.isPending) {
     return <Loading label="Loading the conversation" />;
@@ -49,8 +61,8 @@ export function ConversationView({ id }: { id: string }) {
       : null;
 
   return (
-    <div className={styles.view}>
-      <div className={styles.scroll} ref={scroller}>
+    <div className={styles.view} data-stale={query.isPlaceholderData || undefined}>
+      <div key={`messages-${data.id}`} className={styles.scroll} ref={scroller}>
         {data.scope.kind === "global" && <p className={styles.note}>{GLOBAL_NOTE}</p>}
         {data.scope.kind === "host" && data.scope.host_name == null && (
           <p className={styles.note}>
@@ -67,6 +79,7 @@ export function ConversationView({ id }: { id: string }) {
               <MessageItem
                 key={message.id}
                 message={message}
+                fresh={opened.id === data.id && !opened.ids.has(message.id)}
                 host={host}
                 live={
                   live && (live.message === message.id || live.turn === message.turn) ? live : null

@@ -1,5 +1,11 @@
 /** Loading and changing Operator conversations. Every call goes through the typed client. */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
 
@@ -64,10 +70,23 @@ export function isAnswering(conversation: Conversation | undefined): boolean {
 export function useConversation(id: string, enabled = true) {
   return useQuery({
     queryKey: operatorKeys.detail(id),
+    // Switching chats keeps the current one on screen until the next has loaded.
+    placeholderData: keepPreviousData,
     enabled: enabled && id !== "",
     queryFn: () => unwrap(api.GET("/api/v1/conversations/{id}", { params: { path: { id } } })),
     refetchInterval: (query) => (isAnswering(query.state.data) ? 5_000 : 30_000),
   });
+}
+
+/** Loads a conversation ahead of a click, so switching to it is instant. */
+export function usePrefetchConversation() {
+  const client = useQueryClient();
+  return (id: string) =>
+    void client.prefetchQuery({
+      queryKey: operatorKeys.detail(id),
+      queryFn: () => unwrap(api.GET("/api/v1/conversations/{id}", { params: { path: { id } } })),
+      staleTime: 10_000,
+    });
 }
 
 /** The hosts, for choosing a scope. */

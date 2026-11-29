@@ -57,7 +57,7 @@ export function OperatorPage() {
   if (creating) {
     centre = <NewChat onCreated={created} onCancel={() => setCreating(false)} />;
   } else if (id) {
-    centre = <ConversationPane key={id} id={id} onDeleted={() => navigate("/operator")} />;
+    centre = <ConversationPane id={id} onDeleted={() => navigate("/operator")} />;
   } else {
     centre = <Intro onNew={() => setCreating(true)} />;
   }

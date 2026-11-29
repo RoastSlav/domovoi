@@ -102,9 +102,8 @@
   color: var(--red-ink);
 }
 
-/* Each message arrives with a short rise; reading activity lines follow the same way. */
-.answer,
-.user,
+/* A message that arrives while the conversation is open rises in; reading activity follows. */
+.fresh,
 .activity > li {
   animation: rise-in var(--duration-enter) var(--ease-out) both;
 }

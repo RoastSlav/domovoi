@@ -113,7 +113,7 @@ export function OperatorPanel({
       </div>
     );
   } else if (id) {
-    body = <ConversationView key={id} id={id} />;
+    body = <ConversationView id={id} />;
   }
 
   return (
