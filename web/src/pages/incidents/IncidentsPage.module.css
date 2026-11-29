@@ -12,6 +12,8 @@
 }
 
 .tabs {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -30,9 +32,7 @@
   border-radius: var(--radius-small);
   color: var(--text-soft);
   font-weight: 500;
-  transition:
-    color var(--duration-fast) var(--ease-out),
-    background var(--duration-fast) var(--ease-out);
+  transition: color var(--duration-fast) var(--ease-out);
 }
 
 .tab:hover {
@@ -41,9 +41,28 @@
 
 .tab[aria-current="page"] {
   color: var(--text);
+  font-weight: 600;
+}
+
+/* One highlight pill slides between tabs (see useSlidingIndicator). */
+.tabs[data-indicator]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  translate: var(--indicator-x) var(--indicator-y);
+  border-radius: var(--radius-small);
   background: var(--surface-current);
   box-shadow: var(--shadow-button);
-  font-weight: 600;
+}
+
+.tabs[data-indicator="ready"]::before {
+  transition:
+    translate var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out);
 }
 
 .filters {

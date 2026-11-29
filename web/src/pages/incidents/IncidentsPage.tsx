@@ -8,6 +8,7 @@ import { IncidentTable } from "./IncidentTable";
 import { TABS, useHosts, useIncidentList, type TabId } from "./queries";
 import { needsAction } from "./tone";
 import { SearchField, Select } from "../../ui/fields";
+import { useSlidingIndicator } from "../../ui/useSlidingIndicator";
 import styles from "./IncidentsPage.module.css";
 
 function tabFrom(value: string | null): TabId {
@@ -43,6 +44,7 @@ export function IncidentsPage() {
   const ordered = [...items].sort((a, b) => Number(needsAction(b)) - Number(needsAction(a)));
   const hostNames = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const filtered = Boolean(q || host);
+  const tabsTrack = useSlidingIndicator<HTMLElement>('[aria-current="page"]', tab);
 
   return (
     <section className={styles.page} aria-labelledby="incidents-title">
@@ -50,7 +52,7 @@ export function IncidentsPage() {
         <h1 id="incidents-title" className="visually-hidden">
           Incidents
         </h1>
-        <nav aria-label="Incident groups" className={styles.tabs}>
+        <nav ref={tabsTrack} aria-label="Incident groups" className={styles.tabs}>
           {TABS.map((t) => (
             <Link
               key={t.id}

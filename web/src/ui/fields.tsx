@@ -1,5 +1,6 @@
 /** Form controls for filters and forms: a select and a search field, styled as one family. */
 import { useId } from "react";
+import { useSlidingIndicator } from "./useSlidingIndicator";
 import { Icon } from "./icons";
 import styles from "./fields.module.css";
 
@@ -92,12 +93,18 @@ export function Segmented<T extends string>({
   onChange,
 }: SegmentedProps<T>) {
   const name = useId();
+  const track = useSlidingIndicator<HTMLDivElement>("input:checked + span", value);
   return (
     <div className={styles.segmentedField}>
       <span className={styles.label} id={`${name}-label`}>
         {label}
       </span>
-      <div className={styles.segmented} role="radiogroup" aria-labelledby={`${name}-label`}>
+      <div
+        ref={track}
+        className={styles.segmented}
+        role="radiogroup"
+        aria-labelledby={`${name}-label`}
+      >
         {options.map((option) => (
           <label key={option.value} className={styles.segment}>
             <input

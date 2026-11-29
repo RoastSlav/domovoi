@@ -1,13 +1,29 @@
 /** The side rail: icons only, opening over the page on hover or focus, or pinned open. */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { NavLink } from "react-router";
 import { DomovoiMark } from "../ui/Domovoi";
 import { Icon } from "../ui/icons";
 import { StitchBand, StitchRhombus } from "../ui/Stitch";
 import { NAV_GROUPS, SETTINGS_ITEM, type NavItem } from "./nav";
+import { useTransitionNavigate } from "./transition";
 import styles from "./Rail.module.css";
 
 const PIN_KEY = "domovoi.rail.pinned";
+
+/** A plain click goes through the page transition; modified clicks keep the browser's behaviour. */
+function navClick(
+  event: MouseEvent<HTMLAnchorElement>,
+  to: string,
+  go: (to: string) => void,
+  onNavigate?: () => void,
+) {
+  onNavigate?.();
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  event.preventDefault();
+  go(to);
+}
 
 function readPinned(): boolean {
   try {
@@ -26,9 +42,15 @@ function Item({
   badge?: number;
   onNavigate?: () => void;
 }) {
+  const go = useTransitionNavigate();
   return (
     <li>
-      <NavLink to={item.to} end={item.to === "/"} className={styles.item} onClick={onNavigate}>
+      <NavLink
+        to={item.to}
+        end={item.to === "/"}
+        className={styles.item}
+        onClick={(event) => navClick(event, item.to, go, onNavigate)}
+      >
         {({ isActive }) => (
           <>
             {isActive && <StitchRhombus className={styles.current} />}
@@ -57,6 +79,7 @@ type RailProps = {
 /** The app's main navigation. */
 export function Rail({ attentionCount, mobileOpen, onCloseMobile }: RailProps) {
   const [pinned, setPinned] = useState(readPinned);
+  const go = useTransitionNavigate();
 
   useEffect(() => {
     try {
@@ -73,7 +96,11 @@ export function Rail({ attentionCount, mobileOpen, onCloseMobile }: RailProps) {
 
   return (
     <nav className={classes} aria-label="Main">
-      <NavLink to="/" className={styles.brand} onClick={onCloseMobile}>
+      <NavLink
+        to="/"
+        className={styles.brand}
+        onClick={(event) => navClick(event, "/", go, onCloseMobile)}
+      >
         <DomovoiMark size={26} label="Domovoi" />
         <span className={styles.label}>Domovoi</span>
       </NavLink>

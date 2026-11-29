@@ -22,6 +22,44 @@
 
 .page {
   animation: rise-in var(--duration-enter) var(--ease-out);
+  view-transition-name: page;
+}
+
+/* A page that arrived through a view transition is captured at rest; the transition's own
+   pseudo elements carry its entrance. The marker stays for this page's lifetime, so removing it
+   can never restart the rise. */
+.page[data-no-enter] {
+  animation: none;
+}
+
+/* Page change from the rail: the shell holds still, the old page fades up and away while the new
+   one fades and rises in underneath. */
+:global(::view-transition-old(root)),
+:global(::view-transition-new(root)) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:global(::view-transition-new(page)) {
+  animation: page-in var(--duration-enter) var(--ease-out) both;
+}
+
+:global(::view-transition-old(page)) {
+  animation: page-out var(--duration-exit) var(--ease-in) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 @media (max-width: 767px) {

@@ -169,6 +169,8 @@
 }
 
 .segmented {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex-wrap: wrap;
   justify-self: start;
@@ -201,10 +203,7 @@
   color: var(--text-soft);
   font-weight: 500;
   white-space: nowrap;
-  transition:
-    background var(--duration) var(--ease-out),
-    color var(--duration) var(--ease-out),
-    box-shadow var(--duration) var(--ease-out);
+  transition: color var(--duration) var(--ease-out);
 }
 
 .segment:hover span {
@@ -212,10 +211,30 @@
 }
 
 .segment input:checked + span {
-  background: var(--surface-current);
   color: var(--text);
-  box-shadow: var(--shadow-button);
   font-weight: 600;
+}
+
+/* The highlight is one pill that slides to the chosen option (see useSlidingIndicator). */
+.segmented[data-indicator]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  translate: var(--indicator-x) var(--indicator-y);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-current);
+  box-shadow: var(--shadow-button);
+}
+
+.segmented[data-indicator="ready"]::before {
+  transition:
+    translate var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out),
+    height var(--duration-slow) var(--ease-out);
 }
 
 .segment input:focus-visible + span {

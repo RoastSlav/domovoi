@@ -57,7 +57,11 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 Motion explains what changed; it never decorates. Tokens: `--ease-out` to enter, `--ease-in` to
 leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 
-- Pages rise in once (`AppShell`); the rail and top bar stay still.
+- Pages rise in once (`AppShell`); the rail and top bar stay still. A rail click uses the View
+  Transitions API: the old page fades out quickly while the new one fades and rises in. Other links
+  keep the plain rise, and browsers without the API fall back to it.
+- A segmented control or a tab row slides one highlight pill to the chosen option instead of
+  repainting each option; the pill re-measures when the row wraps.
 - Lists stagger their first five rows on first appearance only. Filter and tab changes keep the
   current rows (dimmed) until the new ones arrive (`keepPreviousData`), then swap without rising
   again. The page scrollbar's space is always reserved, so nothing shifts.

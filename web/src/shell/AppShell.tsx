@@ -1,12 +1,13 @@
 /** The signed-in frame: rail, top bar and the current page, plus the Operator panel. */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { api, unwrap } from "../api/client";
 import { keys } from "../api/events";
 import { OperatorPanel } from "../pages/operator/OperatorPanel";
 import { Rail } from "./Rail";
 import { TopBar } from "./TopBar";
+import { pageRendered } from "./transition";
 import styles from "./AppShell.module.css";
 
 /** Lays out every signed-in page. */
@@ -29,6 +30,9 @@ export function AppShell() {
   }, [operator]);
 
   const openSearch = useCallback(() => navigate("/search"), [navigate]);
+
+  // Releases a rail click's view transition once the new page has committed (see transition.ts).
+  useLayoutEffect(() => pageRendered(), [pathname]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -60,7 +64,7 @@ export function AppShell() {
         />
         <main className={styles.main} id="main">
           {/* Keyed by path so each page arrives with the same short rise; the shell stays still. */}
-          <div key={pageKey} className={styles.page}>
+          <div key={pageKey} className={styles.page} data-page>
             <Outlet />
           </div>
         </main>
