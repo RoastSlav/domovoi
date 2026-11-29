@@ -104,7 +104,6 @@ export function ConversationView({ id }: { id: string }) {
       <Composer
         key={id}
         conversationId={id}
-        scope={data.scope}
         blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}
       />
     </div>

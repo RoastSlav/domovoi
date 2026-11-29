@@ -28,7 +28,7 @@ export function Button({
       {...rest}
       disabled={disabled}
       aria-description={disabledReason}
-      className={`${styles.button} ${styles[variant]} ${className ?? ""}`}
+      className={[styles.button, styles[variant], className].filter(Boolean).join(" ")}
     >
       {icon && <Icon name={icon} />}
       {children}

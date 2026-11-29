@@ -1,6 +1,7 @@
 /** The Operator page: conversations on the left, the open one in the centre, context on the right. */
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { Icon } from "../../ui/icons";
 import { DomovoiMark } from "../../ui/Domovoi";
 import { Button, Panel } from "../../ui/kit";
 import { ContextColumn, hasContext } from "./ContextColumn";
@@ -64,7 +65,8 @@ export function OperatorPage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>Operator</h1>
-      <div className={styles.layout}>
+      {/* On a phone only one of the list and the chat shows; the route decides which. */}
+      <div className={styles.layout} data-view={id || creating ? "chat" : "list"}>
         <Panel as="section" className={styles.side} aria-labelledby="operator-list">
           <div className={styles.sideHeader}>
             <h2 id="operator-list">Conversations</h2>
@@ -81,6 +83,10 @@ export function OperatorPage() {
           </div>
         </Panel>
         <Panel as="section" className={styles.centre} aria-label="Conversation">
+          <Link className={styles.back} to="/operator" onClick={() => setCreating(false)}>
+            <Icon name="back" />
+            Conversations
+          </Link>
           {centre}
         </Panel>
         {id && !creating && <Context id={id} />}

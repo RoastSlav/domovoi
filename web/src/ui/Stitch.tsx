@@ -26,19 +26,25 @@ export function StitchBand({ className }: { className?: string }) {
   );
 }
 
-/** The small stitched rhombus that marks the current place. */
-export function StitchRhombus({ className }: { className?: string }) {
+/**
+ * The stitched rhombus that marks the current place: the classic embroidery diamond with its centre
+ * stitch, on a 5 by 5 grid so it reads as a diamond at any size. It takes the current text colour.
+ */
+export function StitchRhombus({ className, size = 10 }: { className?: string; size?: number }) {
   return (
     <svg
       className={className}
-      width="6"
-      height="6"
-      viewBox="0 0 3 3"
+      width={size}
+      height={size}
+      viewBox="0 0 5 5"
       shapeRendering="crispEdges"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M1 0h1v1H1zM0 1h1v1H0zM1 1h1v1H1zM2 1h1v1H2zM1 2h1v1H1z" fill="var(--red)" />
+      <path
+        d="M2 0h1v1H2zM1 1h1v1H1zM3 1h1v1H3zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM1 3h1v1H1zM3 3h1v1H3zM2 4h1v1H2z"
+        fill="currentColor"
+      />
     </svg>
   );
 }

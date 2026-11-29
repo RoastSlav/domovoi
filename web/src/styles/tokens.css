@@ -85,7 +85,9 @@
   --rail-collapsed: 64px;
   --rail-expanded: 232px;
   --topbar: 56px;
-  --content-max: 1440px;
+  --content-max: 1600px;
+  /* Side padding that centres the content once the window is wider than --content-max. */
+  --gutter: max(var(--space-8), calc((100% - var(--content-max)) / 2 + var(--space-8)));
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);

@@ -1,7 +1,9 @@
 /** The slim bar above every page: page title, search, live state and the Operator. */
 import { useLocation } from "react-router";
 import { useLiveState } from "../api/events";
+import { DomovoiMark } from "../ui/Domovoi";
 import { Icon } from "../ui/icons";
+import { StitchRhombus } from "../ui/Stitch";
 import { Button, Kbd } from "../ui/kit";
 import { ALL_ITEMS } from "./nav";
 import styles from "./TopBar.module.css";
@@ -37,15 +39,16 @@ export function TopBar({ onOpenMenu, onOpenSearch, onOpenOperator }: TopBarProps
       </div>
       <button type="button" className={styles.search} onClick={onOpenSearch}>
         <Icon name="search" />
-        <span>Search</span>
+        <span className={styles.searchWord}>Search</span>
         <Kbd>Ctrl K</Kbd>
       </button>
       <span className={`${styles.live} ${styles[live]}`} role="status">
-        <b aria-hidden="true" />
-        {LIVE_LABEL[live]}
+        <StitchRhombus className={styles.liveMark} size={10} />
+        <span className={styles.liveWord}>{LIVE_LABEL[live]}</span>
       </span>
-      <Button icon="operator" onClick={onOpenOperator}>
-        Operator
+      <Button onClick={onOpenOperator} className={styles.operator} aria-label="Operator">
+        <DomovoiMark size={13} />
+        <span className={styles.operatorWord}>Operator</span>
       </Button>
     </header>
   );

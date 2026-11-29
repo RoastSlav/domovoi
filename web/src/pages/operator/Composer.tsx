@@ -1,9 +1,7 @@
 /** Where the owner writes a question. The unsent draft is kept per conversation for the session. */
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import type { Schemas } from "../../api/client";
 import { Button } from "../../ui/kit";
 import { describeError } from "../../ui/states";
-import { ScopeChip } from "./bits";
 import { useSendMessage } from "./data";
 import styles from "./Composer.module.css";
 
@@ -32,16 +30,15 @@ function writeDraft(id: string, text: string) {
 
 type Props = {
   conversationId: string;
-  scope: Schemas["ScopeDto"];
   /** Why a question cannot be sent now, such as an answer still being written. */
   blockedReason?: string;
 };
 
 /**
- * The question field, its scope and the Send button. Enter sends, Shift+Enter starts a new line.
+ * The question field and the Send button; the scope is shown once, in the conversation header. Enter sends, Shift+Enter starts a new line.
  * Callers key it by conversation, so a different conversation starts from its own draft.
  */
-export function Composer({ conversationId, scope, blockedReason }: Props) {
+export function Composer({ conversationId, blockedReason }: Props) {
   const [text, setText] = useState(() => readDraft(conversationId));
   const turn = useRef<string | null>(null);
   const send = useSendMessage(conversationId);
@@ -96,10 +93,6 @@ export function Composer({ conversationId, scope, blockedReason }: Props) {
         submit();
       }}
     >
-      <div className={styles.scope}>
-        <span>Asking about</span>
-        <ScopeChip scope={scope} />
-      </div>
       <label className={styles.label} htmlFor={fieldId}>
         Your question
       </label>

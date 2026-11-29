@@ -137,11 +137,35 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .side {
-    max-height: 240px;
+  .layout[data-view="chat"] .side,
+  .layout[data-view="list"] .centre {
+    display: none;
+  }
+
+  .layout[data-view="chat"] .back {
+    display: inline-flex;
+  }
+
+  /* The chat fills the phone screen so the question box sits at the bottom. */
+  .layout[data-view="chat"] .centre {
+    min-height: calc(100dvh - var(--topbar) - 96px);
   }
 
   .centre {
     min-height: 70vh;
   }
+}
+
+/* The way back to the list, shown only on a phone where the list and the chat take turns. */
+.back {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-3) var(--space-4) 0;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
 }

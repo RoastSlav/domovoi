@@ -119,9 +119,10 @@
 }
 
 .current {
+  color: var(--red);
   position: absolute;
-  left: -8px;
-  top: 15px;
+  left: -11px;
+  top: 13px;
 }
 
 .badge {
