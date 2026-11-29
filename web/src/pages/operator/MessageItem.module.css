@@ -1,0 +1,103 @@
+.user,
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.user {
+  align-self: flex-end;
+  align-items: flex-end;
+  max-width: 85%;
+}
+
+.user .text {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  color: var(--text-bright);
+}
+
+.user time,
+.who time {
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+.answer {
+  align-self: stretch;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.who time {
+  font-weight: 400;
+  margin-left: auto;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--leading);
+}
+
+.waiting {
+  color: var(--text-soft);
+}
+
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+.activity li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.activity .activityFailed {
+  color: var(--red-ink);
+}
+
+.failure {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--red-ink);
+}
+
+.failure svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.failure span {
+  color: var(--text);
+}
+
+.retry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.retryError {
+  color: var(--red-ink);
+}

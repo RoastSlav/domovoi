@@ -1,0 +1,108 @@
+/* Design tokens. Every colour, size, radius, shadow and duration in the UI comes from here. */
+@import "@fontsource/golos-text/400.css";
+@import "@fontsource/golos-text/500.css";
+@import "@fontsource/golos-text/600.css";
+@import "@fontsource/golos-text/700.css";
+
+:root {
+  /* Ground and surfaces: warm tinted dark. Level -1 is the recessed rail, 0 the page, 1 panels, 2 what needs you. */
+  --ground: #161210;
+  --surface-recessed: #110d0b;
+  --surface-1: #201a17;
+  --surface-2: #272019;
+  --surface-raised: #29221e;
+  --surface-hover: #2d2520;
+  --surface-current: #2c2521;
+  --surface-inset: #120e0c;
+  --edge-dark: #0b0807;
+
+  --line: #2a231f;
+  --line-strong: #3a312b;
+  --thread: #6b5d50; /* running stitch on timelines */
+  --thread-red-under: #6e2a22;
+  --thread-red-over: #94392e;
+  --thread-linen-under: #6a5e53;
+  --thread-linen-over: #8f8274;
+
+  /* Text */
+  --text: #ece5da;
+  --text-bright: #fbf7f1;
+  --text-soft: #a59b8f;
+  --text-on-light: #161210;
+
+  /* The one folk accent: embroidery-thread red. */
+  --red: #b3362c;
+  --red-deep: #86271f;
+  --red-thread-dark: #93291f;
+  --red-thread-light: #d0493c;
+  --red-ink: #e8796d; /* red as text, passes AA on panels */
+  --red-tint: rgb(179 54 44 / 16%);
+
+  /* States: muted, warm-shifted, always paired with a word and an icon. */
+  --sage: #8fb29a;
+  --sage-tint: rgb(143 178 154 / 12%);
+  --ochre: #d1a24a;
+  --ochre-tint: rgb(209 162 74 / 12%);
+  --blue: #8aa4c8;
+  --blue-tint: rgb(138 164 200 / 12%);
+  --blue-thread-dark: #6d86a8;
+  --blue-thread-light: #a3bad9;
+  --soft-tint: rgb(165 155 143 / 12%);
+
+  /* Depth */
+  --shadow-1:
+    inset 0 1px 0 rgb(236 229 218 / 6%), 0 1px 0 rgb(0 0 0 / 40%), 0 8px 24px -8px rgb(0 0 0 / 55%);
+  --shadow-2:
+    inset 0 1px 0 rgb(236 229 218 / 8%), 0 1px 0 rgb(0 0 0 / 45%),
+    0 16px 36px -10px rgb(0 0 0 / 75%);
+  --shadow-button: inset 0 1px 0 rgb(236 229 218 / 7%), 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-button-primary: inset 0 1px 0 rgb(255 255 255 / 55%), 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-overlay: 12px 0 32px rgb(0 0 0 / 50%);
+  --shadow-inset: inset 0 1px 2px rgb(0 0 0 / 50%);
+  --highlight-rail: inset -1px 0 0 rgb(236 229 218 / 5%), inset -10px 0 14px -10px rgb(0 0 0 / 60%);
+
+  /* Type: one family, four sizes. */
+  --font: "Golos Text", system-ui, sans-serif;
+  --size-display: 48px;
+  --size-title: 28px;
+  --size-heading: 15px;
+  --size-body: 13.5px;
+  --size-small: 12px;
+  --leading: 1.45;
+
+  /* Space and shape */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-small: 4px;
+  --radius: 6px;
+  --radius-panel: 8px;
+  --radius-tile: 9px;
+  --rail-collapsed: 64px;
+  --rail-expanded: 232px;
+  --topbar: 56px;
+  --content-max: 1440px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration: 160ms;
+  --duration-slow: 240ms;
+
+  /* Layers */
+  --layer-rail: 20;
+  --layer-overlay: 40;
+  --layer-toast: 60;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+    --duration-slow: 0ms;
+  }
+}

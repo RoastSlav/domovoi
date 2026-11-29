@@ -1,0 +1,61 @@
+/** Routes: sign-in and setup outside the shell, every other page inside it. */
+import { Navigate, Route, Routes, useLocation } from "react-router";
+import { LiveProvider } from "./api/events";
+import { useSession } from "./api/session";
+import { AttentionPage } from "./pages/attention/AttentionPage";
+import { HomePage } from "./pages/home/HomePage";
+import { IncidentPage } from "./pages/incidents/IncidentPage";
+import { IncidentsPage } from "./pages/incidents/IncidentsPage";
+import { OperatorPage } from "./pages/operator/OperatorPage";
+import { Placeholder } from "./pages/Placeholder";
+import { SignInPage } from "./pages/signin/SignInPage";
+import { AppShell } from "./shell/AppShell";
+import { LoadError, Loading } from "./ui/states";
+
+function SignedIn() {
+  return (
+    <LiveProvider>
+      <AppShell />
+    </LiveProvider>
+  );
+}
+
+/** The whole app. */
+export function App() {
+  const { state } = useSession();
+  const location = useLocation();
+
+  if (state.status === "loading") {
+    return <Loading label="Opening Domovoi" />;
+  }
+  if (state.status === "error") {
+    return <LoadError error={state.error} onRetry={() => window.location.reload()} />;
+  }
+  if (state.status === "signed-out") {
+    const setup = location.pathname === "/setup";
+    return <SignInPage mode={setup ? "setup" : "login"} />;
+  }
+
+  return (
+    <Routes>
+      <Route element={<SignedIn />}>
+        <Route index element={<HomePage />} />
+        <Route path="attention" element={<AttentionPage />} />
+        <Route path="incidents" element={<IncidentsPage />} />
+        <Route path="incidents/:id" element={<IncidentPage />} />
+        <Route path="operator" element={<OperatorPage />} />
+        <Route path="operator/:id" element={<OperatorPage />} />
+        <Route path="operations/*" element={<Placeholder title="Operations" />} />
+        <Route path="hosts/*" element={<Placeholder title="Hosts" />} />
+        <Route path="packages/*" element={<Placeholder title="Packages" />} />
+        <Route path="knowledge/*" element={<Placeholder title="Knowledge" />} />
+        <Route path="policy/*" element={<Placeholder title="Policy" />} />
+        <Route path="audit/*" element={<Placeholder title="Audit" />} />
+        <Route path="settings/*" element={<Placeholder title="Settings" />} />
+        <Route path="search" element={<Placeholder title="Search" />} />
+        <Route path="setup" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Placeholder title="Not found" />} />
+      </Route>
+    </Routes>
+  );
+}

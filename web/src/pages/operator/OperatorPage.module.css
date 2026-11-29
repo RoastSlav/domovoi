@@ -1,0 +1,147 @@
+/* The page fills the space under the top bar; each column scrolls on its own. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: calc(100vh - var(--topbar) - var(--space-6) - var(--space-8));
+  min-height: 480px;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.layout:has(> .context) {
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(220px, 300px);
+}
+
+.side,
+.centre,
+.context {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sideHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.sideHeader h2,
+.paneTitle h2 {
+  margin: 0;
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.sideList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.context {
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.paneHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.paneTitle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.paneTitle h2 {
+  overflow-wrap: anywhere;
+}
+
+.paneMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+.intro {
+  margin: auto;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+}
+
+.introLead {
+  margin: 0;
+  font-size: var(--size-heading);
+  font-weight: 600;
+  line-height: var(--leading);
+}
+
+.introNote {
+  margin: 0 0 var(--space-2);
+  color: var(--text-soft);
+  line-height: var(--leading);
+}
+
+@media (max-width: 1199px) {
+  .layout:has(> .context) {
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  }
+
+  .layout:has(> .context) .context {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    height: auto;
+  }
+
+  .layout,
+  .layout:has(> .context) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    max-height: 240px;
+  }
+
+  .centre {
+    min-height: 70vh;
+  }
+}

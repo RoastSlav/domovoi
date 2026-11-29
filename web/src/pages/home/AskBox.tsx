@@ -1,0 +1,69 @@
+/** Ask the Operator from Home: starts an all-hosts conversation and opens it. */
+import { useMutation } from "@tanstack/react-query";
+import { useId, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
+import { api, unwrap } from "../../api/client";
+import { Icon } from "../../ui/icons";
+import { Button, Chip } from "../../ui/kit";
+import { describeError } from "../../ui/states";
+import styles from "./AskBox.module.css";
+
+/** The question box under the status sentence. */
+export function AskBox() {
+  const [text, setText] = useState("");
+  const navigate = useNavigate();
+  const errorId = useId();
+
+  const ask = useMutation({
+    mutationFn: async (question: string) => {
+      const conversation = await unwrap(
+        api.POST("/api/v1/conversations", { body: { scope: { kind: "global" } } }),
+      );
+      await unwrap(
+        api.POST("/api/v1/conversations/{id}/messages", {
+          params: { path: { id: conversation.id } },
+          body: { turn: crypto.randomUUID(), text: question },
+        }),
+      );
+      return conversation.id;
+    },
+    onSuccess: (id) => navigate(`/operator/${id}`),
+  });
+
+  const question = text.trim();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (question && !ask.isPending) ask.mutate(question);
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} role="search" aria-label="Ask the Operator">
+      <div className={styles.ask}>
+        <Icon name="operator" size={18} />
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Ask about your hosts…"
+          aria-label="Ask the Operator"
+          aria-describedby={ask.isError ? errorId : undefined}
+          maxLength={1000}
+        />
+        <Chip icon="hosts">All hosts</Chip>
+        <Button
+          type="submit"
+          disabledReason={
+            ask.isPending ? "Sending your question" : question ? undefined : "Type a question first"
+          }
+        >
+          {ask.isPending ? "Asking…" : "Ask"}
+        </Button>
+      </div>
+      {ask.isError && (
+        <p className={styles.error} id={errorId} role="alert">
+          <Icon name="alert" />
+          {describeError(ask.error)}
+        </p>
+      )}
+    </form>
+  );
+}

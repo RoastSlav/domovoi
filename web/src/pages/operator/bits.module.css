@@ -1,0 +1,32 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool,
+.toolFailed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+.tool svg {
+  color: var(--sage);
+}
+
+.toolFailed {
+  border-color: var(--red-deep);
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
