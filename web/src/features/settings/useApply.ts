@@ -46,9 +46,7 @@ export function useApplySettings() {
       );
       // The restart can still roll the change back; the reply cannot say, the settings can.
       const last = client.getQueryData<Settings>(keys.settings)?.editable?.last_apply as
-        | { ok?: boolean; message?: string }
-        | null
-        | undefined;
+        { ok?: boolean; message?: string } | null | undefined;
       if (back && last?.ok === false) {
         setFailure(last.message);
         setPhase("failed");
