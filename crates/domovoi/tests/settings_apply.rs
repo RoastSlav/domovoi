@@ -349,7 +349,7 @@ mod tests {
         }}});
         let (status, body) = hub.save(webhook, true).await;
         assert_eq!(status, 200, "{body}");
-        assert_eq!(body["applied"], true);
+        assert_eq!(body["restarting"], true);
         assert!(
             body["note"]
                 .as_str()

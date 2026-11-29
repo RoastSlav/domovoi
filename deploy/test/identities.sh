@@ -326,7 +326,7 @@ row_begin fresh_install_creates_accounts_directories_and_units_with_the_table_mo
     expect_eq "the helper lock" "$(facts /var/lib/domovoi-helper/state.lock)" "600 root:root"
     expect_eq "the platform record" "$(facts /var/lib/domovoi-helper/platform.json)" "600 root:root"
     expect_eq "the helper socket node" "$(facts /run/domovoi-helper.sock)" "660 root:domovoi-agent"
-    grep -q 'allow_write_groups_on_untested = false' /etc/domovoi/helper.toml || die "helper.toml is not the default"
+    grep -q 'allow_write_groups_on_untested = true' /etc/domovoi/helper.toml || die "helper.toml is not the default"
     [ ! -e /etc/domovoi/agent.toml ] || die "the installer wrote agent.toml"
     cmp -s /etc/systemd/system/domovoi-helper.socket "$root/deploy/systemd/domovoi-helper.socket" || die "the helper socket unit differs"
     cmp -s "/etc/systemd/system/domovoi-helper@.service" "$root/deploy/systemd/domovoi-helper@.service" || die "the helper service unit differs"

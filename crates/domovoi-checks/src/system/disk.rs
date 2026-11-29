@@ -11,7 +11,7 @@
 //!   `rw`, or while the same device is mounted `rw` elsewhere, fires a warning on target
 //!   `ro:<mount point>` ([`disk_ro`](super::disk_ro)). Mounts that are read-only by design
 //!   stay quiet.
-//! - **A mount that cannot be read:** a warning "usage of <mount> cannot be read" (or "reports
+//! - **A mount that cannot be read:** a warning "usage of `<mount>` cannot be read" (or "reports
 //!   a size of 0 bytes"); a hung mount is a finding.
 //! - **Targets:** the mount point, such as `/srv`.
 //! - **Thresholds:** `warning_free_pct` (15), `critical_free_pct` (6) and `floor_free_gib`

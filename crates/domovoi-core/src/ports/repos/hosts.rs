@@ -90,8 +90,9 @@ pub trait HostRepo: Send + Sync {
         now: Timestamp,
     ) -> Result<HostId, StoreError>;
 
-    /// Why `token_hash` cannot be used at `now`, after [`consume_enrollment_token`]
-    /// (Self::consume_enrollment_token) failed with [`StoreError::NotFound`]. A store that
+    /// Why `token_hash` cannot be used at `now`, after
+    /// [`consume_enrollment_token`](Self::consume_enrollment_token) failed with
+    /// [`StoreError::NotFound`]. A store that
     /// does not keep used tokens may leave this at [`EnrollmentTokenProblem::Unknown`].
     async fn enrollment_token_problem(
         &self,

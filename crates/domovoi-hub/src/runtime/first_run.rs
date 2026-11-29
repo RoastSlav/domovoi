@@ -7,7 +7,7 @@
 //! conditions page and the review page count the ones that are not reviewed yet. This is
 //! the one place where entries are made without a person dismissing an incident. Every
 //! other finding of a host that has just enrolled is stamped as found on the first scan and
-//! goes on as a normal incident (see [`super::first_scan`]).
+//! goes on as a normal incident (see `super::first_scan`).
 
 use std::sync::Arc;
 

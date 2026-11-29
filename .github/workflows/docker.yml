@@ -50,7 +50,7 @@ jobs:
         run: docker run --rm domovoi:ci version
       - name: selftest --offline
         run: docker run --rm domovoi:ci selftest --offline
-      - name: A fresh hub serves /healthz and logs a setup link
+      - name: A fresh hub serves /healthz and writes a setup link
         run: |
           docker volume create domovoi-ci
           docker run -d --name hub -p 127.0.0.1:7420:7420 -v domovoi-ci:/var/lib/domovoi domovoi:ci
@@ -59,7 +59,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:7420/healthz
-          docker logs hub 2>&1 | grep -q '/setup?token=' || { docker logs hub; exit 1; }
+          docker run --rm -v domovoi-ci:/data alpine:3.22 grep -q '/setup?token=' /data/setup-link.txt || { docker logs hub; exit 1; }
       - name: It stops cleanly within the grace period
         run: |
           docker stop -t 20 hub
