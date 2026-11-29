@@ -119,7 +119,10 @@ case "$*" in
     echo "packages_dir=/srv/packages"
     ;;
 "agent selftest --installer --record")
-    [ "${STUB_FAIL:-none}" != first ] || { echo "ST-05 fail runner_groups_extra"; exit 1; }
+    echo x >>"$STUB_COUNT"
+    n=$(wc -l <"$STUB_COUNT")
+    [ "${STUB_FAIL:-none}" != first ] || [ "$n" != 1 ] || { echo "ST-05 fail runner_groups_extra"; exit 1; }
+    [ "${STUB_FAIL:-none}" != second ] || [ "$n" != 2 ] || { echo "ST-13 fail runner_probe"; exit 1; }
     echo "ST-01 pass"
     ;;
 "check config --kind helper "*)
@@ -135,6 +138,9 @@ STUB
 chmod 0755 "$stub/domovoi"
 sockets_run() {
     : >"$work/systemctl.log"
+    : >"$work/stub.count"
+    STUB_COUNT="$work/stub.count"
+    export STUB_COUNT
     sh -c ". '$fns'; systemctl() { echo \"\$*\" >>'$work/systemctl.log'; }; bin='$stub/domovoi'; tmp='$work'; rollback_armed=0; $1" \
         >"$work/sockets.out" 2>&1
 }
