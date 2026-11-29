@@ -1,4 +1,5 @@
 .confirm {
+  animation: fade-in var(--duration) var(--ease-out);
   display: flex;
   align-items: center;
   flex-wrap: wrap;

@@ -44,6 +44,16 @@
   border-color: var(--text-bright);
 }
 
+.danger {
+  background: var(--red-tint);
+  border-color: color-mix(in srgb, var(--red-ink) 45%, transparent);
+  color: var(--red-ink);
+}
+
+.danger:hover:not(:disabled) {
+  border-color: var(--red-ink);
+}
+
 .link {
   height: auto;
   padding: 0;

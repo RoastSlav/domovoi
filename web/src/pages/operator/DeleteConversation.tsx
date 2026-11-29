@@ -33,7 +33,7 @@ export function DeleteConversation({ id, answering, onDeleted }: Props) {
     <div className={styles.confirm} role="group" aria-label="Confirm delete">
       <span>Delete this conversation for good?</span>
       <Button
-        variant="primary"
+        variant="danger"
         onClick={() => remove.mutate(undefined, { onSuccess: onDeleted })}
         disabledReason={remove.isPending ? "Deleting…" : undefined}
       >

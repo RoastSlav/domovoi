@@ -123,8 +123,8 @@
 }
 
 .result {
-  animation: rise-in var(--duration-enter) var(--ease-out);
   display: flex;
+  padding-top: var(--space-1);
   align-items: flex-start;
   gap: var(--space-2);
   font-weight: 500;
@@ -141,9 +141,7 @@
 
 .bad {
   color: var(--red-ink);
-  animation:
-    rise-in var(--duration-enter) var(--ease-out),
-    shake 300ms var(--ease-in-out) var(--duration-enter);
+  animation: shake 300ms var(--ease-in-out) var(--duration-slow);
 }
 
 @keyframes unfold {

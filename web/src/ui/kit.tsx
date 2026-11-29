@@ -5,8 +5,11 @@ import type { Tone } from "./Stitch";
 import styles from "./kit.module.css";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  /** primary: the one main action of an area; plain: everything else; link: inline text action. */
-  variant?: "primary" | "plain" | "link";
+  /**
+   * primary: the one main action of an area; plain: everything else; link: inline text action;
+   * danger: an action that destroys something, never drawn as the inviting primary.
+   */
+  variant?: "primary" | "plain" | "link" | "danger";
   icon?: IconName;
   /** Why the button cannot be used right now; shown as its description and disables it. */
   disabledReason?: string;
