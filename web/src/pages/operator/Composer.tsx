@@ -48,6 +48,7 @@ export function Composer({ conversationId, blockedReason }: Props) {
     setText(value);
     writeDraft(conversationId, value);
     turn.current = null;
+    if (send.isError) send.reset();
   };
 
   const trimmed = text.trim();
@@ -106,20 +107,22 @@ export function Composer({ conversationId, blockedReason }: Props) {
         onKeyDown={onKeyDown}
       />
       <div className={styles.footer}>
-        <span className={trimmed.length > MAX ? styles.over : styles.hint}>
-          {trimmed.length > MAX * 0.8
-            ? `${trimmed.length} / ${MAX}`
-            : "Enter sends, Shift+Enter adds a line"}
-        </span>
+        {/* One fixed slot for the hint, the length warning or a failed send, so nothing moves. */}
+        {send.isError ? (
+          <span className={styles.error} role="alert">
+            {describeError(send.error)} Your question is kept.
+          </span>
+        ) : (
+          <span className={trimmed.length > MAX ? styles.over : styles.hint}>
+            {trimmed.length > MAX * 0.8
+              ? `${trimmed.length} / ${MAX}`
+              : "Enter sends, Shift+Enter adds a line"}
+          </span>
+        )}
         <Button type="submit" variant="primary" icon="send" disabledReason={reason}>
           Send
         </Button>
       </div>
-      {send.isError && (
-        <p className={styles.error} role="alert">
-          {describeError(send.error)} Your question is kept; send it again when ready.
-        </p>
-      )}
     </form>
   );
 }
