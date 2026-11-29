@@ -15,14 +15,14 @@
 }
 
 .rail:hover,
-.rail:focus-within,
+.rail:has(:focus-visible),
 .pinned,
 .mobileOpen {
   width: var(--rail-expanded);
 }
 
 .rail:hover,
-.rail:focus-within,
+.rail:has(:focus-visible),
 .mobileOpen {
   box-shadow:
     inset -1px 0 0 rgb(236 229 218 / 6%),
@@ -36,7 +36,7 @@
 }
 
 .rail:hover .label,
-.rail:focus-within .label,
+.rail:has(:focus-visible) .label,
 .pinned .label,
 .mobileOpen .label {
   opacity: 1;
@@ -79,7 +79,7 @@
 
 /* Open, the band moves under the group label, one fixed length for every group. */
 .rail:hover .groupBand,
-.rail:focus-within .groupBand,
+.rail:has(:focus-visible) .groupBand,
 .pinned .groupBand,
 .mobileOpen .groupBand {
   left: 22px;
@@ -143,7 +143,7 @@
 }
 
 .rail:hover .badge,
-.rail:focus-within .badge,
+.rail:has(:focus-visible) .badge,
 .pinned .badge,
 .mobileOpen .badge {
   left: auto;
