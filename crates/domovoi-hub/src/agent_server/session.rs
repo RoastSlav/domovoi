@@ -31,8 +31,10 @@ pub(crate) async fn run_session(
         agent,
         hello,
         session,
+        docker_choice,
     } = accepted;
     let host = agent.host;
+    let agent_version = hello.agent_version.clone();
     let (outbox, mut queued) = mpsc::channel(MAX_PENDING);
     let cancel = inner.shutdown.child_token();
     let live = Live {
@@ -41,8 +43,10 @@ pub(crate) async fn run_session(
         agent: agent.agent,
         since: inner.deps.clock.now(),
         version: hello.agent_version,
+        build: hello.agent_build,
         facts: *hello.facts,
         skills: hello.skills,
+        package_skills: hello.package_skills,
         catalog_hash: hello.catalog_hash.map(|hash| hex::encode(hash.as_bytes())),
         runs_as_root: hello.runs_as_root,
         in_container: hello.in_container,
@@ -55,12 +59,16 @@ pub(crate) async fn run_session(
         ceiling_hash: hello.ceiling_hash.map(|hash| hex::encode(hash.as_bytes())),
         checks: hello.checks,
         docker: hello.docker,
+        docker_choice,
+        missing_tools: hello.missing_tools,
+        firewall_selftest: hello.firewall_selftest,
         journal_epoch: hello.journal_epoch,
         authoritative_absence: hello
             .features
             .iter()
             .any(|feature| feature == AUTHORITATIVE_ABSENCE),
         agent_status: None,
+        override_refusals: Vec::new(),
         outbox,
         pending: HashMap::new(),
         cancel: cancel.clone(),
@@ -95,13 +103,24 @@ pub(crate) async fn run_session(
         let _ = transport.close().await;
         return Ok(());
     }
+    let host_label = super::describe::host_name(inner, host).await;
     tracing::info!(
-        %host,
-        agent = %agent.agent,
+        host = %host_label,
+        host_id = %host,
+        agent_id = %agent.agent,
+        %session,
+        peer = %remote_ip.map_or_else(|| "local".to_owned(), |ip| ip.to_string()),
+        agent_version = %agent_version,
         %journal_epoch,
         authoritative_absence,
         "agent connected"
     );
+    if let (Some(store), Some(skills)) = (
+        inner.package_reports.get(),
+        inner.registry.package_skills(host),
+    ) {
+        super::package_report::save(&**store, host, &skills).await;
+    }
     reconcile(inner, host, &cancel);
     let clock = inner.deps.clock.clone();
     let secs = inner.settings.heartbeat.as_secs().max(1);
@@ -128,7 +147,7 @@ pub(crate) async fn run_session(
                 }
                 () = clock.sleep_until(next_ping) => {
                     if missed >= MISSED_PONGS {
-                        return Err(ConnError::Closed);
+                        return Err(ConnError::Timeout);
                     }
                     let ping = Message::Ping(Ping { at: clock.now() });
                     send(transport, &ping, None).await?;
@@ -218,6 +237,7 @@ async fn handle(
                     tracing::warn!(%host, %err, key = fact.key, "could not record a fact");
                 }
             }
+            super::retire::apply(inner, host, &digest).await;
             Ok(())
         }
         Message::Ping(_) => {
@@ -230,9 +250,33 @@ async fn handle(
             *missed = 0;
             Ok(())
         }
+        // The session stays: requests in flight keep their answers, and nothing was lost
+        // that a reconciliation would have to settle.
+        Message::SkillsUpdate(update) => {
+            let changed = inner.registry.set_skills(host, session, update);
+            if changed
+                && let (Some(store), Some(skills)) = (
+                    inner.package_reports.get(),
+                    inner.registry.package_skills(host),
+                )
+            {
+                super::package_report::save(&**store, host, &skills).await;
+            }
+            tracing::info!(%host, "the agent announced a new skill list");
+            Ok(())
+        }
         Message::AgentStatus(status) => {
             inner.registry.set_agent_status(host, session, status);
             notify_status(inner, host);
+            Ok(())
+        }
+        Message::Error(err) if err.code == "check_override_refused" && reply_to.is_none() => {
+            tracing::warn!(%host, refused = %err.message, "the agent refused check overrides");
+            inner.registry.set_override_refusals(
+                host,
+                session,
+                err.message.split("; ").map(str::to_owned).collect(),
+            );
             Ok(())
         }
         reply @ (Message::ToolResult(_)

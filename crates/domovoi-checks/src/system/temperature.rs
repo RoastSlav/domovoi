@@ -164,6 +164,10 @@ impl Check for CpuTemperature {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let thresholds: Thresholds = ctx.settings.thresholds()?;
         let mut readings = hwmon_readings(ctx.fs).await?;

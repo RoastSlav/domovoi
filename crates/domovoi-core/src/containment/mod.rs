@@ -12,6 +12,7 @@ mod journal;
 pub mod keys;
 mod net;
 pub mod ops;
+mod progress;
 pub mod templates;
 mod tokens;
 
@@ -25,6 +26,10 @@ pub use journal::{
     JournalCorrupt, JournalOp, JournalRead, JournalRecord, RecreateReason, read_journal,
 };
 pub use net::{Family, Net, NetError, addr_text};
+pub use progress::{
+    EXPECTED_MINUTES, FirewallSelftestState, MARKER_MAX_AGE, SelftestRun, clock_text,
+    selftest_state,
+};
 pub use templates::Layout;
 pub use tokens::{
     AbsentClass, AbsentFacts, NftOp, StderrClass, Token, classify_absent, classify_stderr,

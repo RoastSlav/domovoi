@@ -2,13 +2,13 @@
 //! Discord's HTTP API; [`ChatGateway::run`] hands events to [`super::events`]. It is also a
 //! [`Notifier`], so one-way messages such as the digest can go out without a webhook.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use domovoi_core::Card;
 use domovoi_core::ports::{
-    ChatError, ChatGateway, Clock, InteractionSink, MessageRef, Notifier, OutboundMessage,
-    ThreadRef,
+    ChatError, ChatGateway, Clock, GatewayStatus, InteractionSink, MessageRef, Notifier,
+    OutboundMessage, ThreadRef,
 };
 use secrecy::{ExposeSecret, SecretString};
 use twilight_http::Client;
@@ -41,6 +41,8 @@ pub struct DiscordGateway {
     http: Arc<Client>,
     settings: DiscordSettings,
     clock: Arc<dyn Clock>,
+    /// Told when the gateway connects or has trouble; set by the hub before `run`.
+    status: OnceLock<Arc<dyn GatewayStatus>>,
 }
 
 impl std::fmt::Debug for DiscordGateway {
@@ -111,6 +113,7 @@ impl DiscordGateway {
             http,
             settings,
             clock,
+            status: OnceLock::new(),
         }
     }
 
@@ -196,8 +199,22 @@ impl ChatGateway for DiscordGateway {
             self.settings.clone(),
             sink,
             self.clock.clone(),
+            self.status.get().cloned(),
         )
         .await
+    }
+
+    fn set_status(&self, status: Arc<dyn GatewayStatus>) {
+        // Set once, before `run`; a second call keeps the first.
+        let _ = self.status.set(status);
+    }
+
+    async fn verify_login(&self) -> Result<(), ChatError> {
+        self.http
+            .current_user()
+            .await
+            .map(|_| ())
+            .map_err(|e| chat_error(&e))
     }
 }
 
@@ -279,6 +296,7 @@ mod tests {
             http: Arc::new(http),
             settings: settings(),
             clock: clock(),
+            status: OnceLock::new(),
         }
     }
 
@@ -366,6 +384,31 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, ChatError::Rejected(_)), "{err:?}");
         assert!(!format!("{err} {err:?}").contains("test-token"));
+    }
+
+    async fn discord_users_me(status: u16) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v10/users/@me"))
+            .respond_with(ResponseTemplate::new(status).set_body_string("{}"))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_fails_the_login_check_without_the_token() {
+        let server = discord_users_me(401).await;
+        let err = bot(&server).verify_login().await.unwrap_err();
+        assert!(matches!(err, ChatError::Rejected(_)), "{err:?}");
+        assert!(!format!("{err} {err:?}").contains("test-token"));
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_discord_is_not_a_refused_login() {
+        let server = discord_users_me(502).await;
+        let err = bot(&server).verify_login().await.unwrap_err();
+        assert!(matches!(err, ChatError::Transport(_)), "{err:?}");
     }
 
     #[tokio::test]

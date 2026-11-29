@@ -16,12 +16,13 @@ use crate::validate::Validate;
 use crate::{LoadResult, finish};
 
 /// The groups of a fresh install: reads only, no write group.
-pub const FRESH_INSTALL_GROUPS: [HelperGroup; 6] = [
+pub const FRESH_INSTALL_GROUPS: [HelperGroup; 7] = [
     HelperGroup::DockerRead,
     HelperGroup::SystemdRead,
     HelperGroup::SmartRead,
     HelperGroup::KernelRead,
     HelperGroup::NetRead,
+    HelperGroup::DiskRead,
     HelperGroup::SafetyAttest,
 ];
 
@@ -45,7 +46,7 @@ pub struct HelperConfig {
     /// Rate and time limits.
     #[serde(default)]
     pub limits: LimitsSection,
-    /// `[docker]`: the read endpoint; `write_containers` is accepted, not interpreted yet.
+    /// `[docker]`: the read endpoint; `write_containers` lists the containers `docker.write` may restart.
     #[serde(default)]
     pub docker: DockerSection,
     /// `[systemd]`: accepted, not interpreted yet.

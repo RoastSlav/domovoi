@@ -5,7 +5,30 @@ use domovoi_core::ports::Clock;
 use domovoi_proto::messages::ExpectedSafety;
 use uuid::Uuid;
 
-use super::{HelperClient, HelperClientError, HelperRelay};
+use super::{GroupsInfo, HelperClient, HelperClientError, HelperRelay};
+
+impl GroupsInfo {
+    /// The four operations of the `nft` group when the helper offers them: the group is named in
+    /// its configuration (a write group, so listed as ignored) and the platform tier gate passes.
+    /// All four or none, because a block needs every phase.
+    #[must_use]
+    pub fn nft_ops(&self) -> Vec<&'static str> {
+        let gate = domovoi_core::helper::write_tier_gate(
+            self.platform_record,
+            self.platform_tier,
+            self.write_opt_in,
+        );
+        if self
+            .ignored
+            .contains(&domovoi_core::helper::HelperGroup::Nft)
+            && gate.is_ok()
+        {
+            domovoi_core::containment::ops::NFT_OPS.to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+}
 
 /// What may be asked of the helper's `nft` group. A closed type: no script, no key.
 #[derive(Debug, Clone, PartialEq, Eq)]

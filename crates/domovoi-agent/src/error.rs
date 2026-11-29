@@ -71,6 +71,10 @@ pub enum LinkError {
     /// The connection broke or the hub stopped answering; the link retries.
     #[error("the hub connection was lost: {0}")]
     Lost(String),
+    /// The hub cannot take a changed skill list on an open session; the link connects again
+    /// at once so `hello` carries it.
+    #[error("connecting again to announce the new skills")]
+    Resync,
     /// The hub broke the protocol; the link retries.
     #[error("the hub sent an unexpected message: {0}")]
     Protocol(String),
@@ -133,6 +137,20 @@ pub enum EnrollError {
     /// The fingerprint the hub reported differs from the certificate it presented.
     #[error("the hub reported a certificate fingerprint other than the one it presented")]
     FingerprintMismatch,
+    /// The state directory cannot be written, found before the hub was contacted.
+    #[error(
+        "cannot save the agent identity: {0}. Nothing was sent to the hub, so the enrollment \
+         token is still valid. Run this command as the account that owns the state directory \
+         (for example with sudo), or fix its permissions, and run it again"
+    )]
+    StateNotWritable(StateError),
+    /// The hub enrolled this agent but the identity could not be saved afterwards.
+    #[error(
+        "the hub enrolled this agent but the identity could not be saved: {0}. The enrollment \
+         token is now used: fix the problem, create a new invite with `domovoi hub token \
+         create` and enroll again"
+    )]
+    IdentityNotSaved(StateError),
     /// The identity could not be saved.
     #[error(transparent)]
     State(#[from] StateError),

@@ -69,3 +69,14 @@ impl Registry {
         })
     }
 }
+
+impl Registry {
+    /// What the firewall self-test is doing on the host's live session: the last `agent_status`
+    /// when it says, else the handshake. `None` offline or from an agent too old to say.
+    pub fn firewall_selftest(
+        &self,
+        host: HostId,
+    ) -> Option<domovoi_core::containment::FirewallSelftestState> {
+        self.lock().get(&host)?.live.as_ref()?.firewall_selftest()
+    }
+}

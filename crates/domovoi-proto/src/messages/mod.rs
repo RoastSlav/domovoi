@@ -23,12 +23,12 @@ pub use catalog::{CatalogEntry, CatalogPage, GetCatalog};
 pub use domovoi_core::attest::ExpectedSafety;
 pub use handshake::{
     AUTHORITATIVE_ABSENCE, AgentSettings, Challenge, ChallengeResponse, CheckInfo, CheckOverride,
-    DockerReport, Enroll, Enrolled, Hello, HelperIdentity, HelperStatus, HostFacts, Reject,
-    RejectReason, SessionId, SkillRunnerStatus, Welcome,
+    DockerReport, Enroll, Enrolled, Hello, HelperIdentity, HelperStatus, HostFacts,
+    PackageSkillState, Reject, RejectReason, SessionId, SkillRunnerStatus, Welcome,
 };
 pub use stream::{
     AgentStatus, AttestSafety, ConfigUpdate, DigestFacts, ErrorMessage, Ping, Pong,
-    SafetyAttestation, Signals, SignalsAck, Unsupported,
+    SafetyAttestation, Signals, SignalsAck, SkillsUpdate, Unsupported,
 };
 pub use transfer::{
     TransferBegin, TransferChunk, TransferEnd, TransferFailureCode, TransferKind, TransferOutcome,
@@ -44,6 +44,10 @@ macro_rules! messages {
     ($( $(#[$doc:meta])* $variant:ident($ty:ty) = $kind:literal, )*) => {
         /// A typed protocol message. The envelope's `kind` selects the variant.
         #[derive(Debug, Clone, PartialEq)]
+        #[allow(
+            clippy::large_enum_variant,
+            reason = "`hello` is the large one and is sent once per session"
+        )]
         pub enum Message {
             $( $(#[$doc])* $variant($ty), )*
             /// A kind this build does not know; the receiver replies `unsupported`.
@@ -166,4 +170,6 @@ messages! {
     AttestSafety(AttestSafety) = "attest_safety",
     /// `safety_attestation`, agent → hub.
     SafetyAttestation(SafetyAttestation) = "safety_attestation",
+    /// `skills_update`, agent → hub.
+    SkillsUpdate(SkillsUpdate) = "skills_update",
 }

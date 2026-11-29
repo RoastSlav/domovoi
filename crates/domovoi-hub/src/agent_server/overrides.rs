@@ -77,16 +77,44 @@ impl AgentServer {
         self.inner.registry.docker(host)
     }
 
+    /// What the host's agent says the firewall self-test is doing; `None` while offline and for
+    /// an agent too old to say.
+    #[must_use]
+    pub fn reported_firewall_selftest(
+        &self,
+        host: HostId,
+    ) -> Option<domovoi_core::containment::FirewallSelftestState> {
+        self.inner.registry.firewall_selftest(host)
+    }
+
+    /// What identifies the host's live agent and what it can do now, the hub's own choice
+    /// about its container runtime included; empty while offline.
+    pub async fn host_basis(&self, host: HostId) -> BTreeMap<String, String> {
+        let Some(mut basis) = self.inner.registry.runtime_basis(host) else {
+            return BTreeMap::new();
+        };
+        let choice = agent_settings(&self.inner, host).await.docker;
+        basis.insert("Docker choice".to_owned(), format!("{choice:?}"));
+        basis
+    }
+
     /// The checks the host's agent reported when it connected; `None` while offline.
     #[must_use]
     pub fn reported_checks(&self, host: HostId) -> Option<Vec<CheckInfo>> {
         self.inner.registry.checks(host)
     }
 
+    /// What the host's agent refused of the check overrides; empty when it took them all.
+    #[must_use]
+    pub fn override_refusals(&self, host: HostId) -> Vec<String> {
+        self.inner.registry.override_refusals(host)
+    }
+
     /// Sends the host's current settings, overrides included, to its live agent. False
     /// when the agent is offline; it gets them at its next handshake.
     pub async fn push_settings(&self, host: HostId) -> bool {
         let config = agent_settings(&self.inner, host).await;
+        self.inner.registry.set_docker_choice(host, config.docker);
         self.inner
             .registry
             .push(host, &Message::ConfigUpdate(ConfigUpdate { config }))

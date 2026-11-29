@@ -6,15 +6,19 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use domovoi_core::meta::PlanStepInput;
 use domovoi_core::ports::{LlmError, LlmMessage, LlmProvider, Part, Role};
+use domovoi_core::triage::{is_security_check, neutral_question, question_asserts_a_claim};
 use domovoi_core::{Incident, IncidentId, ReadToolCall, SkillSummary, TriageReport};
 use jiff::{SignedDuration, Timestamp};
 
-use super::admission::{ADMISSION_RETRY, Purpose, Refusal, admit, unpriced_text};
+use super::admission::{
+    ADMISSION_RETRY, BREAKER_FIRST, BREAKER_MAX, Purpose, Refusal, admit, breaker, unpriced_text,
+};
 use super::agent::{self, ToolUse};
+use super::attribution;
 use super::cache::evidence_digest;
 use super::chain::{Attempt, AttemptError, ChainState, run_chain};
 use super::meta::{self, EvidenceRecord, LoopEnd, LoopOutput, LoopScope, meta_prompt};
-use super::report::redact_report;
+use super::report::{guard_security_verdict, redact_report};
 use super::{DEGRADED_AFTER, SYSTEM_PROMPT, Shared, tools};
 use crate::advisories::triage_degraded;
 use crate::events::{DomainEvent, EventKind};
@@ -24,6 +28,17 @@ use crate::events::{DomainEvent, EventKind};
 pub(crate) struct Limits {
     pub(crate) failures: u32,
     pub(crate) degraded: bool,
+    /// While set and in the future, the model circuit breaker is open.
+    pub(crate) down_until: Option<Timestamp>,
+    /// When the current run of failures started.
+    pub(crate) down_since: Option<Timestamp>,
+    /// How long the next opening lasts; zero means the first length.
+    pub(crate) down_gap: jiff::SignedDuration,
+    /// The latest failure's reason, redacted.
+    pub(crate) down_cause: String,
+    /// Whether the stored advisory was looked at since the hub started. A hub that restarted
+    /// while the model was down has no `degraded` flag, but the advisory is still open.
+    pub(crate) advisory_checked: bool,
 }
 
 /// Guards the run window and failure streak for every gate and outcome path.
@@ -64,14 +79,24 @@ pub(crate) async fn digest(shared: &Shared, incident: &Incident) -> [u8; 32] {
 }
 
 /// Runs the repeat cache and the admission gate, in that order: an answer that costs no
-/// model call must not take a run of the hour or read the monthly budget. With `fresh` the
-/// cache is skipped.
-pub(crate) async fn prepare(shared: &Shared, incident: &Incident, fresh: bool) -> Prepared {
-    if !fresh {
+/// model call must not take a run of the hour or read the monthly budget. With `fresh`, and
+/// for every security check, the cache is skipped.
+pub(crate) async fn prepare(
+    shared: &Shared,
+    incident: &Incident,
+    fresh: bool,
+    probe: bool,
+) -> Prepared {
+    // A security event is triaged on its own evidence, never answered from another one.
+    if !fresh && !is_security_check(incident.check()) {
         let digest = digest(shared, incident).await;
         if let Some((report, from)) = cached(shared, incident, &digest).await {
             return Prepared::Cached { report, from };
         }
+    }
+    // A person who asked for triage gets one real attempt even while the breaker is open.
+    if !probe && let Some(refusal) = breaker(shared, shared.deps.clock.now()) {
+        return Prepared::Refused(refusal);
     }
     match admit(shared, Purpose::Triage).await {
         Ok(()) => Prepared::Admitted,
@@ -101,6 +126,18 @@ pub(crate) fn refusal_text(shared: &Shared, refusal: &Refusal) -> (String, Optio
         ),
         // The alert is already out, so the run ends as skipped and is retried once the
         // limits are readable again.
+        Refusal::ModelDown {
+            since,
+            until,
+            cause,
+        } => (
+            format!(
+                "the model has been unreachable since {} ({cause}); it tries again from {}",
+                since.strftime("%H:%M UTC"),
+                until.strftime("%H:%M UTC"),
+            ),
+            Some(*until),
+        ),
         Refusal::Unverifiable => (
             "the model limits could not be checked, so triage did not run; it tries again \
              shortly"
@@ -132,6 +169,10 @@ pub(crate) struct Generated {
     pub(crate) plan: Vec<PlanStepInput>,
     /// The "Proposals not offered" lines, redacted.
     pub(crate) dropped: Vec<String>,
+    /// True when the run failed because no provider could be reached.
+    pub(crate) unreachable: bool,
+    /// The model's question about a security event that was replaced by a neutral one, redacted.
+    pub(crate) refused_question: Option<String>,
 }
 
 /// Runs the provider chain over `bundle` under the run's budgets, within `scope`, and
@@ -154,6 +195,7 @@ pub(crate) async fn generate(
     };
     let mut plan = Vec::new();
     let mut dropped = Vec::new();
+    let mut refused_question = None;
     let result = match run_chain(shared, &mut state, &attempt).await {
         Ok(output) => {
             plan = output.plan.into_iter().map(|step| step.input).collect();
@@ -161,9 +203,28 @@ pub(crate) async fn generate(
             match output.end {
                 LoopEnd::Report(mut report) => {
                     redact_report(deps.redactor.as_ref(), &mut report);
+                    // The record is the system's finding, never the model's: a line the
+                    // model wrote is removed, and only a record found here is added.
+                    report.clear_recorded_action();
+                    if let Some(line) = attribution::recorded_action(shared, incident).await {
+                        report.record_action(&line);
+                    }
+                    let model_verdict = report.verdict;
+                    if guard_security_verdict(
+                        incident.check(),
+                        incident.title(),
+                        &mut report,
+                        &state.used,
+                    ) {
+                        super::refusal_log::log_refusal(incident.id(), model_verdict, &report);
+                    }
                     Ok(GeneratedEnd::Report(report))
                 }
-                LoopEnd::Asked(question) => Ok(GeneratedEnd::Asked(question)),
+                LoopEnd::Asked(question) => {
+                    let (question, refused) = guard_question(shared, incident, question).await;
+                    refused_question = refused;
+                    Ok(GeneratedEnd::Asked(question))
+                }
             }
         }
         Err(reasons) => Err(deps.redactor.redact(&reasons.join("; "))),
@@ -175,7 +236,48 @@ pub(crate) async fn generate(
         evidence: state.evidence,
         plan,
         dropped,
+        unreachable: state.unreachable,
+        refused_question,
     }
+}
+
+/// What a person is asked about a security event. A question that asserts a benign cause,
+/// blames Domovoi without a record that supports it (`recorded`), or proposes weaker
+/// authentication is not put to the person: it is replaced by a neutral question written in
+/// code, and the model's question is returned second, to be logged and kept with the turn.
+/// Questions about other checks pass unchanged.
+pub(crate) fn refuse_question(
+    check: &domovoi_core::CheckKey,
+    title: &str,
+    question: String,
+    recorded: bool,
+) -> (String, Option<String>) {
+    if !is_security_check(check) || !question_asserts_a_claim(&question, recorded) {
+        return (question, None);
+    }
+    (neutral_question(title), Some(question))
+}
+
+/// [`refuse_question`] for `incident`, with the record lookup and the log line.
+async fn guard_question(
+    shared: &Shared,
+    incident: &Incident,
+    question: String,
+) -> (String, Option<String>) {
+    let recorded = attribution::recorded_action(shared, incident)
+        .await
+        .is_some();
+    let (question, refused) =
+        refuse_question(incident.check(), incident.title(), question, recorded);
+    if let Some(refused) = &refused {
+        tracing::warn!(
+            incident = %incident.id(),
+            refused = %refused,
+            "a model's question about a security event asserted a cause or proposed weaker \
+             authentication; a neutral question is asked instead"
+        );
+    }
+    (shared.deps.redactor.redact(&question), refused)
 }
 
 /// One investigation run over the provider chain: the incident, the context bundle and the
@@ -239,7 +341,7 @@ async fn opening(
         let scope = tools::Scope::of(incident);
         for call in tools::prefetch(incident) {
             if shared.deps.clock.now() >= run.deadline() {
-                return Err(agent::deadline_error());
+                return Err(run.deadline_error());
             }
             let name = call.tool().name();
             let skill = match &call {
@@ -257,7 +359,7 @@ async fn opening(
             text.push_str(&format!("\n### {name}\n\n{}\n", result.content));
         }
         if shared.deps.clock.now() >= run.deadline() {
-            return Err(agent::deadline_error());
+            return Err(run.deadline_error());
         }
         text.push_str("\nYou cannot call tools. Reply with the JSON report only.");
     }
@@ -318,37 +420,77 @@ pub(crate) async fn failed(shared: &Shared, incident: &Incident, reason: &str) {
     let raise = {
         let mut limits = limits(shared);
         limits.failures += 1;
-        let raise = limits.failures >= DEGRADED_AFTER && !limits.degraded;
-        if raise {
+        if limits.failures >= DEGRADED_AFTER {
+            let now = shared.deps.clock.now();
+            let gap = if limits.down_gap.is_zero() {
+                BREAKER_FIRST
+            } else {
+                limits.down_gap
+            };
+            limits.down_since.get_or_insert(now);
+            limits.down_until = now.checked_add(gap).ok();
+            limits.down_gap = (gap + gap).min(BREAKER_MAX);
+            limits.down_cause = shared.deps.redactor.redact(reason);
+        }
+        let first = limits.failures >= DEGRADED_AFTER && !limits.degraded;
+        if first {
             limits.degraded = true;
         }
-        raise.then_some(limits.failures)
+        (limits.failures >= DEGRADED_AFTER).then_some((limits.failures, first))
     };
-    let Some(failures) = raise else { return };
     let deps = &shared.deps;
+    let Some((failures, first)) = raise else {
+        return;
+    };
     let why = format!("The last {failures} triage runs failed, most recently: {reason}");
-    if let Err(err) = deps
+    // Stored on every failure past the threshold: a test that succeeded in between resolved
+    // the notice, and a model that is still down must bring it back.
+    let advisory = triage_degraded(&why, deps.clock.now());
+    // Only when none is open, so "since" keeps the time the outage began.
+    let open = deps
         .advisories
-        .upsert(&triage_degraded(&why, deps.clock.now()))
+        .list_open()
         .await
+        .is_ok_and(|open| open.iter().any(|a| a.id == advisory.id));
+    if (first || !open)
+        && let Err(err) = deps.advisories.upsert(&advisory).await
     {
         tracing::warn!(%err, "could not store the triage advisory");
     }
-    let event = DomainEvent::new(EventKind::TriageDegraded { reason: why }, incident, true);
-    let _ = deps.bus.send(event);
+    if first {
+        let event = DomainEvent::new(EventKind::TriageDegraded { reason: why }, incident, true);
+        let _ = deps.bus.send(event);
+    }
 }
 
 pub(crate) async fn succeeded(shared: &Shared) {
     let clear = {
         let mut limits = limits(shared);
-        limits.failures = 0;
-        std::mem::take(&mut limits.degraded)
+        let had_failures = std::mem::take(&mut limits.failures) > 0;
+        if had_failures {
+            shared.pull_parked.notify_one();
+        }
+        limits.down_until = None;
+        limits.down_since = None;
+        limits.down_gap = jiff::SignedDuration::ZERO;
+        let was_degraded = std::mem::take(&mut limits.degraded);
+        let first = !std::mem::replace(&mut limits.advisory_checked, true);
+        (was_degraded, first)
     };
-    if clear {
+    // A model that answers after an outage starts the failed investigations again.
+    if clear.0 {
+        shared.recovered.notify_one();
+    }
+    // The first success after a start resolves a stored advisory a previous run left open.
+    if clear.0 || clear.1 {
         let deps = &shared.deps;
         let id = triage_degraded("", deps.clock.now()).id;
         if let Err(err) = deps.advisories.resolve(id, deps.clock.now()).await {
-            tracing::warn!(%err, "could not resolve the triage advisory");
+            if clear.0 {
+                tracing::warn!(%err, "could not resolve the triage advisory");
+            } else {
+                tracing::debug!(%err, "no open triage advisory to resolve");
+            }
         }
     }
 }

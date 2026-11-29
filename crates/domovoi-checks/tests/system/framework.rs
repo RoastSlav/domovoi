@@ -26,13 +26,12 @@ async fn templates_put_every_slot_in_its_own_argv_element_and_reject_invalid_slo
     let c = &h.commands;
     let unit = UnitName::parse("docker.service").unwrap();
 
-    let spec = c.journal(Some(&unit), 30, 100, false).unwrap();
+    let spec = c.journal(Some(&unit), 30, 100, false, None).unwrap();
     assert_eq!(spec.program, "/usr/bin/journalctl");
     assert_eq!(
         args(&spec),
         [
             "--no-pager",
-            "--quiet",
             "--output=short-iso",
             "--since=-30min",
             "--lines=100",
@@ -54,7 +53,6 @@ async fn templates_put_every_slot_in_its_own_argv_element_and_reject_invalid_slo
         args(&spec),
         [
             "--no-pager",
-            "--quiet",
             "--output=cat",
             "--show-cursor",
             "--after-cursor=s=abc;i=1f;b=x",
@@ -123,11 +121,11 @@ async fn templates_put_every_slot_in_its_own_argv_element_and_reject_invalid_slo
     }
     assert!(UnitProperty::parse("Active=State").is_err());
     assert!(matches!(
-        c.journal(None, 0, 10, true),
+        c.journal(None, 0, 10, true, None),
         Err(CommandError::InvalidSlot { .. })
     ));
     assert!(matches!(
-        c.journal(None, 10, 501, true),
+        c.journal(None, 10, 501, true, None),
         Err(CommandError::InvalidSlot { .. })
     ));
     assert!(c.systemctl_show(&unit, &[]).is_err());
@@ -155,7 +153,6 @@ async fn journal_scopes_never_mix_units_and_identifiers() {
         args(&spec),
         [
             "--no-pager",
-            "--quiet",
             "--output=cat",
             "--show-cursor",
             "--since=-15min",
@@ -195,6 +192,9 @@ impl Check for Slow {
     fn class(&self) -> SignalClass {
         SignalClass::Normal
     }
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
     async fn run(&self, _ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         std::future::pending().await
     }
@@ -229,6 +229,7 @@ fn registry_builds_enabled_checks_in_key_order() {
             "memory.available",
             "power.supply",
             "security.fail2ban",
+            "security.listener_gone",
             "security.new_port",
             "security.ssh_login",
             "security.sudo_failure",
@@ -246,7 +247,7 @@ fn registry_builds_enabled_checks_in_key_order() {
     };
     let memory = CheckKey::parse("memory.available").unwrap();
     let some = Registry::build(&BTreeMap::from([(memory.clone(), off)]), deps.clone()).unwrap();
-    assert_eq!(some.checks().count(), 13);
+    assert_eq!(some.checks().count(), 14);
     assert!(some.get(&memory).is_none());
     assert!(some.get(&CheckKey::parse("disk.free").unwrap()).is_some());
 
@@ -261,7 +262,7 @@ fn registry_builds_enabled_checks_in_key_order() {
     };
     let all = Registry::build(&BTreeMap::new(), with_docker).unwrap();
     let keys: Vec<String> = all.checks().map(|c| c.key().to_string()).collect();
-    assert_eq!(keys.len(), 18);
+    assert_eq!(keys.len(), 19);
     assert_eq!(
         &keys[..4],
         [
@@ -271,6 +272,44 @@ fn registry_builds_enabled_checks_in_key_order() {
             "container.unhealthy"
         ]
     );
+}
+
+#[test]
+fn every_registered_check_declares_the_first_scan_class_the_hub_uses() {
+    use domovoi_core::{FirstScanClass, first_scan_class};
+    let docker = DockerSource::connect("tcp://127.0.0.1:2375").unwrap();
+    let deps = HostDeps {
+        fs_stats: Arc::new(RealFsStats::new("/")),
+        containers: Some(ContainerDeps {
+            source: Arc::new(docker),
+            policy: ContainerPolicy::default(),
+        }),
+    };
+    let all = Registry::build(&BTreeMap::new(), deps).unwrap();
+    let mut seen = Vec::new();
+    for check in all.checks() {
+        let key = check.key();
+        assert_eq!(
+            check.first_scan_class(),
+            first_scan_class(&key),
+            "{key} declares a class that differs from the hub's table in domovoi-core"
+        );
+        seen.push((key.to_string(), check.first_scan_class()));
+    }
+    let class_of = |name: &str| seen.iter().find(|(key, _)| key == name).map(|(_, c)| *c);
+    for (name, expected) in [
+        ("security.new_port", FirstScanClass::Known),
+        ("container.new", FirstScanClass::Known),
+        ("security.ssh_login", FirstScanClass::History),
+        ("security.fail2ban", FirstScanClass::History),
+        ("system.reboot", FirstScanClass::History),
+        ("disk.free", FirstScanClass::Real),
+        ("unit.failed", FirstScanClass::Real),
+        ("kernel.errors", FirstScanClass::Real),
+        ("security.sudo_failure", FirstScanClass::Real),
+    ] {
+        assert_eq!(class_of(name), Some(expected), "{name}");
+    }
 }
 
 #[tokio::test]
@@ -314,4 +353,18 @@ async fn real_fs_stats_reads_the_root_filesystem() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_journal_priority_is_one_checked_argument() {
+    let h = Harness::new("tools").await;
+    let spec = h.commands.journal(None, 30, 5, false, Some("err")).unwrap();
+    assert!(args(&spec).contains(&"--priority=err"));
+    assert!(
+        h.commands
+            .journal(None, 30, 5, false, Some("err; rm"))
+            .is_err()
+    );
+    let none = h.commands.journal(None, 30, 5, false, None).unwrap();
+    assert!(args(&none).iter().all(|a| !a.starts_with("--priority")));
 }

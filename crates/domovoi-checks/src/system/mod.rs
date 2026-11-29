@@ -6,6 +6,7 @@
 //! [`Check`]: crate::framework::Check
 
 pub mod disk;
+pub mod disk_ro;
 pub mod kernel;
 pub mod memory;
 pub mod power;

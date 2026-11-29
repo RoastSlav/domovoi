@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use domovoi_core::SkillSummary;
 use domovoi_core::capability::{ContractId, ContractVersion, catalog_hash};
+use domovoi_core::containment::FirewallSelftestState;
 use domovoi_proto::messages::{
     AgentSettings, AgentStatus, ChallengeResponse, CheckInfo, Hello, HelperIdentity, HelperStatus,
     HostFacts, RejectReason, SkillRunnerStatus, Welcome,
@@ -20,6 +21,8 @@ use crate::identity::Identity;
 /// Values the agent adds to `hello` beyond facts and catalogues.
 #[derive(Debug, Clone)]
 pub struct HelloExtensions {
+    /// The build this agent runs; `None` when it does not know.
+    pub agent_build: Option<String>,
     /// Protocol features the agent implements.
     ///
     /// This build advertises none. In particular it does not advertise
@@ -44,11 +47,16 @@ pub struct HelloExtensions {
     pub in_container: bool,
     /// The helper's public key when one is present.
     pub helper_identity: Option<HelperIdentity>,
+    /// Programs a built-in read needs that this host does not have.
+    pub missing_tools: Vec<String>,
+    /// What the firewall self-test is doing; `None` when the helper cannot say.
+    pub firewall_selftest: Option<FirewallSelftestState>,
 }
 
 impl Default for HelloExtensions {
     fn default() -> Self {
         Self {
+            agent_build: None,
             features: Vec::new(),
             journal_epoch: Uuid::nil(),
             catalog_hash: None,
@@ -59,6 +67,8 @@ impl Default for HelloExtensions {
             runs_as_root: false,
             in_container: false,
             helper_identity: None,
+            missing_tools: Vec::new(),
+            firewall_selftest: None,
         }
     }
 }
@@ -75,6 +85,7 @@ impl HelloExtensions {
             in_container: self.in_container,
             ceiling_hash: self.ceiling_hash,
             ceiling_summary: self.ceiling_summary.clone(),
+            firewall_selftest: self.firewall_selftest.clone(),
         }
     }
 }
@@ -83,6 +94,8 @@ impl HelloExtensions {
 #[derive(Clone)]
 pub struct AgentStatusSource {
     current: Arc<Mutex<AgentStatus>>,
+    /// Woken by [`set`](Self::set), so the link reports a change when it happens.
+    changed: Arc<tokio::sync::Notify>,
 }
 
 impl AgentStatusSource {
@@ -91,7 +104,14 @@ impl AgentStatusSource {
     pub fn new(status: AgentStatus) -> Self {
         Self {
             current: Arc::new(Mutex::new(status)),
+            changed: Arc::new(tokio::sync::Notify::new()),
         }
+    }
+
+    /// Resolves after [`set`](Self::set) was called since the last time this resolved, so a
+    /// finished firewall self-test reaches the hub within a probe, not a status interval.
+    pub async fn changed(&self) {
+        self.changed.notified().await;
     }
 
     /// The values to report now, or `None` when the lock is poisoned and the true values
@@ -115,6 +135,7 @@ impl AgentStatusSource {
         if let Ok(mut current) = self.current.lock() {
             *current = status;
         }
+        self.changed.notify_one();
     }
 }
 
@@ -133,6 +154,7 @@ fn absent_status() -> AgentStatus {
         in_container: false,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
     }
 }
 
@@ -161,6 +183,8 @@ pub struct Announce<'a> {
     pub facts: HostFacts,
     /// Summaries of the skills in the local catalogue.
     pub skills: &'a [SkillSummary],
+    /// Every skill of a stored package, on or off.
+    pub package_skills: &'a [domovoi_proto::messages::PackageSkillState],
     /// Every check with its local settings.
     pub checks: &'a [CheckInfo],
     /// What was found out about the container runtime.
@@ -191,6 +215,7 @@ pub async fn handshake(
         agent_id: identity.agent_id,
         protocol: PROTOCOL_VERSION,
         agent_version: release.to_owned(),
+        agent_build: announce.extensions.agent_build.clone(),
         facts: Box::new(announce.facts),
         capabilities: Vec::new(),
         features: announce.extensions.features.clone(),
@@ -206,6 +231,9 @@ pub async fn handshake(
         skills: announce.skills.to_vec(),
         checks: announce.checks.to_vec(),
         docker: announce.docker.cloned(),
+        package_skills: announce.package_skills.to_vec(),
+        missing_tools: announce.extensions.missing_tools.clone(),
+        firewall_selftest: announce.extensions.firewall_selftest.clone(),
     };
     frame::send(transport, &Message::Hello(hello), None).await?;
     let challenge = match frame::expect(transport).await?.message {

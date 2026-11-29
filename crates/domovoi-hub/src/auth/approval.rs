@@ -148,6 +148,18 @@ pub fn web_containment_authorization(
     )
 }
 
+/// The approval for a unit or container restart, given by `user` in a signed-in web session whose
+/// stored hash is `session_hash`, after the password and the typed name were checked (ADR 0045).
+/// It counts as a typed confirmation and has no chat form.
+#[must_use]
+pub fn web_restart_authorization(
+    user: UserId,
+    session_hash: &[u8; 32],
+    now: Timestamp,
+) -> (Authorization, ApprovalProvenance) {
+    web_containment_authorization(user, session_hash, now)
+}
+
 /// The approval for a package install or uninstall job, given by `user` in a signed-in web
 /// session whose stored hash is `session_hash`. The only place a package approval is made
 /// (ADR 0029): it always counts as a typed confirmation, because the caller has already

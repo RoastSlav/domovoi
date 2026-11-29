@@ -9,7 +9,7 @@ use domovoi_engine::{DomainEvent, EventKind};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
-use crate::api_harness::{Api, Login, api};
+use crate::api_harness::{Api, Login, PASSWORD, api};
 
 /// The valid body of a rule, with one field replaced by `value`.
 fn rule_body(field: &str, value: Value) -> Value {
@@ -84,17 +84,6 @@ async fn next_opened(events: &mut broadcast::Receiver<DomainEvent>) -> DomainEve
     }
 }
 
-/// The next change to an incident, triage requests skipped. A signal for an incident that is
-/// already open changes it, so no `IncidentOpened` follows.
-async fn next_change(events: &mut broadcast::Receiver<DomainEvent>) -> DomainEvent {
-    loop {
-        let event = events.recv().await.expect("the manager publishes events");
-        if event.kind != EventKind::TriageRequested {
-            return event;
-        }
-    }
-}
-
 #[tokio::test]
 async fn creates_lists_and_deletes_a_known_condition() {
     let a = api().await;
@@ -141,15 +130,19 @@ async fn creates_lists_and_deletes_a_known_condition() {
             "target_pattern": null,
             "predicates": [{ "key": "user", "op": "equals", "value": "root" }],
             "note": "the deploy key logs in as root from the build box",
-            "expires_in_minutes": null,
+            "expires_in_minutes": 1440,
+            "password": PASSWORD,
         }),
     )
     .await;
     assert_eq!(ssh["host"], Value::Null, "no host means every host");
+    assert_eq!(ssh["covers_every_host"], true);
+    assert_eq!(ssh["covers_every_target"], true);
+    assert_eq!(nightly["covers_every_host"], false);
+    assert_eq!(nightly["covers_every_target"], false);
     assert_eq!(
-        ssh["expires_at"],
-        Value::Null,
-        "no minutes means never expires"
+        ssh["expires_at"], "2026-11-01T12:00:00Z",
+        "a day from the fake clock"
     );
 
     let rules = listed_rules(&a, &login).await;
@@ -164,7 +157,7 @@ async fn creates_lists_and_deletes_a_known_condition() {
     );
     assert_eq!(
         rules[1]["id"], ssh["id"],
-        "a rule that never expires comes last"
+        "the rule expiring later comes last"
     );
 
     let created = a.audit_events("ack_rule.created").await;
@@ -502,6 +495,7 @@ async fn a_login_from_an_expected_address_range_never_alerts() {
             "predicates": [{ "key": "ip", "op": "in_network", "value": "192.168.1.0/24" }],
             "note": "alice logs in from the office",
             "expires_in_minutes": null,
+            "password": PASSWORD,
         }),
     )
     .await;
@@ -511,42 +505,47 @@ async fn a_login_from_an_expected_address_range_never_alerts() {
     );
     assert_eq!(expected["predicates"][0]["value"], "192.168.1.0/24");
 
-    // Two logins inside the range: the incident is kept, and no card goes out.
+    // Two logins inside the range are history: stored with the rule, no incident, no card.
     a.manager
         .ingest(vec![
             ssh_login(&a, "alice", "192.168.1.20", "lan"),
             ssh_login(&a, "alice", "192.168.1.20", "lan"),
+        ])
+        .await
+        .unwrap();
+    let expected_id = expected["id"].as_str().unwrap().to_owned();
+    let seen = a.get("/api/v1/expected-signals?host=nas", &login).await;
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
+    let rows = seen.body.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{}", seen.text);
+    assert!(rows.iter().all(|row| row["rule_id"] == expected_id));
+    assert_eq!(rows[0]["check"], "security.ssh_login");
+
+    // The same user from outside the range is not expected: an incident opens and alerts.
+    a.manager
+        .ingest(vec![
+            ssh_login(&a, "alice", "203.0.113.9", "wan"),
+            ssh_login(&a, "alice", "203.0.113.9", "wan"),
         ])
         .await
         .unwrap();
     let opened = next_opened(&mut events).await;
-    assert_eq!(
-        opened.incident.check().as_str(),
-        "security.ssh_login",
-        "the login the rule is about"
-    );
+    assert_eq!(opened.incident.check().as_str(), "security.ssh_login");
     assert!(
-        !opened.notify,
-        "an expected login is recorded without a card: {opened:?}"
-    );
-
-    // The same user from outside the range is not expected, so the card goes out.
-    a.manager
-        .ingest(vec![
-            ssh_login(&a, "alice", "203.0.113.9", "wan"),
-            ssh_login(&a, "alice", "203.0.113.9", "wan"),
-        ])
-        .await
-        .unwrap();
-    let change = next_change(&mut events).await;
-    assert_eq!(
-        change.incident.check().as_str(),
-        "security.ssh_login",
-        "the login the rule is about"
-    );
-    assert!(
-        change.notify,
+        opened.notify,
         "a login from outside the expected range alerts"
+    );
+    let incidents = a.get("/api/v1/incidents", &login).await;
+    let logins = incidents.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["check"] == "security.ssh_login")
+        .count();
+    assert_eq!(
+        logins, 1,
+        "the expected logins made no incident: {}",
+        incidents.text
     );
 }
 
@@ -567,6 +566,7 @@ async fn a_login_from_the_one_expected_address_is_known() {
             "predicates": [{ "key": "ip", "op": "in_network", "value": "192.168.1.20" }],
             "note": "alice logs in from her laptop",
             "expires_in_minutes": null,
+            "password": PASSWORD,
         }),
     )
     .await;
@@ -582,16 +582,8 @@ async fn a_login_from_the_one_expected_address_is_known() {
         ])
         .await
         .unwrap();
-    let opened = next_opened(&mut events).await;
-    assert_eq!(
-        opened.incident.check().as_str(),
-        "security.ssh_login",
-        "the login the rule is about"
-    );
-    assert!(
-        !opened.notify,
-        "the expected address is recorded without a card: {opened:?}"
-    );
+    let seen = a.get("/api/v1/expected-signals", &login).await;
+    assert_eq!(seen.body.as_array().map(Vec::len), Some(2), "{}", seen.text);
 
     // The neighbouring address is a different machine, so it is not expected.
     a.manager
@@ -601,14 +593,10 @@ async fn a_login_from_the_one_expected_address_is_known() {
         ])
         .await
         .unwrap();
-    let change = next_change(&mut events).await;
-    assert_eq!(
-        change.incident.check().as_str(),
-        "security.ssh_login",
-        "the login the rule is about"
-    );
+    let opened = next_opened(&mut events).await;
+    assert_eq!(opened.incident.check().as_str(), "security.ssh_login");
     assert!(
-        change.notify,
+        opened.notify,
         "a login from an address the rule does not name alerts"
     );
 }
@@ -670,4 +658,123 @@ async fn a_created_rule_reports_who_created_it_and_when() {
     let old_row = row(&json!(old.id.to_string()));
     assert!(old_row["created_at"].is_null());
     assert!(old_row["created_by"].is_null());
+}
+
+#[tokio::test]
+async fn a_known_condition_can_be_edited_and_the_edit_is_audited() {
+    let a = api().await;
+    let login = a.admin().await;
+    let created = created_rule(&a, &login, rule_body("note", json!("first note"))).await;
+    let uri = format!("/api/v1/ack-rules/{}", created["id"].as_str().unwrap());
+
+    let edit = |body: Value| a.send(Method::PATCH, &uri, Some(&login), Some(body));
+    let reply = edit(json!({
+        "note": "  better note  ",
+        "target_pattern": "tank*",
+        "host": null,
+        "expires_at": null,
+    }))
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["note"], "better note");
+    assert_eq!(reply.body["target_pattern"], "tank*");
+    assert_eq!(reply.body["host"], Value::Null, "null means every host");
+    assert_eq!(reply.body["expires_at"], Value::Null, "null means never");
+    assert_eq!(reply.body["check"], created["check"], "the check stays");
+    assert_eq!(
+        listed_rules(&a, &login).await[0],
+        reply.body,
+        "the list shows the edit"
+    );
+
+    // A relative expiry, and a field left out stays as it is.
+    let reply = edit(json!({ "expires_in_minutes": 30 })).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["note"], "better note");
+    assert!(reply.body["expires_at"].is_string());
+
+    let events = a.audit_events("ack_rule.updated").await;
+    assert_eq!(events.len(), 2, "one row per edit");
+    assert_eq!(
+        events[1].detail["changed"],
+        json!(["host", "target_pattern", "note", "expires_at"])
+    );
+}
+
+#[tokio::test]
+async fn an_edit_is_checked_like_a_create() {
+    let a = api().await;
+    let login = a.admin().await;
+    let created = created_rule(&a, &login, rule_body("note", json!("note"))).await;
+    let uri = format!("/api/v1/ack-rules/{}", created["id"].as_str().unwrap());
+    for bad in [
+        json!({}),
+        json!({ "note": "   " }),
+        json!({ "target_pattern": "a*b" }),
+        json!({ "host": "no-such-host" }),
+        json!({ "expires_at": "2000-01-01T00:00:00Z" }),
+        json!({ "expires_at": "tomorrow" }),
+    ] {
+        let reply = a
+            .send(Method::PATCH, &uri, Some(&login), Some(bad.clone()))
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}: {}",
+            reply.text
+        );
+    }
+    assert_eq!(
+        listed_rules(&a, &login).await[0],
+        created,
+        "nothing changed"
+    );
+    let missing = a
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/ack-rules/{}", AckRuleId::new()),
+            Some(&login),
+            Some(json!({ "note": "x" })),
+        )
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_check_name_nothing_raises_is_refused_with_a_clear_message() {
+    let a = api().await;
+    let login = a.admin().await;
+    let reply = a
+        .post(
+            "/api/v1/ack-rules",
+            &login,
+            rule_body("check", json!("nope.nothing")),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.text);
+    assert!(
+        reply.text.contains("no check is named nope.nothing"),
+        "{}",
+        reply.text
+    );
+    assert!(listed_rules(&a, &login).await.is_empty());
+    // A built-in check is accepted.
+    let ok = a
+        .post(
+            "/api/v1/ack-rules",
+            &login,
+            rule_body("check", json!("security.new_port")),
+        )
+        .await;
+    assert_eq!(
+        ok.status,
+        StatusCode::FORBIDDEN,
+        "known, but a security check asks for the password: {}",
+        ok.text
+    );
+    let mut with_password = rule_body("check", json!("security.new_port"));
+    with_password["password"] = json!(PASSWORD);
+    let ok = a.post("/api/v1/ack-rules", &login, with_password).await;
+    assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.text);
 }

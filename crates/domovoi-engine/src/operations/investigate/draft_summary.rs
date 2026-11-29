@@ -16,6 +16,7 @@ use super::plumbing::cut as cut_chars;
 use super::plumbing::{
     claim, conclude, end_operation, handle_of, incident_of, latest_turn, runtime, step_of,
 };
+use super::start::MANUAL_REF;
 use super::turn_output::{TurnKind, TurnOutput, caused_by, output_of};
 use super::{BUILD_ATTEMPTS, NOTIFY_ATTEMPTS};
 use crate::effects::{EffectHandler, EffectOutcome};
@@ -23,7 +24,7 @@ use crate::operations::decide::{EffectSpec, NewEdge, NewStep};
 use crate::operations::effects::{Address, address, after, finish, load, spec, unreadable};
 use crate::operations::writer::{Held, OpShared};
 use crate::triage::run::limits;
-use crate::triage::{FAILED_RETRY, FAILED_RETRY_LIMIT};
+use crate::triage::{FAILED_RETRY_LIMIT, UNREACHABLE_RETRY, failed_retry_after};
 
 /// The handler of `draft_summary` effects.
 pub(super) struct DraftSummary {
@@ -174,7 +175,9 @@ impl EffectHandler for DraftSummary {
         }
 
         let mut successors = Vec::new();
+        let mut retry_note = None;
         if let Some(due) = retry_due(&snapshot, &turn, &output, shared, triage) {
+            retry_note = retry_text(&snapshot, &output, due);
             let cycle = turn.step.cycle;
             if latest_turn(&snapshot, None)
                 .is_none_or(|latest| latest.step.ordinal <= turn.step.ordinal)
@@ -212,13 +215,20 @@ impl EffectHandler for DraftSummary {
                 Some(format!("build:{operation}:{cycle}:retry:{turn_id}")),
             ));
         }
-        successors.push(notify(shared, operation, turn_id, effect, &dropped));
+        successors.push(notify(
+            shared,
+            operation,
+            turn_id,
+            effect,
+            &dropped,
+            retry_note.as_deref(),
+        ));
         conclude(shared, held, operation, None, successors).await
     }
 }
 
 /// When the retry this turn earns is due, or `None` when it earns none: a failed turn retries
-/// after `FAILED_RETRY` unless the streak is degraded or the limit of failed turns is reached,
+/// after `failed_retry_after` unless the streak is degraded or the limit of failed turns is reached,
 /// and a skipped turn retries at the time it names.
 fn retry_due(
     snapshot: &OperationSnapshot,
@@ -227,7 +237,21 @@ fn retry_due(
     shared: &OpShared,
     triage: &crate::triage::Shared,
 ) -> Option<jiff::Timestamp> {
+    // A person asked for this run: it ends with its reason instead of retrying by itself.
+    if matches!(output.kind, TurnKind::Failed | TurnKind::Skipped)
+        && matches!(&turn.step.intent, StepIntent::ReasoningTurn { context_refs }
+            if context_refs.iter().any(|part| part == MANUAL_REF))
+    {
+        return None;
+    }
     match output.kind {
+        // A model that cannot be reached is an outage, not a failure of this operation: it waits
+        // for the breaker's next probe however many turns failed, and never ends `failed`.
+        TurnKind::Failed if output.unreachable => {
+            let probe = limits(triage).down_until;
+            let soon = after(shared, UNREACHABLE_RETRY);
+            Some(probe.map_or(soon, |at| at.max(soon)))
+        }
         TurnKind::Failed => {
             let failed = snapshot
                 .steps
@@ -236,13 +260,50 @@ fn retry_due(
                 .filter(|record| record.progress.outcome == StepOutcome::Failed)
                 .count();
             (!limits(triage).degraded && failed < FAILED_RETRY_LIMIT)
-                .then(|| after(shared, FAILED_RETRY))
+                .then(|| after(shared, failed_retry_after(failed.saturating_sub(1))))
         }
         TurnKind::Skipped => output.retry_at,
         _ => {
             let _ = turn;
             None
         }
+    }
+}
+
+/// The sentence that follows the cause of a failed or skipped turn when a retry is parked:
+/// when it is due and, for a failure, which attempt it is. A skipped turn whose own reason
+/// already names the time says nothing more.
+fn retry_text(
+    snapshot: &OperationSnapshot,
+    output: &TurnOutput,
+    due: jiff::Timestamp,
+) -> Option<String> {
+    let at = due.strftime("%H:%M UTC");
+    match output.kind {
+        TurnKind::Failed if output.unreachable => {
+            Some(format!("waiting for the model, next try at {at}"))
+        }
+        TurnKind::Failed => {
+            let failed = snapshot
+                .steps
+                .iter()
+                .filter(|record| record.step.kind == StepKind::ReasoningTurn)
+                .filter(|record| record.progress.outcome == StepOutcome::Failed)
+                .count();
+            Some(format!(
+                "will retry at {at}, attempt {} of {}",
+                failed + 1,
+                FAILED_RETRY_LIMIT + 1
+            ))
+        }
+        TurnKind::Skipped => {
+            let named = output
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.contains("tries again"));
+            (!named).then(|| format!("will retry at {at}"))
+        }
+        _ => None,
     }
 }
 
@@ -253,6 +314,7 @@ fn notify(
     turn: StepId,
     draft: &EffectRecord,
     dropped: &[String],
+    retry_note: Option<&str>,
 ) -> EffectSpec {
     let tools = draft
         .payload
@@ -267,6 +329,7 @@ fn notify(
             "step": turn.to_string(),
             "tools": tools,
             "dropped": dropped,
+            "retry_note": retry_note,
         }),
         after(shared, jiff::SignedDuration::ZERO),
         NOTIFY_ATTEMPTS,

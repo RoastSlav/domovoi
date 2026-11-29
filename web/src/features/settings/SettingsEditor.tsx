@@ -23,7 +23,13 @@ export function SettingsEditor({ editable }: { editable: Editable }) {
   };
   return (
     <Stack gap={5}>
-      <RestartBanner phase={apply.phase} changes={saved} onDismiss={apply.dismiss} />
+      <RestartBanner
+        phase={apply.phase}
+        changes={saved}
+        note={apply.note}
+        failure={apply.failure}
+        onDismiss={apply.dismiss}
+      />
       <EditorForm
         key={editable.revision}
         editable={editable}

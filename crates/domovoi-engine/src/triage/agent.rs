@@ -96,6 +96,8 @@ pub(crate) struct RunBudget {
     per_turn: u32,
     remaining: u32,
     deadline: Timestamp,
+    /// The run's wall-clock limit in seconds, named in the failure when it passes.
+    seconds: u32,
     usage: RunUsage,
     /// Told what each request writes, when the caller streams the answer.
     sink: Option<Arc<dyn AnswerSink>>,
@@ -158,6 +160,7 @@ impl RunBudget {
                 .min(MAX_OUTPUT_ALLOWANCE),
             remaining: shared.settings.budget.max_total_output_tokens,
             deadline,
+            seconds: shared.settings.budget.max_seconds,
             usage: RunUsage::default(),
             sink: None,
         }
@@ -184,6 +187,11 @@ impl RunBudget {
         self.deadline
     }
 
+    /// The failure for a run whose time is gone, naming the limit that passed.
+    pub(crate) fn deadline_error(&self) -> LlmError {
+        deadline_error(self.seconds)
+    }
+
     /// What a turn asks for before any retry.
     pub(crate) fn per_turn(&self) -> u32 {
         self.per_turn
@@ -208,14 +216,18 @@ impl RunBudget {
     /// [`grant`](Self::grant), with the failure a model run ends with when the budget is
     /// spent.
     pub(crate) fn grant_or_fail(&mut self, wanted: u32) -> Result<u32, LlmError> {
-        self.grant(wanted).ok_or_else(|| {
-            LlmError::Unavailable(
-                "the run spent its whole output token budget before the model finished; \
-                 raise [triage] per_run.total_tokens"
-                    .to_owned(),
-            )
-        })
+        self.grant(wanted)
+            .ok_or_else(|| LlmError::Unavailable(TOKEN_BUDGET_SPENT.to_owned()))
     }
+}
+
+/// The failure a run ends with when its output token budget is spent.
+const TOKEN_BUDGET_SPENT: &str = "the run spent its whole output token budget before the model finished; \
+     raise 'Total tokens per run' under Settings, Models and triage (triage.per_run.total_tokens)";
+
+/// Whether `err` is the spent output token budget, as opposed to a provider failure.
+pub(crate) fn is_token_budget(err: &LlmError) -> bool {
+    matches!(err, LlmError::Unavailable(text) if text == TOKEN_BUDGET_SPENT)
 }
 
 /// One tool call the model made.
@@ -246,12 +258,15 @@ pub(crate) fn text_of(parts: &[Part]) -> String {
         .join("\n")
 }
 
-/// The failure a run ends with when its time is gone.
-pub(crate) fn deadline_error() -> LlmError {
-    LlmError::Unavailable(
-        "the run deadline passed before the model finished; raise [triage] per_run.seconds"
-            .to_owned(),
-    )
+/// The failure a run ends with when its `seconds` of time are gone. It names the limit,
+/// so a slow local model is not mistaken for a broken one.
+pub(crate) fn deadline_error(seconds: u32) -> LlmError {
+    LlmError::Unavailable(deadline_text(seconds))
+}
+
+/// The text of a run-deadline failure: the limit that passed and the setting that raises it.
+pub(crate) fn deadline_text(seconds: u32) -> String {
+    format!("the run deadline ({seconds} s) passed; raise triage.per_run.seconds")
 }
 
 /// The failure for a turn that ran out of output room. Reaching this always means the
@@ -346,7 +361,7 @@ pub(crate) async fn ask(
 /// (`list_capabilities`, `describe_capability`, `request_evidence`), answered through
 /// [`super::meta`] within the run budget; once it is spent the model is told to answer and
 /// further calls are not run. Every call the model makes while it may still call tools is
-/// pushed onto `used`; calls in the response after it was told to answer are ignored.
+/// pushed onto `used`, and what each host read came to onto `reads`; calls in the response after it was told to answer are ignored.
 ///
 /// Answers come from [`ask`], so an incomplete turn is never accepted, kept or acted on.
 pub(crate) async fn converse(
@@ -355,6 +370,7 @@ pub(crate) async fn converse(
     brief: Brief<'_>,
     messages: &mut Vec<LlmMessage>,
     used: &mut Vec<ToolUse>,
+    reads: &mut Vec<meta::EvidenceRecord>,
     run: &mut RunBudget,
 ) -> Result<String, LlmError> {
     let ctx = meta::Ctx {
@@ -364,7 +380,7 @@ pub(crate) async fn converse(
         scope: brief.scope,
         skills: brief.skills,
     };
-    meta::converse_read(&ctx, messages, used, run).await
+    meta::converse_read(&ctx, messages, used, reads, run).await
 }
 
 #[cfg(test)]

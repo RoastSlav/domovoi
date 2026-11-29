@@ -5,6 +5,8 @@
 //! Every endpoint except login, setup, health and metrics needs a session; unsafe methods
 //! also pass the CSRF guard in [`crate::auth::csrf`].
 
+mod dismissal;
+mod doc;
 pub mod dto;
 pub mod dto_admin;
 pub mod dto_audit;
@@ -33,15 +35,20 @@ mod capability;
 mod capability_ceiling;
 mod containment;
 mod events;
+mod expected;
 mod experience;
+mod first_scan;
 mod followups;
 mod helper;
 mod host_docker;
+mod host_selftest;
 pub(crate) mod hosts;
+mod hosts_skills;
 pub(crate) mod incidents;
 mod knowledge;
 mod knowledge_graph;
 mod logs;
+mod more_routes;
 mod notes;
 mod operation_controls;
 pub(crate) mod operation_errors;
@@ -58,6 +65,8 @@ mod preferences;
 pub(crate) mod profile;
 pub mod readiness;
 mod rules;
+mod rules_patch;
+mod rules_scope;
 pub(crate) mod settings;
 mod settings_skill;
 mod settings_write;
@@ -80,7 +89,6 @@ use domovoi_engine::ManagerHandle;
 use domovoi_engine::triage::TriageHandle;
 use tokio_util::sync::CancellationToken;
 use utoipa::OpenApi;
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -118,6 +126,8 @@ pub struct ApiDeps {
     pub usage: Arc<dyn UsageRepo>,
     /// Ack rules ("known conditions"), read for the list and written by the UI.
     pub acks: Arc<dyn AckRepo>,
+    /// The unit of work that commits an owner decision with its audit row.
+    pub uow: Arc<dyn domovoi_core::ports::UnitOfWork>,
     /// The incident manager.
     pub manager: ManagerHandle,
     /// The use-case layer every command goes through.
@@ -254,6 +264,7 @@ impl FromRequestParts<ApiState> for Authed {
         if let Some(id) = csrf::session_id(&parts.headers)
             && let Some(current) = state.auth.current(id).await?
         {
+            crate::middleware::request_log::note_user(&parts.extensions, &current.user.username);
             return Ok(Self(current));
         }
         if state.auth.setup_required().await? {
@@ -285,47 +296,6 @@ pub(crate) async fn host_named(
         .ok_or(ApiError::NotFound)
 }
 
-#[derive(OpenApi)]
-#[openapi(
-    info(
-        title = "Domovoi hub API",
-        description = "The hub's JSON API. Log in with `POST /api/v1/auth/login`; the session is a cookie. Send the session's `csrf_token` as `X-CSRF-Token` on every unsafe request."
-    ),
-    modifiers(&SessionCookie),
-    tags(
-        (name = "auth", description = "Setup, login and sessions"),
-        (name = "incidents", description = "Incidents and their triage"),
-        (name = "operations", description = "Operations, their steps and step approvals"),
-        (name = "experience", description = "Summaries of finished operations, similar past operations and search"),
-        (name = "policy", description = "Policy versions, shadow decisions, the simulator and publication"),
-        (name = "knowledge", description = "Facts, relations and entities the hub knows"),
-        (name = "operator", description = "Operator conversations: read-only questions about the hosts"),
-        (name = "audit", description = "The audit log and its verification"),
-        (name = "hosts", description = "Hosts, enrollment and skills"),
-        (name = "notes", description = "Host and global notes"),
-        (name = "packages", description = "Signed packages: import, install jobs and what hosts report"),
-        (name = "containment", description = "Timed blocks of one external source: status, refresh, approval and early release"),
-        (name = "helper", description = "A host's privileged helper: its key, the owner's pin and the verified attestation"),
-        (name = "me", description = "The signed-in person's own preferences"),
-        (name = "system", description = "Settings, advisories, digest, events and health")
-    )
-)]
-struct ApiDoc;
-
-struct SessionCookie;
-
-impl utoipa::Modify for SessionCookie {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        let components = openapi.components.get_or_insert_with(Default::default);
-        components.add_security_scheme(
-            "session",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(
-                crate::auth::session::COOKIE,
-            ))),
-        );
-    }
-}
-
 /// Every route with its OpenAPI description, with the package upload limit of the largest
 /// archive any configuration allows.
 #[must_use]
@@ -336,7 +306,7 @@ pub fn routes() -> OpenApiRouter<ApiState> {
 /// Every route, with the package upload limited to `upload_limit` bytes of request body.
 #[must_use]
 pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let router = OpenApiRouter::with_openapi(doc::ApiDoc::openapi())
         .routes(routes!(auth::session))
         .routes(routes!(auth::login))
         .routes(routes!(auth::logout))
@@ -395,32 +365,14 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(autonomy::resolve_unknown))
         .routes(routes!(policy_shadow::simulate))
         .routes(routes!(policy_shadow::list))
-        .routes(routes!(policy_shadow::detail))
-        .routes(routes!(knowledge::list, knowledge::assert_fact))
-        .routes(routes!(knowledge::get))
-        .routes(routes!(knowledge::accept))
-        .routes(routes!(knowledge::retract))
-        .routes(routes!(knowledge::verify))
-        .routes(routes!(knowledge::confirm))
-        .routes(routes!(knowledge::management_paths))
-        .routes(routes!(
-            knowledge_graph::list_relations,
-            knowledge_graph::assert_relation
-        ))
-        .routes(routes!(knowledge_graph::retract_relation))
-        .routes(routes!(
-            knowledge_graph::list_entities,
-            knowledge_graph::create_entity
-        ))
-        .routes(routes!(
-            knowledge_graph::rename_entity,
-            knowledge_graph::delete_entity
-        ))
+        .routes(routes!(policy_shadow::detail));
+    let router = more_routes::knowledge_and_first_scan(router);
+    router
         .routes(routes!(hosts::list))
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))
         .routes(routes!(hosts::revoke))
-        .routes(routes!(hosts::skills))
+        .routes(routes!(hosts_skills::skills))
         .routes(routes!(capability::list_capabilities))
         .routes(routes!(capability_ceiling::get_ceiling))
         .routes(routes!(hosts::logs))
@@ -429,8 +381,9 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(notes::search))
         .routes(routes!(notes::get, notes::replace, notes::delete))
         .routes(routes!(preferences::get, preferences::put))
+        .routes(routes!(expected::list))
         .routes(routes!(rules::list, rules::create))
-        .routes(routes!(rules::delete))
+        .routes(routes!(rules::delete, rules_patch::update))
         .routes(routes!(settings::show, settings_write::update))
         .routes(routes!(settings_write::schema))
         .routes(routes!(settings_write::test_discord))
@@ -445,6 +398,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
             host_docker::host_docker,
             host_docker::set_host_docker
         ))
+        .routes(routes!(host_selftest::show))
         .routes(routes!(settings_skill::set_skill_enabled))
         .routes(routes!(system::advisories))
         .routes(routes!(system::digest_preview))
@@ -468,6 +422,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(packages_jobs::cancel))
         .routes(routes!(packages_hosts::list))
         .routes(routes!(packages_hosts::refresh))
+        .routes(routes!(packages_hosts::set_skills))
         .routes(routes!(containment::status))
         .routes(routes!(containment::refresh))
         .routes(routes!(containment::release))
@@ -487,6 +442,16 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
                 .layer(DefaultBodyLimit::max(upload_limit)),
         )
         .layer(axum::middleware::map_response(error::json_rejections))
+        .layer(axum::middleware::map_response(no_store))
+}
+
+/// API answers hold sessions, secrets and live state: no cache keeps a copy.
+async fn no_store(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
 }
 
 /// The OpenAPI document of [`routes()`].

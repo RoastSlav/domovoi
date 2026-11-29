@@ -67,6 +67,10 @@ impl Check for RestartLoop {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let thresholds: RestartThresholds = ctx.settings.thresholds()?;
         let containers = visible(&self.deps).await?;

@@ -1,13 +1,18 @@
 //! Listener ownership and phased shutdown.
 
-use std::net::SocketAddr;
-
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+mod gateway_health;
+
+use std::sync::Arc;
+
+use domovoi_core::ports::{ChatError, ChatGateway, InteractionSink};
+
+use self::gateway_health::GatewayHealth;
 use super::{HubRuntime, RuntimeError};
 
 pub(super) async fn run(
@@ -48,6 +53,18 @@ pub(super) async fn run(
             source,
         })?;
     let agents = agent_server.bind().await?;
+    tracing::info!(
+        web = %web.local_addr().map_or_else(|_| "unknown".to_owned(), |a| a.to_string()),
+        agents = %agents.local_addr().map_or_else(|_| "unknown".to_owned(), |a| a.to_string()),
+        gateways = gateways.len(),
+        "ready: listening for the web UI and for agents",
+    );
+    let health = Arc::new(GatewayHealth::new(
+        store.clone(),
+        store.clone(),
+        clock.clone(),
+        schedulers.redactor.clone(),
+    ));
     let (stopped_tx, mut stopped_rx) = mpsc::channel(4);
     let mut intake_tasks = Vec::new();
     intake_tasks.extend(schedulers.spawn(intake_shutdown.clone()));
@@ -69,25 +86,22 @@ pub(super) async fn run(
     }));
     let report = stopped_tx.clone();
     let stop_http = intake_shutdown.clone();
+    let trusted_proxies = config.web.trusted_proxies.clone();
     intake_tasks.push(tokio::spawn(async move {
-        let result = axum::serve(web, app.into_make_service_with_connect_info::<SocketAddr>())
-            .with_graceful_shutdown(stop_http.cancelled_owned())
-            .await
-            .map_err(|err| RuntimeError::Serve(format!("web server failed: {err}")));
-        let _ = report.send(result).await;
+        let limits = super::web_serve::WebLimits {
+            trusted_proxies,
+            ..super::web_serve::WebLimits::default()
+        };
+        super::web_serve::serve(web, app, stop_http, limits).await;
+        // The loop only ends when the hub is stopping; a listener that failed is retried
+        // inside it, so there is no error to report.
+        let _ = report.send(Ok(())).await;
     }));
     for (gateway, sink) in gateways {
         let stop = intake_shutdown.clone();
-        intake_tasks.push(tokio::spawn(async move {
-            tokio::select! {
-                () = stop.cancelled() => {}
-                result = gateway.run(sink) => {
-                    if let Err(err) = result {
-                        tracing::warn!(%err, gateway = %gateway.platform(), "chat gateway stopped");
-                    }
-                }
-            }
-        }));
+        gateway.set_status(health.clone());
+        let health = health.clone();
+        intake_tasks.push(tokio::spawn(run_gateway(gateway, sink, stop, health)));
     }
     drop(stopped_tx);
     let delivery_task = tokio::spawn(dispatcher.run(events, delivery_shutdown.clone()));
@@ -164,6 +178,33 @@ pub(super) async fn run(
         outcome
     } else {
         Err(RuntimeError::ShutdownTimeout)
+    }
+}
+
+/// Runs one chat gateway until the hub stops or the gateway ends for good. A gateway that ends
+/// is logged once and recorded as a finding, because nothing restarts it.
+pub(super) async fn run_gateway(
+    gateway: Arc<dyn ChatGateway>,
+    sink: Arc<dyn InteractionSink>,
+    stop: CancellationToken,
+    health: Arc<GatewayHealth>,
+) {
+    tokio::select! {
+        () = stop.cancelled() => {}
+        result = gateway.run(sink) => {
+            if let Err(err) = result {
+                tracing::error!(
+                    %err,
+                    gateway = %gateway.platform(),
+                    "chat gateway stopped; chat on this platform is off until the hub is restarted, it does not retry"
+                );
+                let reason = match &err {
+                    ChatError::Transport(text) | ChatError::Rejected(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                health.down(gateway.platform(), &reason).await;
+            }
+        }
     }
 }
 

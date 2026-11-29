@@ -1,7 +1,8 @@
 //! The contracts of `unit.identity`, `unit.restart` and `container.restart`.
 //!
-//! `unit.restart` is the only contract a policy permit may dispatch. `container.restart`
-//! exists so rules can name it and the registry can explain it; nothing dispatches it.
+//! `unit.restart` is the contract a policy permit may dispatch (with `firewall.block_source`).
+//! `container.restart` runs through the same hand-off but only for an authenticated person's
+//! approval: it is executable and on neither policy list (ADR 0045).
 
 use jiff::SignedDuration;
 use serde_json::{Value, json};
@@ -22,8 +23,29 @@ pub fn is_policy_dispatchable(id: &ContractId) -> bool {
     POLICY_DISPATCHABLE.contains(&id.as_str())
 }
 
+/// The policy-dispatchable contracts a person can never run by hand: containment is driven
+/// by policy only, so the host's unattended limit is what makes it available at all.
+pub const POLICY_ONLY: &[&str] = &["firewall.block_source"];
+
+/// Whether `id` runs only through policy, so a missing unattended limit refuses it.
+#[must_use]
+pub fn is_policy_only(id: &ContractId) -> bool {
+    POLICY_ONLY.contains(&id.as_str())
+}
+
 /// The built-in contracts a plan may execute, besides skills.
-pub const EXECUTABLE_BUILTINS: &[&str] = &["unit.restart", "firewall.block_source"];
+pub const EXECUTABLE_BUILTINS: &[&str] =
+    &["unit.restart", "firewall.block_source", "container.restart"];
+
+/// The executable contracts that only an authenticated person's approval may start. A policy
+/// permit, a rule and a chat command never do (INV-1, ADR 0045).
+pub const HUMAN_ONLY: &[&str] = &["container.restart"];
+
+/// Whether `id` runs only for a person's approval and never for a permit.
+#[must_use]
+pub fn is_human_only(id: &ContractId) -> bool {
+    HUMAN_ONLY.contains(&id.as_str())
+}
 
 fn schema(property: &str) -> Value {
     json!({
@@ -107,7 +129,7 @@ pub fn unit_contracts() -> Vec<CapabilityContract> {
         contract(Spec {
             id: "container.restart",
             title: "Restart container",
-            description: "Restarts one container. Named by rules only; nothing dispatches it yet.",
+            description: "Restarts one container after a person approved it, through the root helper. Never started by a rule or a policy.",
             effect: EffectClass::Mutate,
             category: "container.lifecycle",
             target_kind: TargetKind::Container,

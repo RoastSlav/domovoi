@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { keys } from "../queryClient";
-import { call, type HelperView } from "../types";
+import { call, type FirewallSelftest, type HelperView } from "../types";
 
 /** What the hub knows about `host`'s helper; idle without a host. Display only. */
 export function useHostHelper(host: string | undefined) {
@@ -12,6 +12,24 @@ export function useHostHelper(host: string | undefined) {
         api.GET("/api/v1/hosts/{name}/helper", { params: { path: { name: host ?? "" } } }),
       ),
     enabled: host !== undefined,
+  });
+}
+
+/** How often the self-test state is read while it has not ended. */
+export const SELFTEST_REFRESH_MS = 10_000;
+
+/** What the firewall self-test is doing on `host`; read again every few seconds until it ends. */
+export function useFirewallSelftest(host: string) {
+  return useQuery({
+    queryKey: keys.hostFirewallSelftest(host),
+    queryFn: () =>
+      call<FirewallSelftest>(
+        api.GET("/api/v1/hosts/{name}/firewall-selftest", { params: { path: { name: host } } }),
+      ),
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return state === "not_started" || state === "running" ? SELFTEST_REFRESH_MS : false;
+    },
   });
 }
 

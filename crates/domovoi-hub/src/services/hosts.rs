@@ -47,6 +47,8 @@ pub struct HostStatus {
     pub hub_protocol: String,
     /// Unresolved incidents, capped at [`OPEN_COUNT_CAP`].
     pub open_incidents: u32,
+    /// Findings of the host's first scan that nobody has decided about yet.
+    pub first_scan_waiting: u32,
 }
 
 /// Builds host statuses.
@@ -99,6 +101,7 @@ impl HostService {
             incompatible_since: report.as_ref().and_then(|report| report.incompatible_since),
             hub_protocol: domovoi_proto::PROTOCOL_VERSION.to_string(),
             open_incidents: u32::try_from(open).unwrap_or(u32::MAX),
+            first_scan_waiting: super::first_scan::waiting_count(&*self.incidents, host.id).await?,
         };
         match presence {
             Presence::Connected { since, version } => {

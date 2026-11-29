@@ -56,9 +56,16 @@ pub(crate) fn command_error(err: OperationCommandError) -> ApiError {
         OperationCommandError::TypedConfirmationRequired => {
             ApiError::Forbidden("type the skill's name to approve a destructive action".to_owned())
         }
+        OperationCommandError::TypedTargetRequired => ApiError::Forbidden(
+            "type the name of the container or unit to restart to approve this step".to_owned(),
+        ),
         OperationCommandError::WebOnly => {
             ApiError::Forbidden("Approve this one in the web UI".to_owned())
         }
+        OperationCommandError::PasswordRequired | OperationCommandError::BadPassword => {
+            ApiError::Forbidden("restarting needs your password".to_owned())
+        }
+        OperationCommandError::TooMany { retry_after_secs } => ApiError::TooMany(retry_after_secs),
         OperationCommandError::Conflict(text) => ApiError::Conflict(text),
         OperationCommandError::NotFound => ApiError::NotFound,
         OperationCommandError::Operation(err) => operation_error(err),

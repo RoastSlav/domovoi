@@ -7,14 +7,16 @@
 //!   one message when quiet hours end; ones that resolved meanwhile are marked so.
 //! - Suppressed events (maintenance, ack rules) never notify.
 
+mod joining;
 mod plan;
 mod quiet;
 mod settings;
 mod text;
 mod tick;
 
-pub use plan::{NotifyAction, Plan, card_changed, held_line, plan};
+pub use joining::{CONFIRM_SLACK, JOIN_WINDOW, JoinedSummary, Joining, LATE_GATHER};
+pub use plan::{NotifyAction, Plan, card_changed, held_line, plan, plan_with};
 pub use quiet::{in_quiet_hours, quiet_ends_at};
 pub use settings::{NotifySettings, QuietHours};
 pub use text::{human, ordinal};
-pub use tick::{TickPlan, tick};
+pub use tick::{GIVE_UP_AFTER, JoinedBatch, TickPlan, tick};

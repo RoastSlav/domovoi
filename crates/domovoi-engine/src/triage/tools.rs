@@ -2,6 +2,7 @@
 //! the one evidence boundary, classified, redacted and cut.
 
 use domovoi_core::ports::{IncidentFilter, Page};
+use domovoi_core::triage::is_security_check;
 use domovoi_core::{HostId, Incident, IncidentId, ReadToolCall};
 use jiff::{SignedDuration, Timestamp};
 
@@ -178,6 +179,15 @@ where
         .map_err(|_| EvidenceClass::Failed(TIMEOUT_TEXT.to_owned()))
 }
 
+/// What an earlier incident is said to have come to. A past security event is not evidence
+/// about another one, so its verdict is never passed on.
+pub(crate) fn history_verdict(incident: &Incident) -> &'static str {
+    if is_security_check(incident.check()) {
+        return "a separate security event; not evidence about any other";
+    }
+    incident.verdict().map_or("no verdict", |v| v.label())
+}
+
 fn store_failed(error: impl std::fmt::Display) -> EvidenceClass {
     EvidenceClass::Failed(error.to_string())
 }
@@ -188,6 +198,11 @@ async fn execute(
     call: ReadToolCall,
     run_deadline: Timestamp,
 ) -> Result<String, EvidenceClass> {
+    if let Some(unit) = unit_asked_of_docker(&call) {
+        return Err(EvidenceClass::Refused(format!(
+            "`{unit}` is a systemd unit, not a container: read it with the journal tool and unit \"{unit}\""
+        )));
+    }
     match &call {
         ReadToolCall::IncidentHistory { limit } => {
             let filter = IncidentFilter {
@@ -206,7 +221,7 @@ async fn execute(
                 .iter()
                 .filter(|i| scope.incident.is_none_or(|current| i.id() != current))
                 .map(|i| {
-                    let verdict = i.verdict().map_or("no verdict", |v| v.label());
+                    let verdict = history_verdict(i);
                     format!(
                         "- {} {} [{}] {} ({verdict})",
                         i.opened_at(),
@@ -241,6 +256,26 @@ async fn execute(
         }
         _ => agent(deps, scope, call, run_deadline).await,
     }
+}
+
+/// The endings systemd gives its unit names.
+const UNIT_SUFFIXES: [&str; 7] = [
+    ".service", ".timer", ".socket", ".mount", ".target", ".path", ".slice",
+];
+
+/// The systemd unit a Docker read names as its container, if it does.
+fn unit_asked_of_docker(call: &ReadToolCall) -> Option<&str> {
+    let container = match call {
+        ReadToolCall::DockerLogs { container, .. } | ReadToolCall::DockerInspect { container } => {
+            Some(container)
+        }
+        ReadToolCall::DockerEvents { container, .. } => container.as_ref(),
+        _ => None,
+    }?;
+    UNIT_SUFFIXES
+        .iter()
+        .any(|suffix| container.ends_with(suffix))
+        .then_some(container.as_str())
 }
 
 /// How an evidence boundary error is classed: not there is unavailable, a wrong request is
@@ -298,6 +333,7 @@ pub(crate) fn prefetch(incident: &Incident) -> Vec<ReadToolCall> {
         since_minutes: 30,
         lines: 100,
         kernel: false,
+        priority: None,
     });
     calls.push(ReadToolCall::HostOverview);
     calls

@@ -190,7 +190,7 @@ async fn docker_problem_text_follows_the_helper_answer() {
                 group: HelperGroup::DockerRead,
                 reason: UnavailableReason::PlatformBlocked,
             }),
-            "this platform's isolation checks failed; run domovoi agent selftest",
+            "this platform's isolation checks failed; run sudo domovoi agent selftest",
         ),
         (
             "noengine",
@@ -277,9 +277,8 @@ fn dir_with_tools(fixture: &Fixture) -> std::path::PathBuf {
 }
 
 const JOURNAL: &str = "/usr/bin/journalctl";
-const KERNEL_ARGS: [&str; 6] = [
+const KERNEL_ARGS: [&str; 5] = [
     "--no-pager",
-    "--quiet",
     "--output=short-iso",
     "--since=-60min",
     "--lines=100",
@@ -292,6 +291,7 @@ fn kernel_call() -> ReadToolCall {
         since_minutes: 60,
         lines: 100,
         kernel: true,
+        priority: None,
     }
 }
 
@@ -320,13 +320,13 @@ async fn kernel_tool_falls_back_to_the_helper_when_journalctl_cannot_open_the_jo
     assert_eq!(port.calls(), vec![PrivilegedCall::KernelLog(60, 100)]);
     assert_eq!(fixture.exec.calls().len(), 1, "journalctl first, once");
 
-    // A helper that fails leaves the direct answer.
+    // A helper that fails leaves the direct failure, with journalctl's own words.
     port.set(PrivilegedScript {
         kernel: Err(PrivilegedError::HelperMissing),
         ..PrivilegedScript::default()
     });
-    let (text, _) = run_tool(&ctx, &kernel_call()).await.unwrap();
-    assert!(text.contains(DMESG_FAILED), "{text}");
+    let fail = run_tool(&ctx, &kernel_call()).await.unwrap_err();
+    assert!(fail.message.contains(DMESG_FAILED), "{}", fail.message);
 }
 
 #[tokio::test]

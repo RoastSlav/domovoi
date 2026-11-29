@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ApiFailure } from "../../api/types";
 import { PasswordPrompt } from "../../components";
+import { WRONG_PASSWORD_TEXT, stepUpError } from "../../design/messages";
 
 /**
  * Runs a connection test or model lookup and asks for the password when the hub says the
@@ -24,10 +25,10 @@ export function useCandidatePassword(
   const prompt = asking ? (
     <PasswordPrompt
       title="Confirm with your password"
-      reason="Testing runs the command you entered, so it needs your password."
+      reason="Testing uses what you typed (a new key, token or address, or a command to run), so it needs your password."
       confirmLabel="Run the test"
       busy={state.isPending}
-      error={tried ? "That password is not right." : undefined}
+      error={tried ? (stepUpError(error) ?? WRONG_PASSWORD_TEXT) : undefined}
       onConfirm={(password) => {
         setTried(true);
         run(password);

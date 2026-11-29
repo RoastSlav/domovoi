@@ -38,9 +38,8 @@ pub(crate) async fn complete(
     }
     let left = deadline.duration_since(shared.deps.clock.now());
     if left <= SignedDuration::ZERO {
-        return Err(LlmError::Unavailable(
-            "the run deadline passed before the model was asked; raise [triage] per_run.seconds"
-                .to_owned(),
+        return Err(super::agent::deadline_error(
+            shared.settings.budget.max_seconds,
         ));
     }
     let started = shared.deps.clock.now();
@@ -52,10 +51,8 @@ pub(crate) async fn complete(
     };
     let result = match tokio::time::timeout(left.unsigned_abs(), call).await {
         Ok(result) => result,
-        Err(_) => Err(LlmError::Unavailable(
-            "the run deadline passed while the model was answering; \
-             raise [triage] per_run.seconds"
-                .to_owned(),
+        Err(_) => Err(super::agent::deadline_error(
+            shared.settings.budget.max_seconds,
         )),
     };
     let latency_ms = u64::try_from(

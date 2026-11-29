@@ -75,6 +75,8 @@ struct State {
     agents: BTreeMap<AgentId, AgentIdentity>,
     reports: BTreeMap<AgentId, AgentReport>,
     tokens: BTreeMap<[u8; 32], EnrollmentToken>,
+    /// Hashes of tokens that were used, so the log can tell used from unknown.
+    used_tokens: std::collections::BTreeSet<[u8; 32]>,
     signals: BTreeMap<SignalId, (Signal, Option<IncidentId>)>,
     incidents: BTreeMap<IncidentId, Incident>,
     timeline: BTreeMap<IncidentId, Vec<IncidentTimelineEntry>>,

@@ -60,6 +60,8 @@ Relations follow the same rule: retracting one removes it at once, and its conte
 
 Journal and audit entries never contain fact values. They name the fact by its id and record what changed.
 
+Confirming a management path writes `knowledge.management_path.confirmed`. A confirmation that is refused writes `knowledge.management_path.confirm_refused` with who asked, the host, the path (as `fact:<id>`) and the reason: the helper does not cover it, coverage cannot be verified, the fact changed meanwhile, or it is not a live fact of yours. A wrong or locked-out password is refused before that and is not in this row; the hub logs it, as for every other action that asks for the password again.
+
 ## The Knowledge pages
 
 Open **Knowledge** in the sidebar to see and correct what Domovoi knows. The page follows the host
@@ -88,7 +90,7 @@ for safety decisions. A wrong password changes nothing, and too many wrong tries
 
 A management path records how a host is reached for management. Because a wrong path can lock you out, it counts only when it is current and confirmed by the owner.
 
-A confirmation needs a verified, fresh helper attestation that shows the path covered. If the hub cannot verify that, the confirmation is refused with the reason, such as "the helper's key is not pinned", "the helper has not sent an attestation", "the helper's attestation is too old" or "the helper's attestation does not cover this path". Pin the helper's key and check the attestation first: see [Helper key and attestation](../guide/helper.md). Monitoring and work you approve by hand are not affected.
+A confirmation needs a verified, fresh helper attestation that shows the path covered. If the hub cannot verify that, the confirmation is refused with the reason, such as "the helper's key is not pinned", "the helper has not sent an attestation", "the helper's attestation is too old" or "the helper's attestation does not cover this path". Pin the helper's key and check the attestation first: see [Helper key and attestation](../guide/helper.md). Monitoring and work you approve by hand are not affected. The hub keeps the last such refusal, with its time, and the path's row on the Management paths page shows it until the path is confirmed. A value that is not a network is refused before any password is asked for.
 
 ### The Management paths page
 
@@ -98,4 +100,4 @@ A line at the top says whether unattended containment is blocked on the host and
 
 ## Host profiles and facts
 
-A host's profile is a generated note (see [Hub and agents](hub-and-agent.md)). Its machine description (host name, operating system, kernel, architecture, CPU count and memory) is also recorded as a `discovered` `host_platform` fact whose evidence is `note:<id>`, and the note is labelled `superseded-by-facts`. Containers, ports and skills stay in the note, because they are inventory rather than knowledge.
+A host's profile is the hub's own record, not a note (see [Hub and agents](hub-and-agent.md)). Its machine description (host name, operating system, kernel, architecture, CPU count and memory) is also recorded as a `discovered` `host_platform` fact. Containers, ports and skills stay in the profile, because they are inventory rather than knowledge.

@@ -8,14 +8,17 @@
 
 use std::collections::BTreeMap;
 
+use domovoi_core::ports::IncidentTimelineEntry;
 use domovoi_core::{
-    Card, CardBadge, CardButton, CardPlan, EvidenceValue, ExecutionId, HostName, Incident,
-    IncidentStatus, Risk, Signal, TriageReport,
+    BLIND_REASON_KEY, Card, CardBadge, CardButton, CardPlan, EvidenceValue, ExecutionId, HostName,
+    Incident, IncidentStatus, Risk, Signal, TriageReport, blind_notice,
 };
 use jiff::Timestamp;
 
 /// Longest headline, in characters.
 pub const HEADLINE_MAX_CHARS: usize = 120;
+/// Longest line that says why: a cut reason would lose the part that says what to do.
+const REASON_MAX_CHARS: usize = 400;
 /// Most bullets on a card.
 pub const MAX_BULLETS: usize = domovoi_core::card::MAX_BULLETS;
 /// Most waiting steps a card lists and offers buttons for.
@@ -32,6 +35,110 @@ pub struct CardLinks {
     pub tokens: BTreeMap<ExecutionId, String>,
     /// Execution steps waiting for approval.
     pub steps: Vec<WaitingStep>,
+    /// Security events the report has not seen.
+    pub uncovered: Option<Uncovered>,
+    /// When the triage report the card quotes was written. The report's headline and next
+    /// step are frozen at that moment while the fields beside them are refreshed, so a card
+    /// shows the time when the condition has since changed or the incident is resolved.
+    pub report_at: Option<Timestamp>,
+}
+
+/// How long after the report a still-firing signal makes the report's words an older reading.
+const REPORT_STALE_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
+
+/// When the newest triage report among `entries` (the current episode of the timeline) was
+/// written.
+#[must_use]
+pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
+    entries
+        .iter()
+        .rev()
+        .find(|e| matches!(e.kind.as_str(), "triage.report" | "triage.cached"))
+        .map(|e| e.at)
+}
+
+/// A line of a report (its headline or its next step) quoted at `report_at`: untouched while
+/// the report is current, otherwise prefixed with the time it was written and marked
+/// superseded, with what has changed since. The model's words stay; they are only dated.
+fn dated(
+    text: &str,
+    report_at: Option<Timestamp>,
+    resolved: bool,
+    latest: Option<&Signal>,
+) -> String {
+    let Some(at) = report_at else {
+        return text.to_owned();
+    };
+    let since = if resolved {
+        "now resolved"
+    } else if latest.is_some_and(|s| {
+        at.checked_add(REPORT_STALE_AFTER)
+            .is_ok_and(|limit| s.observed_at() > limit)
+    }) {
+        "since updated"
+    } else {
+        return text.to_owned();
+    };
+    format!(
+        "As of {}, superseded ({since}): {text}",
+        at.strftime("%H:%M UTC")
+    )
+}
+
+/// Security events that came after the report a card shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uncovered {
+    /// How many.
+    pub events: u32,
+    /// The newest one, as its timeline line says it.
+    pub latest: String,
+}
+
+impl Uncovered {
+    /// The summary of `entries`, oldest first, as [`uncovered_events`] gives them; `None`
+    /// when there are none.
+    ///
+    /// [`uncovered_events`]: domovoi_core::triage::uncovered_events
+    #[must_use]
+    pub fn of(entries: &[&IncidentTimelineEntry]) -> Option<Self> {
+        entries.last().map(|newest| Self {
+            events: u32::try_from(entries.len()).unwrap_or(u32::MAX),
+            latest: newest.summary.clone(),
+        })
+    }
+
+    fn bullet(&self) -> String {
+        let events = match self.events {
+            1 => "1 later security event".to_owned(),
+            n => format!("{n} later security events"),
+        };
+        format!(
+            "Not covered by this verdict: {events}, latest: {}",
+            self.latest
+        )
+    }
+}
+
+/// How many of an incident's newest signals a card needs: one, except for a blind check,
+/// whose newest signal may be the recovery that gives no reason.
+#[must_use]
+pub fn signals_for_card(incident: &Incident) -> u16 {
+    if incident.is_monitoring_blind() {
+        20
+    } else {
+        1
+    }
+}
+
+/// The signal a card takes its evidence from, out of the newest ones, newest first.
+#[must_use]
+pub fn card_signal<'a>(incident: &Incident, signals: &'a [Signal]) -> Option<&'a Signal> {
+    signals
+        .iter()
+        .find(|signal| {
+            !incident.is_monitoring_blind() || signal.evidence().get(BLIND_REASON_KEY).is_some()
+        })
+        .or_else(|| signals.first())
 }
 
 /// One Execution step waiting for approval, as the card needs it. Built from the stored
@@ -169,16 +276,8 @@ fn waiting_plans_and_buttons(links: &CardLinks) -> (Vec<CardPlan>, Vec<CardButto
 }
 
 fn details(report: Option<&TriageReport>) -> Option<String> {
-    let report = report?;
-    let parts: Vec<&str> = [
-        report.summary.as_str(),
-        report.cause.as_str(),
-        report.details.as_str(),
-    ]
-    .into_iter()
-    .map(str::trim)
-    .filter(|p| !p.is_empty())
-    .collect();
+    // Each section once: a cause or details that restates an earlier one is left out.
+    let parts = report?.distinct_sections();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
@@ -193,18 +292,38 @@ pub fn build_card(
     latest: Option<&Signal>,
 ) -> Card {
     let resolved = incident.status() == IncidentStatus::Resolved;
+    // A blind check says why and how to fix it itself; a report cannot add to that.
+    let blind = blind_notice(incident, host, latest);
+    let report = report.filter(|_| blind.is_none());
     let badge = match report.map(|r| r.verdict).or(incident.verdict()) {
         Some(verdict) => CardBadge::Verdict(verdict),
         None => CardBadge::Severity(incident.severity()),
     };
     let headline = clip(
-        report.map_or(incident.title(), |r| r.headline.as_str()),
+        &report.map_or_else(
+            || incident.title().to_owned(),
+            |r| dated(&r.headline, links.report_at, resolved, latest),
+        ),
         HEADLINE_MAX_CHARS,
     );
+    let status = match incident.status() {
+        IncidentStatus::Acked => Some("Acknowledged".to_owned()),
+        IncidentStatus::Muted { until } => {
+            Some(format!("Muted until {}", until.strftime("%H:%M UTC")))
+        }
+        _ => None,
+    };
     let mut buttons = Vec::new();
     if !resolved {
-        buttons.push(CardButton::Ack);
-        buttons.push(CardButton::Mute1h);
+        // A button for what was already done would only answer "not possible".
+        if status.is_none() {
+            buttons.push(CardButton::Ack);
+        }
+        if matches!(incident.status(), IncidentStatus::Muted { .. }) {
+            buttons.push(CardButton::Unmute);
+        } else {
+            buttons.push(CardButton::Mute1h);
+        }
     }
     buttons.push(CardButton::Details);
     let (plans, waiting_buttons) = waiting_plans_and_buttons(links);
@@ -214,13 +333,28 @@ pub fn build_card(
         host: host.clone(),
         badge,
         headline,
-        bullets: bullets(report, latest),
-        next_step: report
-            .map(|r| r.next_step.trim().to_owned())
-            .filter(|s| !s.is_empty()),
+        bullets: match &blind {
+            Some(notice) => vec![clip(&format!("Why: {}", notice.why), REASON_MAX_CHARS)],
+            None => {
+                let mut bullets = bullets(report, latest);
+                if let Some(found) = links.uncovered.as_ref().filter(|_| report.is_some()) {
+                    bullets.insert(0, clip(&found.bullet(), REASON_MAX_CHARS));
+                    bullets.truncate(MAX_BULLETS);
+                }
+                bullets
+            }
+        },
+        next_step: match blind {
+            Some(notice) => Some(notice.fix),
+            None => report
+                .map(|r| r.next_step.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| dated(s, links.report_at, resolved, latest)),
+        },
         buttons,
         plans,
         details: details(report),
         resolved,
+        status,
     }
 }

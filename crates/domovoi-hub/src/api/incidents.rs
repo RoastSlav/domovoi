@@ -1,21 +1,24 @@
 //! Incidents: list, detail, ack, mute, unmute, dismiss and follow-up questions.
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use domovoi_core::ports::IncidentFilter;
 use domovoi_core::{
-    AckRule, AckRuleId, Incident, IncidentGroup, IncidentId, IncidentStatus, Severity,
-    TargetPattern, TriageOutcome,
+    Incident, IncidentGroup, IncidentId, IncidentStatus, Severity, TriageOutcome, blind_notice,
 };
-use domovoi_engine::cards::{CardLinks, build_card};
+use domovoi_engine::cards::{CardLinks, Uncovered, build_card, card_signal, signals_for_card};
 use domovoi_engine::triage::TriageError;
 use jiff::SignedDuration;
 
 use super::audit_note::note;
+use super::dismissal::{audit_dismissed, dismissed_rule, rule_for};
 use super::dto::{
-    AskRequest, AskResponse, CardDto, DismissRequest, IncidentDetail, IncidentPage, IncidentQuery,
-    IncidentSummary, MuteRequest, ReportDto, RetryQuery, TimelineEntryDto, TriageStateDto,
+    AskRequest, AskResponse, BlindDto, CardDto, DismissRequest, IncidentDetail, IncidentPage,
+    IncidentQuery, IncidentSummary, MuteRequest, ReportDto, RetryQuery, TimelineEntryDto,
+    TriageStateDto, UncoveredDto,
 };
 use super::error::{ApiError, ErrorBody, busy};
 use super::operation_errors::{command, operation_error};
@@ -23,7 +26,9 @@ use super::rules;
 use super::snapshot::snapshot_seq;
 use super::tool_usage::tool_usage;
 use super::{ApiState, Authed, host_named, page};
+use crate::auth::proxy;
 use crate::services::{FollowUpError, RetriageError, Retriaged, latest_report, latest_triage};
+use domovoi_core::triage::{current_episode, uncovered_events};
 
 /// The longest follow-up question, in characters.
 pub const MAX_QUESTION_CHARS: usize = 1000;
@@ -86,8 +91,9 @@ pub(super) async fn list(
         .incidents
         .list(&filter, &page(query.cursor, query.limit))
         .await?;
+    let needed = state.deps.config.incidents.confirm_runs;
     Ok(Json(IncidentPage {
-        items: got.items.iter().map(IncidentSummary::from).collect(),
+        items: IncidentSummary::list(&got.items, needed),
         next_cursor: got.next_cursor,
         as_of_seq,
     }))
@@ -126,20 +132,22 @@ pub(super) async fn detail(
         .await?
         .ok_or(ApiError::NotFound)?;
     let timeline = deps.incidents.timeline(incident.id()).await?;
-    let outcome = latest_triage(&timeline);
-    // A skipped or failed run is the newest outcome while its retry waits; the earlier report
-    // stays visible next to it.
+    // A reopened security incident is a new event: an earlier report does not answer it.
+    let current = current_episode(incident.check(), &timeline);
+    let outcome = latest_triage(current);
+    // A skipped or failed run is the newest outcome; the earlier report stays visible.
     let report = match &outcome {
         Some(TriageOutcome::Report(r) | TriageOutcome::Cached { report: r, .. }) => Some(r.clone()),
-        _ => latest_report(&timeline),
+        _ => latest_report(current),
     };
     let triage = outcome.as_ref().map(TriageStateDto::from);
-    let latest = deps
+    let signals = deps
         .signals
-        .list_for_incident(incident.id(), 1)
-        .await?
-        .into_iter()
-        .next();
+        .list_for_incident(incident.id(), signals_for_card(&incident))
+        .await?;
+    let blind = blind_notice(&incident, &host.name, &signals);
+    let latest = card_signal(&incident, &signals);
+    let uncovered = uncovered_events(incident.check(), &timeline);
     let steps = domovoi_engine::operations::waiting_steps(
         &*deps.operation_repo,
         &incident,
@@ -153,12 +161,14 @@ pub(super) async fn detail(
         &host.name,
         &CardLinks {
             steps,
+            uncovered: Uncovered::of(&uncovered),
+            report_at: domovoi_engine::cards::report_time(current),
             ..CardLinks::default()
         },
-        latest.as_ref(),
+        latest,
     );
     Ok(Json(IncidentDetail {
-        incident: IncidentSummary::from(&incident),
+        incident: IncidentSummary::of(&incident, deps.config.incidents.confirm_runs),
         host: host.name.to_string(),
         report: report.as_ref().map(ReportDto::from),
         triage,
@@ -167,6 +177,15 @@ pub(super) async fn detail(
         operations: super::operations::for_incident(&state, incident.id()).await?,
         tools_used: tool_usage(&timeline),
         as_of_seq,
+        known_condition: dismissed_rule(&state, &incident, &timeline).await?,
+        blind: blind.map(|notice| BlindDto {
+            why: notice.why,
+            fix: notice.fix,
+        }),
+        uncovered: Uncovered::of(&uncovered).map(|found| UncoveredDto {
+            events: found.events,
+            latest: found.latest,
+        }),
     }))
 }
 
@@ -236,6 +255,14 @@ pub(super) async fn mute(
         .mute(&auth.caller(), parse_id(&id)?, until)
         .await
         .map_err(command)?;
+    note(
+        &state,
+        format!("user:{}", auth.0.user.id),
+        "incident.muted",
+        format!("incident:{id}"),
+        serde_json::json!({ "until": until.to_string() }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -261,6 +288,14 @@ pub(super) async fn unmute(
         .unmute(&auth.caller(), parse_id(&id)?)
         .await
         .map_err(command)?;
+    note(
+        &state,
+        format!("user:{}", auth.0.user.id),
+        "incident.unmuted",
+        format!("incident:{id}"),
+        serde_json::Value::Null,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -280,12 +315,16 @@ pub(super) async fn unmute(
         (status = 204, description = "Dismissed"),
         (status = 400, description = "Empty reason, too long, too many minutes, or a target a rule cannot match", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A security check needs the password when a period is given", body = ErrorBody),
         (status = 404, description = "No active incident", body = ErrorBody),
         (status = 409, description = "Not possible now", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )
 )]
 pub(super) async fn dismiss(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Path(id): Path<String>,
     Json(req): Json<DismissRequest>,
@@ -306,9 +345,8 @@ pub(super) async fn dismiss(
             rules::MAX_EXPIRY_MINUTES
         )));
     }
-    // The incident is loaded first: the rule copies its host, check and target. A resolved
-    // incident is not active, so there is nothing to dismiss; checking that before the rule
-    // is stored means a 404 stores nothing.
+    // The incident is loaded first: the rule copies its host, check and target, and a
+    // resolved incident has nothing to dismiss, so a 404 stores nothing.
     let incident = load(&state, &id).await?;
     if incident.status() == IncidentStatus::Resolved {
         return Err(ApiError::NotFound);
@@ -317,58 +355,27 @@ pub(super) async fn dismiss(
     // between the two is already silenced, which is what "keep this quiet" asks for. A
     // dismiss that fails after this leaves the rule in place: it shows on the Known
     // conditions page with its note, where a human can read it and delete it.
-    let now = state.deps.clock.now();
-    let rule = match req.ignore_for_minutes {
-        None => None,
-        Some(mins) => {
-            // A target key allows `*` anywhere, a rule pattern only at the ends, so the
-            // target of this incident may not be expressible. Silencing more than this one
-            // condition is not what the dialog promises, so the dismiss is refused.
-            if incident
-                .target()
-                .is_some_and(|target| target.as_str().contains('*'))
-            {
-                return Err(ApiError::BadRequest(
-                    "the target contains `*`, which a rule cannot match exactly; dismiss with no period, \
-                     or write the rule yourself on the Known conditions page"
-                        .to_owned(),
-                ));
-            }
-            let expires_at = match mins {
-                0 => None,
-                mins => Some(
-                    now.checked_add(SignedDuration::from_mins(i64::from(mins)))
-                        .map_err(|e| ApiError::BadRequest(e.to_string()))?,
-                ),
-            };
-            let rule = AckRule {
-                id: AckRuleId::new(),
-                host: Some(incident.host()),
-                check: incident.check().clone(),
-                target_pattern: incident
-                    .target()
-                    .map(|target| TargetPattern::parse(target.as_str()))
-                    .transpose()
-                    .map_err(|e| ApiError::internal("target pattern", e))?,
-                predicates: Vec::new(),
-                note: reason.to_owned(),
-                expires_at,
-                created_at: Some(now),
-                created_by: Some(current.user.username.clone()),
-            };
-            state.deps.acks.put_rule(&rule).await?;
-            Some(rule)
-        }
-    };
+    if let Some(mins) = req.ignore_for_minutes {
+        let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+        let rule = rule_for(
+            &state,
+            &current,
+            &incident,
+            mins,
+            reason,
+            ip,
+            req.password.as_deref(),
+        )
+        .await?;
+        rules::put_rule_audited(&state, &current, &rule).await?;
+    }
     state
         .deps
         .manager
         .dismiss(incident.id(), current.user.id, reason.to_owned())
         .await
         .map_err(command)?;
-    if let Some(rule) = &rule {
-        rules::audit_rule_created(&state, &current, rule, now).await?;
-    }
+    audit_dismissed(&state, &current, &incident, &req).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -479,6 +486,11 @@ pub(super) async fn retry_triage(
         )),
         Err(RetriageError::AlreadyRunning) => Err(ApiError::Conflict(
             "an investigation is already running for this incident".to_owned(),
+        )),
+        Err(RetriageError::MonitoringBlind) => Err(ApiError::Conflict(
+            "this incident says a check cannot read what it watches; triage has nothing to add. \
+             Follow the fix on the incident page, or ask a question in its chat"
+                .to_owned(),
         )),
         Err(RetriageError::Operation(err)) => Err(operation_error(err)),
     }

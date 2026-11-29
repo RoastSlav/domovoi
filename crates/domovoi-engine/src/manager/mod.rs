@@ -11,11 +11,17 @@ mod command;
 mod commit;
 mod decide;
 mod dismiss;
+mod events;
+mod expected;
+mod flaps;
 mod fold;
 mod handle;
+mod notify_for;
 mod redact;
+mod transitions;
 
 pub use actor::{IncidentManager, ManagerDeps};
 pub use command::{Command, CommandError};
 pub use decide::{Decision, State, Write, decide};
+pub use flaps::{FLAP_THRESHOLD, FLAP_WINDOW, FlapLog, Flapping};
 pub use handle::{COMMAND_QUEUE, ManagerHandle};

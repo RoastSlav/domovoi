@@ -28,7 +28,7 @@ The agent stops retrying, with an error that says what to do, when the hub answe
 - A firing observation becomes a `firing` signal on every run; the hub folds repeats into one incident.
 - A target that was firing and is now fine, or is no longer reported, gets one `resolved` signal.
 - A check that fails to run changes nothing, so its incidents stay as they are.
-- Digest facts go to the hub once an hour, the latest value per key.
+- Digest facts go to the hub once an hour, the latest value per key. A check's successful run replaces the facts it reported before: a key it no longer reports (a disk that was unmounted) is sent once as `retired`, and the host overview lists it under "No longer reported" with its last value instead of as a current one. A failed run keeps the old facts; they are stale, not retired. The agent cannot name a key that vanished before it last started, so the hub also marks a stored key of a target (`disk.<mount>.free_gib`) when a digest carries newer keys of the same family and field but not that one. A family the digest does not carry at all is left as it is, because its check may have failed. This takes effect with the first digest after the agent starts, which is sent an hour after the start. The samples stay in the history, and a new sample of the key makes it current again.
 
 ## Config file and account
 
@@ -109,7 +109,7 @@ Requests run beside the link, at most 4 at once. If 32 more are waiting, new one
 
 ### Unit restarts
 
-A `unit.restart` request carries the unit id the hub planned. The agent checks it in this order and stops at the first refusal: the privilege boundary, the platform tier, the helper's `systemd` groups, the unit identity, and, for a request labelled `policy`, the `[unattended]` ceiling. A request labelled `human` skips only the ceiling. The agent counts a policy-labelled restart from its own journal, so `max_per_hour` holds across restarts of the agent, and it refuses a policy-labelled request when `[unattended]` is missing, disabled, does not list the unit or has used its hour. It reports its ceiling to the hub when it connects; the hub cannot set or widen it. See [Restarting a service](../guide/unit-restart.md).
+A `unit.restart` request carries the unit id the hub planned. The agent checks it in this order and stops at the first refusal: the privilege boundary, the platform tier, the helper's `systemd.write` group, the unit identity, and, for a request labelled `policy`, the `[unattended]` ceiling. A request labelled `human` skips only the ceiling. The agent counts a policy-labelled restart from its own journal, so `max_per_hour` holds across restarts of the agent, and it refuses a policy-labelled request when `[unattended]` is missing, disabled, does not list the unit or has used its hour. It reports its ceiling to the hub when it connects; the hub cannot set or widen it. See [Restarting a service](../guide/unit-restart.md).
 
 ### Docker and other reads through the helper
 
@@ -120,7 +120,7 @@ When the agent runs as `domovoi-agent` it is not in the `docker` group and canno
 | no helper socket | the helper is not installed; Docker is read through it |
 | unreachable, protocol error or start refused | the helper is not usable (the token, or unreachable) |
 | `docker.read` off in `helper.toml` | docker.read is switched off in helper.toml |
-| the platform's isolation checks failed | this platform's isolation checks failed; run domovoi agent selftest |
+| the platform's isolation checks failed | this platform's isolation checks failed; run sudo domovoi agent selftest |
 | no engine socket | no Docker or Podman socket was found |
 | engine socket denied or erroring | the helper cannot use the container engine socket |
 
@@ -135,8 +135,9 @@ Tool output is redacted, then capped at 64 KiB.
 | `docker_ps`, `docker_logs`, `docker_inspect` | The Docker Engine API. Inspect output lists environment variable names only, never their values. On the three-identities layout the agent does not hold the socket: it asks the helper's `docker.read` group (see below). |
 | `docker_events` | The last 24 hours of container events kept by `container.expected_down`. |
 | `host_overview` | Uptime, load, memory, swap and disks from `/proc` and `statvfs`. |
-| `journal`, `smart_report` | `journalctl` and `smartctl` through the fixed command templates. On the three-identities layout `smart_report` asks the helper, and `journal` with the kernel option asks the helper's kernel log when `journalctl --dmesg` cannot open the journal. |
+| `journal`, `smart_report` | `journalctl` and `smartctl` through the fixed command templates. `journal` takes an optional `priority` (`emerg` to `debug`, passed as `--priority`), so "the last errors" can ask for `err`, and `lines` (1 to 500). An answer with no entries says so and names the filters, and only after a read that succeeded: an account that may not read the system journal is a failure that names the `systemd-journal` group. On the three-identities layout `smart_report` asks the helper, and `journal` with the kernel option asks the helper's kernel log when `journalctl --dmesg` cannot open the journal. |
 | `listening_ports` | `/proc/1/net/*`, loopback excluded. On the three-identities layout each listener also shows its owning process when the helper's `net.read` group answers; if it does not, the list is shown without it. |
+| `host_binary` | Whether a program file exists in `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`, and whether dpkg or pacman records a package of that name (its `info/<name>.list` or `local/<name>-<version>`). No process runs and no privilege is used. A hit proves presence, and the answer names the owning package (`owner package: iproute2`) when the dpkg or pacman file lists name the file; when the lists could not be read it says "unknown (not checked)". An Operator answer that claims something is missing without that evidence does not state it first; see [Operator](../concepts/operator.md#what-an-answer-may-state). A miss only means "not found in these places": it never says a program is not installed, and rpm is not read. Mode and owner are not read, so a hit does not prove the file can run. |
 | `run_read_skill` | A skill from the local catalogue whose risk is `read`; any other risk is refused. |
 
 `incident_history` and `notes_search` are answered by the hub, so the agent replies `unknown_tool`.
@@ -151,6 +152,8 @@ Before an approved skill reaches the runner, the agent checks, in order:
 4. The plan hash recomputed from the local manifest, this host and the validated arguments equals the approved one; otherwise `plan_mismatch`. Editing a skill after approval therefore needs a new approval.
 
 Logs name the skill and the step that refused it, never argument values.
+
+A skill whose risk is `write` or `destructive` is also journaled, the way a capability is. After step 4 the agent needs its action journal (a missing one is refused with a message that names `domovoi agent journal init`); it then writes the durable `accepted` record, which applies the same deduplication and `[mutation_limits]` as other changes (the contract id is `skill.<name>`, so `per_capability` can name one), then `started`, runs the skill, and writes `finished` before it replies. A replayed execution id never runs the skill twice: it is answered as in progress or as already recorded, and the hub reads the result from the journal. A crash in the middle leaves the run as "outcome unknown". The journal keeps the exit status and run time, not the output. Read skills are not journaled.
 
 The approved skill then goes to the runner, which has the final say:
 

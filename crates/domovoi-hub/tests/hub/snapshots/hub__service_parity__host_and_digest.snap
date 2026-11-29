@@ -9,6 +9,7 @@ expression: replies(&all)
         "agent_enrolled": false,
         "connected": false,
         "connected_since": null,
+        "first_scan_waiting": 0,
         "hub_protocol": "1.2",
         "id": "<id-1>",
         "incompatible_since": null,
@@ -17,6 +18,7 @@ expression: replies(&all)
         "name": "nas",
         "open_incidents": 1,
         "outdated": false,
+        "profile_collected_at": null,
         "protocol_state": "unknown",
         "reported_protocol": null,
         "reported_release": null,
@@ -32,6 +34,7 @@ expression: replies(&all)
         "agent_enrolled": false,
         "connected": false,
         "connected_since": null,
+        "first_scan_waiting": 0,
         "hub_protocol": "1.2",
         "id": "<id-1>",
         "incompatible_since": null,
@@ -40,11 +43,13 @@ expression: replies(&all)
         "name": "nas",
         "open_incidents": 1,
         "outdated": false,
+        "profile_collected_at": null,
         "protocol_state": "unknown",
         "reported_protocol": null,
         "reported_release": null,
         "version": null
-      }
+      },
+      "retired_facts": []
     },
     "status": 200
   },

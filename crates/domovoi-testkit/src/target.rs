@@ -5,8 +5,9 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use domovoi_core::capability::{
-    ResolvedTarget, TargetError, TargetKind, TargetName, TargetQuery, TargetUnresolved,
-    canonical_host_identity, canonical_network_identity,
+    ContainerId, ResolvedTarget, TargetError, TargetKind, TargetName, TargetQuery,
+    TargetUnresolved, canonical_container_identity, canonical_host_identity,
+    canonical_network_identity,
 };
 use domovoi_core::ports::TargetResolver;
 use domovoi_core::unit::{
@@ -21,6 +22,7 @@ use crate::lock;
 pub struct FakeTargetResolver {
     keys: Mutex<BTreeMap<HostId, Option<KeyFingerprint>>>,
     units: Mutex<BTreeMap<(HostId, String), Result<ResolvedUnit, UnitRefusal>>>,
+    containers: Mutex<BTreeMap<(HostId, String), String>>,
 }
 
 impl FakeTargetResolver {
@@ -30,7 +32,14 @@ impl FakeTargetResolver {
         Self {
             keys: Mutex::new(BTreeMap::new()),
             units: Mutex::new(BTreeMap::new()),
+            containers: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Makes the container named `name` resolve to the full id `id` (64 lowercase hex characters).
+    /// Calling it again with another id is a container recreated under the name.
+    pub fn set_container(&self, host: HostId, name: &str, id: &str) {
+        lock(&self.containers).insert((host, name.to_owned()), id.to_owned());
     }
 
     /// Makes the unit typed as `typed` resolve to the canonical `id` with an identity hash of 64
@@ -130,6 +139,31 @@ impl TargetResolver for FakeTargetResolver {
                 identity,
                 name,
                 kind: TargetKind::NetworkSource,
+                host_key: key,
+            });
+        }
+        if let TargetQuery::Container { host, name } = &query {
+            let key = match lock(&self.keys).get(host) {
+                Some(Some(key)) => *key,
+                Some(None) => {
+                    return Err(unresolved(query, TargetUnresolved::HostIdentityUnproven));
+                }
+                None => crate::build::key_fingerprint(),
+            };
+            let found = lock(&self.containers)
+                .get(&(*host, name.as_str().to_owned()))
+                .cloned();
+            let Some(id) = found else {
+                return Err(unresolved(query, TargetUnresolved::ContainerVanished));
+            };
+            let identity = ContainerId::parse(&id)
+                .ok()
+                .and_then(|id| canonical_container_identity(*host, &key, &id).ok())
+                .ok_or_else(|| unresolved(query.clone(), TargetUnresolved::ContainerVanished))?;
+            return Ok(ResolvedTarget {
+                identity,
+                name: name.clone(),
+                kind: TargetKind::Container,
                 host_key: key,
             });
         }

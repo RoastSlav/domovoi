@@ -38,6 +38,12 @@ impl Default for SessionId {
     }
 }
 
+impl fmt::Display for SessionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl fmt::Debug for SessionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "SessionId({})", self.0)
@@ -166,6 +172,11 @@ pub struct Hello {
     pub protocol: ProtocolVersion,
     /// The agent's version.
     pub agent_version: String,
+    /// The build the agent runs, such as a git commit. Two builds of one release differ
+    /// here, so the hub can tell a swapped binary. Absent from older agents and from builds
+    /// that do not know their commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_build: Option<String>,
     /// Facts about the host. Boxed to keep the shared `Message` enum small; the wire shape is
     /// unchanged.
     pub facts: Box<HostFacts>,
@@ -213,6 +224,35 @@ pub struct Hello {
     /// What the agent found out about the container runtime. `None` from older agents.
     #[serde(default)]
     pub docker: Option<DockerReport>,
+    /// Every skill of a package stored on the host, enabled or not, so the hub can list the
+    /// ones that are off with the reason. Empty from older agents and from hosts with no packages.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub package_skills: Vec<PackageSkillState>,
+    /// Programs a built-in read needs that the agent looked for and did not find (`smartctl`),
+    /// so the hub does not offer that read here. Empty from older agents, which the hub then
+    /// treats as having everything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_tools: Vec<String>,
+    /// What the firewall self-test is doing on this host: the helper's firewall actions wait
+    /// for it, nothing else does. `None` from an older agent, which the hub reads as unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall_selftest: Option<domovoi_core::containment::FirewallSelftestState>,
+}
+
+/// One skill of a stored package and whether it can run.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PackageSkillState {
+    /// The package the skill came from.
+    pub package: String,
+    /// The stored version.
+    pub version: String,
+    /// The skill's name.
+    pub skill: String,
+    /// Whether the skill is in the agent's catalogue and can run.
+    pub enabled: bool,
+    /// Why it is not enabled; absent when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 fn default_epoch() -> Uuid {

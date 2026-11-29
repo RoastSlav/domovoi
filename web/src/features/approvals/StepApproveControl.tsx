@@ -4,7 +4,9 @@ import {
   Button,
   Cluster,
   ConfirmDialog,
+  Field,
   InlineMessage,
+  PasswordInput,
   useActionFeedback,
   useRemaining,
 } from "../../components";
@@ -43,6 +45,7 @@ export function StepApproveControl({
 }) {
   const [shownHash, setShownHash] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
+  const [password, setPassword] = useState("");
   const approve = useActionFeedback(useApproveStep(operationId), {
     success: `Approved ${plan.skill}. It runs now.`,
     error: "approve the action",
@@ -59,6 +62,7 @@ export function StepApproveControl({
   const close = () => {
     setShownHash(null);
     setTyped("");
+    setPassword("");
     approve.reset();
   };
 
@@ -71,8 +75,9 @@ export function StepApproveControl({
         step: plan.id,
         planHash: shownHash,
         ...(plan.confirmRequired ? { confirmText: typed } : {}),
+        ...(plan.needsPassword ? { password } : {}),
       },
-      { onSuccess: close },
+      { onSuccess: close, onError: () => setPassword("") },
     );
   };
 
@@ -104,13 +109,28 @@ export function StepApproveControl({
           confirmLabel="Approve"
           tone={danger ? "danger" : "primary"}
           requireText={plan.confirmRequired ? plan.confirmText : undefined}
-          confirmDisabledReason={changed ? CHANGED_REASON : undefined}
+          confirmDisabledReason={
+            changed
+              ? CHANGED_REASON
+              : plan.needsPassword && password === ""
+                ? "Enter your password first."
+                : undefined
+          }
           onTyped={setTyped}
           busy={approve.isPending}
           error={approve.error}
           onConfirm={onConfirm}
           onCancel={close}
         >
+          {plan.needsPassword && (
+            <Field label="Your password" hint="Asked every time. Only a person can do this.">
+              <PasswordInput
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+          )}
           {changed && (
             <InlineMessage tone="warning" title="The plan changed">
               {CHANGED_REASON}

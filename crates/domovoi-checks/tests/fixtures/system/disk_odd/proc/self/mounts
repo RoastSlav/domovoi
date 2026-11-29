@@ -1,0 +1,7 @@
+/dev/sda1 / ext4 rw 0 0
+/dev/sr0 /mnt/wsl/cli-tools iso9660 ro 0 0
+/dev/loop5 /usr/src/linux-headers ext4 ro,relatime 0 0
+C:\134 /mnt/c 9p rw,dirsync 0 0
+drivers /usr/lib/wsl/drivers 9p rw 0 0
+/dev/sdd1 /bulk ext4 rw 0 0
+/dev/sde1 /boot ext4 ro,relatime 0 0

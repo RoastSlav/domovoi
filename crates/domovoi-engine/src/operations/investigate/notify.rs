@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use domovoi_core::ports::{ClaimToken, EffectRecord};
+use domovoi_core::triage::is_security_check;
 use domovoi_core::{ExecutionId, Incident, OperationId, StepKind, StepOutcome, TriageOutcome};
 
 use super::close::try_close;
@@ -130,6 +131,15 @@ impl EffectHandler for Notify {
                 error: "the turn has no outcome to attach".to_owned(),
             };
         };
+        // The cause comes first; when the turn parked a retry, its time and attempt follow.
+        if let Some(note) = effect.payload.get("retry_note").and_then(|n| n.as_str()) {
+            match &mut outcome {
+                TriageOutcome::Failed { reason } | TriageOutcome::Skipped { reason } => {
+                    *reason = format!("{reason}; {note}");
+                }
+                _ => {}
+            }
+        }
         let incident = match incident_of(&runtime, &snapshot).await {
             Ok(Some(incident)) => incident,
             Ok(None) => return finish(shared, held).await,
@@ -137,7 +147,11 @@ impl EffectHandler for Notify {
         };
         let triage = &runtime.triage;
         let deps = &triage.deps;
-        if let TriageOutcome::Report(report) = &outcome {
+        // A turn stored by an older build may still carry a reused or uncapped report.
+        outcome.cap_security(incident.check(), incident.title());
+        if let TriageOutcome::Report(report) = &outcome
+            && !is_security_check(incident.check())
+        {
             let evidence = digest(triage, &incident).await;
             if let Err(err) = deps
                 .cache
@@ -159,11 +173,22 @@ impl EffectHandler for Notify {
         if web_only > 0 {
             add_pointer(&mut outcome);
         }
-        if let Err(err) = deps
-            .manager
-            .attach_triage(incident.id(), outcome.clone(), tokens)
-            .await
-        {
+        // The turn was opened just before the run read the incident, so what came later is
+        // not covered by the report.
+        let attached = match step_of(&snapshot, turn_id) {
+            Some(turn) => {
+                let seen = turn.step.created_at;
+                deps.manager
+                    .attach_triage_seen(incident.id(), outcome.clone(), tokens, seen)
+                    .await
+            }
+            None => {
+                deps.manager
+                    .attach_triage(incident.id(), outcome.clone(), tokens)
+                    .await
+            }
+        };
+        if let Err(err) = attached {
             return EffectOutcome::Retry {
                 error: err.to_string(),
             };

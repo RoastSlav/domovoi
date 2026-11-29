@@ -145,6 +145,14 @@ impl EffectQueue for SqliteStore {
     ) -> Result<u64, StoreError> {
         EffectQueue::revert_claimed_at_start(&*self.0, aggregates).await
     }
+
+    async fn parked_retries(&self, now: Timestamp) -> Result<u64, StoreError> {
+        EffectQueue::parked_retries(&*self.0, now).await
+    }
+
+    async fn pull_forward_retry(&self, now: Timestamp) -> Result<u64, StoreError> {
+        EffectQueue::pull_forward_retry(&*self.0, now).await
+    }
 }
 
 #[async_trait]
@@ -239,6 +247,14 @@ impl SignalRepo for SqliteStore {
         SignalRepo::list_for_incident(&*self.0, incident, limit).await
     }
 
+    async fn list_matched(
+        &self,
+        host: Option<domovoi_core::HostId>,
+        limit: u16,
+    ) -> Result<Vec<Signal>, StoreError> {
+        SignalRepo::list_matched(&*self.0, host, limit).await
+    }
+
     async fn purge_older_than(&self, before: Timestamp) -> Result<u64, StoreError> {
         SignalRepo::purge_older_than(&*self.0, before).await
     }
@@ -284,6 +300,15 @@ impl OperationRepo for SqliteStore {
         since: Timestamp,
     ) -> Result<u32, StoreError> {
         OperationRepo::dispatched_since(&*self.0, host, contract, since).await
+    }
+
+    async fn dispatched_between(
+        &self,
+        host: HostId,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<ExecutionRecord>, StoreError> {
+        OperationRepo::dispatched_between(&*self.0, host, from, to).await
     }
 
     async fn with_status(

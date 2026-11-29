@@ -137,6 +137,7 @@ pub fn all() -> Vec<Message> {
             agent_id: agent_id(),
             protocol: PROTOCOL_VERSION,
             agent_version: "0.1.0".to_owned(),
+            agent_build: None,
             facts: Box::new(facts()),
             capabilities: vec!["docker".to_owned(), "journal".to_owned()],
             features: Vec::new(),
@@ -144,6 +145,7 @@ pub fn all() -> Vec<Message> {
             catalog_hash: None,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
             skill_runner_status: SkillRunnerStatus::Absent,
             helper_status: HelperStatus::Absent,
             runs_as_root: true,
@@ -164,6 +166,14 @@ pub fn all() -> Vec<Message> {
                 enabled: true,
                 problem: None,
             }),
+            package_skills: vec![PackageSkillState {
+                package: "nginx-tools".to_owned(),
+                version: "1.2.0".to_owned(),
+                skill: "nginx_reload".to_owned(),
+                enabled: false,
+                reason: Some("stored, not enabled".to_owned()),
+            }],
+            missing_tools: Vec::new(),
         }
         .into(),
         Challenge {
@@ -205,6 +215,7 @@ pub fn all() -> Vec<Message> {
                 unit: Some("%".to_owned()),
                 observed_at: T0,
             }],
+            retired: vec!["disk./old.free_gib".to_owned()],
         }
         .into(),
         RunTool {
@@ -299,6 +310,7 @@ pub fn all() -> Vec<Message> {
             in_container: true,
             ceiling_hash: None,
             ceiling_summary: None,
+            firewall_selftest: None,
         }
         .into(),
         RunCapability {
@@ -389,6 +401,18 @@ pub fn all() -> Vec<Message> {
             public_key: PublicKey([6; 32]),
             report: Base64Bytes(b"domovoi-attestation".to_vec()),
             signature: Signature([7; 64]),
+        }
+        .into(),
+        SkillsUpdate {
+            skills: vec![skill_summary()],
+            package_skills: vec![PackageSkillState {
+                package: "media-tools".to_owned(),
+                version: "1.2.0".to_owned(),
+                skill: "media_status".to_owned(),
+                enabled: false,
+                reason: Some("not enabled".to_owned()),
+            }],
+            catalog_hash: Some(Sha256Bytes([0xab; 32])),
         }
         .into(),
     ]

@@ -34,8 +34,9 @@ export type TestTarget = "discord" | "llm" | "heartbeat";
 /** Which provider a model test or model discovery uses; the default is the main one. */
 export type ProviderSlot = "primary" | "secondary";
 
-/** Candidate values for a test or a model lookup. The password is needed only when the
- * candidate changes a CLI provider, because the test runs that program. */
+/** Candidate values for a test or a model lookup. The password is needed when the candidate
+ * carries a new secret (a key, a token, a heartbeat address) or changes a CLI provider, because
+ * the test sends the secret out or runs that program. */
 export interface Candidate {
   changes: Changes;
   password?: string;

@@ -1,4 +1,5 @@
-//! The read operations of the helper: `docker.read`, `smart.read`, `kernel.read` and `net.read`.
+//! The read operations of the helper: `docker.read`, `smart.read`, `kernel.read`, `net.read` and
+//! `disk.read`.
 //!
 //! [`serve`] is the only entry point. It checks the group and the platform, runs the operation
 //! under the request deadline on the injected clock, maps every failure to a token, keeps the
@@ -27,6 +28,7 @@ fn op_name(request: &HelperRequest) -> &'static str {
         HelperRequest::SmartReport { .. } => "smart_report",
         HelperRequest::KernelLog { .. } => "kernel_log",
         HelperRequest::NetListeners => "net_listeners",
+        HelperRequest::DiskUsage { .. } => "disk_usage",
         _ => "other",
     }
 }
@@ -99,6 +101,7 @@ fn log_outcome(
         | HelperResponse::DockerLogs { truncated, .. }
         | HelperResponse::SmartReport { truncated, .. }
         | HelperResponse::KernelLog { truncated, .. }
+        | HelperResponse::DiskUsage { truncated, .. }
         | HelperResponse::NetListeners { truncated, .. } => ("ok", *truncated),
         _ => ("ok", false),
     };

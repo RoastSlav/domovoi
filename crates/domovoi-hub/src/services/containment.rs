@@ -397,6 +397,10 @@ impl ContainmentCommands {
                 OperationCommandError::Conflict(text) => ContainmentCommandError::Conflict(text),
                 OperationCommandError::NotFound => ContainmentCommandError::NotFound,
                 OperationCommandError::TypedConfirmationRequired
+                | OperationCommandError::TypedTargetRequired
+                | OperationCommandError::PasswordRequired
+                | OperationCommandError::BadPassword
+                | OperationCommandError::TooMany { .. }
                 | OperationCommandError::WebOnly => ContainmentCommandError::WebOnly,
             })
     }

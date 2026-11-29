@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ErrorBody, IssueDto};
 use super::{ApiState, Authed, host_named};
 use crate::auth::proxy;
-use crate::settings::{SettingsError, SettingsService, Target};
+use crate::settings::{Saved, SettingsError, SettingsService, Target};
 
 /// A change to the settings.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -35,13 +35,23 @@ pub struct SettingsPatch {
     pub password: Option<String>,
 }
 
+/// What a person who just saved a change is told about the restart that follows.
+const APPLY_PENDING_NOTE: &str = "Saved. The hub is restarting to apply the change and has not finished: read the result under Settings (last apply) and in Advisories, where a problem such as a chat token it cannot use is reported.";
+
 /// A saved change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SavedDto {
     /// The new revision.
     pub revision: u64,
-    /// Whether the hub restarted with the change.
-    pub applied: bool,
+    /// Whether the hub is restarting to apply the change. The change is saved either way,
+    /// but it is only in use once the restart finishes; the result is `last_apply` in the
+    /// settings and Advisories.
+    pub restarting: bool,
+    /// Set when the hub is restarting with the change: the restart can still report a
+    /// problem (a chat token it cannot use), which shows under `last_apply` in the
+    /// settings and in Advisories, not in this answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Candidate values for a connection test; nothing is saved.
@@ -112,6 +122,9 @@ pub struct HostChecksDto {
     pub connected: bool,
     /// Every check the agent reported or the hub overrides, by key.
     pub checks: Vec<HostCheckDto>,
+    /// What the agent refused of the saved overrides, each with the reason; empty when it
+    /// took them all.
+    pub refused: Vec<String>,
 }
 
 /// New overrides for a host's checks, replacing the previous ones.
@@ -160,7 +173,7 @@ pub(crate) fn api_error(err: SettingsError) -> ApiError {
     patch, path = "/api/v1/settings", operation_id = "update_settings", tag = "system",
     request_body = SettingsPatch,
     responses(
-        (status = 200, description = "Saved and applied", body = SavedDto),
+        (status = 200, description = "Saved; when restarting is true the change is not applied yet", body = SavedDto),
         (status = 400, description = "Invalid; `issues` lists each problem with its path", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Password missing or wrong for a sensitive change", body = ErrorBody),
@@ -186,10 +199,37 @@ pub(super) async fn update(
         )
         .await
         .map_err(api_error)?;
-    Ok(Json(SavedDto {
+    Ok(Json(saved_dto(&saved)))
+}
+
+/// The reply for a save: a restart in progress is reported as such, never as applied.
+fn saved_dto(saved: &Saved) -> SavedDto {
+    SavedDto {
         revision: saved.revision,
-        applied: saved.applied,
-    }))
+        restarting: saved.restarting,
+        note: saved.restarting.then(|| APPLY_PENDING_NOTE.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_that_restarts_the_hub_does_not_claim_it_is_applied() {
+        let body = serde_json::to_value(saved_dto(&Saved {
+            revision: 3,
+            restarting: true,
+        }))
+        .expect("the reply serializes");
+        assert_eq!(body["restarting"], true);
+        assert!(body.get("applied").is_none(), "{body}");
+        assert!(
+            body["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("last apply"))
+        );
+    }
 }
 
 /// The JSON schema of `hub.toml`, for field help and defaults.
@@ -216,7 +256,7 @@ async fn run_test(
         .admit_test(current.session_hash)
         .map_err(api_error)?;
     settings
-        .require_cli_step_up(&current.user, ip, &req.changes, req.password.as_deref())
+        .require_test_step_up(&current.user, ip, &req.changes, req.password.as_deref())
         .await
         .map_err(api_error)?;
     let result = settings
@@ -305,7 +345,7 @@ pub(super) async fn list_models(
         .admit_test(current.session_hash)
         .map_err(api_error)?;
     settings
-        .require_cli_step_up(&current.user, ip, &req.changes, req.password.as_deref())
+        .require_test_step_up(&current.user, ip, &req.changes, req.password.as_deref())
         .await
         .map_err(api_error)?;
     let secondary = req.slot.as_deref() == Some("secondary");
@@ -394,6 +434,7 @@ pub(super) async fn host_checks(
     Ok(Json(HostChecksDto {
         connected: checks.connected,
         checks: rows.into_values().collect(),
+        refused: checks.refused,
     }))
 }
 

@@ -204,6 +204,11 @@ async fn prepare_and_dispatch(
         exclusions: exclusions.unwrap_or_else(|| Ok(Vec::new())),
         identity: observed.map_or(Err(()), |c| c.identity),
         key_text: selftest::gate_text(&gate, &key),
+        selftest: selftest::progress::state(
+            &ctx.dirs.helper_dir,
+            &key.kernel_release,
+            cx.clock.now(),
+        ),
         drills: drill::state_text(&ctx.dirs.helper_dir, &key),
     };
     let st = State { ens, loaded, facts };

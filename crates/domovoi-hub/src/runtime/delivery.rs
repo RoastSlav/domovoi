@@ -2,24 +2,28 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use domovoi_config::HubConfig;
 use domovoi_core::ports::{
-    AdvisoryRepo, ChatError, ChatGateway, Clock, HostRepo, IncidentRepo, MessageRef, Notifier,
-    NotifyStateRepo, OutboundMessage, SignalRepo, StoreError,
+    AdvisoryRepo, ChatError, ChatGateway, Clock, HostRepo, IncidentRepo, IncidentTimelineEntry,
+    MessageRef, Notifier, NotifyStateRepo, OutboundMessage, SignalRepo, StoreError,
 };
-use domovoi_core::{
-    Advisory, AdvisoryKind, Card, ChatRefs, Incident, IncidentId, NotifyState, TriageOutcome,
-};
+use domovoi_core::triage::{current_episode, uncovered_events};
+use domovoi_core::{Advisory, AdvisoryKind, Card, ChatRefs, Incident, NotifyState, TriageOutcome};
 use domovoi_engine::advisories::advisory_id;
-use domovoi_engine::cards::{CardLinks, MAX_PLANS, build_card};
+use domovoi_engine::cards::{
+    CardLinks, MAX_PLANS, Uncovered, build_card, card_signal, report_time, signals_for_card,
+};
 use domovoi_engine::events::{DomainEvent, EventKind};
 use domovoi_engine::notify::{self, NotifyAction, NotifySettings};
 use domovoi_engine::operations::waiting_steps;
 use domovoi_store::Store;
 use jiff::SignedDuration;
 
+mod joining;
+mod public_url;
 mod state;
 
 use state::{Delivered, Working};
@@ -40,6 +44,7 @@ pub(super) struct Delivery {
     notifiers: Vec<Arc<dyn Notifier>>,
     settings: NotifySettings,
     failures: Arc<Mutex<BTreeMap<String, u32>>>,
+    url_checked: Arc<AtomicBool>,
 }
 
 impl Delivery {
@@ -59,10 +64,12 @@ impl Delivery {
             notifiers,
             settings,
             failures: Arc::new(Mutex::new(BTreeMap::new())),
+            url_checked: Arc::new(AtomicBool::new(false)),
         }
     }
 
     pub(super) async fn event(&self, event: DomainEvent) {
+        self.note_public_url().await;
         let id = event.incident.id();
         // A state that cannot be read is not the same as one that was never written: a
         // default state has no card reference, so planning from it would post a second card.
@@ -78,7 +85,10 @@ impl Delivery {
                 return;
             }
         };
-        let plan = notify::plan(&event, &base, &self.settings, self.clock.now());
+        let joining = self.joining(&event).await;
+        let now = self.clock.now();
+        let plan = notify::plan_with(&event, &base, &self.settings, now, joining.as_ref());
+        self.announce_holds(&plan.actions);
         let tokens = match event.kind {
             EventKind::TriageCompleted { tokens, .. } => tokens,
             _ => BTreeMap::new(),
@@ -311,13 +321,14 @@ impl Delivery {
                 return None;
             }
         };
-        let latest = self
+        let signals = self
             .store
-            .list_for_incident(incident.id(), 1)
+            .list_for_incident(incident.id(), signals_for_card(incident))
             .await
-            .ok()
-            .and_then(|signals| signals.into_iter().next());
-        let report = self.latest_report(incident.id()).await;
+            .unwrap_or_default();
+        let entries = self.store.timeline(incident.id()).await.unwrap_or_default();
+        let report = latest_report(incident, &entries);
+        let uncovered = Uncovered::of(&uncovered_events(incident.check(), &entries));
         let steps = waiting_steps(&*self.store, incident, &host.name, MAX_PLANS)
             .await
             .unwrap_or_else(|err| {
@@ -332,24 +343,11 @@ impl Delivery {
                 web_url: self.config.web.public_url.as_ref().map(ToString::to_string),
                 tokens,
                 steps,
+                uncovered,
+                report_at: report_time(current_episode(incident.check(), &entries)),
             },
-            latest.as_ref(),
+            card_signal(incident, &signals),
         ))
-    }
-
-    async fn latest_report(&self, incident: IncidentId) -> Option<domovoi_core::TriageReport> {
-        let entries = self.store.timeline(incident).await.ok()?;
-        entries.into_iter().rev().find_map(|entry| {
-            if !matches!(entry.kind.as_str(), "triage.report" | "triage.cached") {
-                return None;
-            }
-            match serde_json::from_value::<TriageOutcome>(entry.detail).ok()? {
-                TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. } => {
-                    Some(report)
-                }
-                _ => None,
-            }
-        })
     }
 
     /// Brings `incident`'s card up to date after missed events: an existing card is updated,
@@ -482,4 +480,21 @@ impl Delivery {
             Err(err) => tracing::warn!(%err, %gateway, "could not clear a delivery advisory"),
         }
     }
+}
+
+/// The newest report of the incident as it stands, which a card shows.
+fn latest_report(
+    incident: &Incident,
+    entries: &[IncidentTimelineEntry],
+) -> Option<domovoi_core::TriageReport> {
+    let current = current_episode(incident.check(), entries);
+    current.iter().rev().cloned().find_map(|entry| {
+        if !matches!(entry.kind.as_str(), "triage.report" | "triage.cached") {
+            return None;
+        }
+        match serde_json::from_value::<TriageOutcome>(entry.detail).ok()? {
+            TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. } => Some(report),
+            _ => None,
+        }
+    })
 }

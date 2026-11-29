@@ -24,7 +24,9 @@ pub(crate) fn map_store(err: StoreError) -> CommitError {
     match err {
         StoreError::Conflict(message) => CommitError::Constraint(message),
         StoreError::NotFound => CommitError::Constraint("the record does not exist".to_owned()),
-        StoreError::Backend(message) => CommitError::Backend(message),
+        StoreError::Backend(message) | StoreError::Unwritable(message) => {
+            CommitError::Backend(message)
+        }
     }
 }
 
@@ -50,9 +52,8 @@ impl UnitOfWork for Store {
         // One writer connection: `BEGIN IMMEDIATE` gives mutual exclusion and makes the journal's
         // AUTOINCREMENT sequence equal commit order. If the write pool ever grows past one
         // connection, sequence assignment must change too.
-        let mut dbtx = self
-            .write
-            .begin_with("BEGIN IMMEDIATE")
+        let what = format!("a commit of {} writes", tx.writes.len());
+        let mut dbtx = crate::pool_wait::begin_immediate(&self.write, &what)
             .await
             .map_err(backend)?;
         let mut receipt = CommitReceipt::default();

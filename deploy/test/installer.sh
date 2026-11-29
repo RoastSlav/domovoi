@@ -75,10 +75,11 @@ check "an unknown unit name is refused" \
 fns="$work/install-functions.sh"
 grep '^\(say\|say_always\|log_line\|show_file\|show_file_err\|fail\)() {' "$installer" >"$fns" # one-line functions
 for fn in err fail_with failed_checks runner_service_unit render_runner_service runner_prefix_ok \
-    runner_dirs place_unit start_sockets selftest_hint manifest_add mkdir_rec rollback_disarm; do
+    runner_dirs place_unit restart_replaced_socket start_sockets selftest_hint manifest_add mkdir_rec \
+    rollback_disarm check_helper_toml warn; do
     sed -n "/^$fn() {/,/^}/p" "$installer" >>"$fns"
 done
-check "the runner functions were extracted" test "$(grep -c '^[a-z_]*() {' "$fns")" -eq 19
+check "the runner functions were extracted" test "$(grep -c '^[a-z_]*() {' "$fns")" -eq 22
 
 rendered="$work/rendered.service"
 render_with() {
@@ -118,8 +119,15 @@ case "$*" in
     echo "packages_dir=/srv/packages"
     ;;
 "agent selftest --installer --record")
-    [ "${STUB_FAIL:-none}" != first ] || { echo "ST-05 fail runner_groups_extra"; exit 1; }
+    echo x >>"$STUB_COUNT"
+    n=$(wc -l <"$STUB_COUNT")
+    [ "${STUB_FAIL:-none}" != first ] || [ "$n" != 1 ] || { echo "ST-05 fail runner_groups_extra"; exit 1; }
+    [ "${STUB_FAIL:-none}" != second ] || [ "$n" != 2 ] || { echo "ST-13 fail runner_probe"; exit 1; }
     echo "ST-01 pass"
+    ;;
+"check config --kind helper "*)
+    [ "${STUB_HELPER_TOML:-ok}" = ok ] || { echo "error: groups[0]: unknown helper group"; exit 1; }
+    echo "helper.toml: ok (0 warning(s))"
     ;;
 "agent selftest --installer")
     [ "${STUB_FAIL:-none}" != second ] || { echo "ST-13 fail runner_probe"; exit 1; }
@@ -130,6 +138,9 @@ STUB
 chmod 0755 "$stub/domovoi"
 sockets_run() {
     : >"$work/systemctl.log"
+    : >"$work/stub.count"
+    STUB_COUNT="$work/stub.count"
+    export STUB_COUNT
     sh -c ". '$fns'; systemctl() { echo \"\$*\" >>'$work/systemctl.log'; }; bin='$stub/domovoi'; tmp='$work'; rollback_armed=0; $1" \
         >"$work/sockets.out" 2>&1
 }
@@ -141,6 +152,16 @@ else
     pass "a refused agent dirs stops the runner steps"
 fi
 check "a refused agent dirs says nothing was changed" grep -q "nothing was changed" "$work/dirs.out"
+
+sockets_run "check_helper_toml '$work/helper.toml'"
+check "a valid helper.toml is said nothing about" \
+    sh -c "! grep -q 'did not pass' '$work/sockets.out'"
+STUB_HELPER_TOML=bad
+export STUB_HELPER_TOML
+sockets_run "check_helper_toml '$work/helper.toml'" || fail "a bad helper.toml stops the install"
+check "a bad helper.toml is shown with the command that checks it" \
+    sh -c "grep -q 'unknown helper group' '$work/sockets.out' && grep -q 'check config $work/helper.toml' '$work/sockets.out'"
+STUB_HELPER_TOML=ok
 
 sockets_run start_sockets
 check "both sockets start when the self-test passes" \
@@ -169,16 +190,57 @@ check "that failure names the check" grep -q "ST-13" "$work/sockets.out"
 check "that failure says the agent was not enrolled and what to run" \
     grep -q "The agent was not enrolled or started" "$work/sockets.out"
 
-# An edited runner unit is kept; the new text is written beside it.
+# A runner unit that differs from the release is replaced; the old text is saved and the change is printed.
 mkdir -p /etc/systemd/system
-echo "# edited" >/etc/systemd/system/domovoi-skill-runner@.service
-sh -c ". '$fns'; runner_skills_dir=/etc/domovoi/skills; runner_packages_dir=/var/lib/domovoi-packages; bin=/usr/local/bin/domovoi; prefix='$work/prefix'; tmp='$work'; rollback_armed=0; place_unit domovoi-skill-runner@.service render_runner_service" \
+printf '[Service]\nProcSubset=pid\n' >/etc/systemd/system/domovoi-skill-runner@.service
+sh -c ". '$fns'; runner_skills_dir=/etc/domovoi/skills; runner_packages_dir=/var/lib/domovoi-packages; bin=/usr/local/bin/domovoi; prefix='$work/prefix'; tmp='$work'; rollback_armed=0; keep_units=0; place_unit domovoi-skill-runner@.service render_runner_service" \
     >"$work/place.out" 2>&1 || true
-check "an edited runner unit is kept" test "$(cat /etc/systemd/system/domovoi-skill-runner@.service)" = "# edited"
-check "the kept runner unit is reported" grep -q "Kept /etc/systemd/system/domovoi-skill-runner@.service" "$work/place.out"
-check "the new runner unit is saved beside it" \
+check "a stale runner unit is replaced" \
+    cmp -s /etc/systemd/system/domovoi-skill-runner@.service "$root/deploy/systemd/domovoi-skill-runner@.service"
+check "the replacement is reported" grep -q "Replaced /etc/systemd/system/domovoi-skill-runner@.service" "$work/place.out"
+check "the report names the changed directive" grep -q "ProcSubset=pid" "$work/place.out"
+check "the old text is saved" sh -c "grep -l 'ProcSubset=pid' '$work'/prefix/share/domovoi/unit-backups/domovoi-skill-runner@.service.* >/dev/null"
+# --keep-units keeps it and says so.
+printf '[Service]\nProcSubset=pid\n' >/etc/systemd/system/domovoi-skill-runner@.service
+sh -c ". '$fns'; runner_skills_dir=/etc/domovoi/skills; runner_packages_dir=/var/lib/domovoi-packages; bin=/usr/local/bin/domovoi; prefix='$work/prefix'; tmp='$work'; rollback_armed=0; keep_units=1; place_unit domovoi-skill-runner@.service render_runner_service" \
+    >"$work/place.out" 2>&1 || true
+check "--keep-units keeps the unit" grep -q "ProcSubset=pid" /etc/systemd/system/domovoi-skill-runner@.service
+check "--keep-units says so" grep -q "Kept /etc/systemd/system/domovoi-skill-runner@.service (--keep-units)" "$work/place.out"
+check "--keep-units saves the new text beside" \
     cmp -s "$work/prefix/share/domovoi/domovoi-skill-runner@.service" "$root/deploy/systemd/domovoi-skill-runner@.service"
 rm -f /etc/systemd/system/domovoi-skill-runner@.service
+
+# A replaced socket unit is restarted, since enable --now keeps a listening socket as it is.
+: >"$work/systemctl.log"
+printf '[Socket]\n' >/etc/systemd/system/domovoi-skill-runner.socket
+sh -c ". '$fns'; systemctl() { echo \"\$*\" >>'$work/systemctl.log'; }; runner_skills_dir=/etc/domovoi/skills; runner_packages_dir=/var/lib/domovoi-packages; bin=/usr/local/bin/domovoi; prefix='$work/prefix'; tmp='$work'; rollback_armed=0; keep_units=0; runner_socket_unit() { sh '$installer' --print-unit runner-socket; }; place_unit domovoi-skill-runner.socket runner_socket_unit; restart_replaced_socket domovoi-skill-runner.socket; restart_replaced_socket domovoi-helper.socket" \
+    >"$work/place.out" 2>&1 || true
+check "a replaced socket unit is restarted" \
+    grep -qx 'restart domovoi-skill-runner.socket' "$work/systemctl.log"
+check "an unchanged socket is not restarted" \
+    sh -c "! grep -q 'restart domovoi-helper.socket' '$work/systemctl.log'"
+rm -f /etc/systemd/system/domovoi-skill-runner.socket
+
+# An upgrade replaces a starter skill that nobody edited and keeps an edited one.
+skills_fns="$work/skill-functions.sh"
+grep '^\(say\|say_always\|log_line\)() {' "$installer" >"$skills_fns"
+for fn in add_starter_skills normalise_tree manifest_add; do
+    sed -n "/^$fn() {/,/^}/p" "$installer" >>"$skills_fns"
+done
+mkdir -p "$work/new-skills/zz_same" "$work/new-skills/zz_edited" "$work/up/old-skills/zz_same" \
+    "$work/up/old-skills/zz_edited" /etc/domovoi/skills/zz_same /etc/domovoi/skills/zz_edited
+for name in zz_same zz_edited; do
+    echo new >"$work/new-skills/$name/run"
+    echo old >"$work/up/old-skills/$name/run"
+done
+echo old >/etc/domovoi/skills/zz_same/run
+echo mine >/etc/domovoi/skills/zz_edited/run
+sh -c ". '$skills_fns'; tmp='$work/up'; rollback_armed=0; add_starter_skills '$work/new-skills' normalise" \
+    >"$work/skills.out" 2>&1 || true
+check "an unedited starter skill is updated" grep -qx new /etc/domovoi/skills/zz_same/run
+check "an edited starter skill is kept" grep -qx mine /etc/domovoi/skills/zz_edited/run
+check "the kept skill is reported" grep -q "Kept /etc/domovoi/skills/zz_edited" "$work/skills.out"
+rm -rf /etc/domovoi
 
 case "$(uname -m)" in
 x86_64 | amd64) target="x86_64-unknown-linux-musl" ;;
@@ -297,7 +359,7 @@ check "no hub.toml written" test ! -e /etc/domovoi/hub.toml
 check "hub unit installed" cmp -s /etc/systemd/system/domovoi-hub.service "$root/deploy/systemd/domovoi-hub.service"
 check "hub install prints no privilege boundary notice" test -z "$(grep 'privilege boundary' "$work/out")"
 check "hub next steps printed" grep -q "systemctl enable --now domovoi-hub" "$work/out"
-check "setup hint printed" grep -q "journalctl -u domovoi-hub | grep setup" "$work/out"
+check "setup hint printed" grep -q "sudo cat /var/lib/domovoi/setup-link.txt" "$work/out"
 check "attestation hint printed" grep -q "gh attestation verify" "$work/out"
 
 # An agent on the same machine, at the latest version.
@@ -336,15 +398,15 @@ check "agent upgrade still creates no accounts" sh -c "! id domovoi-agent >/dev/
 check "agent upgrade prints the notice again" grep -q "privilege boundary not in effect" "$work/out"
 check "missing starter skill copied again on upgrade" test -f /etc/domovoi/skills/gamma/skill.toml
 
-# Running again changes nothing but the binary; edits are kept.
+# Running again changes the binary; a unit that differs is replaced and the old one is saved.
 echo "# edited" >>/etc/systemd/system/domovoi-hub.service
 echo '[hub]' >/etc/domovoi/hub.toml
 chmod 0700 /var/lib/domovoi
 edited="$(cat /etc/systemd/system/domovoi-hub.service)"
 check "second hub install succeeds" run_install --role hub
-check "edited unit kept" test "$(cat /etc/systemd/system/domovoi-hub.service)" = "$edited"
-check "kept unit reported" grep -q "Kept /etc/systemd/system/domovoi-hub.service" "$work/out"
-check "new unit saved beside it" test -f /usr/local/share/domovoi/domovoi-hub.service
+check "edited unit replaced" test "$(cat /etc/systemd/system/domovoi-hub.service)" != "$edited"
+check "replaced unit reported" grep -q "Replaced /etc/systemd/system/domovoi-hub.service" "$work/out"
+check "old unit saved" sh -c "ls /usr/local/share/domovoi/unit-backups/domovoi-hub.service.* >/dev/null"
 check "hub.toml kept" test "$(cat /etc/domovoi/hub.toml)" = "[hub]"
 check "upgrade suggests restart" grep -q "systemctl restart domovoi-hub" "$work/out"
 check "upgrade does not suggest enable --now" test -z "$(grep "enable --now" "$work/out")"
@@ -532,7 +594,7 @@ check "systemd: --no-start installs" test "$(hub_rc --no-start --public-url http
 check "systemd: --no-start starts nothing" sh -c "! grep -qE 'enable --now|restart' '$work/systemctl.log'"
 check "systemd: --no-start still prints the manual steps" grep -q "systemctl enable --now domovoi-hub" "$work/out"
 check "systemd: --no-start probed nothing" test ! -e "$work/readyz.log"
-check "systemd: --no-start without an admin points at the setup link" grep -q "journalctl -u domovoi-hub | grep setup" "$work/out"
+check "systemd: --no-start without an admin points at the setup link" grep -q "sudo cat /var/lib/domovoi/setup-link.txt" "$work/out"
 hub_reset
 check "systemd: --no-start with an admin installs" test "$(hub_rc --no-start --public-url https://domovoi.example --admin-password-file "$adminpw")" = 0
 check "systemd: --no-start with an admin asks to open the address, not for a setup link" sh -c "grep -q 'Open https://domovoi.example and sign in as admin' '$work/out' && ! grep -q 'grep setup' '$work/out'"

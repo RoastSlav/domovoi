@@ -36,7 +36,11 @@ export interface paths {
         delete: operations["delete_ack_rule"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edits a rule: its host, target pattern, note, conditions or expiry. The check cannot change;
+         *     delete the rule and make a new one for that. The same checks as on create apply.
+         */
+        patch: operations["update_ack_rule"];
         trace?: never;
     };
     "/api/v1/advisories": {
@@ -321,6 +325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expected-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events that known conditions explained, newest first. They are history: no incident,
+         *     notification or triage was made for them.
+         */
+        get: operations["list_expected_signals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/experience/search": {
         parameters: {
             query?: never;
@@ -499,6 +523,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/{name}/firewall-selftest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the firewall self-test is doing on host `name`, as its agent last said. */
+        get: operations["get_host_firewall_selftest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/{name}/first-scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the host's first scan found: findings by kind and the known conditions accepted. */
+        get: operations["get_first_scan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/{name}/first-scan/accept-known": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks every unreviewed listener and container of a host as expected. Only the known group
+         *     can be decided together; real findings and history need a decision each.
+         */
+        post: operations["accept_first_scan_known"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/{name}/helper": {
         parameters: {
             query?: never;
@@ -609,6 +687,28 @@ export interface paths {
          *     answer. Needs the agent connected.
          */
         post: operations["refresh_host_packages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/{name}/packages/{package}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Lets the skills of a package stored on host `name` run, or stops them. Asks for the
+         *     password again and for the package name typed out. The agent checks the files again
+         *     before it agrees, and the decision is audited as `package.enabled` or `package.disabled`
+         *     with the plan hash. Installing never enables anything.
+         */
+        put: operations["set_package_skills"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -785,6 +885,23 @@ export interface paths {
          *     pattern, so dismissing such an incident with a period is refused.
          */
         post: operations["dismiss_incident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/first-scan-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decides whether a first-scan finding is a problem or expected. */
+        post: operations["decide_first_scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1002,7 +1119,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirms a management path against the helper's verified coverage. Needs the password. */
+        /**
+         * Confirms a management path against the helper's verified coverage. Needs the password.
+         * @description A refusal after the password is audited as `knowledge.management_path.confirm_refused`.
+         */
         post: operations["confirm_management_path"];
         delete?: never;
         options?: never;
@@ -2124,6 +2244,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description What to write on the known conditions that are marked expected together. */
+        AcceptKnownRequest: {
+            /** @description The new note, 1 to 500 characters; absent uses `Expected: reviewed on first scan`. */
+            note?: string | null;
+        };
+        /** @description What the bulk review of the known conditions changed. */
+        AcceptKnownResponse: {
+            /**
+             * Format: int32
+             * @description How many known conditions were marked as reviewed and expected.
+             */
+            accepted: number;
+        };
         /** @description One acknowledged publication finding. */
         AckDto: {
             /** @description When, RFC 3339 UTC. */
@@ -2147,6 +2280,13 @@ export interface components {
         AckRuleDto: {
             /** @description The check the rule matches, for example `security.ssh_login`. */
             check: string;
+            /** @description True when the rule is not limited to one host, so it applies on every host. */
+            covers_every_host: boolean;
+            /**
+             * @description True when the rule has no target pattern, or only `*`, so it applies to every target
+             *     of its check.
+             */
+            covers_every_target: boolean;
             /** @description When the rule was created; null for rules made before this was recorded. */
             created_at?: string | null;
             /** @description The username of the person who created the rule; null when unknown. */
@@ -2186,8 +2326,36 @@ export interface components {
             host?: string | null;
             /** @description Why the condition is acceptable, 1 to 500 characters. */
             note: string;
+            /**
+             * @description The admin's password, typed again. Needed when the check is a security check or
+             *     `kernel.errors`.
+             */
+            password?: string | null;
             /** @description Conditions, all of which must hold; at most 10. */
             predicates: components["schemas"]["PredicateDto"][];
+            /** @description Target pattern with `*` allowed at the ends; null matches any target. */
+            target_pattern?: string | null;
+        };
+        /** @description The fields of a known condition that can change. Anything left out stays as it is. */
+        AckRulePatch: {
+            /** @description The exact time the rule stops applying, as RFC 3339; null means it never expires. */
+            expires_at?: string | null;
+            /**
+             * Format: int32
+             * @description Minutes from now until the rule stops applying. Ignored when `expires_at` is given.
+             */
+            expires_in_minutes?: number | null;
+            /** @description Host by name; null makes the rule apply to every host. */
+            host?: string | null;
+            /** @description Why the condition is acceptable, 1 to 500 characters. */
+            note?: string | null;
+            /**
+             * @description The admin's password, typed again. Needed to change what a rule for a security check
+             *     or `kernel.errors` covers (its host, target pattern, conditions or expiry).
+             */
+            password?: string | null;
+            /** @description Replaces the conditions on the evidence; at most 10. */
+            predicates?: components["schemas"]["PredicateDto"][] | null;
             /** @description Target pattern with `*` allowed at the ends; null matches any target. */
             target_pattern?: string | null;
         };
@@ -2327,6 +2495,13 @@ export interface components {
             reason?: string | null;
             /** @description Rules whose breaker is open. */
             suspended_rules: components["schemas"]["SuspendedRuleDto"][];
+        };
+        /** @description Why a check is blind and how to make it see again. */
+        BlindDto: {
+            /** @description What to do on the host. */
+            fix: string;
+            /** @description Why the check cannot read, in the check's own words. */
+            why: string;
         };
         /** @description One block the hub recorded. */
         BlockDto: {
@@ -2573,6 +2748,12 @@ export interface components {
             /** @description The exact contract id. */
             contract: string;
             /**
+             * @description Whether the helper on this host would serve it. The ceiling is only one of the three
+             *     decisions (the agent's limit, the helper's offer, a policy rule); a row can be allowed
+             *     here and still end in a helper refusal.
+             */
+            helper: components["schemas"]["HelperOfferDto"];
+            /**
              * Format: int32
              * @description How many runs may be active at once, when the entry sets a limit.
              */
@@ -2686,6 +2867,16 @@ export interface components {
              * @description Seconds.
              */
             max_ttl_secs: number;
+        };
+        /** @description A refused confirmation of a management path. */
+        ConfirmRefusalDto: {
+            /**
+             * Format: date-time
+             * @description When it was refused.
+             */
+            at: string;
+            /** @description Why, and what to change. */
+            reason: string;
         };
         /** @description What a host's containment looks like: display only, and available when containment is not. */
         ContainmentStatusDto: {
@@ -2845,6 +3036,11 @@ export interface components {
              *     without creating a rule, so the check alerts again.
              */
             ignore_for_minutes?: number | null;
+            /**
+             * @description The admin's password, typed again. Needed when `ignore_for_minutes` is given and the
+             *     check is a security check or `kernel.errors`, as when creating such a rule.
+             */
+            password?: string | null;
             /** @description Why this is not a real problem, 1 to 500 characters. */
             reason: string;
         };
@@ -3066,6 +3262,25 @@ export interface components {
             /** @description The target it is about. */
             target?: string | null;
         };
+        /** @description One event a known condition explained. */
+        ExpectedSignalDto: {
+            /** @description The check that reported it. */
+            check: string;
+            /** @description The host's name. */
+            host: string;
+            /** @description The signal's id. */
+            id: string;
+            /** @description When the check observed it, RFC 3339. */
+            observed_at: string;
+            /** @description The known condition that explained it. */
+            rule_id: string;
+            /** @description The reason that condition gives, when it still exists. */
+            rule_note?: string | null;
+            /** @description What the check said. */
+            summary: string;
+            /** @description What it was about, such as `tcp:0.0.0.0:22`. */
+            target?: string | null;
+        };
         /** @description One search hit. */
         ExperienceItemDto: {
             /** @description `all_words` or `any_word`. */
@@ -3127,6 +3342,102 @@ export interface components {
             /** @description Whether either rule is a shadow rule. */
             shadow: boolean;
         };
+        /** @description What the firewall self-test is doing on a host. */
+        FirewallSelftestDto: {
+            /** @description When a finished test ran, as RFC 3339. */
+            at?: string | null;
+            /** @description `HH:MM` in UTC of `since` or `at`, for the sentence the helper itself says. */
+            clock?: string | null;
+            /**
+             * Format: int32
+             * @description How many minutes the test usually takes.
+             */
+            expected_minutes: number;
+            /** @description Why a failed test failed. */
+            reason?: string | null;
+            /** @description When a running test started, as RFC 3339. */
+            since?: string | null;
+            /**
+             * @description `unknown` (offline, or an agent too old to say), `not_started`, `running`, `passed` or
+             *     `failed`.
+             */
+            state: string;
+        };
+        /** @description A person's decision about one first-scan finding. */
+        FirstScanDecisionRequest: {
+            /** @description `problem` keeps the incident; `expected` makes it a known condition and closes it. */
+            decision: string;
+            /**
+             * Format: int32
+             * @description For `expected`: minutes until the known condition ends; absent means it never does.
+             */
+            expires_in_minutes?: number | null;
+            /** @description Why it is expected, 1 to 500 characters. Required for `expected`. */
+            note?: string | null;
+            /**
+             * @description The admin's password, typed again. Needed for `expected` on a security check or
+             *     `kernel.errors`, as creating such a known condition always is.
+             */
+            password?: string | null;
+        };
+        /** @description One finding of the first scan. */
+        FirstScanFindingDto: {
+            /** @description `real`, `history` or `known`; findings listed here are `real` or `history`. */
+            class: string;
+            /** @description When it was decided. */
+            decided_at?: string | null;
+            /** @description `problem` or `expected` once decided. */
+            decision?: string | null;
+            /** @description The incident, with its title, severity and status. */
+            incident: components["schemas"]["IncidentSummary"];
+            /** @description The reason given with an `expected` decision. */
+            note?: string | null;
+            /** @description True while nobody has decided about it. */
+            waiting: boolean;
+        };
+        /** @description Findings of one kind, worst first. */
+        FirstScanGroupDto: {
+            /** @description `real` (needs a decision each) or `history` (events that already happened). */
+            class: string;
+            /** @description The findings. */
+            findings: components["schemas"]["FirstScanFindingDto"][];
+        };
+        /** @description A known condition the hub made for the host from what it found when it started. */
+        FirstScanKnownDto: {
+            /** @description The check, `security.new_port` for a listener or `container.new` for a container. */
+            check: string;
+            /** @description When the rule was made. */
+            created_at?: string | null;
+            /** @description The rule's note; it still reads "Found on first run (not reviewed)" until reviewed. */
+            note: string;
+            /** @description True when the agent lost its state and started over, so the rule was made again. */
+            rebaselined: boolean;
+            /** @description True once somebody edited the note or marked it expected. */
+            reviewed: boolean;
+            /** @description The rule's id, for the Known conditions page. */
+            rule_id: string;
+            /** @description The listener or container. */
+            target?: string | null;
+        };
+        /** @description What a host's first scan found. */
+        FirstScanReviewDto: {
+            /** @description Real findings first, then history; a group with no findings is left out. */
+            groups: components["schemas"]["FirstScanGroupDto"][];
+            /** @description The host's name. */
+            host: string;
+            /** @description The listeners and containers accepted as known conditions; they stay listed. */
+            known: components["schemas"]["FirstScanKnownDto"][];
+            /**
+             * Format: int32
+             * @description How many of `known` nobody has reviewed.
+             */
+            known_unreviewed: number;
+            /**
+             * Format: int32
+             * @description Findings nobody has decided about yet.
+             */
+            waiting: number;
+        };
         /** @description The follow-up conversation the model still remembers for an incident, oldest first. */
         FollowUpsDto: {
             /** @description The remembered questions and answers; empty when there are none or after a clear. */
@@ -3175,6 +3486,21 @@ export interface components {
             pin?: components["schemas"]["PinDto"] | null;
             received_key?: components["schemas"]["ReceivedKeyDto"] | null;
             verified?: components["schemas"]["VerifiedDto"] | null;
+        };
+        /** @description What the host's helper says about a capability that runs through it. */
+        HelperOfferDto: {
+            /** @enum {string} */
+            state: "not_applicable";
+        } | {
+            /** @enum {string} */
+            state: "offered";
+        } | {
+            /** @description The availability reason code, for example `helper_systemd_group_missing`. */
+            reason: string;
+            /** @enum {string} */
+            state: "not_offered";
+            /** @description The reason in words: what to change in `/etc/domovoi/helper.toml`. */
+            text: string;
         };
         /** @description What the agent said about the helper. Unverified text. */
         HelperStateDto: {
@@ -3225,6 +3551,11 @@ export interface components {
             checks: components["schemas"]["HostCheckDto"][];
             /** @description Whether the agent is connected. */
             connected: boolean;
+            /**
+             * @description What the agent refused of the saved overrides, each with the reason; empty when it
+             *     took them all.
+             */
+            refused: string[];
         };
         /** @description Whether the agent got the change now. */
         HostChecksSaved: {
@@ -3240,10 +3571,18 @@ export interface components {
         };
         /** @description A host with its latest digest facts. */
         HostDetailDto: {
-            /** @description The latest value of each fact seen in the last 24 hours, sorted by key. */
+            /**
+             * @description The latest value of each fact seen in the last 24 hours, sorted by key. A fact whose
+             *     agent said its check no longer reports it is not here but in `retired_facts`.
+             */
             facts: components["schemas"]["FactDto"][];
             /** @description The host and its agent. */
             host: components["schemas"]["HostDto"];
+            /**
+             * @description Facts a check stopped reporting: the last value seen and when the agent said so. They
+             *     stay searchable in the history; a new sample of the key makes it current again.
+             */
+            retired_facts: components["schemas"]["RetiredFactDto"][];
         };
         /** @description A host's container runtime. */
         HostDockerDto: {
@@ -3287,6 +3626,12 @@ export interface components {
             connected: boolean;
             /** @description Since when it is connected. */
             connected_since?: string | null;
+            /**
+             * Format: int32
+             * @description Findings of the host's first scan nobody has decided about yet; the host's review
+             *     page (`GET /api/v1/hosts/{name}/first-scan`) lists them.
+             */
+            first_scan_waiting: number;
             /** @description The protocol this hub speaks. */
             hub_protocol: string;
             /** @description Host id. */
@@ -3309,6 +3654,11 @@ export interface components {
             open_incidents: number;
             /** @description Whether the connected agent is older than the hub. */
             outdated: boolean;
+            /**
+             * @description When the host's profile was collected; absent while the hub has none, and then
+             *     `GET /api/v1/hosts/{name}/profile` answers 404.
+             */
+            profile_collected_at?: string | null;
             /** @description `compatible`, `incompatible`, `expected_incompatible` or `unknown`. */
             protocol_state: string;
             /** @description The protocol the agent last reported, such as `1.1`; absent when it never did. */
@@ -3338,6 +3688,19 @@ export interface components {
             privilege_boundary: string;
             /** @description The names of its skills. */
             skills: string[];
+            /**
+             * @description Whether the package's skills can run: `true` only after a person enabled them and the
+             *     agent's re-check of the files passed. Absent when the agent never said (it is too old,
+             *     or has not connected since).
+             */
+            skills_enabled?: boolean | null;
+            /**
+             * @description `false` when `skills_enabled` is what the agent said when it was last connected, not
+             *     what it says now. Absent with `skills_enabled`.
+             */
+            skills_live?: boolean | null;
+            /** @description Why the skills are off, in the agent's words. */
+            skills_off_reason?: string | null;
             /** @description `active`, `disabled_untrusted_key` or `missing_files`. */
             status: string;
             /** @description The installed version. */
@@ -3409,12 +3772,18 @@ export interface components {
              * @description The journal position this snapshot was read at; apply only events with a greater `seq`.
              */
             as_of_seq: number;
+            blind?: components["schemas"]["BlindDto"] | null;
             /** @description The chat card. */
             card: components["schemas"]["CardDto"];
             /** @description The host's name. */
             host: string;
             /** @description The incident. */
             incident: components["schemas"]["IncidentSummary"];
+            /**
+             * @description The id of the known condition made when this incident was dismissed with a period, so
+             *     the page can link to it; null when it was not dismissed or no rule was made.
+             */
+            known_condition?: string | null;
             /** @description Operations about this incident, newest first. */
             operations: components["schemas"]["OperationSummaryDto"][];
             report?: components["schemas"]["ReportDto"] | null;
@@ -3423,6 +3792,7 @@ export interface components {
             /** @description Skills and tools used while triaging or answering, in first-call order. */
             tools_used: components["schemas"]["ToolUsageDto"][];
             triage?: components["schemas"]["TriageStateDto"] | null;
+            uncovered?: components["schemas"]["UncoveredDto"] | null;
         };
         /** @description How many unresolved incidents are in each group of the incident list. */
         IncidentGroupsDto: {
@@ -3468,6 +3838,22 @@ export interface components {
         IncidentSummary: {
             /** @description What was checked, for example `disk.usage`. */
             check: string;
+            /**
+             * Format: int32
+             * @description How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
+             *     `pending` incident is still waiting for them.
+             */
+            confirm_runs_needed: number;
+            /**
+             * Format: int32
+             * @description While `pending`: how many failing runs in a row it has seen. Zero otherwise.
+             */
+            confirm_runs_seen: number;
+            /**
+             * @description True when it was found on its host's first scan, so it is listed on the host's review
+             *     page until a person decides whether it is a problem.
+             */
+            first_scan: boolean;
             /** @description Host id. */
             host_id: string;
             /** @description Incident id. */
@@ -3592,6 +3978,8 @@ export interface components {
             host_id: string;
             /** @description The one-time enrollment token. */
             token: string;
+            /** @description Set when the hub address in the command is probably not reachable from other hosts. */
+            warning?: string | null;
         };
         /** @description One problem with submitted settings. */
         IssueDto: {
@@ -3761,6 +4149,7 @@ export interface components {
             confirmation?: components["schemas"]["PathConfirmationDto"] | null;
             /** @description The path fact. */
             fact: components["schemas"]["KnowledgeFactDto"];
+            last_refusal?: components["schemas"]["ConfirmRefusalDto"] | null;
             /** @description `candidate`, `unconfirmed`, `confirmed` or `stale`. */
             state: string;
         };
@@ -3950,6 +4339,7 @@ export interface components {
             /** @description The kind, for example `investigate`. */
             kind: string;
             pause_reason?: components["schemas"]["PauseReasonDto"] | null;
+            question?: components["schemas"]["PendingQuestionDto"] | null;
             resolution?: components["schemas"]["ResolutionBriefDto"] | null;
             /** @description When it started. */
             started_at?: string | null;
@@ -4100,6 +4490,30 @@ export interface components {
              */
             signature: string;
         };
+        /** @description What the agent did with a request to enable or disable a package's skills. */
+        PackageSkillsDto: {
+            /** @description Whether anything changed (false when it already was so). */
+            changed: boolean;
+            /** @description Whether the skills can run now. */
+            enabled: boolean;
+            /** @description The package. */
+            name: string;
+            /** @description The plan hash the request was bound to and audited with. */
+            plan_hash: string;
+            /** @description Its version. */
+            version: string;
+        };
+        /** @description Turn the skills of a package stored on one host on or off. */
+        PackageSkillsRequestDto: {
+            /** @description The package name, typed. */
+            confirm_text?: string;
+            /** @description `true` to let the skills run, `false` to stop them. */
+            enabled: boolean;
+            /** @description The owner's password, asked for again. */
+            password?: string | null;
+            /** @description The stored version the owner looked at. */
+            version: string;
+        };
         /** @description What the hub holds, how it is limited and which keys it trusts. */
         PackagesStatusDto: {
             /**
@@ -4191,6 +4605,15 @@ export interface components {
         PauseRequest: {
             /** @description Why, 1 to 280 characters. */
             reason: string;
+        };
+        /** @description A question that triage asked the owner and still waits on. */
+        PendingQuestionDto: {
+            /** @description When it stops waiting. After that the operation carries on without an answer. */
+            expires_at: string;
+            /** @description The question step; answer it with `POST /api/v1/operations/{id}/steps/{step}/answer`. */
+            step: string;
+            /** @description The question as asked, redacted. */
+            text: string;
         };
         /** @description The key the owner pinned. */
         PinDto: {
@@ -4386,10 +4809,8 @@ export interface components {
         ProfileDto: {
             /** @description When the collection started. */
             collected_at: string;
-            /** @description The note text: the summary, then every tool output. */
+            /** @description The profile text: the summary, then every tool output. */
             markdown: string;
-            /** @description The generated note carrying this profile, so the UI can link to it. */
-            note?: string | null;
             /** @description One entry per tool output, in the order the tools ran. */
             sections: components["schemas"]["ProfileSectionDto"][];
         };
@@ -4440,6 +4861,10 @@ export interface components {
             failing: string[];
             /** @description True when no check failed. */
             ready: boolean;
+            /** @description For each failing check, one sentence that says what is wrong; left out when ready. */
+            reasons?: {
+                [key: string]: string;
+            };
         };
         /** @description A key the helper's session relayed, with the fingerprint the hub computed. */
         ReceivedKeyDto: {
@@ -4534,6 +4959,11 @@ export interface components {
             details: string;
             /** @description Supporting evidence. */
             evidence: components["schemas"]["EvidenceDto"][];
+            /**
+             * @description Fields that repeat an earlier one or break their job (a command in the next step),
+             *     found when the report was accepted. The page shows a repeated field once.
+             */
+            field_problems: string[];
             /** @description What is wrong, in one line. */
             headline: string;
             /** @description Steps a person does by hand, in order. */
@@ -4627,6 +5057,13 @@ export interface components {
             /** @description The nine `[retention]` periods, in registry order. */
             entries: components["schemas"]["RetentionEntry"][];
         };
+        /** @description A fact its check no longer reports. */
+        RetiredFactDto: {
+            /** @description The last value the host reported. */
+            fact: components["schemas"]["FactDto"];
+            /** @description When the agent said the check no longer reports it. */
+            retired_at: string;
+        };
         /** @description Run one host's target again. */
         RetryRequestDto: {
             /** @description The package name, typed. */
@@ -4640,6 +5077,11 @@ export interface components {
         RevokeDto: {
             /** @description `false` when the host had no live agent. */
             revoked: boolean;
+        };
+        /** @description The body of a revoke: the host's name typed again, as the web page asks for. */
+        RevokeRequest: {
+            /** @description Must equal the host name in the path. */
+            confirm: string;
         };
         /** @description One policy rule as the editor reads and writes it. */
         RuleDto: {
@@ -4698,8 +5140,18 @@ export interface components {
         };
         /** @description A saved change. */
         SavedDto: {
-            /** @description Whether the hub restarted with the change. */
-            applied: boolean;
+            /**
+             * @description Set when the hub is restarting with the change: the restart can still report a
+             *     problem (a chat token it cannot use), which shows under `last_apply` in the
+             *     settings and in Advisories, not in this answer.
+             */
+            note?: string | null;
+            /**
+             * @description Whether the hub is restarting to apply the change. The change is saved either way,
+             *     but it is only in use once the restart finishes; the result is `last_apply` in the
+             *     settings and Advisories.
+             */
+            restarting: boolean;
             /**
              * Format: int64
              * @description The new revision.
@@ -5016,14 +5468,31 @@ export interface components {
         SkillDto: {
             /** @description Checks it is relevant to. */
             applies_to: string[];
+            /**
+             * @description Whether the host can run it now. `false` with a reason when, for example, the agent has
+             *     no skill runner or the skill belongs to a stored package nobody enabled.
+             */
+            available: boolean;
             /** @description What it does. */
             description: string;
-            /** @description Whether the hub may run and suggest this skill on the host. */
+            /**
+             * @description Whether the hub may run and suggest this skill on the host and it can really run
+             *     there: the owner's switch and `available` both hold.
+             */
             enabled: boolean;
             /** @description Hash of the full manifest the agent has, as hex. */
             manifest_hash: string;
             /** @description Skill name. */
             name: string;
+            /** @description The package it came from; absent for the owner's own skills. */
+            package?: string | null;
+            /**
+             * @description Whether a person enabled that package, as its agent says now or said when it was
+             *     last connected; absent for the owner's own skills.
+             */
+            package_enabled?: boolean | null;
+            /** @description The version of that package. */
+            package_version?: string | null;
             /** @description Declared parameters. */
             params: components["schemas"]["ParamDto"][];
             /** @description The skill folder's README.md, at most 8 KiB; absent when there is none. */
@@ -5035,6 +5504,8 @@ export interface components {
              * @description How long one run may take, in seconds.
              */
             timeout_secs: number;
+            /** @description Why it cannot run, in words; absent when it can. */
+            unavailable_reason?: string | null;
             verify?: components["schemas"]["VerifyDto"] | null;
         };
         /** @description Turning one host skill on or off. */
@@ -5342,6 +5813,16 @@ export interface components {
             /** @description The turn. */
             turn: string;
         };
+        /** @description Security events the latest report has not seen. */
+        UncoveredDto: {
+            /**
+             * Format: int32
+             * @description How many.
+             */
+            events: number;
+            /** @description The newest one, as its timeline line says it. */
+            latest: string;
+        };
         /** @description The owner's request to unpin the helper key. */
         UnpinKeyRequest: {
             /** @description The account password, asked for again. */
@@ -5454,6 +5935,8 @@ export interface components {
             protected_containers: string[];
             /** @description The protected unit names. */
             protected_units: string[];
+            /** @description The units the helper may restart (`[systemd] restart_units` in `helper.toml`). */
+            restart_units: string[];
             /** @description Hash of the observed route state. */
             route_state_hash: string;
         };
@@ -5585,7 +6068,7 @@ export interface operations {
                     "application/json": components["schemas"]["AckRuleDto"];
                 };
             };
-            /** @description Invalid rule */
+            /** @description Invalid rule, or one that covers too much of a security check */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5596,6 +6079,24 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5635,6 +6136,78 @@ export interface operations {
             };
             /** @description No such rule */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_ack_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AckRulePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AckRuleDto"];
+                };
+            };
+            /** @description Invalid change, or one that covers too much of a security check */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such rule */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6439,6 +7012,49 @@ export interface operations {
             };
         };
     };
+    list_expected_signals: {
+        parameters: {
+            query?: {
+                /** @description Only this host, by name. */
+                host?: string;
+                /** @description How many rows to return, 1 to 500. Default 100. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signals a known condition explained, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectedSignalDto"][];
+                };
+            };
+            /** @description Unknown host */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     search_experience_owner: {
         parameters: {
             query?: {
@@ -6978,6 +7594,142 @@ export interface operations {
             };
         };
     };
+    get_host_firewall_selftest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The firewall self-test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallSelftestDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_first_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstScanReviewDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_first_scan_known: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptKnownRequest"];
+            };
+        };
+        responses: {
+            /** @description How many were marked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptKnownResponse"];
+                };
+            };
+            /** @description The note is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_host_helper: {
         parameters: {
             query?: never;
@@ -7348,6 +8100,89 @@ export interface operations {
             };
         };
     };
+    set_package_skills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+                /** @description Package name */
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageSkillsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description The agent's answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSkillsDto"];
+                };
+            };
+            /** @description An unreadable package name or version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The password is missing or wrong, or the typed name is not the package's */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Packages are disabled, the agent is not connected, or the agent refused (for example its files changed since install) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_host_profile: {
         parameters: {
             query?: never;
@@ -7467,7 +8302,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeRequest"];
+            };
+        };
         responses: {
             /** @description Whether an agent was revoked */
             200: {
@@ -7476,6 +8315,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevokeDto"];
+                };
+            };
+            /** @description The confirmation is not the host name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Not logged in */
@@ -7584,6 +8432,15 @@ export interface operations {
             };
             /** @description No such host, or the agent does not report that skill */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The host cannot run this skill (the message says why), so it cannot be enabled */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7852,6 +8709,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description A security check needs the password when a period is given */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description No active incident */
             404: {
                 headers: {
@@ -7863,6 +8729,94 @@ export interface operations {
             };
             /** @description Not possible now */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_first_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstScanDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown decision, a missing or too long note, or a target a rule cannot match */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A security check needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such incident, or it is already over */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found on a first scan, or already decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11814,7 +12768,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved and applied */
+            /** @description Saved; when restarting is true the change is not applied yet */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -2,6 +2,10 @@
 #![cfg(unix)]
 
 #[cfg(test)]
+mod container_restart;
+#[cfg(test)]
+mod disk;
+#[cfg(test)]
 mod gate;
 #[cfg(test)]
 mod kernel;

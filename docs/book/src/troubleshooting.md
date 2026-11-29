@@ -12,11 +12,11 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 ## The setup link
 
-**I lost the setup link.** It is printed once at startup while no account exists. Restart the hub and print the latest complete link without a pager: `journalctl -u domovoi-hub --no-pager -o cat | grep '/setup?token=' | tail -n 1`. A link is valid for 24 hours, but restarting replaces its token.
+**I lost the setup link.** While no account exists the hub writes it, at every start, to `setup-link.txt` in its data directory (mode 0600; `/var/lib/domovoi/setup-link.txt` for the installer and the container image). Read it with `sudo cat /var/lib/domovoi/setup-link.txt`, or in a container copy it out with `docker cp domovoi:/var/lib/domovoi/setup-link.txt setup-link.txt`. The hub prints the link itself only on a terminal outside a container, and never to the log or the journal. A link is valid for 24 hours, but restarting replaces its token.
 
 **The link opens the wrong address.** It uses the hub's public URL, which is `http://127.0.0.1:7420` until you set one. For direct LAN access, set both `DOMOVOI_WEB__BIND` and `DOMOVOI_WEB__PUBLIC_URL` as shown in [Binary and systemd](install/binary.md#install-the-hub); merely replacing the hostname in the link causes a cross-origin error. Alternatively, open an SSH tunnel (`ssh -L 7420:127.0.0.1:7420 <host>`) and keep the link unchanged.
 
-**The setup page reports a cross-origin error.** Set `DOMOVOI_WEB__PUBLIC_URL` to the exact origin in the browser, including its scheme and port, then restart the hub and use the newly printed token.
+**The setup page reports a cross-origin error.** Set `DOMOVOI_WEB__PUBLIC_URL` to the exact origin in the browser, including its scheme and port (with Docker, add `-e DOMOVOI_WEB__PUBLIC_URL=http://localhost:8080` to the run command, using your own address), then restart the hub and use the newly printed token. The setup page prints the exact value for the address you opened.
 
 **I forgot the password.** Stop the hub and run `sudo -u domovoi domovoi hub set-password`, then start it again.
 
@@ -62,7 +62,7 @@ The helper's own checks failed, and it answers every request with `StartRefused`
 
 - `helper_state_permissions`: a mode, owner, group or type is wrong on the helper's directory, lock, key, state, platform record or `helper.toml`, or one of them is a symlink. Each path is listed with the found and the expected values. Nothing was changed. Fix it with `sudo domovoi helper repair`, which shows the plan and asks you to type `repair`. If a path is a symlink or the wrong type, remove or fix it yourself first: repair refuses those.
 - `uninitialized`: `domovoi helper init` has not run. Run it with `sudo`.
-- `helper_config_invalid`: `/etc/domovoi/helper.toml` has an unknown key, an unknown group or a duplicate group. Fix the file.
+- `helper_config_invalid`: `/etc/domovoi/helper.toml` has an unknown key, an unknown group, a duplicate group or a value out of range. Run `sudo domovoi check config /etc/domovoi/helper.toml`: it uses the helper's own parser and names each problem. Fix the file.
 - `agent_account_missing`: the `domovoi-agent` account does not exist, so the helper does not know whom to serve.
 
 ### A path has the wrong mode or owner
@@ -138,3 +138,12 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 ## Still stuck
 
 Search the [issues](https://github.com/RoastSlav/domovoi/issues), or open one with the version (`domovoi version`), what you did, and the relevant log lines. Remove secrets from logs before you paste them.
+
+## Commands on an installed host
+
+The files under `/etc/domovoi` belong to root, and the agent runs as `domovoi-agent`. A normal user gets "Permission denied". Use these exact commands:
+
+- Check the installation with `sudo domovoi agent selftest`. It runs the root checks as root and the agent's checks as `domovoi-agent`. Without root the self-test cannot run ST-03 to ST-11 and prints `tier: not decided`.
+- Run one check: `sudo -u domovoi-agent domovoi check run -c /etc/domovoi/agent.toml --only disk.free`. The check key is `disk.free`, not `disk.usage`.
+- Check the skills directory: `sudo domovoi check skills /etc/domovoi/skills`.
+- Agent status: `sudo -u domovoi-agent domovoi agent status -c /etc/domovoi/agent.toml`.

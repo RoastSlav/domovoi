@@ -98,6 +98,7 @@ The session hint binds the signature to the connection it was made on. Over TLS 
 | `check_result` | agent → hub | One fresh observation per target. |
 | `config_update` | hub → agent | New hub-managed settings, replacing the previous ones. |
 | `agent_status` | agent → hub | What changed on the host since `hello`: the helper's status and public key, the skill runner's status, whether the agent runs as root or in a container, and the hash of its unattended ceiling. The hub answers nothing and keeps the values for the session. |
+| `skills_update` | agent → hub | The skill list, the stored package skills and the catalogue hash changed (a package was installed, enabled, disabled or removed). Replaces what `hello` said, on the open session, so requests in flight keep their answers. The hub answers nothing. An agent that gets `unsupported` for it connects again at once. |
 | `get_logs` | hub → agent | Ask for the agent's own recent log lines: at most `lines` of them, from `min_level` up, after `offset` lines already received, before a deadline. |
 | `logs` | agent → hub | One chunk of those lines, oldest first. The hub asks again with a larger `offset` until it has the window. |
 | `get_catalog` | hub → agent | Ask for one page (`page`, `page_size` of at most 100) of the agent's capability catalogue. |
@@ -122,6 +123,8 @@ On a host with a helper, the hub can ask for a signed report of what the helper 
 3. **Verification.** The hub checks that `public_key` is the key the owner pinned, then verifies the signature over `"domovoi-safety-attest-v1
 "` followed by the report bytes, then parses those same bytes strictly (a report that does not re-render to the identical text is refused) and checks the nonce, the hashes and the generation. Only then is the report accepted. See [How a safety report is trusted](../security.md#helper-attestation).
 4. **Error reply.** When the helper cannot sign, the agent answers with an `error` whose `code` is the helper's own token: `uninitialized`, `key_missing`, `key_corrupt`, `helper_state_permissions` or `lock_unavailable`. A helper that is absent, unreachable or not serving the operation is `helper_unavailable`. These are unsigned hints. The hub records and shows them but gives them no weight: the host stays unverified (`attestation_missing`).
+
+`hello.agent_build` names the build the agent runs (its git commit); two builds of one release differ there, so the hub collects the host profile again after a binary is swapped. It is absent from older agents and from builds that do not know their commit.
 
 `hello.in_container` and `agent_status.in_container` (wire 1.2) say whether the agent runs in a container. A frame that omits them reads as `false`.
 
@@ -180,6 +183,8 @@ The agent advertises these capabilities when `[packages]` is set in its config. 
 | --- | --- | --- |
 | `agent.package.install` | `package`, `version`, `artifact_transfer`, `signature_transfer` | `package`, `version`, `key_id`, `archive_sha256`, `installed_at`, `skills`, `replaced_version`, `already_installed`, `signer_updated`, `enabled` (always `"false"`), `privilege_boundary` |
 | `agent.package.uninstall` | `package`, `version` | `package`, `version`, `removed`, `privilege_boundary` |
+| `agent.package.enable` | `package`, `version` | `package`, `version`, `enabled`, `changed`, `tree_sha256` |
+| `agent.package.disable` | `package`, `version` | `package`, `version`, `enabled`, `changed`, `tree_sha256` |
 | `agent.package.list` | none | `count`, `install_allowed`, `privilege_boundary`, `packages` (a JSON array) |
 
 `artifact_transfer` and `signature_transfer` refer to the archive and signature transfers sent before the call.
@@ -756,6 +761,55 @@ A successful run:
     "skill_runner_status": {
       "state": "absent"
     }
+  },
+  "v": 1
+}
+```
+
+### `skills_update`
+
+```json
+{
+  "id": "01900000-0000-7000-8000-000000000001",
+  "kind": "skills_update",
+  "payload": {
+    "catalog_hash": "abababababababababababababababababababababababababababababababab",
+    "package_skills": [
+      {
+        "enabled": false,
+        "package": "media-tools",
+        "reason": "not enabled",
+        "skill": "media_status",
+        "version": "1.2.0"
+      }
+    ],
+    "skills": [
+      {
+        "applies_to": [
+          "container.restart_loop"
+        ],
+        "description": "Restart one container.",
+        "entry_script_digest": "fc07a55ac3f7c7d7ae2b7117459aa0b7e27421c964467ecd6f59c5c24bd1ad0b",
+        "manifest_hash": "abababababababababababababababababababababababababababababababab",
+        "name": "restart_container",
+        "params": [
+          {
+            "description": "Container name.",
+            "kind": {
+              "max_len": 64,
+              "pattern": "^[a-z0-9_.-]+$",
+              "type": "string"
+            },
+            "name": "container",
+            "required": true
+          }
+        ],
+        "readme": "# Restart container\n\nRestarts one container managed by compose.",
+        "risk": "write",
+        "timeout": "1m",
+        "verify": null
+      }
+    ]
   },
   "v": 1
 }

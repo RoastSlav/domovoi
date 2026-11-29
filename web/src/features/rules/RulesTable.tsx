@@ -67,13 +67,33 @@ const COLUMNS: Column<AckRule>[] = [
         <Text muted size="xs" block>
           {rule.note}
         </Text>
+        {rule.covers_every_target && (
+          <span>
+            <Tag
+              tone="warning"
+              hint="The rule has no target pattern, so it applies to every target of its check."
+            >
+              Covers every target
+            </Tag>
+          </span>
+        )}
       </Stack>
     ),
   },
   {
     key: "host",
     label: "Host",
-    cell: (rule) => (rule.host ? <span>{rule.host}</span> : <Text muted>Any host</Text>),
+    cell: (rule) =>
+      rule.host ? (
+        <span>{rule.host}</span>
+      ) : (
+        <Tag
+          tone="warning"
+          hint="The rule is not limited to one host, so it applies on every host."
+        >
+          Covers every host
+        </Tag>
+      ),
   },
   {
     key: "created",

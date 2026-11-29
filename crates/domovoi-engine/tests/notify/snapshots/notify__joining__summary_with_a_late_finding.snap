@@ -1,0 +1,8 @@
+---
+source: crates/domovoi-engine/tests/notify/joining.rs
+expression: text
+---
+What qa-root found in its first minutes. Critical findings were sent when they happened.
+- [warning] it restarted 7 times in 10 minutes
+Found later, after its first minutes:
+- [warning] it restarted 7 times in 10 minutes

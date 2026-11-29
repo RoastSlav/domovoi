@@ -396,11 +396,11 @@ async fn disabled_skill_is_disabled_by_hub() {
 
 #[tokio::test]
 async fn mutating_contract_without_a_ceiling_is_not_allowed_on_host() {
-    let fixture = Fixture::new(vec![mutable("container.restart")]).await;
-    fixture.complete(&[("container.logs", 1), ("container.restart", 1)]);
+    let fixture = Fixture::new(vec![mutable("firewall.block_source")]).await;
+    fixture.complete(&[("container.logs", 1), ("firewall.block_source", 1)]);
 
     assert_eq!(
-        fixture.availability("container.restart").await,
+        fixture.availability("firewall.block_source").await,
         absent(NotAllowedOnHost::CeilingAbsent)
     );
     assert_eq!(
@@ -411,24 +411,35 @@ async fn mutating_contract_without_a_ceiling_is_not_allowed_on_host() {
 
 #[tokio::test]
 async fn ceiling_entry_must_match_the_exact_contract() {
-    let fixture = Fixture::new(vec![
-        mutable("container.restart"),
-        mutable("container.prune"),
-    ])
-    .await;
-    fixture.complete(&[("container.restart", 1), ("container.prune", 1)]);
+    let fixture = Fixture::new(vec![mutable("firewall.block_source")]).await;
+    fixture.complete(&[("firewall.block_source", 1)]);
     fixture.words(HostWords {
-        ceiling_summary: Some(ceiling(&[("container.restart", 3)])),
+        ceiling_summary: Some(ceiling(&[("firewall.block_source", 3)])),
         ..HostWords::default()
     });
-
     assert_eq!(
-        fixture.availability("container.restart").await,
+        fixture.availability("firewall.block_source").await,
         Availability::Available
     );
+    fixture.words(HostWords {
+        ceiling_summary: Some(ceiling(&[("unit.restart", 3)])),
+        ..HostWords::default()
+    });
     assert_eq!(
-        fixture.availability("container.prune").await,
+        fixture.availability("firewall.block_source").await,
         absent(NotAllowedOnHost::CeilingEntryMissing)
+    );
+}
+
+#[tokio::test]
+async fn a_mutating_contract_a_person_approves_needs_no_ceiling_entry() {
+    // Package contracts and the like run only on a person's approval: the ceiling limits
+    // unattended runs, so its absence must not make them unavailable.
+    let fixture = Fixture::new(vec![mutable("agent.package.install")]).await;
+    fixture.complete(&[("agent.package.install", 1)]);
+    assert_eq!(
+        fixture.availability("agent.package.install").await,
+        Availability::Available
     );
 }
 
@@ -512,6 +523,77 @@ async fn container_runtime_unavailable_is_reported() {
     assert_eq!(
         fixture.availability("container.logs").await,
         missing(UnavailableReason::ContainerRuntimeUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn reads_of_the_container_engine_are_unavailable_without_one_even_when_they_name_no_container()
+ {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.complete(&[
+        ("container.list", 1),
+        ("container.events", 1),
+        ("container.logs", 1),
+        ("container.inspect", 1),
+        ("host.overview", 1),
+    ]);
+    fixture.words(HostWords {
+        container_runtime: false,
+        ..HostWords::default()
+    });
+    for contract in [
+        "container.list",
+        "container.events",
+        "container.logs",
+        "container.inspect",
+    ] {
+        assert_eq!(
+            fixture.availability(contract).await,
+            missing(UnavailableReason::ContainerRuntimeUnavailable),
+            "{contract}"
+        );
+    }
+    assert_eq!(
+        fixture.availability("host.overview").await,
+        Availability::Available,
+        "a read that needs no engine is untouched"
+    );
+    fixture.words(HostWords {
+        container_runtime: true,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.availability("container.list").await,
+        Availability::Available
+    );
+}
+
+#[tokio::test]
+async fn smart_report_is_unavailable_when_smartctl_is_missing_and_no_helper_reads_smart() {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.complete(&[("disk.smart_report", 1)]);
+    let words = |missing_tools: &[&str], helper, ops: &[&str]| HostWords {
+        helper,
+        helper_ops: ops.iter().map(|op| (*op).to_owned()).collect(),
+        missing_tools: missing_tools.iter().map(|t| (*t).to_owned()).collect(),
+        ..HostWords::default()
+    };
+    fixture.words(words(&["smartctl"], HelperState::Absent, &[]));
+    assert_eq!(
+        fixture.availability("disk.smart_report").await,
+        missing(UnavailableReason::SmartctlMissing)
+    );
+    // The helper reads SMART in the agent's place.
+    fixture.words(words(&["smartctl"], HelperState::Ready, &["smart.read"]));
+    assert_eq!(
+        fixture.availability("disk.smart_report").await,
+        Availability::Available
+    );
+    // smartctl is there, or an older agent said nothing.
+    fixture.words(words(&[], HelperState::Absent, &[]));
+    assert_eq!(
+        fixture.availability("disk.smart_report").await,
+        Availability::Available
     );
 }
 
@@ -743,7 +825,7 @@ async fn hub_executed_contracts_are_not_in_agent_catalogue() {
             "{hub} is both a hub and an agent contract"
         );
     }
-    assert_eq!(agent_path.len(), 8, "the agent path is not eight contracts");
+    assert_eq!(agent_path.len(), 9, "the agent path is not nine contracts");
 }
 
 #[tokio::test]
@@ -827,14 +909,14 @@ async fn malformed_ceiling_is_not_permissive() {
         "{\"enabled\":true,\"entries\":[{\"contract\":\"container.restart\",\"targets\":{\"kind\":\"any\"},\"max_per_hour\":-1,\"args\":{}}]}",
     ];
     for summary in malformed {
-        let fixture = Fixture::new(vec![mutable("container.restart")]).await;
-        fixture.complete(&[("container.restart", 1)]);
+        let fixture = Fixture::new(vec![mutable("firewall.block_source")]).await;
+        fixture.complete(&[("firewall.block_source", 1)]);
         fixture.words(HostWords {
             ceiling_summary: Some(summary.to_owned()),
             ..HostWords::default()
         });
         assert_eq!(
-            fixture.availability("container.restart").await,
+            fixture.availability("firewall.block_source").await,
             absent(NotAllowedOnHost::CeilingAbsent),
             "{summary} was read as permission"
         );
@@ -1356,7 +1438,10 @@ async fn registry_requires_the_nft_ops_in_the_helper_status() {
         .link
         .set_host_words(fixture.host_id(), words(&["unit.restart"]));
     for id in ["firewall.block_source", "firewall.list_blocks"] {
-        assert_eq!(fixture.availability(id).await, Availability::NotInstalled);
+        assert_eq!(
+            fixture.availability(id).await,
+            missing(UnavailableReason::HelperNftGroupMissing)
+        );
     }
     // Part of the group is not enough: a block has three phases.
     fixture.link.set_host_words(
@@ -1365,7 +1450,7 @@ async fn registry_requires_the_nft_ops_in_the_helper_status() {
     );
     assert_eq!(
         fixture.availability("firewall.block_source").await,
-        Availability::NotInstalled
+        missing(UnavailableReason::HelperNftGroupMissing)
     );
     // The whole group makes both available.
     fixture.link.set_host_words(
@@ -1391,6 +1476,79 @@ async fn registry_requires_the_nft_ops_in_the_helper_status() {
 }
 
 #[tokio::test]
+async fn only_the_firewall_waits_for_the_firewall_selftest() {
+    use domovoi_core::containment::FirewallSelftestState as State;
+    let at: jiff::Timestamp = "2026-11-28T12:04:10Z".parse().expect("timestamp");
+    let fixture =
+        Fixture::new(domovoi_core::capability::containment::containment_contracts()).await;
+    let with = |state: Option<State>| HostWords {
+        helper: HelperState::Ready,
+        helper_ops: domovoi_core::containment::ops::NFT_OPS
+            .iter()
+            .map(|op| (*op).to_owned())
+            .collect(),
+        ceiling_summary: Some(ceiling(&[("firewall.block_source", 2)])),
+        container_runtime: true,
+        firewall_selftest: state,
+        ..HostWords::default()
+    };
+    let waiting = [
+        State::NotStarted,
+        State::Running {
+            since: at,
+            expected_minutes: 2,
+        },
+    ];
+    for state in waiting {
+        fixture
+            .link
+            .set_host_words(fixture.host_id(), with(Some(state)));
+        for id in ["firewall.block_source", "firewall.list_blocks"] {
+            assert_eq!(
+                fixture.availability(id).await,
+                missing(UnavailableReason::FirewallSelftestPending),
+                "{id}"
+            );
+        }
+    }
+    fixture.link.set_host_words(
+        fixture.host_id(),
+        with(Some(State::Failed {
+            at,
+            reason: "x".to_owned(),
+        })),
+    );
+    assert_eq!(
+        fixture.availability("firewall.block_source").await,
+        missing(UnavailableReason::FirewallSelftestFailed)
+    );
+    for open in [Some(State::Passed { at }), None] {
+        fixture.link.set_host_words(fixture.host_id(), with(open));
+        assert_eq!(
+            fixture.availability("firewall.block_source").await,
+            Availability::Available
+        );
+    }
+    // The helper's other operations never wait for it.
+    let units = Fixture::new(domovoi_core::capability::unit_contracts()).await;
+    units.link.set_host_words(
+        units.host_id(),
+        HostWords {
+            helper: HelperState::Ready,
+            helper_ops: vec!["unit.restart".to_owned(), "unit.identity".to_owned()],
+            ceiling_summary: Some(ceiling(&[("unit.restart", 2)])),
+            container_runtime: true,
+            firewall_selftest: Some(State::NotStarted),
+            ..HostWords::default()
+        },
+    );
+    assert_eq!(
+        units.availability("unit.restart").await,
+        Availability::Available
+    );
+}
+
+#[tokio::test]
 async fn registry_reads_helper_ops() {
     let fixture = Fixture::new(domovoi_core::capability::unit_contracts()).await;
     // A ready helper that does not list the operation: not installed here.
@@ -1400,12 +1558,16 @@ async fn registry_reads_helper_ops() {
     );
     assert_eq!(
         fixture.availability("unit.restart").await,
-        Availability::NotInstalled
+        missing(UnavailableReason::HelperSystemdGroupMissing)
     );
     assert_eq!(
         fixture.availability("unit.identity").await,
-        Availability::NotInstalled
+        missing(UnavailableReason::HelperSystemdGroupMissing)
     );
+    // The reason names the file and the setting, not the agent.
+    let said = UnavailableReason::HelperSystemdGroupMissing.describe();
+    assert!(said.contains("/etc/domovoi/helper.toml") && said.contains("groups"));
+    assert!(!said.contains("agent does not implement"));
     // Once the helper lists them, they are available.
     fixture.link.set_host_words(
         fixture.host_id(),
@@ -1434,33 +1596,47 @@ async fn registry_reads_helper_ops() {
         fixture.availability("unit.restart").await,
         missing(UnavailableReason::HelperError)
     );
-    // The ceiling still matters: no entry for the restart, no availability.
+    // No ceiling entry only means unattended restarts are off: a person can still approve it.
     let mut no_entry = helper_words(HelperState::Ready, &["unit.restart"]);
     no_entry.ceiling_summary = Some(ceiling(&[("unit.other", 1)]));
     fixture.link.set_host_words(fixture.host_id(), no_entry);
     assert_eq!(
         fixture.availability("unit.restart").await,
-        absent(NotAllowedOnHost::CeilingEntryMissing)
+        Availability::Available
     );
 }
 
 #[tokio::test]
-async fn container_restart_is_unavailable_for_both_labels() {
+async fn container_restart_is_offered_only_when_the_helper_offers_it() {
     let fixture = Fixture::new(domovoi_core::capability::unit_contracts()).await;
-    // Whatever the helper reports and whatever the ceiling says, there is no Docker write path.
-    let mut words = helper_words(HelperState::Ready, &["container.restart", "docker.write"]);
-    words.ceiling_summary = Some(ceiling(&[("container.restart", 5)]));
+    // A ready helper with Docker's write group in its offer: available, with or without a
+    // ceiling entry (a person approves it; the ceiling is for unattended runs only).
+    let mut words = helper_words(HelperState::Ready, &["container.restart"]);
+    words.ceiling_summary = None;
     fixture.link.set_host_words(fixture.host_id(), words);
     assert_eq!(
         fixture.availability("container.restart").await,
-        missing(UnavailableReason::DockerWriteUnsupported)
+        Availability::Available
     );
+    // A ready helper that offers no Docker write (the installer leaves it out where Docker is
+    // absent): unavailable, and the reason says so in plain words.
+    fixture.link.set_host_words(
+        fixture.host_id(),
+        helper_words(HelperState::Ready, &["unit.restart", "docker.read"]),
+    );
+    assert_eq!(
+        fixture.availability("container.restart").await,
+        missing(UnavailableReason::HelperDockerGroupMissing)
+    );
+    let said = UnavailableReason::HelperDockerGroupMissing.describe();
+    assert!(said.contains("Docker may not be installed") && said.contains("docker.write"));
+    // No helper at all is said as it is for every helper operation.
     fixture
         .link
         .set_host_words(fixture.host_id(), helper_words(HelperState::Absent, &[]));
     assert_eq!(
         fixture.availability("container.restart").await,
-        missing(UnavailableReason::DockerWriteUnsupported)
+        missing(UnavailableReason::HelperMissing)
     );
 }
 
@@ -1552,4 +1728,101 @@ async fn write_skill_is_available_without_a_ceiling() {
         fixture.skill_state("restart_unit").await,
         Availability::Available
     );
+}
+
+#[tokio::test]
+async fn write_skill_on_an_agent_that_is_not_root_is_unavailable_with_the_reason() {
+    // The three-identities layout: the runner is ready but its account is not root, so a
+    // write skill would fail at run time. It must not read as Available.
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.link.set_skills(
+        fixture.host_id(),
+        vec![
+            summary("restart_unit", Risk::Write),
+            summary("disk_report", Risk::Read),
+        ],
+    );
+    fixture.complete(&[("skill.restart_unit", 1), ("skill.disk_report", 1)]);
+    fixture.words(HostWords {
+        runs_as_root: false,
+        runner: domovoi_core::ports::RunnerState::Ready,
+        ..HostWords::default()
+    });
+
+    assert_eq!(
+        fixture.skill_state("restart_unit").await,
+        missing(UnavailableReason::WriteSkillNeedsRoot)
+    );
+    assert_eq!(
+        fixture.skill_state("disk_report").await,
+        Availability::Available
+    );
+    // The reason says why nothing here may run it, what restarts a unit instead, and which
+    // writes have no helper operation at all.
+    let reason = UnavailableReason::WriteSkillNeedsRoot.describe();
+    for part in ["never skill scripts", "unit.restart", "no helper operation"] {
+        assert!(reason.contains(part), "{part}: {reason}");
+    }
+}
+
+#[tokio::test]
+async fn a_read_skill_the_runner_cannot_serve_is_unavailable_with_the_need() {
+    let fixture = Fixture::new(Vec::new()).await;
+    let mut hidden = summary("disk_usage", Risk::Read);
+    hidden.hidden_needs = vec![domovoi_core::HostNeed::Files];
+    let mut deaf = summary("log_summary", Risk::Read);
+    deaf.agent_journal_unreadable = true;
+    fixture
+        .link
+        .set_skills(fixture.host_id(), vec![hidden.clone(), deaf]);
+    fixture.complete(&[("skill.disk_usage", 1), ("skill.log_summary", 1)]);
+    fixture.words(HostWords {
+        runs_as_root: false,
+        runner: domovoi_core::ports::RunnerState::Ready,
+        ..HostWords::default()
+    });
+
+    assert_eq!(
+        fixture.skill_state("disk_usage").await,
+        missing(UnavailableReason::SkillNeedsFiles)
+    );
+    assert_eq!(
+        fixture.skill_state("log_summary").await,
+        missing(UnavailableReason::AgentJournalUnreadable)
+    );
+    assert_eq!(
+        fixture
+            .registry
+            .skill_cannot_run(fixture.host_id(), &hidden),
+        Some(UnavailableReason::SkillNeedsFiles)
+    );
+
+    // A root agent runs the script itself, so nothing is hidden from it.
+    fixture.words(HostWords {
+        runs_as_root: true,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.skill_state("disk_usage").await,
+        Availability::Available
+    );
+}
+
+#[tokio::test]
+async fn a_host_with_no_skill_runner_says_why_skills_cannot_run_and_one_with_a_runner_does_not() {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.words(HostWords {
+        runs_as_root: false,
+        runner: domovoi_core::ports::RunnerState::Absent,
+        ..HostWords::default()
+    });
+    let reason = fixture.registry.skills_cannot_run(fixture.host_id());
+    assert_eq!(reason, Some(UnavailableReason::SkillRunnerMissing));
+
+    fixture.words(HostWords {
+        runs_as_root: false,
+        runner: domovoi_core::ports::RunnerState::Ready,
+        ..HostWords::default()
+    });
+    assert_eq!(fixture.registry.skills_cannot_run(fixture.host_id()), None);
 }

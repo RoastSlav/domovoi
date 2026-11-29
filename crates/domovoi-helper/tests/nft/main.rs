@@ -18,6 +18,8 @@ mod named;
 #[cfg(test)]
 mod probe;
 #[cfg(test)]
+mod progress;
+#[cfg(test)]
 mod selftest;
 #[cfg(test)]
 mod table;

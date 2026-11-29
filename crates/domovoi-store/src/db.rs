@@ -12,7 +12,7 @@ use sqlx::sqlite::{
 };
 use sqlx::{ConnectOptions, Connection};
 
-use crate::backup::{pre_migrate_name, prune_pre_migrate, vacuum_into};
+use crate::backup::{pre_migrate_name, prune_pre_migrate, restrict_backup, vacuum_into};
 use crate::codec::ms;
 use crate::compat;
 use crate::error::StoreOpenError;
@@ -118,6 +118,23 @@ fn restrict_to_owner(path: &Path) -> Result<(), StoreOpenError> {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
                 .map_err(|e| io(path, e))?;
         }
+        // A data directory that anyone can enter (a volume made by an older image, mode 0755)
+        // loses the "other" bits; the group bits stay, so a 0750 directory is left as it is.
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            // Best effort: a directory this account does not own cannot be changed, and that
+            // is not a reason to refuse to open the database.
+            if let Ok(meta) = dir.metadata() {
+                let mode = meta.permissions().mode();
+                if mode & 0o007 != 0
+                    && let Err(err) = std::fs::set_permissions(
+                        dir,
+                        std::fs::Permissions::from_mode(mode & !0o007),
+                    )
+                {
+                    tracing::warn!(%err, dir = %dir.display(), "the data directory is open to others and could not be tightened");
+                }
+            }
+        }
     }
     #[cfg(not(unix))]
     let _ = path;
@@ -209,6 +226,7 @@ impl Store {
             vacuum_into(&mut conn, &target)
                 .await
                 .map_err(|e| io(&target, e))?;
+            restrict_backup(&target)?;
             conn.close().await.map_err(database)?;
             tracing::info!(backup = %target.display(), "backed up the database before migrating");
             // The copy just taken is the newest, so it survives while older ones go.

@@ -124,6 +124,7 @@ pub fn hello_with_features(
 /// A hello saying the agent runs release `version`, for the minimum-release rule.
 pub fn hello_running(agent: AgentId, protocol: ProtocolVersion, version: &str) -> Message {
     Message::Hello(Hello {
+        agent_build: None,
         agent_id: agent,
         protocol,
         agent_version: version.to_owned(),
@@ -134,6 +135,7 @@ pub fn hello_running(agent: AgentId, protocol: ProtocolVersion, version: &str) -
         catalog_hash: None,
         ceiling_hash: None,
         ceiling_summary: None,
+        firewall_selftest: None,
         skill_runner_status: domovoi_proto::messages::SkillRunnerStatus::Absent,
         helper_status: domovoi_proto::messages::HelperStatus::Absent,
         runs_as_root: false,
@@ -142,6 +144,8 @@ pub fn hello_running(agent: AgentId, protocol: ProtocolVersion, version: &str) -
         skills: Vec::new(),
         checks: Vec::new(),
         docker: None,
+        package_skills: Vec::new(),
+        missing_tools: Vec::new(),
     })
 }
 

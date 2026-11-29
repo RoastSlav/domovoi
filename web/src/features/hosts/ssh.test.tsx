@@ -39,6 +39,8 @@ function loginRule(
     predicates,
     note: "Expected SSH login",
     expires_at: expires,
+    covers_every_host: false,
+    covers_every_target: false,
     ...overrides,
   };
 }
@@ -72,6 +74,8 @@ function serve(rules: AckRule[] = [], incidents = [login("alice", "192.168.1.20"
         body.expires_in_minutes == null
           ? null
           : new Date(NOW.getTime() + body.expires_in_minutes * 60_000).toISOString(),
+      covers_every_host: !body.host,
+      covers_every_target: !body.target_pattern,
     };
     rules.push(created);
     return created;

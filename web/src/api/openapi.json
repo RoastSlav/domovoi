@@ -71,7 +71,7 @@
             }
           },
           "400": {
-            "description": "Invalid rule",
+            "description": "Invalid rule, or one that covers too much of a security check",
             "content": {
               "application/json": {
                 "schema": {
@@ -82,6 +82,26 @@
           },
           "401": {
             "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A security check needs the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -127,6 +147,96 @@
           },
           "404": {
             "description": "No such rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Edits a rule: its host, target pattern, note, conditions or expiry. The check cannot change;\ndelete the rule and make a new one for that. The same checks as on create apply.",
+        "operationId": "update_ack_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckRulePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AckRuleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid change, or one that covers too much of a security check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A security check needs the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -1155,6 +1265,72 @@
         }
       }
     },
+    "/api/v1/expected-signals": {
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Events that known conditions explained, newest first. They are history: no incident,\nnotification or triage was made for them.",
+        "operationId": "list_expected_signals",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Only this host, by name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many rows to return, 1 to 500. Default 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signals a known condition explained, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExpectedSignalDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/experience/search": {
       "get": {
         "tags": [
@@ -1856,6 +2032,182 @@
         }
       }
     },
+    "/api/v1/hosts/{name}/firewall-selftest": {
+      "get": {
+        "tags": [
+          "hosts"
+        ],
+        "summary": "What the firewall self-test is doing on host `name`, as its agent last said.",
+        "operationId": "get_host_firewall_selftest",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The firewall self-test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirewallSelftestDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hosts/{name}/first-scan": {
+      "get": {
+        "tags": [
+          "hosts"
+        ],
+        "summary": "What the host's first scan found: findings by kind and the known conditions accepted.",
+        "operationId": "get_first_scan",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstScanReviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hosts/{name}/first-scan/accept-known": {
+      "post": {
+        "tags": [
+          "hosts"
+        ],
+        "summary": "Marks every unreviewed listener and container of a host as expected. Only the known group\ncan be decided together; real findings and history need a decision each.",
+        "operationId": "accept_first_scan_known",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptKnownRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptKnownResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The note is too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hosts/{name}/helper": {
       "get": {
         "tags": [
@@ -2334,6 +2686,117 @@
         }
       }
     },
+    "/api/v1/hosts/{name}/packages/{package}/skills": {
+      "put": {
+        "tags": [
+          "packages"
+        ],
+        "summary": "Lets the skills of a package stored on host `name` run, or stops them. Asks for the\npassword again and for the package name typed out. The agent checks the files again\nbefore it agrees, and the decision is audited as `package.enabled` or `package.disabled`\nwith the plan hash. Installing never enables anything.",
+        "operationId": "set_package_skills",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "package",
+            "in": "path",
+            "description": "Package name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageSkillsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The agent's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageSkillsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unreadable package name or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The password is missing or wrong, or the typed name is not the package's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Packages are disabled, the agent is not connected, or the agent refused (for example its files changed since install)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hosts/{name}/profile": {
       "get": {
         "tags": [
@@ -2484,6 +2947,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Whether an agent was revoked",
@@ -2491,6 +2964,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RevokeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirmation is not the host name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -2636,6 +3119,16 @@
           },
           "404": {
             "description": "No such host, or the agent does not report that skill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The host cannot run this skill (the message says why), so it cannot be enabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -3006,6 +3499,16 @@
               }
             }
           },
+          "403": {
+            "description": "A security check needs the password when a period is given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No active incident",
             "content": {
@@ -3018,6 +3521,111 @@
           },
           "409": {
             "description": "Not possible now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/first-scan-decision": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Decides whether a first-scan finding is a problem or expected.",
+        "operationId": "decide_first_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstScanDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "400": {
+            "description": "Unknown decision, a missing or too long note, or a target a rule cannot match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A security check needs the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such incident, or it is already over",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not found on a first scan, or already decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
             "content": {
               "application/json": {
                 "schema": {
@@ -3975,6 +4583,7 @@
           "knowledge"
         ],
         "summary": "Confirms a management path against the helper's verified coverage. Needs the password.",
+        "description": "A refusal after the password is audited as `knowledge.management_path.confirm_refused`.",
         "operationId": "confirm_management_path",
         "parameters": [
           {
@@ -8176,7 +8785,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved and applied",
+            "description": "Saved; when restarting is true the change is not applied yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -8797,6 +9406,34 @@
   },
   "components": {
     "schemas": {
+      "AcceptKnownRequest": {
+        "type": "object",
+        "description": "What to write on the known conditions that are marked expected together.",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new note, 1 to 500 characters; absent uses `Expected: reviewed on first scan`."
+          }
+        }
+      },
+      "AcceptKnownResponse": {
+        "type": "object",
+        "description": "What the bulk review of the known conditions changed.",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many known conditions were marked as reviewed and expected.",
+            "minimum": 0
+          }
+        }
+      },
       "AckDto": {
         "type": "object",
         "description": "One acknowledged publication finding.",
@@ -8854,12 +9491,22 @@
           "id",
           "check",
           "predicates",
-          "note"
+          "note",
+          "covers_every_host",
+          "covers_every_target"
         ],
         "properties": {
           "check": {
             "type": "string",
             "description": "The check the rule matches, for example `security.ssh_login`."
+          },
+          "covers_every_host": {
+            "type": "boolean",
+            "description": "True when the rule is not limited to one host, so it applies on every host."
+          },
+          "covers_every_target": {
+            "type": "boolean",
+            "description": "True when the rule has no target pattern, or only `*`, so it applies to every target\nof its check."
           },
           "created_at": {
             "type": [
@@ -8953,12 +9600,79 @@
             "type": "string",
             "description": "Why the condition is acceptable, 1 to 500 characters."
           },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin's password, typed again. Needed when the check is a security check or\n`kernel.errors`."
+          },
           "predicates": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PredicateDto"
             },
             "description": "Conditions, all of which must hold; at most 10."
+          },
+          "target_pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target pattern with `*` allowed at the ends; null matches any target."
+          }
+        }
+      },
+      "AckRulePatch": {
+        "type": "object",
+        "description": "The fields of a known condition that can change. Anything left out stays as it is.",
+        "properties": {
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exact time the rule stops applying, as RFC 3339; null means it never expires."
+          },
+          "expires_in_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes from now until the rule stops applying. Ignored when `expires_at` is given.",
+            "minimum": 0
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Host by name; null makes the rule apply to every host."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the condition is acceptable, 1 to 500 characters."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin's password, typed again. Needed to change what a rule for a security check\nor `kernel.errors` covers (its host, target pattern, conditions or expiry)."
+          },
+          "predicates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PredicateDto"
+            },
+            "description": "Replaces the conditions on the evidence; at most 10."
           },
           "target_pattern": {
             "type": [
@@ -9355,6 +10069,24 @@
               "$ref": "#/components/schemas/SuspendedRuleDto"
             },
             "description": "Rules whose breaker is open."
+          }
+        }
+      },
+      "BlindDto": {
+        "type": "object",
+        "description": "Why a check is blind and how to make it see again.",
+        "required": [
+          "why",
+          "fix"
+        ],
+        "properties": {
+          "fix": {
+            "type": "string",
+            "description": "What to do on the host."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why the check cannot read, in the check's own words."
           }
         }
       },
@@ -9903,7 +10635,8 @@
           "contract",
           "targets",
           "max_per_hour",
-          "args"
+          "args",
+          "helper"
         ],
         "properties": {
           "args": {
@@ -9920,6 +10653,10 @@
           "contract": {
             "type": "string",
             "description": "The exact contract id."
+          },
+          "helper": {
+            "$ref": "#/components/schemas/HelperOfferDto",
+            "description": "Whether the helper on this host would serve it. The ceiling is only one of the three\ndecisions (the agent's limit, the helper's offer, a policy rule); a row can be allowed\nhere and still end in a helper refusal."
           },
           "max_active": {
             "type": [
@@ -10217,6 +10954,25 @@
           }
         ],
         "description": "A condition on a rule."
+      },
+      "ConfirmRefusalDto": {
+        "type": "object",
+        "description": "A refused confirmation of a management path.",
+        "required": [
+          "at",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was refused."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, and what to change."
+          }
+        }
       },
       "ContainmentStatusDto": {
         "type": "object",
@@ -10650,6 +11406,13 @@
             "format": "int32",
             "description": "Minutes to keep the check quiet, 1 to 525600; 0 means always; null dismisses\nwithout creating a rule, so the check alerts again.",
             "minimum": 0
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin's password, typed again. Needed when `ignore_for_minutes` is given and the\ncheck is a security check or `kernel.errors`, as when creating such a rule."
           },
           "reason": {
             "type": "string",
@@ -11154,6 +11917,58 @@
           }
         }
       },
+      "ExpectedSignalDto": {
+        "type": "object",
+        "description": "One event a known condition explained.",
+        "required": [
+          "id",
+          "host",
+          "check",
+          "summary",
+          "observed_at",
+          "rule_id"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "The check that reported it."
+          },
+          "host": {
+            "type": "string",
+            "description": "The host's name."
+          },
+          "id": {
+            "type": "string",
+            "description": "The signal's id."
+          },
+          "observed_at": {
+            "type": "string",
+            "description": "When the check observed it, RFC 3339."
+          },
+          "rule_id": {
+            "type": "string",
+            "description": "The known condition that explained it."
+          },
+          "rule_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason that condition gives, when it still exists."
+          },
+          "summary": {
+            "type": "string",
+            "description": "What the check said."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it was about, such as `tcp:0.0.0.0:22`."
+          }
+        }
+      },
       "ExperienceItemDto": {
         "type": "object",
         "description": "One search hit.",
@@ -11313,6 +12128,245 @@
           }
         }
       },
+      "FirewallSelftestDto": {
+        "type": "object",
+        "description": "What the firewall self-test is doing on a host.",
+        "required": [
+          "state",
+          "expected_minutes"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a finished test ran, as RFC 3339."
+          },
+          "clock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`HH:MM` in UTC of `since` or `at`, for the sentence the helper itself says."
+          },
+          "expected_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many minutes the test usually takes.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a failed test failed."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a running test started, as RFC 3339."
+          },
+          "state": {
+            "type": "string",
+            "description": "`unknown` (offline, or an agent too old to say), `not_started`, `running`, `passed` or\n`failed`."
+          }
+        }
+      },
+      "FirstScanDecisionRequest": {
+        "type": "object",
+        "description": "A person's decision about one first-scan finding.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`problem` keeps the incident; `expected` makes it a known condition and closes it."
+          },
+          "expires_in_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For `expected`: minutes until the known condition ends; absent means it never does.",
+            "minimum": 0
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is expected, 1 to 500 characters. Required for `expected`."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin's password, typed again. Needed for `expected` on a security check or\n`kernel.errors`, as creating such a known condition always is."
+          }
+        }
+      },
+      "FirstScanFindingDto": {
+        "type": "object",
+        "description": "One finding of the first scan.",
+        "required": [
+          "incident",
+          "class",
+          "waiting"
+        ],
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "`real`, `history` or `known`; findings listed here are `real` or `history`."
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was decided."
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`problem` or `expected` once decided."
+          },
+          "incident": {
+            "$ref": "#/components/schemas/IncidentSummary",
+            "description": "The incident, with its title, severity and status."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason given with an `expected` decision."
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "True while nobody has decided about it."
+          }
+        }
+      },
+      "FirstScanGroupDto": {
+        "type": "object",
+        "description": "Findings of one kind, worst first.",
+        "required": [
+          "class",
+          "findings"
+        ],
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "`real` (needs a decision each) or `history` (events that already happened)."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanFindingDto"
+            },
+            "description": "The findings."
+          }
+        }
+      },
+      "FirstScanKnownDto": {
+        "type": "object",
+        "description": "A known condition the hub made for the host from what it found when it started.",
+        "required": [
+          "rule_id",
+          "check",
+          "note",
+          "reviewed",
+          "rebaselined"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "The check, `security.new_port` for a listener or `container.new` for a container."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the rule was made."
+          },
+          "note": {
+            "type": "string",
+            "description": "The rule's note; it still reads \"Found on first run (not reviewed)\" until reviewed."
+          },
+          "rebaselined": {
+            "type": "boolean",
+            "description": "True when the agent lost its state and started over, so the rule was made again."
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "True once somebody edited the note or marked it expected."
+          },
+          "rule_id": {
+            "type": "string",
+            "description": "The rule's id, for the Known conditions page."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The listener or container."
+          }
+        }
+      },
+      "FirstScanReviewDto": {
+        "type": "object",
+        "description": "What a host's first scan found.",
+        "required": [
+          "host",
+          "waiting",
+          "groups",
+          "known",
+          "known_unreviewed"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanGroupDto"
+            },
+            "description": "Real findings first, then history; a group with no findings is left out."
+          },
+          "host": {
+            "type": "string",
+            "description": "The host's name."
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstScanKnownDto"
+            },
+            "description": "The listeners and containers accepted as known conditions; they stay listed."
+          },
+          "known_unreviewed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of `known` nobody has reviewed.",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Findings nobody has decided about yet.",
+            "minimum": 0
+          }
+        }
+      },
       "FollowUpsDto": {
         "type": "object",
         "description": "The follow-up conversation the model still remembers for an incident, oldest first.",
@@ -11467,6 +12521,66 @@
           }
         }
       },
+      "HelperOfferDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The capability does not run through the helper.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not_applicable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The helper offers it.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "offered"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The helper does not offer it, and why, with the file that decides it.",
+            "required": [
+              "reason",
+              "text",
+              "state"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "The availability reason code, for example `helper_systemd_group_missing`."
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not_offered"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "description": "The reason in words: what to change in `/etc/domovoi/helper.toml`."
+              }
+            }
+          }
+        ],
+        "description": "What the host's helper says about a capability that runs through it."
+      },
       "HelperStateDto": {
         "type": "object",
         "description": "What the agent said about the helper. Unverified text.",
@@ -11583,7 +12697,8 @@
         "description": "A host's checks.",
         "required": [
           "connected",
-          "checks"
+          "checks",
+          "refused"
         ],
         "properties": {
           "checks": {
@@ -11596,6 +12711,13 @@
           "connected": {
             "type": "boolean",
             "description": "Whether the agent is connected."
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the agent refused of the saved overrides, each with the reason; empty when it\ntook them all."
           }
         }
       },
@@ -11636,7 +12758,8 @@
         "description": "A host with its latest digest facts.",
         "required": [
           "host",
-          "facts"
+          "facts",
+          "retired_facts"
         ],
         "properties": {
           "facts": {
@@ -11644,11 +12767,18 @@
             "items": {
               "$ref": "#/components/schemas/FactDto"
             },
-            "description": "The latest value of each fact seen in the last 24 hours, sorted by key."
+            "description": "The latest value of each fact seen in the last 24 hours, sorted by key. A fact whose\nagent said its check no longer reports it is not here but in `retired_facts`."
           },
           "host": {
             "$ref": "#/components/schemas/HostDto",
             "description": "The host and its agent."
+          },
+          "retired_facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetiredFactDto"
+            },
+            "description": "Facts a check stopped reporting: the last value seen and when the agent said so. They\nstay searchable in the history; a new sample of the key makes it current again."
           }
         }
       },
@@ -11747,7 +12877,8 @@
           "outdated",
           "protocol_state",
           "hub_protocol",
-          "open_incidents"
+          "open_incidents",
+          "first_scan_waiting"
         ],
         "properties": {
           "agent_enrolled": {
@@ -11764,6 +12895,12 @@
               "null"
             ],
             "description": "Since when it is connected."
+          },
+          "first_scan_waiting": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Findings of the host's first scan nobody has decided about yet; the host's review\npage (`GET /api/v1/hosts/{name}/first-scan`) lists them.",
+            "minimum": 0
           },
           "hub_protocol": {
             "type": "string",
@@ -11804,6 +12941,13 @@
           "outdated": {
             "type": "boolean",
             "description": "Whether the connected agent is older than the hub."
+          },
+          "profile_collected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the host's profile was collected; absent while the hub has none, and then\n`GET /api/v1/hosts/{name}/profile` answers 404."
           },
           "protocol_state": {
             "type": "string",
@@ -11887,6 +13031,27 @@
               "type": "string"
             },
             "description": "The names of its skills."
+          },
+          "skills_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the package's skills can run: `true` only after a person enabled them and the\nagent's re-check of the files passed. Absent when the agent never said (it is too old,\nor has not connected since)."
+          },
+          "skills_live": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` when `skills_enabled` is what the agent said when it was last connected, not\nwhat it says now. Absent with `skills_enabled`."
+          },
+          "skills_off_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the skills are off, in the agent's words."
           },
           "status": {
             "type": "string",
@@ -12080,6 +13245,17 @@
             "description": "The journal position this snapshot was read at; apply only events with a greater `seq`.",
             "minimum": 0
           },
+          "blind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlindDto",
+                "description": "Set when the incident says a check cannot read what it watches: why, and the fix."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "card": {
             "$ref": "#/components/schemas/CardDto",
             "description": "The chat card."
@@ -12091,6 +13267,13 @@
           "incident": {
             "$ref": "#/components/schemas/IncidentSummary",
             "description": "The incident."
+          },
+          "known_condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the known condition made when this incident was dismissed with a period, so\nthe page can link to it; null when it was not dismissed or no rule was made."
           },
           "operations": {
             "type": "array",
@@ -12129,6 +13312,17 @@
               {
                 "$ref": "#/components/schemas/TriageStateDto",
                 "description": "How the latest triage went, if it ran."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uncovered": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UncoveredDto",
+                "description": "Set when security events came after the latest report: its verdict does not cover\nthem. They are on the timeline."
               },
               {
                 "type": "null"
@@ -12222,12 +13416,31 @@
           "severity",
           "opened_at",
           "last_firing_at",
-          "occurrences"
+          "occurrences",
+          "first_scan",
+          "confirm_runs_seen",
+          "confirm_runs_needed"
         ],
         "properties": {
           "check": {
             "type": "string",
             "description": "What was checked, for example `disk.usage`."
+          },
+          "confirm_runs_needed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a\n`pending` incident is still waiting for them.",
+            "minimum": 0
+          },
+          "confirm_runs_seen": {
+            "type": "integer",
+            "format": "int32",
+            "description": "While `pending`: how many failing runs in a row it has seen. Zero otherwise.",
+            "minimum": 0
+          },
+          "first_scan": {
+            "type": "boolean",
+            "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem."
           },
           "host_id": {
             "type": "string",
@@ -12537,6 +13750,13 @@
           "token": {
             "type": "string",
             "description": "The one-time enrollment token."
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the hub address in the command is probably not reachable from other hosts."
           }
         }
       },
@@ -12969,6 +14189,17 @@
           "fact": {
             "$ref": "#/components/schemas/KnowledgeFactDto",
             "description": "The path fact."
+          },
+          "last_refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmRefusalDto",
+                "description": "Why the last confirmation was refused, while the path is still not confirmed."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "type": "string",
@@ -13436,6 +14667,17 @@
               }
             ]
           },
+          "question": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendingQuestionDto",
+                "description": "The question the operation waits on, only while it waits for a person's answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "resolution": {
             "oneOf": [
               {
@@ -13751,6 +14993,69 @@
           }
         }
       },
+      "PackageSkillsDto": {
+        "type": "object",
+        "description": "What the agent did with a request to enable or disable a package's skills.",
+        "required": [
+          "name",
+          "version",
+          "enabled",
+          "changed",
+          "plan_hash"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "Whether anything changed (false when it already was so)."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the skills can run now."
+          },
+          "name": {
+            "type": "string",
+            "description": "The package."
+          },
+          "plan_hash": {
+            "type": "string",
+            "description": "The plan hash the request was bound to and audited with."
+          },
+          "version": {
+            "type": "string",
+            "description": "Its version."
+          }
+        }
+      },
+      "PackageSkillsRequestDto": {
+        "type": "object",
+        "description": "Turn the skills of a package stored on one host on or off.",
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "confirm_text": {
+            "type": "string",
+            "description": "The package name, typed."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "`true` to let the skills run, `false` to stop them."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's password, asked for again."
+          },
+          "version": {
+            "type": "string",
+            "description": "The stored version the owner looked at."
+          }
+        },
+        "additionalProperties": false
+      },
       "PackagesStatusDto": {
         "type": "object",
         "description": "What the hub holds, how it is limited and which keys it trusts.",
@@ -13973,6 +15278,29 @@
           "reason": {
             "type": "string",
             "description": "Why, 1 to 280 characters."
+          }
+        }
+      },
+      "PendingQuestionDto": {
+        "type": "object",
+        "description": "A question that triage asked the owner and still waits on.",
+        "required": [
+          "step",
+          "text",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "description": "When it stops waiting. After that the operation carries on without an answer."
+          },
+          "step": {
+            "type": "string",
+            "description": "The question step; answer it with `POST /api/v1/operations/{id}/steps/{step}/answer`."
+          },
+          "text": {
+            "type": "string",
+            "description": "The question as asked, redacted."
           }
         }
       },
@@ -14535,14 +15863,7 @@
           },
           "markdown": {
             "type": "string",
-            "description": "The note text: the summary, then every tool output."
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The generated note carrying this profile, so the UI can link to it."
+            "description": "The profile text: the summary, then every tool output."
           },
           "sections": {
             "type": "array",
@@ -14681,6 +16002,16 @@
           "ready": {
             "type": "boolean",
             "description": "True when no check failed."
+          },
+          "reasons": {
+            "type": "object",
+            "description": "For each failing check, one sentence that says what is wrong; left out when ready.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -14922,7 +16253,8 @@
           "next_step",
           "manual_steps",
           "proposals",
-          "details"
+          "details",
+          "field_problems"
         ],
         "properties": {
           "cause": {
@@ -14939,6 +16271,13 @@
               "$ref": "#/components/schemas/EvidenceDto"
             },
             "description": "Supporting evidence."
+          },
+          "field_problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields that repeat an earlier one or break their job (a command in the next step),\nfound when the report was accepted. The page shows a repeated field once."
           },
           "headline": {
             "type": "string",
@@ -15155,6 +16494,24 @@
           }
         }
       },
+      "RetiredFactDto": {
+        "type": "object",
+        "description": "A fact its check no longer reports.",
+        "required": [
+          "fact",
+          "retired_at"
+        ],
+        "properties": {
+          "fact": {
+            "$ref": "#/components/schemas/FactDto",
+            "description": "The last value the host reported."
+          },
+          "retired_at": {
+            "type": "string",
+            "description": "When the agent said the check no longer reports it."
+          }
+        }
+      },
       "RetryRequestDto": {
         "type": "object",
         "description": "Run one host's target again.",
@@ -15190,6 +16547,19 @@
           "revoked": {
             "type": "boolean",
             "description": "`false` when the host had no live agent."
+          }
+        }
+      },
+      "RevokeRequest": {
+        "type": "object",
+        "description": "The body of a revoke: the host's name typed again, as the web page asks for.",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "description": "Must equal the host name in the path."
           }
         }
       },
@@ -15361,12 +16731,19 @@
         "description": "A saved change.",
         "required": [
           "revision",
-          "applied"
+          "restarting"
         ],
         "properties": {
-          "applied": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the hub is restarting with the change: the restart can still report a\nproblem (a chat token it cannot use), which shows under `last_apply` in the\nsettings and in Advisories, not in this answer."
+          },
+          "restarting": {
             "type": "boolean",
-            "description": "Whether the hub restarted with the change."
+            "description": "Whether the hub is restarting to apply the change. The change is saved either way,\nbut it is only in use once the restart finishes; the result is `last_apply` in the\nsettings and Advisories."
           },
           "revision": {
             "type": "integer",
@@ -16181,7 +17558,8 @@
           "applies_to",
           "timeout_secs",
           "manifest_hash",
-          "enabled"
+          "enabled",
+          "available"
         ],
         "properties": {
           "applies_to": {
@@ -16191,13 +17569,17 @@
             },
             "description": "Checks it is relevant to."
           },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the host can run it now. `false` with a reason when, for example, the agent has\nno skill runner or the skill belongs to a stored package nobody enabled."
+          },
           "description": {
             "type": "string",
             "description": "What it does."
           },
           "enabled": {
             "type": "boolean",
-            "description": "Whether the hub may run and suggest this skill on the host."
+            "description": "Whether the hub may run and suggest this skill on the host and it can really run\nthere: the owner's switch and `available` both hold."
           },
           "manifest_hash": {
             "type": "string",
@@ -16206,6 +17588,27 @@
           "name": {
             "type": "string",
             "description": "Skill name."
+          },
+          "package": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The package it came from; absent for the owner's own skills."
+          },
+          "package_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a person enabled that package, as its agent says now or said when it was\nlast connected; absent for the owner's own skills."
+          },
+          "package_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version of that package."
           },
           "params": {
             "type": "array",
@@ -16229,6 +17632,13 @@
             "type": "integer",
             "format": "int64",
             "description": "How long one run may take, in seconds."
+          },
+          "unavailable_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it cannot run, in words; absent when it can."
           },
           "verify": {
             "oneOf": [
@@ -16990,6 +18400,26 @@
           }
         }
       },
+      "UncoveredDto": {
+        "type": "object",
+        "description": "Security events the latest report has not seen.",
+        "required": [
+          "events",
+          "latest"
+        ],
+        "properties": {
+          "events": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many.",
+            "minimum": 0
+          },
+          "latest": {
+            "type": "string",
+            "description": "The newest one, as its timeline line says it."
+          }
+        }
+      },
       "UnpinKeyRequest": {
         "type": "object",
         "description": "The owner's request to unpin the helper key.",
@@ -17182,6 +18612,7 @@
           "cidrs",
           "protected_units",
           "protected_containers",
+          "restart_units",
           "hub_addrs",
           "link_peers"
         ],
@@ -17263,6 +18694,13 @@
               "type": "string"
             },
             "description": "The protected unit names."
+          },
+          "restart_units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The units the helper may restart (`[systemd] restart_units` in `helper.toml`)."
           },
           "route_state_hash": {
             "type": "string",

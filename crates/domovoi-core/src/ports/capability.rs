@@ -44,6 +44,12 @@ pub struct HostWords {
     pub ceiling_hash: Option<String>,
     /// Whether the agent reports a usable container runtime.
     pub container_runtime: bool,
+    /// Programs a built-in read needs that the host does not have, from `hello.missing_tools`
+    /// (`smartctl`). Empty from an older agent.
+    pub missing_tools: Vec<String>,
+    /// What the firewall self-test is doing, from `hello` and the latest `agent_status`. `None`
+    /// from an older agent: the firewall actions are then offered as before.
+    pub firewall_selftest: Option<crate::containment::FirewallSelftestState>,
 }
 
 /// One host's announced facts, all read from one authenticated session.

@@ -22,7 +22,10 @@ struct AuditRow {
 #[async_trait]
 impl AuditLog for Store {
     async fn append(&self, event: &AuditEvent) -> Result<u64, StoreError> {
-        let mut tx = self.write.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let what = format!("an audit row ({})", event.kind);
+        let mut tx = crate::pool_wait::begin_immediate(&self.write, &what)
+            .await
+            .map_err(db)?;
         let seq = insert_audit(&mut tx, event).await?;
         tx.commit().await.map_err(db)?;
         Ok(seq)

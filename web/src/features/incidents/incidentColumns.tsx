@@ -45,8 +45,8 @@ export function incidentColumns(
         {
           key: "state",
           label: "Status",
-          // Wide enough for the longest state pill, "Acknowledged".
-          width: "9rem",
+          // Wide enough for the longest state pill, "Confirming, 1 of 2 runs".
+          width: "13rem",
           cell: (incident) => <StatusPill meta={incidentStateMeta(incident)} />,
         },
       ];

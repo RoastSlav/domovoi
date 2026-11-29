@@ -17,7 +17,7 @@ use super::support::*;
 const RUNNER_SOCKET: &str = "domovoi-skill-runner.socket";
 const RUNNER_SERVICE: &str = "domovoi-skill-runner@selftest.service";
 const RUNNER_SOCKET_PROPS: &str = "Accept,SocketMode,SocketUser,SocketGroup";
-const RUNNER_SERVICE_PROPS: &str = "Type,User,RuntimeMaxUSec,ExecStart,BindReadOnlyPaths";
+const RUNNER_SERVICE_PROPS: &str = "Type,User,RuntimeMaxUSec,ExecStart,ProcSubset,ProtectProc,NoNewPrivileges,CapabilityBoundingSet,BindReadOnlyPaths";
 
 fn runner_socket_show() -> String {
     "LoadState=loaded\nFragmentPath=/etc/systemd/system/domovoi-skill-runner.socket\nDropInPaths=\nNeedDaemonReload=no\nAccept=yes\nSocketMode=0660\nSocketUser=root\nSocketGroup=domovoi-agent\n".to_owned()
@@ -25,7 +25,7 @@ fn runner_socket_show() -> String {
 
 fn runner_service_show(skills: &str, packages: &str) -> String {
     format!(
-        "LoadState=loaded\nFragmentPath=/etc/systemd/system/domovoi-skill-runner@.service\nDropInPaths=\nNeedDaemonReload=no\nType=simple\nUser={SKILL_ACCOUNT}\nRuntimeMaxUSec=1h 2min\nExecStart={{ path=/usr/local/bin/domovoi ; argv[]=/usr/local/bin/domovoi skill-runner serve --skills-dir {skills} --packages-dir {packages} ; ignore_errors=no ; status=0/0 }}\nBindReadOnlyPaths={skills}:{skills}:rbind {packages}:{packages}:rbind\n"
+        "LoadState=loaded\nFragmentPath=/etc/systemd/system/domovoi-skill-runner@.service\nDropInPaths=\nNeedDaemonReload=no\nType=simple\nUser={SKILL_ACCOUNT}\nRuntimeMaxUSec=1h 2min\nExecStart={{ path=/usr/local/bin/domovoi ; argv[]=/usr/local/bin/domovoi skill-runner serve --skills-dir {skills} --packages-dir {packages} ; ignore_errors=no ; status=0/0 }}\nProcSubset=all\nProtectProc=invisible\nNoNewPrivileges=yes\nCapabilityBoundingSet=\nBindReadOnlyPaths={skills}:{skills}:rbind {packages}:{packages}:rbind\n"
     )
 }
 
@@ -122,6 +122,29 @@ async fn selftest_st07_flags_runner_bind_paths_that_differ_from_agent_toml() {
     };
     assert_eq!(token, CheckToken::UnitModified);
     assert!(detail.contains("bind_paths"), "{detail}");
+}
+
+// covers: unit_modified
+#[tokio::test]
+async fn selftest_st07_flags_a_runner_unit_from_before_the_proc_fix() {
+    let d = dirs();
+    let skills = d.skills_dir.to_string_lossy().into_owned();
+    let packages = d.packages_dir.to_string_lossy().into_owned();
+    let exec = healthy_executor();
+    expect_show(
+        &exec,
+        RUNNER_SOCKET,
+        RUNNER_SOCKET_PROPS,
+        &runner_socket_show(),
+    );
+    let stale = runner_service_show(&skills, &packages).replace("ProcSubset=all", "ProcSubset=pid");
+    expect_show(&exec, RUNNER_SERVICE, RUNNER_SERVICE_PROPS, &stale);
+    let found = inspect_units(&exec, SYSTEMCTL, &d).await;
+    let Outcome::Fail { token, detail } = st07(&found).outcome else {
+        panic!("a runner unit with ProcSubset=pid must fail ST-07");
+    };
+    assert_eq!(token, CheckToken::UnitModified);
+    assert!(detail.contains("ProcSubset=\"pid\""), "{detail}");
 }
 
 #[tokio::test]
@@ -237,4 +260,62 @@ fn selftest_st12_fails_on_a_world_connectable_runner_socket() {
         Some(CheckToken::SocketModeWrong)
     );
     assert_eq!(st12.faults.len(), 1);
+}
+
+#[test]
+fn root_on_an_installed_host_runs_the_agent_checks_as_the_agent() {
+    // `healthy_host` has the agent account and answers as root.
+    assert_eq!(Mode::for_run(false, &healthy_host()), Mode::Installer);
+    assert_eq!(Mode::for_run(false, &agent_host()), Mode::Local);
+    let no_account = domovoi_testkit::FakeHostInspect::new();
+    assert_eq!(
+        Mode::for_run(false, &no_account),
+        Mode::Local,
+        "a root-agent host has no account to switch to"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_account_run_never_calls_a_working_host_blocked() {
+    let host = agent_host();
+    let exec = healthy_executor();
+    let d = dirs();
+    let health = FakeHealth::ok();
+    let report = run_selftest_observed(
+        &env(&host, &exec, &health, &d),
+        Mode::Local,
+        &RunnerObservation::NotAsked,
+    )
+    .await
+    .unwrap();
+    let text = render_text(&report, &decide(&report, WriteOptIn(false)), &[]);
+    assert!(text.contains("ST-05 nd needs_root"), "{text}");
+    assert!(!text.contains("runner_not_installed; "), "{text}");
+    assert!(!text.contains("ST-05 nd runner_not_installed"), "{text}");
+    assert!(text.contains("tier: not decided"), "{text}");
+    assert!(!text.contains("tier: blocked"), "{text}");
+    assert!(!text.contains("skills refuse"), "{text}");
+    assert!(text.contains("sudo domovoi agent selftest"), "{text}");
+}
+
+#[tokio::test]
+async fn a_failed_check_still_blocks_a_run_without_root() {
+    let host = agent_host();
+    let exec = healthy_executor();
+    let d = dirs();
+    let health = FakeHealth::ok();
+    let mut report = run_selftest_observed(
+        &env(&host, &exec, &health, &d),
+        Mode::Local,
+        &RunnerObservation::NotAsked,
+    )
+    .await
+    .unwrap();
+    for result in &mut report.results {
+        if result.id == CheckId::St14 {
+            result.outcome = Outcome::fail(CheckToken::SocketUnreachable, "helper socket");
+        }
+    }
+    let text = render_text(&report, &decide(&report, WriteOptIn(false)), &[]);
+    assert!(text.contains("tier: blocked"), "{text}");
 }

@@ -149,7 +149,9 @@ impl KnowledgeService {
         self.deps.coverage.is_available()
     }
 
-    pub(super) fn now(&self) -> Timestamp {
+    /// The time the service stamps its records with.
+    #[must_use]
+    pub fn now(&self) -> Timestamp {
         self.deps.clock.now()
     }
 
@@ -284,6 +286,12 @@ impl KnowledgeService {
         let valid = self.validate(&draft, draft.source)?;
         let _guard = self.lock.lock().await;
         self.write_record(&valid, actor, None).await
+    }
+
+    /// Whether the owner could state `draft`, without writing anything: what a caller checks
+    /// before it asks for a password.
+    pub fn check_owner_draft(&self, draft: &FactDraft) -> Result<(), KnowledgeError> {
+        self.validate(draft, FactSource::User).map(drop)
     }
 
     /// Records a fact the owner states. The source is `user` whatever the draft says.

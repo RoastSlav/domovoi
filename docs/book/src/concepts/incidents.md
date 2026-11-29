@@ -20,6 +20,8 @@ A signal goes to the first of these that applies:
 
 To decide that two targets are about the same thing, Domovoi lowercases them and strips URL schemes, credentials, ports, paths and domains, replica suffixes (`plex-1`, `plex_2`) and compose project prefixes (`media_plex_1`). `plex`, `plex-1`, `media_plex_1` and `https://plex.example:32400` are all `plex`.
 
+An **event** check, one that reports something that happened (a new listener, an SSH login, a failed `sudo`, a kernel error, a reboot, a new container), never sends a recovery. Its incident stays open until a person dismisses or resolves it; acknowledging keeps it open. See [Event checks and state checks](../reference/checks.md#event-checks-and-state-checks).
+
 A grouped incident resolves only when every source in it has recovered. If the web check comes back while the container is still unhealthy, the incident stays open.
 
 ## Confirmation and flaps
@@ -28,7 +30,7 @@ A new incident starts **pending**. It opens after 2 consecutive firing signals, 
 
 ## Quiet incidents and mutes
 
-Every 30 seconds the manager checks the time. A muted incident whose mute has ended opens again. With a TTL configured, an incident that has not fired for that long resolves.
+Every 30 seconds the manager checks the time. A muted incident whose mute has ended opens again. With a TTL configured, an incident that has not fired for that long resolves; this includes event incidents, so leave the TTL unset if you want them to wait for a person.
 
 ## When you are not told
 
@@ -43,9 +45,17 @@ A known condition says "this firing is expected, so leave it alone". Add one und
 or is in network, whose value is one address, such as `192.168.1.20`, or a range in CIDR form,
 such as `192.168.1.0/24`. All of them must hold for the rule to match.
 
-Signals that match a known condition are stored, incidents still change, and the history stays complete; nothing is notified and triage does not run for them. The page lists every rule, soonest expiry first, rules that never expire last, and shows expired rules so you can delete them. A rule stops applying on its own when it expires.
+A rule for a security check (`security.*`) or `kernel.errors` is held to a narrower reach, because a rule that is too wide stops the whole fleet from noticing logins, listeners or kernel faults. It must name a host and a target pattern, or it must end within 30 days. A bare `*` as the target counts as every target, and `**` is refused for every check because it is not a pattern. Creating such a rule, or changing its host, target, conditions or expiry, asks for your password again (editing only the note does not). The list shows each rule's reach in plain words: it covers every host, it covers every target.
 
-A new rule applies to signals that arrive after it is created. An incident that is already open keeps its card and its thread: a rule only holds back the notifications the next signal would cause.
+What a known condition does depends on the check. For an event check (a new listener, an SSH login, a failed sudo) an expected event is history, not an incident: the signal is stored with the id of the rule that explained it, no incident opens, nothing is notified and triage does not run. You see it on the host's **Expected events** tab and in Search, with the reason you gave, and the audit log gets one `ack_rule.matched` row per host per day, which counts the rules and signals it covers and lists the first targets, not one row per rule or per run. For a state check (a disk, a service) the incident still opens and changes, quietly: nothing is notified and triage does not run for it, and a hub restart does not start triage for it either. The page lists every rule, soonest expiry first, rules that never expire last, and shows expired rules so you can delete them. A rule stops applying on its own when it expires.
+
+A known condition never silences a critical. If a rule made for a warning covers the target of a critical incident, the critical is sent anyway and its timeline says "covered by known condition X, severity is critical: sent anyway". Only a maintenance window holds a critical back.
+
+Open a rule's menu and choose **Edit** to change its host, target pattern, note or expiry later; the change is checked like a new rule and goes in the [audit log](../guide/audit.md). The search page has a **Known conditions** group, so a listener, a login or a note can be found there. An incident that was dismissed with a period links to the rule it made.
+
+When an agent runs for the first time, the listeners it finds are recorded as known conditions in one step, with the note "Found on first run (not reviewed)", and no incident opens for them. The page shows how many nobody has reviewed. Editing an entry's note marks it reviewed. This is the only time entries are made without a person dismissing an incident.
+
+A new rule applies to signals that arrive after it is created. An incident that is already open keeps its card and its thread, and it does not close itself: a person closes it. A rule only holds back the notifications the next signal would cause.
 
 A value that looks like a number in an **equals** condition is compared as a number. `port equals 22` matches a check reporting the number 22; `user equals 1000` does not match evidence stored as the text `1000`. Built-in checks report numbers as numbers, so this is mostly about webhook evidence, where a number arriving as a string needs **contains** rather than **equals**.
 
@@ -55,7 +65,9 @@ A dismissed incident that keeps firing reopens within the reopen window, quietly
 
 ## What triggers triage
 
-An incident asks for triage when it opens, when it reopens and when its severity rises.
+An incident asks for triage when it opens, when it reopens and when its severity rises. The exception is an incident that says a check [cannot read the journal](../reference/checks.md#when-the-journal-cannot-be-read): it gives the reason and the fix itself.
+
+A further security event on an incident that is already open (another failed sudo, another SSH login, a listener gone) does not start triage by itself. It is written to the timeline with its evidence, and the incident page and the chat card say how many events the verdict does not cover, until a newer report has seen them. **Run triage again** has them looked at, inside the same hourly and monthly caps. A new listener that is merely still open at the next run is not a further event.
 
 Open an incident and look at its **Triage** section. With a report, **Run triage again** runs the model from scratch with the current skills, notes and evidence, even when a cached report would fit. When the last run was skipped or failed, the section says why in words and the button says **Retry triage**; before any run it says **Run triage**. While a run you started is going, the section shows progress in place of the result. Every run counts against the same hourly and monthly caps as any other.
 
@@ -84,7 +96,7 @@ On a wide screen each group is a table: where the incident stands, its title, ho
 
 Empty groups are hidden. A filter with nothing in it says so and links back to everything; a hub with no incidents at all points you to **Hosts**. If a request fails with nothing on screen, the page says the incidents could not be loaded and offers **Retry**, so a hub that cannot be read never looks like a quiet night. A refresh that fails over rows already shown keeps them and notes "Could not refresh."
 
-An incident's own page starts with where it stands: status, verdict, severity, host, check and target, when it opened and last fired. Beside the title are **Acknowledge** (stops reminders; the incident stays open and still resolves by itself), **Mute** (no alerts for the time you pick), **Unmute** (lift the mute) and **Dismiss** (close it as a known condition). The dismiss dialog asks why this is not a real problem and how long to keep the check quiet, and spells out what each choice does before you confirm. **Dismiss** appears once the incident is confirmed; a pending incident is not dismissible. The rule a dismiss writes matches the target exactly, so a target containing `*` cannot be given a period: dismiss with **No**, and write the rule by hand under **Known conditions**. Dismissed incidents show up under **Expected**, and their rule appears on the **Known conditions** page.
+An incident's own page starts with where it stands: status, verdict, severity, host, check and target, when it opened and last fired. Beside the title are **Acknowledge** (stops reminders; the incident stays open and still resolves by itself), **Mute** (no alerts for the time you pick), **Unmute** (lift the mute) and **Dismiss** (close it as a known condition). The dismiss dialog asks why this is not a real problem and how long to keep the check quiet, and spells out what each choice does before you confirm. **Dismiss** appears once the incident is confirmed; a pending incident is not dismissible. The rule a dismiss writes matches the target exactly, so a target containing `*` cannot be given a period: dismiss with **No**, and write the rule by hand under **Known conditions**. Dismissed incidents show up under **Expected**, and their rule appears on the **Known conditions** page. The header says "dismissed as a known condition" while that is still true: after a reopen it is gone for a security event, and for any other check once the rule has expired.
 
 On a wide screen the page has two columns: the summary, triage, steps by hand, details and chat on the left; the proposed steps, the tools used and the timeline on the right. On a phone it is one column, with the proposed steps straight after the summary. If the incident changes while you have it open — it resolves, or someone acknowledges it in chat — the page updates in place and tells you in a short message.
 

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use domovoi_config::HubConfig;
 use domovoi_core::ports::{AdvisoryRepo, BaselineRepo, Clock, HostRepo, Redactor, SettingsRepo};
 use domovoi_core::{AdvisoryKind, DigestFact};
+use domovoi_engine::ManagerHandle;
 use domovoi_engine::advisories::{AdvisoryInputs, AgentVersion, HeartbeatStatus, evaluate};
 use domovoi_engine::digest::DigestService;
 use domovoi_store::Store;
@@ -37,6 +38,8 @@ pub(crate) struct Schedulers {
     store: Arc<Store>,
     dispatcher: Dispatcher,
     digest: Arc<DigestDeps>,
+    /// Knows which checks keep opening and clearing before they confirm.
+    manager: ManagerHandle,
     heartbeat: Arc<Mutex<HeartbeatStatus>>,
     /// The client heartbeat pings use; `None` when TLS could not be set up.
     http: Option<reqwest::Client>,
@@ -45,7 +48,7 @@ pub(crate) struct Schedulers {
     /// After a failed digest, when to try again.
     digest_retry_at: Arc<Mutex<Option<Timestamp>>>,
     /// Removes configured secrets from text before it is logged or stored.
-    redactor: Arc<dyn Redactor>,
+    pub(crate) redactor: Arc<dyn Redactor>,
 }
 
 /// What every job shares beyond the configuration: time, the store, and the redactor.
@@ -64,6 +67,7 @@ impl Schedulers {
         context: RuntimeContext,
         dispatcher: Dispatcher,
         digest: DigestDeps,
+        manager: ManagerHandle,
         updates: UpdateChecker,
     ) -> Self {
         let RuntimeContext {
@@ -87,6 +91,7 @@ impl Schedulers {
             store,
             dispatcher,
             digest: Arc::new(digest),
+            manager,
             heartbeat: Arc::new(Mutex::new(heartbeat)),
             http,
             updates,
@@ -231,7 +236,9 @@ impl Schedulers {
             .heartbeat
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let flapping = self.manager.flapping(now);
         let inputs = AdvisoryInputs {
+            flapping: &flapping,
             heartbeat,
             facts: &facts,
             exposed_secrets: &self.config.secrets.exposed,
@@ -245,6 +252,12 @@ impl Schedulers {
             open.iter()
                 .find(|advisory| advisory.id == *id)
                 .is_none_or(|advisory| {
+                    // Raised by the webhook handler, whose `created_at` is the last refusal:
+                    // it resolves once the hook has been quiet for a day.
+                    if advisory.kind == AdvisoryKind::WebhookRateLimited {
+                        return now.duration_since(advisory.created_at)
+                            > crate::ingest::RATE_LIMIT_QUIET_AFTER;
+                    }
                     !matches!(
                         advisory.kind,
                         AdvisoryKind::TriageDegraded
@@ -253,6 +266,10 @@ impl Schedulers {
                             | AdvisoryKind::SettingsApplyFailed
                             | AdvisoryKind::EffectDead
                             | AdvisoryKind::BackupFailed
+                            | AdvisoryKind::ChatGatewayDown
+                            | AdvisoryKind::FirewallSelftestFailed
+                            | AdvisoryKind::PublicUrlUnset
+                            | AdvisoryKind::HostRebaselined
                     )
                 })
         });
@@ -384,11 +401,13 @@ fn spawn_daily(
                         .dir
                         .clone()
                         .unwrap_or_else(|| runtime.config.hub.data_dir.join("backups"));
+                    let result = runtime.store.backup_to(&dir, now).await;
+                    super::backup_job::audit_backup(&*runtime.store, now, &result).await;
                     super::backup_job::record_backup_result(
                         &*runtime.store,
                         &*runtime.redactor,
                         now,
-                        runtime.store.backup_to(&dir, now).await,
+                        result,
                     )
                     .await;
                 }

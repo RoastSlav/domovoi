@@ -2,14 +2,15 @@
 //! catch-up, and what keeps an investigation open or closes it.
 
 use domovoi_core::ports::{
-    EffectKind, EffectStatus, IncidentRepo, IncidentTimelineEntry, LlmError,
+    AckRepo, EffectKind, EffectStatus, IncidentRepo, IncidentTimelineEntry, LlmError,
 };
 use domovoi_core::{
-    Actor, EdgeKind, OperationId, OperationStatus, StepKind, StepOutcome, VerifySpec,
+    AckRule, AckRuleId, Actor, CheckKey, EdgeKind, OperationId, OperationStatus, StepKind,
+    StepOutcome, TargetPattern, VerifySpec,
 };
 use domovoi_engine::operations::OperationSettings;
 use domovoi_testkit::approvals;
-use domovoi_testkit::build::{T0, incident};
+use domovoi_testkit::build::{T0, incident, open_incident};
 use jiff::SignedDuration;
 use serde_json::json;
 
@@ -170,6 +171,51 @@ async fn catch_up_investigates_open_incidents_without_a_triage_entry() {
     assert!(w.operations_of(&pending).await.is_empty(), "still pending");
 }
 
+/// Reproduces the token flood after a restart: a listener a known condition covers already
+/// has an open (quiet) incident, and the start-up pass used to investigate it anyway because
+/// it looked only at the missing triage entry, never at the rules.
+#[tokio::test]
+async fn catch_up_skips_incidents_a_known_condition_covers() {
+    let mut w = inv(InvSetup {
+        held: vec![EffectKind::BuildContext],
+        ..InvSetup::default()
+    })
+    .await;
+    let covered = open_incident(host_id(), "security.new_port", Some("tcp:0.0.0.0:22")).unwrap();
+    IncidentRepo::insert(&*w.store, &covered).await.unwrap();
+    let uncovered =
+        open_incident(host_id(), "security.new_port", Some("tcp:0.0.0.0:4444")).unwrap();
+    IncidentRepo::insert(&*w.store, &uncovered).await.unwrap();
+    AckRepo::put_rule(
+        &*w.store,
+        &AckRule {
+            id: AckRuleId::new(),
+            host: Some(host_id()),
+            check: CheckKey::parse("security.new_port").unwrap(),
+            target_pattern: Some(TargetPattern::parse("tcp:0.0.0.0:22").unwrap()),
+            predicates: Vec::new(),
+            note: "Found on first run (not reviewed)".to_owned(),
+            expires_at: None,
+            created_at: None,
+            created_by: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    w.restart().await;
+
+    assert!(
+        w.operations_of(&covered).await.is_empty(),
+        "a covered incident must not be investigated after a restart"
+    );
+    assert_eq!(
+        w.operations_of(&uncovered).await.len(),
+        1,
+        "an unexplained one still is"
+    );
+}
+
 #[tokio::test]
 async fn closer_finishes_after_denial_expiry_and_failure() {
     // Denied: nothing is left open, and only the closer's pass notices.
@@ -208,7 +254,7 @@ async fn closer_finishes_after_denial_expiry_and_failure() {
     // Failed: the model is down for every try.
     let third = w.add_incident("db", disk(3.0)).await;
     for _ in 0..3 {
-        w.llm.push_err(LlmError::Unavailable("down".to_owned()));
+        w.llm.push_err(LlmError::InvalidResponse("down".to_owned()));
     }
     let failing = w.ops.investigate(&third, false).await.unwrap();
     let snapshot = w
@@ -218,10 +264,10 @@ async fn closer_finishes_after_denial_expiry_and_failure() {
 }
 
 #[tokio::test]
-async fn closer_never_closes_a_paused_queued_or_waiting_investigation() {
+async fn closer_never_closes_a_paused_or_queued_investigation() {
     let w = inv(InvSetup {
         ops: OperationSettings {
-            max_running: 2,
+            max_running: 1,
             ..OperationSettings::default()
         },
         held: vec![EffectKind::BuildContext],
@@ -241,18 +287,7 @@ async fn closer_never_closes_a_paused_queued_or_waiting_investigation() {
     ));
     assert!(w.llm.requests().is_empty());
 
-    // Waiting for a person.
-    let second = w.add_incident("redis", disk(2.0)).await;
-    w.llm.push_text(restart_report("redis"));
-    let waiting = w.ops.investigate(&second, false).await.unwrap();
-    until_waiting(&w, waiting).await;
-    w.jump(600).await;
-    assert_eq!(
-        w.load(waiting).await.operation.status,
-        OperationStatus::WaitingApproval
-    );
-
-    // Queued: both slots are taken.
+    // Queued: the paused one still holds the only slot.
     let third = w.add_incident("db", disk(3.0)).await;
     let queued = w.ops.investigate(&third, false).await.unwrap();
     w.jump(600).await;
@@ -260,11 +295,7 @@ async fn closer_never_closes_a_paused_queued_or_waiting_investigation() {
         w.load(queued).await.operation.status,
         OperationStatus::Queued
     );
-    assert_eq!(
-        w.llm.requests().len(),
-        1,
-        "only the waiting one asked the model"
-    );
+    assert!(w.llm.requests().is_empty(), "nothing asked the model");
 
     // Resumed, the paused one finishes.
     w.llm.push_text(report());
@@ -283,10 +314,14 @@ async fn queued_operation_defers_build_context() {
             max_running: 1,
             ..OperationSettings::default()
         },
+        held: vec![EffectKind::CallModel],
         ..InvSetup::default()
     })
     .await;
-    let (first, step) = proposed(&w).await;
+    // The first operation is held at its model call: it is running and keeps the only slot.
+    w.llm.push_text(restart_report("nginx"));
+    let first = w.start().await;
+    w.jump(10).await;
     let other = w.add_incident("redis", disk(2.0)).await;
     w.llm.push_text(report());
     let second = w.ops.investigate(&other, false).await.unwrap();
@@ -295,11 +330,6 @@ async fn queued_operation_defers_build_context() {
     assert_eq!(
         w.load(second).await.operation.status,
         OperationStatus::Queued
-    );
-    assert_eq!(
-        w.llm.requests().len(),
-        1,
-        "the queued one waits for its slot"
     );
     let pending = w
         .effects(
@@ -314,15 +344,38 @@ async fn queued_operation_defers_build_context() {
         "its context build is deferred, not dropped"
     );
 
-    // The first one ends; the second is admitted and runs.
-    w.ops
-        .deny(first, step, approvals::human(w.user))
-        .await
-        .unwrap();
+    // The first one reaches its approval wait and frees the slot: the second is admitted.
+    w.gate.open();
+    until_waiting(&w, first).await;
     let snapshot = w.until_closed(second).await;
     assert_eq!(snapshot.operation.status, OperationStatus::Succeeded);
-    assert_eq!(w.llm.requests().len(), 2);
     assert_eq!(w.count(&other, "triage.report").await, 1);
+}
+
+#[tokio::test]
+async fn an_operation_waiting_for_a_person_does_not_hold_a_slot() {
+    let w = inv(InvSetup {
+        ops: OperationSettings {
+            max_running: 1,
+            ..OperationSettings::default()
+        },
+        ..InvSetup::default()
+    })
+    .await;
+    let (first, _step) = proposed(&w).await;
+    assert_eq!(
+        w.load(first).await.operation.status,
+        OperationStatus::WaitingApproval
+    );
+    let other = w.add_incident("redis", disk(2.0)).await;
+    w.llm.push_text(report());
+    let second = w.ops.investigate(&other, false).await.unwrap();
+    let snapshot = w.until_closed(second).await;
+    assert_eq!(
+        snapshot.operation.status,
+        OperationStatus::Succeeded,
+        "one operation waiting for approval must not starve the queue"
+    );
 }
 
 #[tokio::test]

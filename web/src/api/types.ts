@@ -32,6 +32,8 @@ export type Host = Schemas["HostDto"];
 export type HostDetail = Schemas["HostDetailDto"];
 /** One digest fact about a host. */
 export type Fact = Schemas["FactDto"];
+/** A fact its check no longer reports, with the last value seen. */
+export type RetiredFact = Schemas["RetiredFactDto"];
 /** A one-time enrollment invite. */
 export type Invite = Schemas["InviteDto"];
 /** A skill an agent reported. */
@@ -64,6 +66,7 @@ export type JobPage = Schemas["JobPageDto"];
 export type HostPackages = Schemas["HostPackagesDto"];
 /** One package a host holds. */
 export type HostPackage = Schemas["HostPackageDto"];
+export type PackageSkillsAnswer = Schemas["PackageSkillsDto"];
 /** A note. */
 export type Note = Schemas["NoteDto"];
 /** Creating or replacing a note. */
@@ -99,12 +102,15 @@ export type ProfileSection = Schemas["ProfileSectionDto"];
 export type Issue = Schemas["IssueDto"];
 /** A known condition: incidents that match it are kept in the history and never notify. */
 export type AckRule = Schemas["AckRuleDto"];
+/** An event a known condition explained: stored as history, no incident was made. */
+export type ExpectedSignal = Schemas["ExpectedSignalDto"];
 /** One condition on a signal's evidence. */
 export type Predicate = Schemas["PredicateDto"];
 /** How a condition compares an evidence value with its value. */
 export type PredicateOp = Schemas["PredicateOpDto"];
 /** A new rule. */
 export type AckRuleInput = Schemas["AckRuleInput"];
+export type AckRulePatch = Schemas["AckRulePatch"];
 /** Dismissing an incident as a known condition: the reason, and how long the check stays quiet. */
 export type DismissInput = Schemas["DismissRequest"];
 /** One line from the hub's own log. */
@@ -185,6 +191,8 @@ export function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<
 
 /** What the hub knows about a host's helper: its key, the attestation and the verified set. */
 export type HelperView = Schemas["HelperDto"];
+/** What the helper's firewall self-test is doing on a host. */
+export type FirewallSelftest = Schemas["FirewallSelftestDto"];
 /** The verified effective set of a host's helper. */
 export type HelperVerified = Schemas["VerifiedDto"];
 

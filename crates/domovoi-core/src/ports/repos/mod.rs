@@ -33,10 +33,13 @@ pub use containment::{
     BlockPhase, BlockRow, ContainmentRepo, PhaseGuard, PhaseUpdate, phase_journal,
 };
 pub use conversations::{ConversationFilter, ConversationRepo, ConversationRow};
-pub use hosts::{EnrollmentToken, HostRepo};
+pub use hosts::{EnrollmentToken, EnrollmentTokenProblem, HostRepo};
 pub use incidents::{IncidentFilter, IncidentRepo, IncidentTimelineEntry, SignalRepo};
 pub use install::{InstallJobFilter, InstallRepo};
-pub use knowledge::{AckRepo, AdvisoryRepo, BaselineRepo, MetricSampleRepo, NoteHit, NoteRepo};
+pub use knowledge::{
+    AckRepo, AdvisoryRepo, BaselineRepo, MetricSampleRepo, NoteHit, NoteRepo, retire_via,
+    retired_via,
+};
 pub use notify::NotifyStateRepo;
 pub use operations::{OperationFilter, OperationRepo};
 pub use permit::{AutonomyRow, PermitRepo, RuleFailures, UnresolvedUnknown};
@@ -55,6 +58,10 @@ pub enum StoreError {
     /// The store failed.
     #[error("store error: {0}")]
     Backend(String),
+    /// The database cannot take a write because the disk is full or the file is read-only.
+    /// Reads still work and the cause is the host's, not a bug, so callers say so plainly.
+    #[error("the database cannot be written: {0}")]
+    Unwritable(String),
 }
 
 /// Which page of a listing to read.

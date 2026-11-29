@@ -12,7 +12,7 @@ use domovoi_core::ports::Clock as _;
 use domovoi_runner::SandboxExecutor;
 use url::Url;
 
-use super::{DEFAULT_AGENT_CONFIG, load_agent, redactor};
+use super::{DEFAULT_AGENT_CONFIG, load_agent, parse_agent, redactor};
 use crate::init::{self, SystemClock};
 use crate::log_ring::LogRing;
 
@@ -65,8 +65,9 @@ pub struct EnrollArgs {
     #[arg(long)]
     fingerprint: String,
     /// This host's name in Domovoi, as printed with the token. Used to write
-    /// `agent.toml` when it does not exist yet. An existing file keeps everything except
-    /// its `hub_url`, which becomes `--hub` when they differ.
+    /// `agent.toml` when it does not exist yet, or to add `host_name` to a file without one.
+    /// An existing file keeps its other settings; its `hub_url` becomes `--hub` when they
+    /// differ.
     #[arg(long)]
     name: Option<String>,
     #[command(flatten)]
@@ -91,7 +92,10 @@ pub async fn run(command: AgentCommand, logs: Arc<LogRing>) -> anyhow::Result<Ex
                 boundary_in_effect(),
             )
             .await?;
-            let agent = AgentRuntime::new(config, deps).await?;
+            let agent = AgentRuntime::new(config, deps)
+                .await?
+                .with_build(env!("DOMOVOI_GIT_COMMIT"))
+                .with_config_file(&args.config);
             agent.run(init::shutdown_on_signals()).await?;
             Ok(ExitCode::SUCCESS)
         }
@@ -188,21 +192,29 @@ pub async fn run(command: AgentCommand, logs: Arc<LogRing>) -> anyhow::Result<Ex
                     &args.fingerprint,
                 )?;
                 println!("Wrote {}.", path.display());
-            } else {
-                let config = load_agent(path)?;
-                if config.agent.hub_url != args.hub
-                    && domovoi_agent::config_file::set_hub_url(path, &args.hub)?
-                {
-                    println!(
-                        "Changed the hub address in {} to {}.",
-                        path.display(),
-                        args.hub
-                    );
-                }
             }
-            let config = load_agent(path)?;
+            // The file need not repeat what the command line already says.
+            let completed =
+                domovoi_agent::config_file::complete(path, args.name.as_deref(), &args.hub)?;
+            let config = parse_agent(path, &completed.text).inspect_err(|_| {
+                if args.name.is_none() {
+                    super::warn("pass --name (as printed with the token) to give the host name");
+                }
+            })?;
             let fingerprint = production::parse_fingerprint(&args.fingerprint)
                 .map_err(|err| anyhow::anyhow!("--fingerprint: {err}"))?;
+            // The token is spent when the hub answers. Everything this command writes afterwards
+            // is checked now, so a read-only file or directory fails with the token intact.
+            if !completed.added.is_empty() || config.agent.hub_url != args.hub {
+                domovoi_agent::config_file::check_writable(path).map_err(|err| {
+                    anyhow::anyhow!(
+                        "cannot update {}: {err}. Nothing was sent to the hub, so the enrollment \
+                         token is still valid. Run this command as the account that owns the \
+                         file (for example with sudo), or fix its permissions, and run it again",
+                        path.display()
+                    )
+                })?;
+            }
             let clock = SystemClock;
             let fs = production::host_fs(&config);
             let identity = enroll(
@@ -217,18 +229,75 @@ pub async fn run(command: AgentCommand, logs: Arc<LogRing>) -> anyhow::Result<Ex
                 },
             )
             .await?;
-            hand_over_state(&config.agent.state_dir)?;
-            if let Some(epoch) = ensure_journal(&config).await? {
-                hand_over_state(&config.agent.state_dir)?;
-                println!("Created the action journal (epoch {epoch}).");
-            }
+            // The hub has spent the token. A failure from here on says so, and what to do.
+            finish_enrollment(path, &args, &config, &completed)
+                .await
+                .map_err(|err| {
+                    anyhow::anyhow!(
+                        "the hub enrolled this agent (host {}, agent {}) and the identity is \
+                         saved, but a later step failed: {err}. The enrollment token is now \
+                         used; fix this, then run `domovoi agent run`, or create a new invite \
+                         and enroll again",
+                        identity.host_id,
+                        identity.agent_id
+                    )
+                })?;
             println!(
-                "Enrolled as host {} (agent {}). Start it with `domovoi agent run`.",
-                identity.host_id, identity.agent_id
+                "Enrolled as host {} (agent {}). {}",
+                identity.host_id,
+                identity.agent_id,
+                start_hint(std::path::Path::new(AGENT_UNIT).exists())
             );
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+/// The systemd unit the installer puts in place for the agent.
+const AGENT_UNIT: &str = "/etc/systemd/system/domovoi-agent.service";
+
+/// The closing sentence of `agent enroll`: how to start the agent. With the installer's unit in
+/// place the person enables it; without one the agent is run by hand.
+fn start_hint(unit_installed: bool) -> &'static str {
+    if unit_installed {
+        "Start it with: sudo systemctl enable --now domovoi-agent"
+    } else {
+        "Start it with `domovoi agent run`."
+    }
+}
+
+/// What `agent enroll` does once the hub has answered: edits `agent.toml` and hands the state
+/// over to the agent account.
+async fn finish_enrollment(
+    path: &std::path::Path,
+    args: &EnrollArgs,
+    config: &domovoi_config::AgentConfig,
+    completed: &domovoi_agent::config_file::Completed,
+) -> anyhow::Result<()> {
+    // Only a successful enrollment changes an existing file: a failed attempt (wrong
+    // port, wrong token) leaves `agent.toml` as it was.
+    if !completed.added.is_empty() {
+        domovoi_agent::config_file::save(path, &completed.text)?;
+        println!(
+            "Added {} to {}.",
+            completed.added.join(" and "),
+            path.display()
+        );
+    }
+    if config.agent.hub_url != args.hub && domovoi_agent::config_file::set_hub_url(path, &args.hub)?
+    {
+        println!(
+            "Changed the hub address in {} to {}.",
+            path.display(),
+            args.hub
+        );
+    }
+    hand_over_state(&config.agent.state_dir)?;
+    if let Some(epoch) = ensure_journal(config).await? {
+        hand_over_state(&config.agent.state_dir)?;
+        println!("Created the action journal (epoch {epoch}).");
+    }
+    Ok(())
 }
 
 /// Creates the action journal when the state directory has none, so a freshly enrolled
@@ -307,7 +376,7 @@ fn dirs(args: &ConfigArg) -> anyhow::Result<ExitCode> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::ensure_journal;
+    use super::{ensure_journal, start_hint};
 
     /// An agent config whose host files (boot id, uptime) live under `root`.
     fn config(root: &std::path::Path) -> anyhow::Result<domovoi_config::AgentConfig> {
@@ -329,6 +398,15 @@ mod tests {
             ),
         )?;
         super::load_agent(&path)
+    }
+
+    #[test]
+    fn enroll_ends_with_the_systemctl_command_when_a_unit_is_installed() {
+        assert_eq!(
+            start_hint(true),
+            "Start it with: sudo systemctl enable --now domovoi-agent"
+        );
+        assert_eq!(start_hint(false), "Start it with `domovoi agent run`.");
     }
 
     #[tokio::test]

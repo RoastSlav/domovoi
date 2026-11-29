@@ -21,6 +21,7 @@ const HOST: Host = {
   connected: true,
   connected_since: ago(190),
   open_incidents: 2,
+  first_scan_waiting: 0,
   outdated: true,
   version: "0.0.6",
   protocol_state: "compatible",

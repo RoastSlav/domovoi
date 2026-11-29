@@ -81,7 +81,7 @@ test("setup_page_explains_a_public_url_mismatch", async () => {
   await fillSetup(user);
   await user.click(screen.getByRole("button", { name: "Create account" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Set DOMOVOI_WEB__PUBLIC_URL to this page's origin",
+    `-e DOMOVOI_WEB__PUBLIC_URL=${window.location.origin}`,
   );
 });
 

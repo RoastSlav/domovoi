@@ -34,6 +34,26 @@ pub enum AdvisoryKind {
     BackupFailed,
     /// A background effect failed permanently and was dead-lettered.
     EffectDead,
+    /// A chat gateway is not connected: it is retrying after a transport error, or it
+    /// closed for good (bad token, missing intent) and needs a person.
+    ChatGatewayDown,
+    /// The firewall self-test found a leak or could not settle, so the helper's firewall
+    /// actions stay off on that host.
+    FirewallSelftestFailed,
+    /// The web address is not set, so links in cards and summaries point at the hub's own
+    /// loopback address, which nobody else can open.
+    PublicUrlUnset,
+    /// An agent that lost its local state started over and its listeners were accepted as
+    /// known conditions again; a person should look at what was accepted.
+    HostRebaselined,
+    /// A webhook refused requests with 429 because its rate limit was spent, so senders that
+    /// do not retry lost those alerts.
+    WebhookRateLimited,
+    /// An agent's spool was full while the hub was unreachable and it dropped signals.
+    SpoolDropped,
+    /// A check opened and cleared again and again without ever staying failed long enough
+    /// to be confirmed, so no alert went out for it.
+    Flapping,
 }
 
 /// One hygiene finding.

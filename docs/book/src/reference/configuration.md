@@ -201,7 +201,7 @@ The operation service: durable multi-step work with approvals. On by default; `e
 | `approval_ttl` | duration | How long a proposed action waits for a person to approve it. At most `"7d"`. Default `"24h"`. |
 | `enabled` | boolean | Investigate new incidents as operations and approve proposed actions per step on the Operations page. Default true. Set to false to switch off automatic investigation (alert cards still go out) and the operation service; follow-up questions, chat and any old pending actions keep working. Read once at start; changing it needs a restart. |
 | `loop_guard_per_hour` | integer | Runs of one skill on one host allowed per hour before the loop guard refuses the next. Default 3. |
-| `max_running` | integer | Operations that may be running, waiting or paused at once; the rest queue. Default 4. |
+| `max_running` | integer | Operations that may be working (or paused by a person) at once; the rest queue. An operation that waits for an approval, an answer, an agent or a retry timer holds no slot. Default 4. |
 | `question_timeout` | duration | How long a question waits for an answer. Default `"24h"`. |
 
 #### `[orchestration.budgets]`
@@ -300,7 +300,7 @@ Automatic triage of new incidents.
 | `concurrency` | integer | Triage runs at the same time, and questions and chat at the same time. With `[orchestration] enabled` investigations are limited by `[orchestration] max_running` instead. Default 2. |
 | `enabled` | boolean | Whether new incidents are triaged automatically. Automatic investigation also needs `[orchestration] enabled`. Default `false`. |
 | `monthly_budget_usd` | number | Spending cap per calendar month, in US dollars. Optional. |
-| `per_hour_runs` | integer | Runs started per hour at most. Default 6. |
+| `per_hour_runs` | integer | Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn triage off with `enabled = false` instead of setting 0. |
 | `reserved_for_incidents` | integer | Runs the hour always keeps free for triage: questions and chat may not use these last runs of the hour. When set it must be less than `per_hour_runs`. When omitted it is 2, or one fewer than `per_hour_runs` when that is smaller. Ignored when `per_hour_runs` is 0. |
 
 #### `[triage.per_run]`
@@ -311,7 +311,7 @@ Limits for a single run.
 | --- | --- | --- |
 | `output_tokens` | integer | Output tokens per model turn. Default 2000, clamped to the supported maximum of 16000. It also caps a reasoning model's reasoning, so a turn that runs out of room before finishing its answer is retried with four times as much, up to the maximum. |
 | `prompt_bytes` | integer | Largest prompt sent in one model call, in bytes. Old tool results are shortened first to fit. Default 131072 (128 KiB). |
-| `seconds` | integer | Wall-clock seconds per run. Default 90. |
+| `seconds` | integer | Wall-clock seconds per run, covering every model call, tool call and provider fallback. Default 600, so a local model that reads a large prompt slowly can finish; a run that passes it fails with the limit named. |
 | `tool_calls` | integer | Tool calls per run. Default 15. |
 | `total_tokens` | integer | Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`), one turn retried all the way to the supported maximum, and the report repair retried the same way. Optional; that sum is the default. Every request is charged before it is sent, including each retry, so the run cannot exceed it. |
 
@@ -358,6 +358,7 @@ Identity of this agent and where it connects.
 | `host_name` | string | This host's name as shown in Domovoi. |
 | `host_root` | string | Where the host filesystem is mounted; `/host` when running in a container. Default `/`. |
 | `hub_url` | URL | The hub's agent server, such as `wss://hub.example.net:7421`. Must use `wss`. |
+| `in_container` | boolean | Says whether the agent runs in a container, instead of letting it guess. It wins over the detection (`/.dockerenv`, cgroup names, `host_root`). Also set with `DOMOVOI_AGENT__IN_CONTAINER=true` or `false`. Unset: detect. |
 | `packages_dir` | string | Where installed packages live. Must be absolute. Default `/var/lib/domovoi-packages`. |
 | `skills_dir` | string | Where skill manifests are read from. Default `/etc/domovoi/skills`. |
 | `state_dir` | string | Where the agent keeps its key and spool. Default `/var/lib/domovoi-agent`. |

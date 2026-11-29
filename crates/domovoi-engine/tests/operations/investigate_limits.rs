@@ -155,7 +155,7 @@ async fn monthly_budget_spent_skips_without_a_retry() {
 async fn failed_run_retries_twice_then_stops() {
     let w = inv(hourly(10)).await;
     for _ in 0..3 {
-        w.llm.push_err(LlmError::Unavailable("down".to_owned()));
+        w.llm.push_err(LlmError::InvalidResponse("down".to_owned()));
     }
     let op = w.start().await;
 
@@ -275,4 +275,279 @@ async fn manual_run_replaces_a_parked_retry_instead_of_answering_already_running
     let old = w.until_closed(parked).await;
     assert_eq!(old.operation.status, OperationStatus::Cancelled);
     assert_eq!(w.llm.requests().len(), 1, "the hourly limit still holds");
+}
+
+#[tokio::test]
+async fn parked_retry_shows_waiting_timer_and_states_the_cause_first() {
+    let w = inv(hourly(1)).await;
+    take_the_slot(&w).await;
+    let op = w.start().await;
+    until_skipped(&w, op).await;
+    w.until(op, |s| !of_kind(s, StepKind::Notification).is_empty())
+        .await;
+    w.settle().await;
+    let snapshot = w.load(op).await;
+    assert_eq!(
+        snapshot.operation.status,
+        OperationStatus::WaitingTimer,
+        "a parked retry is a wait, not a run in progress"
+    );
+    let notification = of_kind(&snapshot, StepKind::Notification)[0];
+    let text = notification.progress.summary.clone().unwrap_or_default();
+    assert!(
+        text.starts_with("the limit of 1 triage runs per hour is reached"),
+        "the cause comes first: {text}"
+    );
+}
+
+#[tokio::test]
+async fn failed_run_states_the_cause_then_the_retry() {
+    let w = inv(hourly(10)).await;
+    w.llm
+        .push_err(LlmError::InvalidResponse("model unreachable".to_owned()));
+    let op = w.start().await;
+    w.until(op, |s| !of_kind(s, StepKind::Notification).is_empty())
+        .await;
+    w.settle().await;
+    let snapshot = w.load(op).await;
+    assert_eq!(snapshot.operation.status, OperationStatus::WaitingTimer);
+    let text = of_kind(&snapshot, StepKind::Notification)[0]
+        .progress
+        .summary
+        .clone()
+        .unwrap_or_default();
+    assert!(text.contains("model unreachable"), "{text}");
+    assert!(text.contains("will retry at"), "{text}");
+    assert!(text.contains("attempt 2 of 4"), "{text}");
+}
+
+#[tokio::test]
+async fn manual_run_that_is_skipped_ends_failed_without_a_retry() {
+    let w = inv(hourly(1)).await;
+    take_the_slot(&w).await;
+    let (ops, incident) = (w.ops.clone(), w.incident.clone());
+    let waiting =
+        tokio::spawn(async move { ops.investigate_on_request_and_wait(&incident, false).await });
+    w.settle().await;
+    let _ = waiting.await;
+    let op = w.operations_of(&w.incident).await[0].id;
+    let snapshot = w.until_closed(op).await;
+    assert_eq!(snapshot.operation.status, OperationStatus::Failed);
+    assert!(
+        retries(&w, op).await.is_empty(),
+        "a run a person asked for does not retry by itself"
+    );
+    assert_eq!(w.count(&w.incident, "triage.skipped").await, 1);
+}
+
+/// Three failed model calls in a row, so the breaker is open.
+async fn model_down(w: &Inv) {
+    for _ in 0..3 {
+        w.llm
+            .push_err(LlmError::Transport("connection refused".to_owned()));
+    }
+    let op = w.start().await;
+    w.until_stepping(op, 300, |s| {
+        turns(s)
+            .iter()
+            .filter(|t| t.progress.outcome == StepOutcome::Failed)
+            .count()
+            >= 3
+    })
+    .await;
+    assert_eq!(w.llm.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn a_stale_degraded_advisory_from_before_a_restart_is_resolved_by_the_first_success() {
+    use domovoi_core::ports::AdvisoryRepo;
+    let w = inv(hourly(10)).await;
+    // The hub restarted while the model was down: the advisory is stored, the in-memory
+    // flag is gone.
+    AdvisoryRepo::upsert(
+        &*w.store,
+        &domovoi_engine::advisories::triage_degraded("the model was down", w.now()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(w.advisories().await.len(), 1);
+    w.llm.push_text(report());
+    let op = w.start().await;
+    w.until_closed(op).await;
+    assert!(
+        w.advisories().await.is_empty(),
+        "a working model clears the old notice"
+    );
+}
+
+#[tokio::test]
+async fn an_unreachable_model_never_ends_an_operation_failed() {
+    let w = inv(hourly(10)).await;
+    model_down(&w).await;
+    // The operation that tipped the breaker is not over: it waits for the next probe.
+    let ops = w.operations_of(&w.incident).await;
+    let snapshot = w.load(ops[0].id).await;
+    assert!(
+        !snapshot.operation.status.is_terminal(),
+        "{:?}",
+        snapshot.operation.status
+    );
+    assert_eq!(w.advisories().await.len(), 1);
+    // More operations while the breaker is open park; none fails.
+    for i in 0..5 {
+        let other = w
+            .add_incident(&format!("svc{i}"), disk(50.0 + f64::from(i)))
+            .await;
+        let op = w.ops.investigate(&other, false).await.unwrap();
+        until_skipped(&w, op).await;
+    }
+    for incident in std::iter::once(w.incident.clone()) {
+        for op in w.operations_of(&incident).await {
+            assert_ne!(op.status, OperationStatus::Failed, "{op:?}");
+        }
+    }
+    assert_eq!(w.advisories().await.len(), 1, "one notice");
+}
+
+#[tokio::test]
+async fn a_dead_model_is_one_fact_not_a_failure_per_queued_operation() {
+    let w = inv(hourly(10)).await;
+    model_down(&w).await;
+
+    let other = w.add_incident("redis", disk(50.0)).await;
+    let op = w.ops.investigate(&other, false).await.unwrap();
+    let snapshot = until_skipped(&w, op).await;
+
+    assert_eq!(
+        w.llm.requests().len(),
+        3,
+        "the open breaker spared the model another failed call"
+    );
+    let text = output_text(&snapshot);
+    assert!(text.contains("unreachable since"), "{text}");
+    assert!(text.contains("connection refused"), "{text}");
+    assert!(text.contains("tries again from"), "{text}");
+    assert_eq!(
+        w.advisories().await.len(),
+        1,
+        "one notice, not one per operation"
+    );
+}
+
+#[tokio::test]
+async fn a_person_asking_for_triage_probes_a_dead_model_once() {
+    let w = inv(hourly(10)).await;
+    model_down(&w).await;
+
+    let other = w.add_incident("redis", disk(50.0)).await;
+    w.llm.push_text(report());
+    let (ops, asked) = (w.ops.clone(), other.clone());
+    let waiting =
+        tokio::spawn(async move { ops.investigate_on_request_and_wait(&asked, false).await });
+    w.settle().await;
+    let _ = waiting.await;
+    assert_eq!(
+        w.llm.requests().len(),
+        4,
+        "the manual run reached the model"
+    );
+}
+
+/// The text of the first turn that was skipped.
+fn output_text(snapshot: &domovoi_core::OperationSnapshot) -> String {
+    turns(snapshot)
+        .iter()
+        .find(|t| t.progress.outcome == StepOutcome::NotRun)
+        .and_then(|t| t.progress.reason.clone())
+        .unwrap_or_default()
+}
+
+/// A run a person asked for on a new incident, with the model's next answer queued by the
+/// caller. Returns the incident and its operation once the run is over.
+async fn manual_run(w: &Inv, target: &str, value: f64) -> (Incident, OperationId) {
+    let incident = w.add_incident(target, disk(value)).await;
+    let (ops, asked) = (w.ops.clone(), incident.clone());
+    let waiting =
+        tokio::spawn(async move { ops.investigate_on_request_and_wait(&asked, false).await });
+    w.settle().await;
+    let _ = waiting.await;
+    let op = w.operations_of(&incident).await[0].id;
+    w.until_closed(op).await;
+    (incident, op)
+}
+
+#[tokio::test]
+async fn failed_investigations_start_again_one_by_one_when_the_model_answers() {
+    let w = inv(hourly(20)).await;
+
+    // Three runs a person asked for end failed while the model is down: the breaker opens.
+    let mut failed = Vec::new();
+    for (target, value) in [("redis", 50.0), ("mongo", 60.0), ("kafka", 70.0)] {
+        w.llm
+            .push_err(LlmError::Transport("connection refused".to_owned()));
+        let (incident, op) = manual_run(&w, target, value).await;
+        assert_eq!(w.load(op).await.operation.status, OperationStatus::Failed);
+        failed.push(incident);
+    }
+    assert_eq!(
+        w.advisories().await.len(),
+        1,
+        "the model is noticed as down"
+    );
+
+    // The model answers a run for another incident: that is the recovery.
+    w.llm.push_text(report());
+    manual_run(&w, "mysql", 80.0).await;
+    for _ in 0..3 {
+        w.llm.push_text(report());
+    }
+    for incident in &failed {
+        for _ in 0..400 {
+            if w.operations_of(incident).await.len() >= 2 {
+                break;
+            }
+            w.jump(5).await;
+        }
+        let operations = w.operations_of(incident).await;
+        assert_eq!(operations.len(), 2, "one new investigation: {operations:?}");
+        let newest = operations
+            .iter()
+            .max_by_key(|op| (op.created_at, op.id))
+            .unwrap();
+        let done = w.until_closed(newest.id).await;
+        assert_eq!(done.operation.status, OperationStatus::Succeeded);
+    }
+    assert!(w.advisories().await.is_empty(), "the notice is gone");
+}
+
+#[tokio::test]
+async fn a_restart_with_the_notice_open_asks_the_model_and_clears_it_when_it_answers() {
+    let mut w = inv(hourly(20)).await;
+    model_down(&w).await;
+    assert_eq!(w.advisories().await.len(), 1);
+
+    // The hub restarts; the model is back.
+    w.llm.push_text("OK");
+    w.restart().await;
+    for _ in 0..50 {
+        if w.advisories().await.is_empty() {
+            break;
+        }
+        w.jump(5).await;
+    }
+    assert!(
+        w.advisories().await.is_empty(),
+        "an answering model clears the notice after a restart"
+    );
+}
+
+#[tokio::test]
+async fn a_restart_with_the_model_still_down_keeps_the_notice_and_asks_again_later() {
+    let mut w = inv(hourly(20)).await;
+    model_down(&w).await;
+    w.llm
+        .push_err(LlmError::Transport("connection refused".to_owned()));
+    w.restart().await;
+    w.jump(1).await;
+    assert_eq!(w.advisories().await.len(), 1, "still down, still noticed");
 }

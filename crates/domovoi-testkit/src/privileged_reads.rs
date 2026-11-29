@@ -3,7 +3,9 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use domovoi_core::helper::read::{DeviceRef, KernelLogOutput, ListenerWire, SmartReportOutput};
+use domovoi_core::helper::read::{
+    DeviceRef, DiskRoot, DiskUsageOutput, KernelLogOutput, ListenerWire, SmartReportOutput,
+};
 use domovoi_core::ports::{PrivilegedError, PrivilegedReads};
 
 use crate::lock;
@@ -19,6 +21,8 @@ pub enum PrivilegedCall {
     KernelLog(u32, u16),
     /// `net_listeners()`.
     NetListeners,
+    /// `disk_usage(root)`.
+    DiskUsage(DiskRoot),
 }
 
 /// What a [`FakePrivilegedReads`] answers with.
@@ -32,6 +36,8 @@ pub struct PrivilegedScript {
     pub kernel: Result<KernelLogOutput, PrivilegedError>,
     /// The listeners answer.
     pub listeners: Result<Vec<ListenerWire>, PrivilegedError>,
+    /// The disk usage answer, whatever the root.
+    pub disk: Result<DiskUsageOutput, PrivilegedError>,
 }
 
 impl Default for PrivilegedScript {
@@ -41,6 +47,7 @@ impl Default for PrivilegedScript {
             report: Err(PrivilegedError::HelperMissing),
             kernel: Err(PrivilegedError::HelperMissing),
             listeners: Ok(Vec::new()),
+            disk: Err(PrivilegedError::HelperMissing),
         }
     }
 }
@@ -102,5 +109,10 @@ impl PrivilegedReads for FakePrivilegedReads {
     async fn net_listeners(&self) -> Result<Vec<ListenerWire>, PrivilegedError> {
         self.record(PrivilegedCall::NetListeners);
         lock(&self.script).listeners.clone()
+    }
+
+    async fn disk_usage(&self, root: DiskRoot) -> Result<DiskUsageOutput, PrivilegedError> {
+        self.record(PrivilegedCall::DiskUsage(root));
+        lock(&self.script).disk.clone()
     }
 }

@@ -87,7 +87,10 @@ pub async fn spawn(
     shutdown: &CancellationToken,
     host: &Host,
     triage: Option<TriageHandle>,
-    contain: Option<Arc<domovoi_engine::containment::ContainmentDriver>>,
+    contain: (
+        Option<Arc<domovoi_engine::containment::ContainmentDriver>>,
+        Arc<FakeTargetResolver>,
+    ),
 ) -> OperationHandle {
     let started = domovoi_core::ports::Clock::now(&**clock);
     link.set_presence(
@@ -134,7 +137,7 @@ pub async fn spawn(
             hosts: store.clone(),
             evidence: Evidence::new(evidence_caps(link.clone()), clock.clone(), registry.clone()),
             registry,
-            resolver: Arc::new(FakeTargetResolver::new()),
+            resolver: contain.1.clone(),
             observer: observer_of(link.clone()),
             journal: caps.journal,
             handoff: caps.handoff,
@@ -147,7 +150,7 @@ pub async fn spawn(
                 settings: InvestigateSettings::default(),
             }),
             autonomy: None,
-            contain,
+            contain: contain.0,
         },
         OperationSettings::default(),
     )

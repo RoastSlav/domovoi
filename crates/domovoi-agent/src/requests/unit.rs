@@ -1,5 +1,6 @@
-//! `run_capability` for `unit.identity` and `unit.restart`: the checks the agent owns, then
-//! the helper call, then the journal record.
+//! `run_capability` for `unit.identity`, `unit.restart` and `container.restart`: the checks the
+//! agent owns, then the helper call, then the journal record. A container restart is refused
+//! for any authorization but a person's before anything else is looked at.
 //!
 //! In this order, cheapest first, and nothing is journaled until the arguments parsed:
 //! fenced journal, contract and version, whether the helper offers the operation, `allow_risk`
@@ -8,6 +9,7 @@
 //! record), the helper call, and the durable result. The agent does not interpret the
 //! identity: it relays outputs unchanged.
 
+use domovoi_core::capability::ContainerId;
 use domovoi_core::helper::{HelperResponse, UnavailableReason};
 use domovoi_core::skill::Risk;
 use domovoi_core::unit::{IdentityHash, UnitCall, UnitId, UnitName, keys};
@@ -26,11 +28,13 @@ use crate::journal::{AcceptOutcome, AcceptedRequest};
 pub const IDENTITY: &str = "unit.identity";
 /// The contract of a unit restart.
 pub const RESTART: &str = "unit.restart";
+/// The contract of a container restart, which only a person's approval starts.
+pub const CONTAINER_RESTART: &str = "container.restart";
 
 /// Whether `contract` is one of the unit contracts this module serves.
 #[must_use]
 pub fn is_unit_contract(contract: &str) -> bool {
-    contract == IDENTITY || contract == RESTART
+    contract == IDENTITY || contract == RESTART || contract == CONTAINER_RESTART
 }
 
 /// The call the arguments describe, or a sentence for `bad_request`.
@@ -44,6 +48,17 @@ fn parse_call(run: &RunCapability) -> Result<UnitCall, String> {
         }
         let name = UnitName::parse(&args[keys::ARG_UNIT]).map_err(|e| e.to_string())?;
         return Ok(UnitCall::Identity { name });
+    }
+    if run.contract == CONTAINER_RESTART {
+        if !only(&[keys::ARG_CONTAINER]) {
+            return Err("container.restart takes exactly one argument, `container`".to_owned());
+        }
+        let container =
+            ContainerId::parse(&args[keys::ARG_CONTAINER]).map_err(|e| e.to_string())?;
+        if run.target.as_str() != container.as_str() {
+            return Err("the target must be the full container id".to_owned());
+        }
+        return Ok(UnitCall::ContainerRestart { container });
     }
     if !only(&[keys::ARG_UNIT, keys::ARG_IDENTITY_HASH]) {
         return Err("unit.restart takes exactly `unit` and `identity_hash`".to_owned());
@@ -120,7 +135,17 @@ fn map_answer(
 /// Serves a `run_capability` request for a unit contract.
 pub async fn run_unit(ctx: &RequestCtx, run: &RunCapability) -> Message {
     let contract = run.contract.as_str();
-    let restart = contract == RESTART;
+    let restart = contract == RESTART || contract == CONTAINER_RESTART;
+    // 1. A container restart is a person's decision and nothing else's: a permit, a rule or a
+    // policy label never starts one (INV-1, ADR 0045). Refused before any other check, with the
+    // same code the package changes use.
+    if contract == CONTAINER_RESTART && run.authorization_kind == AuthorizationKind::Policy {
+        return refused(
+            "allow_risk_denied",
+            RefusalCode::AllowRiskDenied,
+            "container restarts need a human authorization",
+        );
+    }
     // 2. Only version 1 exists.
     if run.version != 1 {
         return refused(
@@ -141,10 +166,10 @@ pub async fn run_unit(ctx: &RequestCtx, run: &RunCapability) -> Message {
         }
         Err(_) => return unavailable("the helper cannot be reached"),
     };
-    let op = if restart {
-        "unit.restart"
-    } else {
-        "unit.identity"
+    let op = match contract {
+        CONTAINER_RESTART => CONTAINER_RESTART,
+        RESTART => RESTART,
+        _ => IDENTITY,
     };
     if !groups.unit_ops().contains(&op) {
         return refused(

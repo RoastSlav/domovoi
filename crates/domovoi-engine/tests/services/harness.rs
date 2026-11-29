@@ -62,7 +62,15 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
-            settings: TriageSettings::default(),
+            // The deadline tests move the clock in tens of seconds, so the world keeps a 90
+            // second run; the product default is asserted in `turns.rs`.
+            settings: TriageSettings {
+                budget: domovoi_core::TriageBudget {
+                    max_seconds: 90,
+                    ..TriageSettings::default().budget
+                },
+                ..TriageSettings::default()
+            },
             secondary: false,
             third: false,
             cli: false,
@@ -271,8 +279,10 @@ pub async fn world_over(setup: Setup, store: Arc<InMemoryStore>) -> World {
         capabilities: capabilities.clone(),
         resolver: Arc::new(domovoi_testkit::FakeTargetResolver::new()),
         incidents: store.clone(),
+        acks: store.clone(),
         signals: setup.signals.clone().unwrap_or_else(|| store.clone()),
         notes: store.clone(),
+        settings: store.clone(),
         hosts: store.clone(),
         cache: store.clone(),
         usage: setup.usage.clone().unwrap_or_else(|| store.clone()),
@@ -396,8 +406,10 @@ impl World {
             )),
             resolver: Arc::new(domovoi_testkit::FakeTargetResolver::new()),
             incidents: self.store.clone(),
+            acks: self.store.clone(),
             signals: self.store.clone(),
             notes: self.store.clone(),
+            settings: self.store.clone(),
             hosts: self.store.clone(),
             cache: self.store.clone(),
             usage: self.usage.clone(),

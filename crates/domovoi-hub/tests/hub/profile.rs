@@ -18,8 +18,8 @@ use domovoi_engine::{Evidence, HostCatalog, PatternRedactor};
 use domovoi_hub::capability::{HubRegistry, RegistryDeps};
 use domovoi_hub::profile::diff::{MAX_CHANGES, changes, recent_changes};
 use domovoi_hub::profile::{
-    ContainerLine, GENERATED_TAG, HostProfile, PROFILE_TAG, ProfileDeps, ProfileError, STALE_AFTER,
-    needs_refresh, note_text, profile_key, refresh, spawn, stored,
+    ContainerLine, HostProfile, ProfileDeps, ProfileError, STALE_AFTER, basis, needs_refresh,
+    note_text, profile_key, refresh, spawn, stored,
 };
 use domovoi_proto::messages::{CheckInfo, HostFacts};
 use domovoi_testkit::FakeCapabilityRegistry;
@@ -155,6 +155,7 @@ pub(crate) fn profile_deps(a: &Api) -> ProfileDeps {
         agents: Arc::new(TestAgents {
             link: a.link.clone(),
             hosts: a.store.clone(),
+            packages: a.packages.clone(),
         }),
         hosts: a.store.clone(),
         notes: a.store.clone(),
@@ -287,16 +288,20 @@ async fn read_skills_that_need_arguments_are_skipped_not_asked_empty() {
         .to_vec(),
     );
     let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
-    let gap = profile
+    assert!(
+        profile
+            .sections
+            .iter()
+            .all(|section| section.title != "disk_usage_top"),
+        "a skill that needs arguments gets no section of its own"
+    );
+    let note = profile
         .sections
         .iter()
-        .find(|section| section.title == "disk_usage_top")
-        .unwrap();
-    assert!(!gap.ok, "a skill the hub cannot call leaves a gap");
-    assert_eq!(
-        gap.text, "skipped, needs arguments",
-        "the reason says the hub skipped it, not the agent failing",
-    );
+        .find(|section| section.title == "Not collected")
+        .expect("the skills left out are named once");
+    assert!(note.ok, "leaving it out by design is not a warning");
+    assert!(note.text.contains("disk_usage_top"), "{}", note.text);
     let asked = profile
         .sections
         .iter()
@@ -386,6 +391,7 @@ async fn a_disabled_read_skill_is_never_asked_for_a_profile() {
         agents: Arc::new(TestAgents {
             link: a.link.clone(),
             hosts: a.store.clone(),
+            packages: a.packages.clone(),
         }),
         hosts: a.store.clone(),
         notes: a.store.clone(),
@@ -579,20 +585,12 @@ async fn the_generated_note_names_the_machine_the_tools_described() {
     assert!(body.contains("## Details"), "{}", body);
     assert!(body.contains("## Summary"), "{}", body);
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "the hub wrote one note for the host");
-    assert_eq!(
-        notes[0].body_markdown, body,
-        "triage reads what the API shows"
-    );
-    assert_eq!(notes[0].title, "Host profile: nas");
-    assert!(
-        notes[0].tags.iter().any(|tag| tag == PROFILE_TAG),
-        "grouped with the other profiles"
-    );
-    assert!(
-        notes[0].tags.iter().any(|tag| tag == GENERATED_TAG),
-        "shown as generated in the UI"
-    );
+    assert!(notes.is_empty(), "a profile is never a note: {notes:?}");
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .expect("triage reads the stored text");
+    assert_eq!(text["markdown"], body, "triage reads what the API shows");
 }
 
 #[tokio::test]
@@ -901,10 +899,13 @@ async fn the_note_shows_what_changed_since_the_last_refresh() {
     let body = note_text(&a.nas, &second);
     assert!(body.contains("## Recent changes"), "{}", body);
     assert!(body.contains("cpu count changed from 4 to 8"), "{}", body);
-    let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        notes[0].body_markdown, body,
-        "the stored note shows the change too"
+        text["markdown"], body,
+        "the stored text shows the change too"
     );
 }
 
@@ -923,21 +924,19 @@ async fn the_profile_keeps_only_the_twenty_newest_change_lines() {
 }
 
 #[tokio::test]
-async fn refreshing_the_note_replaces_it_instead_of_adding_another() {
+async fn refreshing_the_profile_replaces_its_text_and_adds_no_note() {
     let a = api().await;
     seed(&a, "0.6.0");
     let deps = profile_deps(&a);
-    let first = refresh(&deps, &a.nas).await.unwrap();
+    refresh(&deps, &a.nas).await.unwrap();
     let second = refresh(&deps, &a.nas).await.unwrap();
-    assert_eq!(first.note, second.note, "the same note is updated in place");
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "the profile note is never duplicated");
-    assert_eq!(notes[0].id, first.note.unwrap());
-    assert_eq!(
-        notes[0].body_markdown,
-        note_text(&a.nas, &second),
-        "the note on disk matches the profile just collected",
-    );
+    assert!(notes.is_empty(), "no profile note is ever created");
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(text["markdown"], note_text(&a.nas, &second));
 }
 
 #[tokio::test]
@@ -1027,10 +1026,13 @@ async fn a_secret_the_tool_printed_never_reaches_the_note() {
         !body.contains("hunter2"),
         "the secret is gone from every copy",
     );
-    let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
-        !notes[0].body_markdown.contains("hunter2"),
-        "the stored note is clean too"
+        !text.to_string().contains("hunter2"),
+        "the stored text is clean too"
     );
     let kept = SettingsRepo::get(&*a.store, &profile_key(a.nas.id))
         .await
@@ -1046,43 +1048,105 @@ async fn a_secret_the_tool_printed_never_reaches_the_note() {
 async fn an_unchanged_recent_profile_is_left_as_it_is() {
     let a = api().await;
     seed(&a, "0.6.0");
-    let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
-    let same = handshake(a.now());
-    assert!(
-        !(needs_refresh(&profile, same, "0.6.0", a.now())),
-        "nothing changed"
-    );
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    let now = basis(&deps, a.nas.id).await;
+    let due =
+        |facts: HostFacts, version: &str| needs_refresh(&profile, &facts, version, &now, a.now());
+    assert_eq!(due(handshake(a.now()), "0.6.0"), None, "nothing changed");
     let updated = HostFacts {
         kernel: "6.13.0".to_owned(),
         ..handshake(a.now())
     };
-    assert!(
-        needs_refresh(&profile, updated, "0.6.0", a.now()),
-        "the machine was updated"
-    );
+    assert!(due(updated, "0.6.0").is_some(), "the machine was updated");
     let memory = HostFacts {
         mem_total_bytes: 68_719_476_736,
         ..handshake(a.now())
     };
     assert!(
-        needs_refresh(&profile, memory, "0.6.0", a.now()),
+        due(memory, "0.6.0").is_some(),
         "the machine got more memory"
     );
     assert!(
-        needs_refresh(&profile, handshake(a.now()), "0.7.0", a.now()),
+        due(handshake(a.now()), "0.7.0").is_some(),
         "the agent was replaced"
     );
+}
+
+/// 31: the same machine and version, but another agent or other abilities: the stored
+/// profile describes a state that is gone.
+#[tokio::test]
+async fn a_change_in_what_the_agent_can_do_makes_the_profile_due() {
+    let a = api().await;
+    seed(&a, "0.6.0");
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    let due = async |profile: &HostProfile| {
+        let now = basis(&deps, a.nas.id).await;
+        needs_refresh(profile, &handshake(a.now()), "0.6.0", &now, a.now())
+    };
+    a.link.set_skills(a.nas.id, announced_skills());
+    assert_eq!(due(&profile).await.as_deref(), Some("changed: skills"));
+
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    a.link.set_checks(a.nas.id, Vec::new());
+    assert_eq!(due(&profile).await.as_deref(), Some("changed: checks"));
+
+    // A profile an older hub stored says nothing about what it was collected under.
+    let old = HostProfile {
+        basis: Default::default(),
+        ..refresh(&deps, &a.nas).await.unwrap()
+    };
+    assert!(due(&old).await.is_some());
 }
 
 #[tokio::test]
 async fn a_profile_a_week_old_is_collected_again() {
     let a = api().await;
     seed(&a, "0.6.0");
-    let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
     a.advance(STALE_AFTER);
+    let now = basis(&deps, a.nas.id).await;
     assert!(
-        needs_refresh(&profile, handshake(a.now()), "0.6.0", a.now()),
+        needs_refresh(&profile, &handshake(a.now()), "0.6.0", &now, a.now()).is_some(),
         "even while nothing changed the profile is a week old",
+    );
+}
+
+/// 55: the host list says which hosts have a profile, so a page asks only for those.
+#[tokio::test]
+async fn the_host_list_says_which_hosts_have_a_profile() {
+    let a = api().await;
+    let login = a.admin().await;
+    seed(&a, "0.6.0");
+    let listed = a.get("/api/v1/hosts", &login).await;
+    let nas = |body: &serde_json::Value| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .find(|host| host["name"] == "nas")
+            .unwrap()
+            .clone()
+    };
+    assert!(
+        nas(&listed.body)["profile_collected_at"].is_null(),
+        "{}",
+        listed.text
+    );
+    let missing = a.get("/api/v1/hosts/nas/profile", &login).await;
+    assert_eq!(missing.status, axum::http::StatusCode::NOT_FOUND);
+
+    let posted = a
+        .post("/api/v1/hosts/nas/profile", &login, serde_json::json!({}))
+        .await;
+    assert_eq!(posted.status, axum::http::StatusCode::OK, "{}", posted.text);
+    let listed = a.get("/api/v1/hosts", &login).await;
+    assert_eq!(
+        nas(&listed.body)["profile_collected_at"],
+        posted.body["collected_at"],
+        "{}",
+        listed.text
     );
 }
 
@@ -1100,7 +1164,7 @@ async fn the_minute_task_collects_a_host_that_has_no_profile() {
         "the task collected the missing profile on its first tick"
     );
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "and wrote its note");
+    assert!(notes.is_empty(), "and wrote no note");
 }
 
 #[tokio::test]
@@ -1200,7 +1264,7 @@ async fn asking_the_hub_for_a_profile_now_answers_with_a_fresh_one() {
         4,
         "the tools that answered"
     );
-    assert!(!refreshed.body["note"].is_null(), "and the note it wrote");
+    assert!(refreshed.body["note"].is_null(), "and no note is written");
     let shown = a.get("/api/v1/hosts/nas/profile", &login).await;
     assert_eq!(shown.status, StatusCode::OK, "{}", shown.text);
     assert!(

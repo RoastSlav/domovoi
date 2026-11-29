@@ -2,8 +2,8 @@
 //! exactly one response; none takes a free string.
 
 use domovoi_core::helper::read::{
-    ContainerRef, ContainerWire, DeviceRef, DockerEngineInfo, EventWire, KernelLogOutput,
-    ListenerWire, ReadToken, SmartReportOutput,
+    ContainerRef, ContainerWire, DISK_EXCHANGE_SECS, DeviceRef, DiskRoot, DiskUsageOutput,
+    DockerEngineInfo, EventWire, KernelLogOutput, ListenerWire, ReadToken, SmartReportOutput,
 };
 use domovoi_core::helper::{HelperRequest, HelperResponse, UnavailableReason};
 use domovoi_core::identity::RefusalToken;
@@ -70,6 +70,16 @@ fn classify(response: HelperResponse) -> Result<HelperResponse, ReadClientError>
     }
 }
 
+/// How long the answer to `request` may take: a disk usage read sizes whole trees.
+fn deadline_of(request: &HelperRequest) -> jiff::SignedDuration {
+    match request {
+        HelperRequest::DiskUsage { .. } => {
+            jiff::SignedDuration::from_secs(i64::try_from(DISK_EXCHANGE_SECS).unwrap_or(i64::MAX))
+        }
+        _ => super::EXCHANGE_DEADLINE,
+    }
+}
+
 /// Seconds from `at` to `now`, never negative and never above `u32::MAX`.
 fn secs_before(now: Timestamp, at: Timestamp) -> u32 {
     let secs = now.as_second().saturating_sub(at.as_second()).max(0);
@@ -86,7 +96,7 @@ impl HelperClient {
         let response = self
             .cache
             .fetch(&request, clock, || async {
-                self.exchange(request.clone(), clock)
+                self.exchange_within(request.clone(), clock, deadline_of(&request))
                     .await
                     .map_err(ReadClientError::from)
             })
@@ -214,6 +224,21 @@ impl HelperClient {
         match self.read(request, clock).await? {
             HelperResponse::KernelLog { text, truncated } => {
                 Ok(KernelLogOutput { text, truncated })
+            }
+            _ => Err(ReadClientError::Protocol),
+        }
+    }
+
+    /// The largest directories directly under `root`. `du` over a big tree is slow, so the wait
+    /// is longer than for any other read.
+    pub async fn disk_usage(
+        &self,
+        clock: &dyn Clock,
+        root: DiskRoot,
+    ) -> Result<DiskUsageOutput, ReadClientError> {
+        match self.read(HelperRequest::DiskUsage { root }, clock).await? {
+            HelperResponse::DiskUsage { entries, truncated } => {
+                Ok(DiskUsageOutput { entries, truncated })
             }
             _ => Err(ReadClientError::Protocol),
         }

@@ -111,6 +111,10 @@ impl Check for Fail2banBans {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::History
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let thresholds: Fail2banThresholds = ctx.settings.thresholds()?;
         if thresholds.jails.len() > MAX_JAILS {

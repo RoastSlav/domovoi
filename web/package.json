@@ -10,8 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && npm run size",
-    "size": "node scripts/size.mjs",
+    "build": "tsc --noEmit && vite build",
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { isGuardedCheck } from "../../design/guardedChecks";
+import { useStepUp } from "../knowledge/useStepUp";
 import { useDismiss } from "../../api/hooks/incidents";
-import type { IncidentSummary } from "../../api/types";
+import type { DismissInput, IncidentSummary } from "../../api/types";
 import {
   Button,
   Dialog,
@@ -55,6 +57,26 @@ export function DismissDialog({
     error: "dismiss the incident",
     errorDisplay: "inline",
   });
+  // A known condition for a security check silences it, so the hub asks for the password.
+  const stepUp = useStepUp<DismissInput>({
+    confirmLabel: "Dismiss",
+    reason: () =>
+      "A known condition for a security check keeps its incidents quiet. Enter your password to create it.",
+    run: (variables, password, callbacks) =>
+      dismiss.mutate(password === undefined ? variables : { ...variables, password }, {
+        ...callbacks,
+        onSuccess: (data) => {
+          callbacks.onSuccess?.(data);
+          onClose();
+        },
+      }),
+    busy: dismiss.isPending,
+    error: dismiss.error,
+    reset: dismiss.reset,
+  });
+  if (stepUp.dialog) {
+    return stepUp.dialog;
+  }
 
   return (
     <Dialog
@@ -68,9 +90,9 @@ export function DismissDialog({
             loading={dismiss.isPending}
             disabledReason={reason.trim() === "" ? "Say why first." : undefined}
             onClick={() =>
-              dismiss.mutate(
+              stepUp.start(
                 { reason: reason.trim(), ignore_for_minutes: quiet?.minutes ?? null },
-                { onSuccess: onClose },
+                isGuardedCheck(incident.check) && quiet?.minutes !== null,
               )
             }
           >
@@ -108,9 +130,9 @@ export function DismissDialog({
           </Select>
         </Field>
         <InlineMessage tone="info">{quiet?.consequence}</InlineMessage>
-        {dismiss.error && (
-          <InlineMessage tone="danger" title={dismiss.error.title}>
-            <ErrorDetail error={dismiss.error} />
+        {stepUp.inline && (
+          <InlineMessage tone="danger" title={stepUp.inline.title}>
+            <ErrorDetail error={stepUp.inline} />
           </InlineMessage>
         )}
       </Stack>

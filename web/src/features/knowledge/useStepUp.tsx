@@ -27,11 +27,16 @@ export function useStepUp<V>(options: {
   /** Calls the feedback mutation: `feedback.mutate(withPassword(variables, password), callbacks)`. */
   run: (variables: V, password: string | undefined, callbacks: FeedbackCallbacks<unknown>) => void;
   busy: boolean;
+  /**
+   * Closes the prompt on a failure that is not about the password (a 400 that says what to
+   * change), so the sentence reads next to the form it is about and the draft stays.
+   */
+  leaveOnFailure?: boolean;
   /** The feedback mutation's `error` (it must use `errorDisplay: "inline"`). */
   error: DescribedError | undefined;
   reset: () => void;
 }): StepUp<V> {
-  const { confirmLabel, reason, run, busy, error, reset } = options;
+  const { confirmLabel, reason, run, busy, error, reset, leaveOnFailure = false } = options;
   const [pending, setPending] = useState<{ variables: V } | undefined>(undefined);
   const [wrong, setWrong] = useState(false);
 
@@ -60,7 +65,13 @@ export function useStepUp<V>(options: {
         setWrong(false);
         run(pending.variables, password, {
           onSuccess: close,
-          onError: (failure) => setWrong(failure instanceof ApiFailure && failure.status === 403),
+          onError: (failure) => {
+            const status = failure instanceof ApiFailure ? failure.status : 0;
+            setWrong(status === 403);
+            if (leaveOnFailure && status !== 403 && status !== 429) {
+              setPending(undefined);
+            }
+          },
         });
       }}
       onCancel={() => {

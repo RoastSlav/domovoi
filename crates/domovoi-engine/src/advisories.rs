@@ -14,8 +14,12 @@ use domovoi_core::{
 use jiff::{SignedDuration, Timestamp};
 use sha2::{Digest, Sha256};
 
+use crate::manager::Flapping;
+
 /// How long heartbeat pings may fail before it is an advisory.
 pub const HEARTBEAT_GRACE: SignedDuration = SignedDuration::from_mins(10);
+/// The fact an agent reports with how many signals its full spool has dropped.
+pub const SPOOL_DROPPED_FACT: &str = "spool.dropped";
 /// Images older than this many days are stale.
 pub const STALE_IMAGE_DAYS: f64 = 180.0;
 
@@ -54,6 +58,8 @@ pub struct AdvisoryInputs<'a> {
     pub expired_baselines: &'a [BaselineEntry],
     /// Why triage is degraded, if it is.
     pub triage_degraded: Option<&'a str>,
+    /// Conditions that keep failing once and clearing before they confirm.
+    pub flapping: &'a [Flapping],
 }
 
 /// What to store after evaluating.
@@ -172,7 +178,44 @@ fn wanted(inputs: &AdvisoryInputs<'_>, now: Timestamp) -> Vec<Wanted> {
             detail: advisory.detail,
         });
     }
+    for flap in inputs.flapping {
+        let what = flap.target.as_ref().map_or_else(
+            || flap.check.to_string(),
+            |target| format!("{} on {target}", flap.check),
+        );
+        out.push(Wanted {
+            kind: AdvisoryKind::Flapping,
+            host: Some(flap.host),
+            subject: what.clone(),
+            title: format!(
+                "{what} keeps failing once and clearing ({} times in 24 h)",
+                flap.drops
+            ),
+            detail: "Each time it failed on one run and was fine on the next, so it never failed \
+                     enough runs in a row to be confirmed and no alert went out. Something is \
+                     intermittently wrong; look at it before it stays down."
+                .to_owned(),
+        });
+    }
     for fact in inputs.facts {
+        if fact.key == SPOOL_DROPPED_FACT
+            && let Some(dropped) = number(fact).filter(|n| *n >= 1.0)
+        {
+            let dropped = dropped.round();
+            out.push(Wanted {
+                kind: AdvisoryKind::SpoolDropped,
+                host: Some(fact.host),
+                subject: String::new(),
+                title: format!(
+                    "An agent dropped {dropped:.0} signals while the hub was unreachable"
+                ),
+                detail: format!(
+                    "Its local queue filled up during an outage and {dropped:.0} signals were \
+                     discarded, oldest and least important first. Findings from that time may \
+                     be missing; check what happened on this host during the outage."
+                ),
+            });
+        }
         if let Some(name) = fact
             .key
             .strip_prefix("container.")

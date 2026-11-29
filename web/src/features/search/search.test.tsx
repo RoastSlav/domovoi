@@ -44,6 +44,9 @@ interface Serve {
   notes?: unknown;
   operations?: Record<string, { items: OperationSummary[]; next?: string }>;
   past?: unknown;
+  rules?: unknown;
+  expected?: unknown;
+  profile?: string;
 }
 
 function serve(options: Serve = {}) {
@@ -57,6 +60,13 @@ function serve(options: Serve = {}) {
   route(
     "GET /api/v1/experience/search",
     () => options.past ?? { items: [], label: HUB_LABEL, query: "", scope: "global" },
+  );
+  route("GET /api/v1/ack-rules", () => options.rules ?? []);
+  route("GET /api/v1/expected-signals", () => options.expected ?? []);
+  route("GET /api/v1/hosts/{name}/profile", () =>
+    options.profile === undefined
+      ? failure(404, "not_found", "no profile yet")
+      : { collected_at: T0, markdown: options.profile, sections: [] },
   );
   route("GET /api/v1/notes/search", () => options.notes ?? []);
   route("GET /api/v1/knowledge/facts", () => options.facts ?? { items: [], next_cursor: null });
@@ -88,13 +98,16 @@ test("search_groups_run_for_a_query_and_show_their_headings_and_the_scope_senten
     "Notes",
     "Facts",
     "Hosts",
+    "Known conditions",
+    "Expected events",
+    "Host profiles",
   ]) {
     expect(await screen.findByRole("heading", { name })).toBeVisible();
   }
   expect(
     screen.getByText(
-      "Searches incidents, active operations, past operations, notes, facts and hosts. " +
-        "Active operations and hosts are matched here against complete lists; the rest are " +
+      "Searches incidents, active operations, past operations, notes, facts, hosts, known conditions, expected events and host profiles. " +
+        "Active operations and hosts and known conditions and expected events and host profiles are matched here against complete lists; the rest are " +
         "searched by the hub.",
     ),
   ).toBeVisible();
@@ -310,7 +323,7 @@ test("no_match_anywhere_says_nothing_found_only_when_every_group_succeeded", asy
   view("/search?q=zzzz");
   expect(await screen.findByText("Nothing found")).toBeVisible();
   expect(screen.getByText("Nothing matches “zzzz” in the sources above.")).toBeVisible();
-  expect(screen.getAllByText(/match\./)).toHaveLength(6);
+  expect(screen.getAllByText(/match\./)).toHaveLength(9);
 });
 
 test("nothing_found_waits_while_a_group_is_still_loading", async () => {
@@ -348,4 +361,57 @@ test("search_ignores_the_host_selector_and_says_so", async () => {
   for (const call of sent) {
     expect(call.init.params?.query).not.toHaveProperty("host");
   }
+});
+
+test("expected_events_are_searchable_with_the_reason_they_were_fine", async () => {
+  serve({
+    expected: [
+      {
+        id: "s1",
+        host: "nas",
+        check: "security.new_port",
+        target: "tcp:0.0.0.0:22",
+        summary: "new listener 0.0.0.0:22",
+        observed_at: T0,
+        rule_id: "r1",
+        rule_note: "ssh is meant to listen",
+      },
+    ],
+  });
+  view("/search?q=listener");
+  expect(await screen.findByText(/ssh is meant to listen/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Expected events" })).toBeVisible();
+});
+
+test("a_host_profile_is_found_by_a_word_in_it_and_is_not_a_note", async () => {
+  serve({
+    hosts: [{ ...nas, profile_collected_at: T0 }],
+    profile: "# Host profile: nas\n\nDebian GNU/Linux 13 on x86_64\nkernel 6.12.0",
+  });
+  view("/search?q=debian");
+  expect(await screen.findByRole("heading", { name: "Host profiles" })).toBeVisible();
+  const group = screen.getByRole("heading", { name: "Host profiles" }).closest("section");
+  expect(await within(group as HTMLElement).findByRole("link", { name: "nas" })).toBeVisible();
+  expect(group).toHaveTextContent("Debian GNU/Linux 13 on x86_64");
+  expect(
+    screen.queryByRole("heading", { name: "Notes" })?.closest("section"),
+  ).not.toHaveTextContent("Debian");
+});
+
+test("only_hosts_that_have_a_profile_are_asked_for_one", async () => {
+  serve({
+    hosts: [
+      { ...nas, profile_collected_at: T0 },
+      { ...nas, id: "host-new", name: "never-connected", profile_collected_at: null },
+    ],
+    profile: "Debian GNU/Linux 13",
+  });
+  view("/search?q=debian");
+  const group = (await screen.findByRole("heading", { name: "Host profiles" })).closest("section");
+  expect(await within(group as HTMLElement).findByRole("link", { name: "nas" })).toBeVisible();
+
+  const wanted = asked("/api/v1/hosts/{name}/profile").map(
+    (call) => (call.init.params?.path as { name: string }).name,
+  );
+  expect(wanted).toEqual(["nas"]);
 });

@@ -30,7 +30,7 @@ use super::ceiling::{CeilingReport, ceiling_of};
 use super::enablement::Enablement;
 use super::floors::{FloorWriteError, Floors};
 use super::host::HostCapabilities;
-use super::host_rules::{host_allows, runner_refusal};
+use super::host_rules::{host_allows, skill_refusal};
 
 /// The pieces the registry is built from, in the order they can be built without a cycle.
 pub struct RegistryDeps {
@@ -60,10 +60,10 @@ pub enum RegistryError {
 /// The hub's answer to "which contracts can this host run, and why not".
 pub struct HubRegistry {
     contracts: Arc<ContractIndex>,
-    agent: Arc<dyn HostCapabilities>,
+    pub(super) agent: Arc<dyn HostCapabilities>,
     hosts: Arc<dyn HostRepo>,
     clock: Arc<dyn Clock>,
-    enablement: Arc<Enablement>,
+    pub(super) enablement: Arc<Enablement>,
     floors: Arc<Floors>,
     catalogue: Arc<CatalogueCache>,
 }
@@ -110,6 +110,30 @@ impl HubRegistry {
     /// it reads the same words the availability rows read.
     pub fn ceiling(&self, host: HostId) -> CeilingReport {
         ceiling_of(self.agent.as_ref(), host)
+    }
+
+    /// Whether the helper on `host` would serve `contract`, for the Limits tab: `None` when the
+    /// contract does not run through the helper (or the hub does not know it), otherwise
+    /// `Ok(())` when the helper offers it and the reason it does not when it does not. It
+    /// uses the rule the availability rows use.
+    pub fn helper_offer(
+        &self,
+        host: HostId,
+        contract: &ContractId,
+    ) -> Option<Result<(), UnavailableReason>> {
+        let contract = self.contracts.get(contract)?;
+        if contract.execution != ExecutionPath::Helper {
+            return None;
+        }
+        let words = self
+            .agent
+            .view(host)
+            .map(|view| view.words)
+            .unwrap_or_default();
+        Some(match super::host_rules::helper_refusal(contract, &words) {
+            Some(reason) => Err(reason),
+            None => Ok(()),
+        })
     }
 
     /// One host's whole inventory, already computed. Used by the API.
@@ -263,15 +287,6 @@ impl HubRegistry {
                 return Availability::NotInstalled;
             }
         }
-        // `container.restart` exists so a rule can name it. Nothing dispatches it, for either
-        // authorization kind and whatever the helper reports.
-        if contract.id.as_str() == "container.restart"
-            && contract.execution == ExecutionPath::Helper
-        {
-            return Availability::Unavailable {
-                reason: UnavailableReason::DockerWriteUnsupported,
-            };
-        }
         if contract.execution == ExecutionPath::Helper && seen.words.helper == HelperState::Absent {
             return Availability::Unavailable {
                 reason: if seen.words.in_container {
@@ -315,11 +330,11 @@ impl HubRegistry {
         // section 2), the ceiling gates what may run without one, and the agent never reads it
         // for a skill. Gating here refused every approved write skill, because the agent
         // config cannot name a `skill.*` ceiling entry.
-        // Row 12: where a skill would actually run.
-        match runner_refusal(&seen.words) {
-            Some(reason) => Availability::Unavailable { reason },
-            None => Availability::Available,
+        // Row 12: where a skill would actually run, and what it could see or change there.
+        if let Some(reason) = skill_refusal(&seen.words, summary) {
+            return Availability::Unavailable { reason };
         }
+        Availability::Available
     }
 }
 
