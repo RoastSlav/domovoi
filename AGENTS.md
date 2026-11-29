@@ -53,7 +53,11 @@ WSL notes:
 
 ## Web UI
 
-The previous web UI has been removed and a new one is being designed with the maintainer. Do not add anything under `web/` until that design is agreed. The hub, built without the `embed-ui` feature, serves a short page saying the UI is not included.
+The web UI in `web/` is being rebuilt from scratch with the maintainer. Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
+
+- Checks, from `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, `npm run build`.
+- Run it against a dev hub: `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`.
+- Regenerate the API types after `cargo xtask openapi`: `cd web && npm run gen:api`.
 
 Safety rules any web UI must keep:
 
