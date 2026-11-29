@@ -50,7 +50,8 @@ pub(super) enum End {
 
 /// Maps the answer to a restart onto the step's ending, by the fixed table: a verified or
 /// unverified success; a refusal before the restart (the agent's, or the helper's pre-restart
-/// tokens) is `Refused` and never counts against a rule; a restart that began and did not end well
+/// tokens) is `NotRun` and never counts against a rule (the step is running by then, and a running
+/// step cannot settle to `Refused`); a restart that began and did not end well
 /// is `Failed`; no answer is unknown.
 pub(super) fn end_of(result: Result<UnitOutputs, LinkError>) -> End {
     match result {
@@ -76,11 +77,11 @@ pub(super) fn end_of(result: Result<UnitOutputs, LinkError>) -> End {
         Err(LinkError::Rejected(message)) => {
             let token = message.split(": ").next().unwrap_or_default();
             if REFUSED_FRAMES.contains(&token) {
-                return End::Settle(StepOutcome::Refused, Some(message), None);
+                return End::Settle(StepOutcome::NotRun, Some(message), None);
             }
             match UnitRefusal::from_message(&message) {
                 Some(refusal) if refusal.is_pre_restart() => {
-                    End::Settle(StepOutcome::Refused, Some(message), None)
+                    End::Settle(StepOutcome::NotRun, Some(message), None)
                 }
                 Some(_) => End::Settle(StepOutcome::Failed, Some(message), None),
                 None => End::Settle(
@@ -360,15 +361,16 @@ mod tests {
         };
         assert_eq!(reason, "restarted; the new process could not be checked");
 
-        // The agent's own refusals never count against a rule.
+        // The agent's own refusals never count against a rule. The step is already running when
+        // they arrive, and a running step settles to `NotRun`, never `Refused`.
         for token in REFUSED_FRAMES {
             assert_eq!(
                 outcome(&rejected(&format!("{token}: some detail"))),
-                Some(StepOutcome::Refused),
+                Some(StepOutcome::NotRun),
                 "{token}"
             );
         }
-        // The helper's tokens that prove nothing restarted are `Refused`.
+        // The helper's tokens that prove nothing restarted are `NotRun`.
         for token in [
             "target_not_found",
             "target_protected",
@@ -383,7 +385,7 @@ mod tests {
         ] {
             assert_eq!(
                 outcome(&rejected(token)),
-                Some(StepOutcome::Refused),
+                Some(StepOutcome::NotRun),
                 "{token}"
             );
         }

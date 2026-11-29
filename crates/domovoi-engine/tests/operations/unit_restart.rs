@@ -390,6 +390,17 @@ async fn dispatch_hand_off_failure_is_not_run() {
 }
 
 #[tokio::test]
+async fn a_helper_refusal_after_dispatch_settles_the_running_step_as_not_run() {
+    let r = rig(Mode::Evaluated, false).await;
+    let (op, step) = propose(&r).await;
+    r.relay
+        .queue_result(Err(LinkError::Rejected("target_protected".to_owned())));
+    r.w.approve(op, step).await.unwrap();
+    r.w.until_outcome(op, step, StepOutcome::NotRun).await;
+    assert_eq!(reason(&r.w, op, step).await, "target_protected");
+}
+
+#[tokio::test]
 async fn result_timeout_stays_dispatched_and_reconciles() {
     let r = rig(Mode::Evaluated, false).await;
     let (op, step) = propose(&r).await;
