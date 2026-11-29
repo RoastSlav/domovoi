@@ -795,7 +795,10 @@ export const CHECKS = [
                 `The job body was ${JSON.stringify({ ...post.body, password: "�" })}.`,
             );
             await visible(page.getByText("Running").first(), "the running status");
-            await visible(page.getByText("Succeeded").first(), "the succeeded status after a poll");
+            await visible(
+                page.getByText("Stored, skills not active").first(),
+                "the stored status after a poll",
+            );
         },
     },
     {
