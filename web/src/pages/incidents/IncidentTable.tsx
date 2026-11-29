@@ -73,7 +73,7 @@ export function IncidentTable({
             <th scope="col">Last seen</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="stagger">
           {items.map((incident) => (
             <IncidentRow
               key={incident.id}

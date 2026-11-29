@@ -54,8 +54,14 @@ function Header({ id, onClose, onNew, titleRef }: HeaderProps) {
   );
 }
 
-/** The right-side Operator panel. */
-export function OperatorPanel({ onClose }: { onClose: () => void }) {
+/** The right-side Operator panel. While `closing`, it slides away before the shell removes it. */
+export function OperatorPanel({
+  onClose,
+  closing = false,
+}: {
+  onClose: () => void;
+  closing?: boolean;
+}) {
   const latest = useLatestConversation();
   const [chosen, setChosen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -111,7 +117,12 @@ export function OperatorPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Panel as="aside" level={2} className={styles.panel} aria-labelledby="operator-panel-title">
+    <Panel
+      as="aside"
+      level={2}
+      className={`${styles.panel} ${closing ? styles.closing : ""}`}
+      aria-labelledby="operator-panel-title"
+    >
       <Header
         id={id}
         onClose={onClose}

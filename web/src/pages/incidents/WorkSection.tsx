@@ -40,7 +40,7 @@ export function WorkSection({ detail }: { detail: Detail }) {
         {detail.operations.length === 0 ? (
           <p className={styles.soft}>No operations on this incident yet.</p>
         ) : (
-          <ul className={styles.ops}>
+          <ul className={`${styles.ops} stagger`}>
             {detail.operations.map((op) => {
               const look = operationLook(op.status);
               return (

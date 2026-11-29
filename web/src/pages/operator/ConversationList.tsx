@@ -23,7 +23,7 @@ export function ConversationList({ currentId }: { currentId: string | undefined 
 
   return (
     <>
-      <ul className={styles.list}>
+      <ul className={`${styles.list} stagger`}>
         {items.map((item) => (
           <li key={item.id}>
             <Link

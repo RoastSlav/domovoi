@@ -7,7 +7,7 @@ import { Icon } from "../../ui/icons";
 import { Panel, SectionHeading } from "../../ui/kit";
 import { StitchedBadge } from "../../ui/Stitch";
 import { EmptyState } from "../../ui/states";
-import { timelineLook } from "./tone";
+import { timelineLook, timelineSummary } from "./tone";
 import { relative } from "./Time";
 import styles from "./Timeline.module.css";
 
@@ -54,7 +54,7 @@ export function IncidentTimeline({ entries }: { entries: Entry[] }) {
         {entries.length === 0 ? (
           <EmptyState>Nothing recorded yet.</EmptyState>
         ) : (
-          <ol className={styles.route}>
+          <ol className={`${styles.route} stagger`}>
             {byDay(entries).map(({ day, entries: dayEntries }) => (
               <li key={day} className={styles.dayGroup}>
                 <p className={styles.day}>
@@ -78,7 +78,7 @@ export function IncidentTimeline({ entries }: { entries: Entry[] }) {
                             <b>{look.label}</b>
                             <span className={styles.ago}>{relative(entry.at)}</span>
                           </span>
-                          <span className={styles.summary}>{entry.summary}</span>
+                          <span className={styles.summary}>{timelineSummary(entry.summary)}</span>
                         </span>
                       </li>
                     );

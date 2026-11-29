@@ -105,3 +105,40 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath d='M.8 3.2 3.2.8' stroke='%236d86a8' stroke-width='.75' stroke-linecap='round'/%3E%3Cpath d='M.8.8 3.2 3.2' stroke='%23a3bad9' stroke-width='.75' stroke-linecap='round'/%3E%3C/svg%3E")
     left center / 4px 4px repeat-x;
 }
+
+/* Writing: each stitch is sewn in turn, holds, then the row starts again. */
+.writing {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.writing svg {
+  stroke: var(--red-ink);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.25;
+  animation: sew 1.2s var(--ease-out) infinite;
+}
+
+.writing svg:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.writing svg:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes sew {
+  20%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing svg {
+    opacity: 1;
+  }
+}

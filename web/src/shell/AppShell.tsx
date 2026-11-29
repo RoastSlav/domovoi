@@ -1,7 +1,7 @@
 /** The signed-in frame: rail, top bar and the current page, plus the Operator panel. */
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { api, unwrap } from "../api/client";
 import { keys } from "../api/events";
 import { OperatorPanel } from "../pages/operator/OperatorPanel";
@@ -12,12 +12,21 @@ import styles from "./AppShell.module.css";
 /** Lays out every signed-in page. */
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [operatorOpen, setOperatorOpen] = useState(false);
+  const [operator, setOperator] = useState<"closed" | "open" | "closing">("closed");
+  const { pathname } = useLocation();
+  // The Operator animates its own conversation switches, so its routes are one page here.
+  const pageKey = pathname.startsWith("/operator") ? "/operator" : pathname;
   const navigate = useNavigate();
   const overview = useQuery({
     queryKey: keys.overview,
     queryFn: () => unwrap(api.GET("/api/v1/overview")),
   });
+
+  useEffect(() => {
+    if (operator !== "closing") return;
+    const timer = window.setTimeout(() => setOperator("closed"), 140);
+    return () => window.clearTimeout(timer);
+  }, [operator]);
 
   const openSearch = useCallback(() => navigate("/search"), [navigate]);
 
@@ -29,7 +38,7 @@ export function AppShell() {
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") {
         event.preventDefault();
-        setOperatorOpen((open) => !open);
+        setOperator((state) => (state === "open" ? "closing" : "open"));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -47,13 +56,18 @@ export function AppShell() {
         <TopBar
           onOpenMenu={() => setMenuOpen(true)}
           onOpenSearch={openSearch}
-          onOpenOperator={() => setOperatorOpen(true)}
+          onOpenOperator={() => setOperator("open")}
         />
         <main className={styles.main} id="main">
-          <Outlet />
+          {/* Keyed by path so each page arrives with the same short rise; the shell stays still. */}
+          <div key={pageKey} className={styles.page}>
+            <Outlet />
+          </div>
         </main>
       </div>
-      {operatorOpen && <OperatorPanel onClose={() => setOperatorOpen(false)} />}
+      {operator !== "closed" && (
+        <OperatorPanel closing={operator === "closing"} onClose={() => setOperator("closing")} />
+      )}
     </div>
   );
 }

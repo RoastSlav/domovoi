@@ -110,7 +110,7 @@ export function HostsTable({ hosts, operations, incidents, now }: Props) {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="stagger">
               {shown.map(({ host, state }) => {
                 const helper = helpers.get(host.name);
                 const look = helper?.data ? helperLook(helper.data) : null;

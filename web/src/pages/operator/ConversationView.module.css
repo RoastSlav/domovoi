@@ -3,6 +3,15 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  /* A newly opened conversation slides in a little from the side the list sits on. */
+  animation: switch-in var(--duration-enter) var(--ease-out);
+}
+
+@keyframes switch-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
 }
 
 .scroll {

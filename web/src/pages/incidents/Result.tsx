@@ -18,7 +18,7 @@ export function Result({ of, success }: { of: Outcome; success: string }) {
   if (of.isSuccess) {
     return (
       <p className={`${styles.result} ${styles.good}`} role="status">
-        <Icon name="ok" />
+        <Icon name="ok" draw />
         {success}
       </p>
     );

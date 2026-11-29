@@ -125,3 +125,17 @@ export function StitchedBadge({
     </span>
   );
 }
+
+/** Three cross stitches sewn one after another: the Operator is still writing. */
+export function StitchWriting({ label = "Writing" }: { label?: string }) {
+  return (
+    <span className={styles.writing} role="status" aria-label={label}>
+      {[0, 1, 2].map((i) => (
+        <svg key={i} width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false">
+          <path d="M1.5 6.5 6.5 1.5" />
+          <path d="M1.5 1.5 6.5 6.5" />
+        </svg>
+      ))}
+    </span>
+  );
+}

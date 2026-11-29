@@ -79,6 +79,32 @@
     color: var(--text);
   }
 
+  /* The list grows from its control on open and leaves faster than it came. */
+  .select::picker(select) {
+    transform-origin: top;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    transition:
+      opacity 100ms var(--ease-in),
+      transform 100ms var(--ease-in),
+      overlay 100ms allow-discrete,
+      display 100ms allow-discrete;
+  }
+
+  .select:open::picker(select) {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--duration);
+    transition-timing-function: var(--ease-out);
+  }
+
+  @starting-style {
+    .select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
   .select option {
     min-height: 32px;
     padding: 0 var(--space-3);

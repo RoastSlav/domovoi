@@ -141,7 +141,7 @@ export function SinceLastVisit({ hosts, needs, now, className }: Props) {
       ) : pending ? (
         <Loading label="Reading the night's log" />
       ) : (
-        <ol className={styles.route}>
+        <ol className={`${styles.route} stagger`}>
           {day(0)}
           <li className={styles.event}>
             <time dateTime={new Date(since).toISOString()}>{clock(since)}</time>

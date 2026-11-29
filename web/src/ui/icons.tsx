@@ -66,10 +66,12 @@ type IconProps = {
   /** Accessible name; omit for decorative icons next to a text label. */
   label?: string;
   className?: string;
+  /** Draw the stroke in once, as for a check that confirms something just happened. */
+  draw?: boolean;
 };
 
 /** Draws one icon from the set in the current text colour. */
-export function Icon({ name, size = 16, label, className }: IconProps) {
+export function Icon({ name, size = 16, label, className, draw }: IconProps) {
   return (
     <svg
       className={className}
@@ -86,7 +88,11 @@ export function Icon({ name, size = 16, label, className }: IconProps) {
       aria-hidden={label ? undefined : true}
       focusable="false"
     >
-      <path d={PATHS[name]} />
+      <path
+        d={PATHS[name]}
+        pathLength={draw ? 1 : undefined}
+        className={draw ? "draw-in" : undefined}
+      />
     </svg>
   );
 }

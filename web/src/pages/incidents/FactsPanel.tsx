@@ -91,7 +91,7 @@ export function SimilarFixes({ id }: { id: string }) {
         ) : similar.data.items.length === 0 ? (
           <EmptyState>Nothing like this has been fixed on this host before.</EmptyState>
         ) : (
-          <ul className={styles.similar}>
+          <ul className={`${styles.similar} stagger`}>
             {similar.data.items.slice(0, 5).map(({ operation }) => (
               <li key={operation.operation_id}>
                 <Link to={`/operations/${operation.operation_id}`}>{operation.goal}</Link>

@@ -1,4 +1,5 @@
 /** The top of an incident: what it is, where, how bad, what was decided, and the commands. */
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
@@ -14,6 +15,8 @@ export function IncidentHeader({ detail }: { detail: Schemas["IncidentDetail"] }
   const verdict = verdictLook(incident);
   const severity = severityLook(incident.severity);
   const state = stateLook(incident);
+  // What the owner first saw; a different word later is a change worth a small pop.
+  const [seen] = useState({ verdict: verdict.label, state: state.label });
 
   return (
     <Panel
@@ -27,15 +30,20 @@ export function IncidentHeader({ detail }: { detail: Schemas["IncidentDetail"] }
         Incidents
       </Link>
       <div className={styles.verdictLine}>
-        <Tag tone={verdict.tone} icon={verdict.icon}>
-          {verdict.label}
-        </Tag>
+        {/* A verdict or state that changes while the page is open pops once into place. */}
+        <span key={verdict.label} className={seen.verdict !== verdict.label ? "pop" : undefined}>
+          <Tag tone={verdict.tone} icon={verdict.icon}>
+            {verdict.label}
+          </Tag>
+        </span>
         <StatusText tone={severity.tone} icon={severity.icon}>
           {severity.label}
         </StatusText>
-        <StatusText tone={state.tone} icon={state.icon}>
-          {state.label}
-        </StatusText>
+        <span key={state.label} className={seen.state !== state.label ? "pop" : undefined}>
+          <StatusText tone={state.tone} icon={state.icon}>
+            {state.label}
+          </StatusText>
+        </span>
       </div>
       <h1 id="incident-title" className={styles.title}>
         {incident.title}

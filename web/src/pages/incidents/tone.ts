@@ -170,3 +170,31 @@ export function timelineLook(kind: string): Look {
       return { label: "Event", tone: "soft", icon: "clock" };
   }
 }
+
+/**
+ * The hub writes a person's actions as "acked by user:<id>". There is one owner account, so in
+ * the owner's own UI that person is "you"; ids never reach the screen.
+ */
+export function timelineSummary(summary: string): string {
+  const by = String.raw`by user:[^\s:]+`;
+  const rules: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+    [new RegExp(`^acked ${by}$`), () => "Acknowledged by you"],
+    [new RegExp(`^muted ${by} until (.+)$`), (m) => `Muted by you until ${clockOf(m[1] ?? "")}`],
+    [new RegExp(`^unmuted ${by}$`), () => "Unmuted by you"],
+    [new RegExp(`^dismissed ${by}: (.+)$`), (m) => `Dismissed as expected by you: ${m[1] ?? ""}`],
+    [new RegExp(`^cleared ${by}$`), () => "Questions cleared by you"],
+    [new RegExp(`^reviewed ${by}: (.+)$`), (m) => `Reviewed by you: ${m[1] ?? ""}`],
+  ];
+  for (const [pattern, words] of rules) {
+    const match = summary.match(pattern);
+    if (match) return words(match);
+  }
+  return summary.replace(new RegExp(by, "g"), "by you");
+}
+
+/** "19:46" for an RFC 3339 time, or the text unchanged when it is not one. */
+function clockOf(text: string): string {
+  const at = new Date(text);
+  if (Number.isNaN(at.getTime())) return text;
+  return at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}

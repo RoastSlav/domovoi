@@ -20,9 +20,17 @@
   from {
     transform: translateX(100%);
   }
+}
 
+/* Closing is quicker than opening and accelerates away: the owner is done with it. */
+.closing {
+  animation: slide-out var(--duration-exit) var(--ease-in) forwards;
+  pointer-events: none;
+}
+
+@keyframes slide-out {
   to {
-    transform: translateX(0);
+    transform: translateX(100%);
   }
 }
 

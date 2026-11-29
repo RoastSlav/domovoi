@@ -20,6 +20,10 @@
   padding: var(--space-6) var(--gutter) var(--space-8);
 }
 
+.page {
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
 @media (max-width: 767px) {
   .column,
   :global(html[data-rail-pinned="true"]) .column {

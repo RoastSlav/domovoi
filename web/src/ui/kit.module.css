@@ -14,7 +14,13 @@
   cursor: pointer;
   transition:
     border-color var(--duration-fast) var(--ease-out),
-    background var(--duration-fast) var(--ease-out);
+    background var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* Press: the button gives a little, the way a key does. */
+.button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
 }
 
 .button:hover:not(:disabled) {
@@ -50,6 +56,7 @@
 }
 
 .tag {
+  animation: fade-in var(--duration) var(--ease-out);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -144,6 +151,11 @@
   border-radius: var(--radius-panel);
   background: var(--surface-1);
   box-shadow: var(--shadow-1);
+  /* A panel that stops needing the owner settles to level 1 instead of jumping. */
+  transition:
+    background var(--duration-slow) var(--ease-in-out),
+    border-color var(--duration-slow) var(--ease-in-out),
+    box-shadow var(--duration-slow) var(--ease-in-out);
 }
 
 .level2 {

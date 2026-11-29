@@ -101,3 +101,16 @@
 .retryError {
   color: var(--red-ink);
 }
+
+/* Each message arrives with a short rise; reading activity lines follow the same way. */
+.answer,
+.user,
+.activity > li {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -111,7 +111,9 @@ describe("OperatorPage", () => {
       ...hostRoutes(),
     });
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
-    expect(await screen.findByText("Thinking…")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("status", { name: "The Operator is thinking" }),
+    ).toBeInTheDocument();
     const source = FakeEventSource.instances.at(-1);
     expect(source?.url).toContain(encodeURIComponent(`conversations:${CONVERSATION}`));
     act(() => {

@@ -19,7 +19,7 @@ export function RowList({
   label: string;
 }) {
   return (
-    <Panel as="ul" level={level} className={styles.list} aria-label={label}>
+    <Panel as="ul" level={level} className={`${styles.list} stagger`} aria-label={label}>
       {children}
     </Panel>
   );

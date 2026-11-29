@@ -1,4 +1,5 @@
 /** One message: the owner's question, or the Operator's answer with the reads it made. */
+import { StitchWriting } from "../../ui/Stitch";
 import { DomovoiMark } from "../../ui/Domovoi";
 import { Button, Tag } from "../../ui/kit";
 import { Icon } from "../../ui/icons";
@@ -58,7 +59,12 @@ export function MessageItem({ message, host, live, retry }: Props) {
       )}
       {pending && (
         <p className={styles.text} aria-live="polite">
-          {streamed?.text || <span className={styles.waiting}>Thinking…</span>}
+          {streamed?.text || (
+            <span className={styles.waiting}>
+              <StitchWriting label="The Operator is thinking" />
+              Thinking
+            </span>
+          )}
         </p>
       )}
       {!pending && message.text && <p className={styles.text}>{message.text}</p>}
