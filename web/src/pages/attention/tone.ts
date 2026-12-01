@@ -115,21 +115,7 @@ export const KIND: Record<AttentionKind, KindLook> = {
   },
 };
 
-/** Why an operation is paused. */
-export function pauseWords(reason: Schemas["PauseReasonDto"] | null | undefined): string {
-  switch (reason?.type) {
-    case "budget":
-      return reason.exhausted ? `The ${reason.exhausted} budget is spent` : "A budget is spent";
-    case "outcome_unknown":
-      return "An action may have run; nobody knows";
-    case "manual":
-      return "Paused by you";
-    case "error":
-      return reason.message ?? "Stopped by an error";
-    default:
-      return "Paused";
-  }
-}
+export { pauseWords } from "../operations/tone";
 
 /** Running operation status. */
 export function operationLook(status: string): Look {

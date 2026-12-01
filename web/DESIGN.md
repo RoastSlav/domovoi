@@ -36,12 +36,15 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 
 ## Building pages
 
-- Use the kit: `src/ui/kit.tsx` (Button, Tag, StatusText, SectionHeading, Panel, Kbd, Chip,
-  HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
+- Use the kit: `src/ui/kit.tsx` (Button, RowButton for a whole row or tile the page styles
+  itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
   `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`.
 - No raw `<button>`, no inline `style`, no native `title`, no raw colours or sizes: every value
   comes from `src/styles/tokens.css`. CSS Modules sit next to their component.
-- Every load shows `Loading`, `LoadError` (with retry) or an empty state; a failed request never
+- Machine text the owner may copy (step output, plan hashes, arguments) uses `--font-mono`; all
+  other text is Golos Text.
+- Every load shows `Loading`, `LoadError` (with retry) or an empty state; inside a panel that
+  changes height, give `Loading` a `delay` of 300 so a fast load never flashes it; a failed request never
   reads as an empty list. Use `EmptyState` for a quiet line inside a section and `EmptyPanel` for an
   empty list or page. Error text only comes from `describeError`.
 - Every mutation shows its result next to the control. A control that cannot be used gets
@@ -67,6 +70,11 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
   again. The page scrollbar's space is always reserved, so nothing shifts.
 - Anything that opens inside the page (forms, extra fields) uses `Collapse`, which animates its real
   height both ways, so the content below glides instead of jumping. Its spacing lives inside it.
+  While open it also glides when its content changes (one form swapped for another, a view
+  switched), so wrap any region whose height changes on a choice in `Collapse open`.
+- Content swapped in place (a different step in the same panel) fades in; it does not rise again.
+- The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
+  (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
 - Results of an action rise in; a success check draws itself; a failure shakes briefly; a changed
   state tag pops once.
 - The Operator panel slides in (280ms) and out faster (140ms). Dropdown lists grow from their

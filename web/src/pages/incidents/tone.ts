@@ -102,40 +102,7 @@ export function stateLook(incident: Incident): Look {
   }
 }
 
-/** An operation's state, for the work attached to an incident. */
-export function operationLook(status: string): Look {
-  switch (status) {
-    case "queued":
-      return { label: "Queued", tone: "soft", icon: "clock" };
-    case "running":
-      return { label: "Running", tone: "blue", icon: "running" };
-    case "waiting_approval":
-      return { label: "Waiting for your approval", tone: "red", icon: "approval" };
-    case "waiting_user":
-      return { label: "Waiting for your answer", tone: "red", icon: "operator" };
-    case "waiting_agent":
-      return { label: "Waiting for the agent", tone: "blue", icon: "hosts" };
-    case "waiting_timer":
-      return { label: "Waiting", tone: "blue", icon: "clock" };
-    case "paused":
-      return { label: "Paused", tone: "ochre", icon: "stop" };
-    case "succeeded":
-      return { label: "Succeeded", tone: "sage", icon: "ok" };
-    case "failed":
-      return { label: "Failed", tone: "red", icon: "alert" };
-    case "escalated":
-      return { label: "Handed to you", tone: "ochre", icon: "alert" };
-    case "cancelled":
-      return { label: "Cancelled", tone: "soft", icon: "close" };
-    default:
-      return { label: status, tone: "soft", icon: "info" };
-  }
-}
-
-/** Whether an operation has finished. */
-export function operationDone(status: string): boolean {
-  return ["succeeded", "failed", "escalated", "cancelled"].includes(status);
-}
+export { operationDone, operationLook } from "../operations/tone";
 
 /** The last investigation's outcome, in words. */
 export function triageLook(kind: string): Look {

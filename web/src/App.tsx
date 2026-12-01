@@ -6,6 +6,8 @@ import { AttentionPage } from "./pages/attention/AttentionPage";
 import { HomePage } from "./pages/home/HomePage";
 import { IncidentPage } from "./pages/incidents/IncidentPage";
 import { IncidentsPage } from "./pages/incidents/IncidentsPage";
+import { OperationPage } from "./pages/operations/OperationPage";
+import { OperationsPage } from "./pages/operations/OperationsPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
 import { Placeholder } from "./pages/Placeholder";
 import { SignInPage } from "./pages/signin/SignInPage";
@@ -45,7 +47,8 @@ export function App() {
         <Route path="incidents/:id" element={<IncidentPage />} />
         <Route path="operator" element={<OperatorPage />} />
         <Route path="operator/:id" element={<OperatorPage />} />
-        <Route path="operations/*" element={<Placeholder title="Operations" />} />
+        <Route path="operations" element={<OperationsPage />} />
+        <Route path="operations/:id" element={<OperationPage />} />
         <Route path="hosts/*" element={<Placeholder title="Hosts" />} />
         <Route path="packages/*" element={<Placeholder title="Packages" />} />
         <Route path="knowledge/*" element={<Placeholder title="Knowledge" />} />

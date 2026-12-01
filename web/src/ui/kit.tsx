@@ -39,6 +39,26 @@ export function Button({
   );
 }
 
+/**
+ * A button with no look of its own, for a whole row or tile that the page styles itself, such
+ * as a step in a timeline. It keeps the button's keyboard behaviour and says why when disabled.
+ */
+export function RowButton({
+  disabledReason,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  disabledReason?: string;
+}) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      disabled={rest.disabled || Boolean(disabledReason)}
+      aria-description={disabledReason}
+    />
+  );
+}
+
 /** A small label for a state, always a word with an icon and a tone. */
 export function Tag({
   tone,

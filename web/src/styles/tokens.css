@@ -63,6 +63,8 @@
 
   /* Type: one family, four sizes. */
   --font: "Golos Text", system-ui, sans-serif;
+  /* Only for machine text the owner may copy: step output, plan hashes, arguments. */
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --size-display: 48px;
   --size-title: 28px;
   --size-heading: 15px;

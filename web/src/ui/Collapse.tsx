@@ -30,8 +30,22 @@ function useGlideOnResize(open: boolean) {
     const content = inner.current;
     if (!box || !content || typeof ResizeObserver === "undefined") return;
     last.current = box.offsetHeight;
+    // While the stylesheet opens or closes the box towards "auto", that transition already
+    // follows the content; pinning a height then would restart the glide from a stale size.
+    let running = false;
+    const started = (e: globalThis.TransitionEvent) => {
+      if (e.target === box && e.propertyName === "height" && box.style.height === "")
+        running = true;
+    };
+    const stopped = (e: globalThis.TransitionEvent) => {
+      if (e.target === box && e.propertyName === "height") running = false;
+    };
+    box.addEventListener("transitionrun", started);
+    box.addEventListener("transitionend", stopped);
+    box.addEventListener("transitioncancel", stopped);
     const observer = new ResizeObserver(() => {
       const pinned = box.style.height !== "";
+      if (running && !pinned) return;
       const from = pinned ? box.offsetHeight : last.current;
       // Opening from nothing and closing are animated by the stylesheet already.
       if (!openRef.current || from === 0 || content.offsetHeight === 0) {
@@ -55,7 +69,12 @@ function useGlideOnResize(open: boolean) {
       box.style.height = `${next}px`;
     });
     observer.observe(content);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("transitionrun", started);
+      box.removeEventListener("transitionend", stopped);
+      box.removeEventListener("transitioncancel", stopped);
+    };
   }, []);
 
   /** Call when a height transition ends: the box is at rest, so remember its height. */

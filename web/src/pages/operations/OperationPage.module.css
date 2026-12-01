@@ -1,0 +1,442 @@
+.page {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--space-6);
+  align-items: start;
+}
+
+.main {
+  grid-column: 1 / span 8;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.side {
+  grid-column: 9 / span 4;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The opened step stays in view while the steps scroll past. */
+.inspector {
+  position: sticky;
+  top: calc(var(--topbar) + var(--space-4));
+  z-index: 1;
+  max-height: calc(100vh - var(--topbar) - var(--space-8));
+  overflow: auto;
+  border-radius: var(--radius-panel);
+}
+
+/* Its spacing lives inside the collapse, so a closed inspector takes no room at all. */
+.inspectorInner {
+  padding-bottom: var(--space-2);
+}
+
+@media (max-width: 1099px) {
+  .main,
+  .side {
+    grid-column: 1 / -1;
+  }
+
+  .inspector {
+    position: static;
+    max-height: none;
+  }
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.page code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.inlineLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.inlineLink:hover {
+  text-decoration-color: var(--text-soft);
+}
+
+/* Header */
+.header {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.title {
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.times dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.times dd {
+  font-weight: 600;
+}
+
+/* Controls and their forms */
+.controls {
+  display: grid;
+}
+
+.controls > [data-collapse] {
+  margin-top: 0;
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 620px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field input,
+.field textarea,
+.learnedForm textarea {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+}
+
+.field textarea,
+.learnedForm textarea {
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible,
+.learnedForm textarea:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* Decisions: approval, question, unknown outcome */
+.decision {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.decisionKind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--size-small);
+}
+
+.decisionTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--text-soft);
+}
+
+.facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.args {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.hash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.hash code {
+  overflow-wrap: anywhere;
+}
+
+.hash small {
+  flex-basis: 100%;
+}
+
+.modelText {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 2px dashed var(--thread);
+  color: var(--text-soft);
+}
+
+.modelLabel {
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.confirmFields {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 520px;
+  margin-bottom: var(--space-4);
+}
+
+.expect {
+  padding: 1px 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+}
+
+.unverified {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--red-deep);
+  border-radius: var(--radius);
+  background: var(--red-tint);
+}
+
+.unverified ul {
+  padding-left: var(--space-5);
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 620px;
+}
+
+/* Steps */
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.stepsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Side panels */
+.sidePanel {
+  padding: var(--space-4) var(--space-5);
+}
+
+.budgets {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.budgets > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.budgets dt {
+  color: var(--text-soft);
+}
+
+.budgets dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.budgets dd span {
+  font-weight: 400;
+}
+
+.budgets > div > [role="img"] {
+  grid-column: 1 / -1;
+}
+
+.spent {
+  color: var(--ochre);
+}
+
+.actions,
+.similar {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.actions li,
+.similar li {
+  display: grid;
+  gap: 2px;
+}
+
+.actions li + li,
+.similar li + li {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.actionLink {
+  justify-self: start;
+}
+
+.actionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* What it learned */
+.learned {
+  padding: var(--space-4) var(--space-5);
+}
+
+.learnedRow {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.learnedRow + .learnedRow {
+  border-top: 1px solid var(--line);
+}
+
+.learnedRow dt {
+  color: var(--text-soft);
+}
+
+.learnedRow dd {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.learnedForm {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* An action decided on this page: a quiet line where its approval card was. */
+.decided {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.decidedLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.decidedLine > svg {
+  color: var(--sage);
+}

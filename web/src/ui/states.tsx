@@ -2,7 +2,7 @@
  * Loading, error and empty states. A failed request never reads as an empty list, and error
  * text always comes from `describeError`.
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { DomovoiMark } from "./Domovoi";
 import { Icon } from "./icons";
@@ -49,8 +49,18 @@ export function describeError(error: unknown): string {
   return "Something went wrong.";
 }
 
-/** Shown while data loads. */
-export function Loading({ label = "Loading" }: { label?: string }) {
+/**
+ * Shown while data loads. With `delay`, nothing shows until that many milliseconds pass, so a
+ * fast load never flashes a loading line (use it inside panels that change height).
+ */
+export function Loading({ label = "Loading", delay = 0 }: { label?: string; delay?: number }) {
+  const [shown, setShown] = useState(delay === 0);
+  useEffect(() => {
+    if (delay === 0) return;
+    const timer = window.setTimeout(() => setShown(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+  if (!shown) return null;
   return (
     <p className={styles.loading} role="status">
       {label}…

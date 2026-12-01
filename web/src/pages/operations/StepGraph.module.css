@@ -1,0 +1,235 @@
+.wrap {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.viewport {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+}
+
+/* Fit, zoom and follow glide; a drag follows the pointer exactly. */
+.moving {
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+
+.band {
+  fill: none;
+  stroke: var(--line);
+  stroke-dasharray: 4 3;
+}
+
+.cycle {
+  fill: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.phase {
+  fill: var(--text-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+/* Threads: a running stitch, coloured by what the link means. */
+.link {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 5 3;
+}
+
+.link_depends_on,
+.link_parent {
+  stroke: var(--thread-linen-over);
+}
+
+.link_parent {
+  stroke-dasharray: 2 4;
+}
+
+.link_caused_by {
+  stroke: var(--blue);
+}
+
+.link_verifies {
+  stroke: var(--sage);
+}
+
+.link_retry_of {
+  stroke: var(--red-thread-light);
+}
+
+.link_answers {
+  stroke: var(--ochre);
+}
+
+.mark_depends_on,
+.mark_parent {
+  fill: var(--thread-linen-over);
+}
+
+.mark_caused_by {
+  fill: var(--blue);
+}
+
+.mark_verifies {
+  fill: var(--sage);
+}
+
+.mark_retry_of {
+  fill: var(--red-thread-light);
+}
+
+.mark_answers {
+  fill: var(--ochre);
+}
+
+/* With a step lit, its own threads stand out and everything unrelated steps back. */
+.link {
+  transition:
+    opacity var(--duration) var(--ease-out),
+    stroke-width var(--duration) var(--ease-out);
+}
+
+.lit {
+  stroke-width: 2.2;
+  stroke-dasharray: 6 2.5;
+}
+
+.faded {
+  opacity: 0.22;
+}
+
+.node {
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.dim {
+  opacity: 0.45;
+}
+
+/* Nodes: a raised tile with a stitched ring in the outcome's colour. */
+.node {
+  cursor: pointer;
+  outline: none;
+}
+
+.box {
+  fill: var(--surface-raised);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  transition: fill var(--duration-fast) var(--ease-out);
+}
+
+.ring {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 3;
+  stroke-linecap: round;
+}
+
+.node:hover .box {
+  fill: var(--surface-hover);
+}
+
+.selected .box {
+  fill: var(--surface-current);
+  stroke: var(--text-soft);
+  stroke-width: 1.5;
+}
+
+.node:focus-visible .box {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.kind {
+  fill: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.line {
+  fill: var(--text-soft);
+  font-size: 11.5px;
+}
+
+.sage .ring,
+.sage .icon {
+  stroke: var(--sage);
+  color: var(--sage);
+}
+
+.blue .ring,
+.blue .icon {
+  stroke: var(--blue);
+  color: var(--blue);
+}
+
+.red .ring,
+.red .icon {
+  stroke: var(--red-thread-light);
+  color: var(--red-ink);
+}
+
+.ochre .ring,
+.ochre .icon {
+  stroke: var(--ochre);
+  color: var(--ochre);
+}
+
+.soft .ring,
+.soft .icon {
+  stroke: var(--thread);
+  color: var(--text-soft);
+}
+
+.ring {
+  color: inherit;
+}
+
+/* The stitched rhombus marks a step that is still open. */
+.live {
+  color: var(--red-thread-light);
+}
+
+.tools {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
