@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-29
 
+The rebuilt UI and its checks returned in [ADR 0047](0047-web-ui-rebuilt.md).
+
 ## Context
 
 The web UI grew page by page with the backend. Its structure follows the API more than the work a person does, and its design rules, guardrails and docs would steer any redesign towards the same shape. The maintainer wants a new UI designed from what the product must let a person do, without the old one as a model.

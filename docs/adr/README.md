@@ -61,3 +61,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0044](0044-helper-sees-home-read-only.md) | The helper unit sees the home directories read-only |
 | [0045](0045-container-restart-through-the-helper.md) | A person can approve restarting one container, done by the helper |
 | [0046](0046-web-ui-removed-for-rebuild.md) | The web UI is removed for a rebuild; the API contract moves to `api/` |
+| [0047](0047-web-ui-rebuilt.md) | The rebuilt web UI returns to `web/`, its checks and the release builds |

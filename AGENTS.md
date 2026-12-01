@@ -12,7 +12,7 @@ If the prompt and `ARCHITECTURE.md` disagree, stop and say so. Do not pick one s
 
 ## Commands
 
-[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub and agents by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. The `Ubuntu` distro has Rust and a working C compiler; the default `docker-desktop` distro has no shell, so always name it: `wsl.exe -d Ubuntu -- …`.
+[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub, agents and web UI by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. The `Ubuntu` distro has Rust and a working C compiler; the default `docker-desktop` distro has no shell, so always name it: `wsl.exe -d Ubuntu -- …`.
 
 WSL notes:
 
@@ -24,7 +24,7 @@ WSL notes:
 
 | Task                                                          | Command                                                                                                                                                                                                             |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny)                                                                                                                                                                              |
+| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny and the web checks; `--web` adds the UI and the hub with it embedded)                                                                                                         |
 | Architecture rules only                                       | `cargo xtask arch-check` (CI also runs `--base origin/main`)                                                                                                                                                        |
 | Format                                                        | `cargo fmt --all`                                                                                                                                                                                                   |
 | Lint                                                          | `cargo clippy --workspace --all-targets -- -D warnings`                                                                                                                                                             |
@@ -46,14 +46,14 @@ WSL notes:
 7. **Errors** (R9). `thiserror` enums in libraries; `anyhow` only in `domovoi` and `xtask`.
 8. **Docs** (R10). Every public item has a doc comment saying what it is for, not restating its name.
 9. **Migrations** (R13). Never edit a merged migration; add a new one.
-10. **Generated files** (R12). Never hand-edit `api/openapi.json`; regenerate it. The wire fixtures in `api/fixtures/` are rewritten only by the Rust tests that own them.
+10. **Generated files** (R12). Never hand-edit `api/openapi.json` or `web/src/api/schema.d.ts`; regenerate them. The wire fixtures in `api/fixtures/` are rewritten only by the Rust tests that own them.
 11. **Time.** Anything time-dependent takes the `Clock` port. Tests never sleep; they advance the fake clock from `domovoi-testkit`.
 12. **Secrets.** Secret config values are `secrecy::SecretString`. Never log, format into prompts, or return them from the API.
 13. **Hub layering** (MOD-1 to MOD-4, CALLER-1, ADR 0026). HTTP and chat handlers call `crate::services`, never import each other and never hold `OperationHandle` or `PackageHandle`. A new command is a service method that takes a `&Caller`; only the session extractor and the chat authorizer build one. Enforced by `cargo xtask arch-check`.
 
 ## Web UI
 
-The web UI in `web/` is being rebuilt from scratch with the maintainer. Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
+The web UI in `web/` is being rebuilt with the maintainer (ADR 0047). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
 
 - Checks, from `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, `npm run build`.
 - Run it against a dev hub: `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`.
@@ -88,7 +88,7 @@ General rules for debugging, delegation and staging live in the global `~/.confi
 1. Create a branch named after the change (`incident-ttl`, `runner-argv`), never after the prompt number.
 2. Plan first: list the files you will create or change and the tests you will write. If anything in the prompt is ambiguous, ask before coding.
 3. Implement in small commits using Conventional Commits (`feat(engine): ...`, `fix(runner): ...`, `test(store): ...`, `docs: ...`, `chore: ...`).
-4. Run only the checks for what you changed, as in [While you work](TESTING.md#while-you-work): `cargo fmt --all`, `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo nextest run -p <crate>` for each crate you edited, `cargo nextest run -E 'rdeps(<crate>)'` when you changed a public item other crates use, and `cargo xtask arch-check` when you added or moved modules or touched a `Cargo.toml`. Do not run the whole workspace suite or `cargo xtask ci`: CI on GitHub runs everything on the pull request. Do not stop with a red scoped check.
+4. Run only the checks for what you changed, as in [While you work](TESTING.md#while-you-work): `cargo fmt --all`, `cargo clippy -p <crate> --all-targets -- -D warnings` and `cargo nextest run -p <crate>` for each crate you edited, `cargo nextest run -E 'rdeps(<crate>)'` when you changed a public item other crates use, `cargo xtask arch-check` when you added or moved modules or touched a `Cargo.toml`, and for `web/` the vitest run for the changed area plus `npm run lint` and `npm run typecheck`. Do not run the whole workspace suite or `cargo xtask ci`: CI on GitHub runs everything on the pull request. Do not stop with a red scoped check.
 5. Update docs the prompt names (book pages, `ARCHITECTURE.md` only if the prompt says so).
 6. Write the PR description: what changed, which acceptance criteria are met and how, anything deferred.
 
