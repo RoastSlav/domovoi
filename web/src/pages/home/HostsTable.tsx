@@ -85,8 +85,11 @@ export function HostsTable({ hosts, operations, incidents, now }: Props) {
       </SectionHeading>
       {compact && (
         <p className={styles.totals}>
-          {hosts.length} hosts · {online} online ·{" "}
-          {problems === 0 ? "none with problems" : `${problems} with problems, shown below`}
+          {problems === 0
+            ? "No host has a problem."
+            : problems === 1
+              ? "Showing the one host with a problem."
+              : `Showing the ${problems} hosts with problems.`}
           <Link to="/hosts">All hosts →</Link>
         </p>
       )}

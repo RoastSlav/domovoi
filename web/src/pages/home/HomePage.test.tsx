@@ -18,7 +18,7 @@ import { HomePage } from "./HomePage";
 
 vi.mock("../../api/client", async (original) => ({
   ...(await original<typeof import("../../api/client")>()),
-  api: { GET: vi.fn(), POST: vi.fn() },
+  api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() },
 }));
 
 const approval = operation("op-approve", "waiting_approval", { goal: "Restart container plex" });
@@ -201,5 +201,21 @@ describe("HomePage", () => {
     await userEvent.type(await screen.findByRole("textbox", { name: "Ask the Operator" }), "Hi");
     await userEvent.click(screen.getByRole("button", { name: "Ask" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The hub broke");
+  });
+
+  it("removes the new conversation when the question could not be sent", async () => {
+    serve(api, {
+      ...quiet,
+      "POST /api/v1/conversations": { id: "conv-1" },
+      "POST /api/v1/conversations/{id}/messages": { status: 503 },
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: undefined, response: new Response() } as never);
+    renderPage(<HomePage />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Ask the Operator" }), "Hi");
+    await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The hub broke");
+    expect(api.DELETE).toHaveBeenCalledWith("/api/v1/conversations/{id}", {
+      params: { path: { id: "conv-1" } },
+    });
   });
 });
