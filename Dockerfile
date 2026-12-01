@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
-# Builds Domovoi from source.
+# Builds Domovoi from source with the embedded web UI.
 # Release images are built from prebuilt binaries instead (docker/Dockerfile.release).
+
+FROM node:22-alpine AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
 
 # The toolchain image with cargo-chef, which splits the build in two: the dependencies are
 # compiled from a recipe that only changes when a Cargo.toml or Cargo.lock does, so that layer is
@@ -20,13 +27,14 @@ FROM chef AS build
 # The cargo profile to build with. CI passes `smoke`, which skips link-time optimisation.
 ARG PROFILE=release
 COPY --from=planner /src/recipe.json recipe.json
-RUN cargo chef cook --profile "$PROFILE" --locked --package domovoi --recipe-path recipe.json
+RUN cargo chef cook --profile "$PROFILE" --locked --package domovoi --features embed-ui --recipe-path recipe.json
 COPY . .
+COPY --from=web /src/web/dist web/dist
 # The commit the binary reports. Left at `unknown`, the build reads it from the `COMMIT` file
 # that `git archive` writes into a source archive; pass
 # `--build-arg DOMOVOI_GIT_COMMIT=$(git rev-parse --short=12 HEAD)` to name it yourself.
 ARG DOMOVOI_GIT_COMMIT=unknown
-RUN cargo build --profile "$PROFILE" --locked --package domovoi \
+RUN cargo build --profile "$PROFILE" --locked --package domovoi --features embed-ui \
     && mkdir -p /out/bin && cp "target/$PROFILE/domovoi" /out/bin/domovoi
 # The data directory, owned by the runtime user (distroless nonroot is 65532).
 RUN mkdir -p /out/var/lib/domovoi && chown 65532:65532 /out/var/lib/domovoi && chmod 0750 /out/var/lib/domovoi

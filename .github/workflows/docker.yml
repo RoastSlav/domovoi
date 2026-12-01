@@ -40,8 +40,8 @@ jobs:
           load: true
           tags: domovoi:ci
           # The build checks how the image is wired, not how fast the binary is: no LTO. The
-          # compiled dependencies are a cached layer; the workspace crates rerun on a source
-          # change.
+          # compiled dependencies and the web dependencies are cached layers; the workspace
+          # crates and the web build rerun on a source change.
           build-args: |
             PROFILE=smoke
           cache-from: type=gha,scope=hub-image

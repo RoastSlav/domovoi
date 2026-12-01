@@ -82,9 +82,32 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: gh release upload "$TAG" install.sh --clobber
 
+  web:
+    name: Build web UI
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: web/dist
+
   binaries:
     name: Build ${{ matrix.target }}
-    needs: release
+    needs: [release, web]
     strategy:
       fail-fast: false
       matrix:
@@ -106,12 +129,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release.outputs.tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: |
           rustup toolchain install
           rustup target add ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --locked --package domovoi --target ${{ matrix.target }}
+        run: cargo build --release --locked --package domovoi --features embed-ui --target ${{ matrix.target }}
       - name: Package
         run: |
           name="domovoi-${TAG}-${{ matrix.target }}"

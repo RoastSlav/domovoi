@@ -1,5 +1,7 @@
 target
 .git
+web/node_modules
+web/dist
 docs/book/book
 # The release images copy prebuilt binaries from dist/bin-<arch>/.
 dist/*
