@@ -53,13 +53,13 @@ describe("OperatorPage", () => {
     renderAt(<OperatorPage />, "/operator");
     expect(await screen.findByRole("alert")).toHaveTextContent(/the store is unreachable/i);
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText("No conversations yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No conversations yet")).not.toBeInTheDocument();
   });
 
   it("explains the Operator when there are no conversations", async () => {
     routeCalls(GET, { "/api/v1/conversations": () => ok({ items: [], as_of_seq: 1 }) });
     renderAt(<OperatorPage />, "/operator");
-    expect(await screen.findByText("No conversations yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No conversations yet")).toBeInTheDocument();
     expect(
       screen.getByText(/reads them with read-only tools and changes nothing/),
     ).toBeInTheDocument();

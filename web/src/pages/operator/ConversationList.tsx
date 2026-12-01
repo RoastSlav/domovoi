@@ -1,7 +1,7 @@
 /** The left column of the Operator page: every conversation, newest first. */
 import { Link } from "react-router";
 import { Button } from "../../ui/kit";
-import { EmptyState, LoadError, Loading } from "../../ui/states";
+import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { ScopeChip, When } from "./bits";
 import { useConversationList, usePrefetchConversation } from "./data";
 import styles from "./ConversationList.module.css";
@@ -19,7 +19,7 @@ export function ConversationList({ currentId }: { currentId: string | undefined 
   }
   const items = list.data.pages.flatMap((page) => page.items);
   if (items.length === 0) {
-    return <EmptyState>No conversations yet.</EmptyState>;
+    return <EmptyPanel title="No conversations yet">Start one with New chat.</EmptyPanel>;
   }
 
   return (

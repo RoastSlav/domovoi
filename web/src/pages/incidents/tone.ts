@@ -16,12 +16,18 @@ export function isGuardedCheck(check: string): boolean {
   return check.startsWith("security.") || check === "kernel.errors";
 }
 
-/** Whether an incident waits on the owner: open with no verdict, ACTION_NEEDED or FIXED. */
+/**
+ * Whether an incident waits on the owner now: open with ACTION_NEEDED or FIXED, or critical with
+ * no verdict yet. A warning with no verdict waits for triage, as on Home.
+ */
 export function needsAction(incident: Incident): boolean {
   if (incident.status !== "open") {
     return false;
   }
-  return !incident.verdict || incident.verdict === "ACTION_NEEDED" || incident.verdict === "FIXED";
+  if (!incident.verdict) {
+    return incident.severity === "critical";
+  }
+  return incident.verdict === "ACTION_NEEDED" || incident.verdict === "FIXED";
 }
 
 /** The verdict, the strongest signal on a row. A missing verdict depends on the state. */
@@ -42,7 +48,10 @@ export function verdictLook(incident: Incident): Look {
       if (incident.status === "resolved") {
         return { label: "No verdict", tone: "soft", icon: "info" };
       }
-      return { label: "Needs a look", tone: "red", icon: "alert" };
+      if (incident.severity === "critical") {
+        return { label: "Needs a look", tone: "red", icon: "alert" };
+      }
+      return { label: "Not looked at yet", tone: "ochre", icon: "clock" };
   }
 }
 

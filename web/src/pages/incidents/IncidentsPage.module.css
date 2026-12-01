@@ -74,6 +74,8 @@
 
 .tableWrap {
   overflow-x: auto;
+  /* Scroll sideways only: rows rising in must not raise a vertical scrollbar. */
+  overflow-y: hidden;
 }
 
 .table {

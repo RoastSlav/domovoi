@@ -102,4 +102,15 @@
   .helperCol {
     display: none;
   }
+
+  /* Two columns are narrow on a phone: wrap the quiet lines instead of cutting them off. */
+  .table small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table tbody td,
+  .table tbody th {
+    padding-block: var(--space-2);
+  }
 }
