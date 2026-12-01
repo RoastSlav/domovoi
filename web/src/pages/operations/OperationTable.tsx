@@ -4,7 +4,7 @@ import type { Schemas } from "../../api/client";
 import { HostName, Panel, Tag } from "../../ui/kit";
 import { Time } from "../incidents/Time";
 import { operationLook, pauseWords, waitsOnYou } from "./tone";
-import styles from "./OperationsPage.module.css";
+import styles from "../../ui/listPage.module.css";
 
 type Operation = Schemas["OperationSummaryDto"];
 
@@ -36,7 +36,7 @@ function OperationRow({
   const line = waitLine(operation);
   return (
     <tr className={`${styles.row} ${waitsOnYou(operation) ? styles.need : ""}`}>
-      <td>
+      <td className={styles.statusCol}>
         <Tag tone={look.tone} icon={look.icon}>
           {look.label}
         </Tag>

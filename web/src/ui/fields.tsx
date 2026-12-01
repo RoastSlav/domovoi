@@ -131,6 +131,8 @@ type CheckboxProps = {
   description?: React.ReactNode;
   /** Why it cannot be chosen now; disables it. */
   disabledReason?: string;
+  /** Disables it without a reason of its own, when the page states the reason once nearby. */
+  disabled?: boolean;
 };
 
 /** A checkbox drawn in the design, with its label and an optional line of explanation. */
@@ -140,13 +142,15 @@ export function Checkbox({
   children,
   description,
   disabledReason,
+  disabled,
 }: CheckboxProps) {
+  const off = disabled || Boolean(disabledReason);
   return (
-    <label className={styles.checkbox} data-disabled={disabledReason ? "" : undefined}>
+    <label className={styles.checkbox} data-disabled={off ? "" : undefined}>
       <input
         type="checkbox"
         checked={checked}
-        disabled={Boolean(disabledReason)}
+        disabled={off}
         aria-description={disabledReason}
         onChange={(event) => onChange(event.target.checked)}
       />

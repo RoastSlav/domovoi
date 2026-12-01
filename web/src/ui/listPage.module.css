@@ -1,3 +1,4 @@
+/* The shared look of a list page: tabs, filters, a panel table that becomes cards on a phone. */
 .page {
   display: grid;
   gap: var(--space-4);
@@ -114,7 +115,8 @@
   background: var(--surface-hover);
 }
 
-.row td:first-child {
+/* The status column of a list, wide enough for its tag and a reason line. */
+.statusCol {
   width: 210px;
 }
 

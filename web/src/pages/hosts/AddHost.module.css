@@ -1,0 +1,325 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 820px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.title {
+  font-size: var(--size-title);
+  font-weight: 600;
+  line-height: 36px;
+}
+
+/* The steps: numbers on a running stitch, the current one marked with the stitched rhombus. */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  list-style: none;
+  color: var(--text-soft);
+}
+
+.stepper li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.stepper li + li::before {
+  content: "";
+  width: 24px;
+  height: 1.5px;
+  margin-right: var(--space-2);
+  background: repeating-linear-gradient(to right, var(--thread) 0 4px, transparent 4px 7px);
+}
+
+.marker {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px dashed var(--thread);
+  border-radius: 50%;
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.current .marker {
+  border-color: var(--red-thread-light);
+  color: var(--red-thread-light);
+}
+
+.done .marker {
+  border-style: solid;
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
+.panel {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+/* A step that swaps in fades; it does not rise again. */
+.swap {
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.step {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.okIcon {
+  color: var(--sage);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 420px;
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field input {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.field input:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.field small,
+.note {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--ochre);
+  border-radius: var(--radius);
+  background: var(--ochre-tint);
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* Where it runs: three choices as cards. */
+.places {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.place {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.place:hover {
+  background: var(--surface-hover);
+}
+
+.place[aria-checked="true"] {
+  border-color: var(--text-soft);
+  background: var(--surface-current);
+}
+
+.place svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-soft);
+}
+
+.place span {
+  display: grid;
+  gap: 2px;
+}
+
+.place small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/* Commands */
+.command {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.commandWhat {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.commandRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.commandRow pre {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--text-soft);
+}
+
+.facts dd {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts code {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.facts small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.countdown {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--text-on-light);
+  font-weight: 600;
+  box-shadow: var(--shadow-button-primary);
+}
+
+.inlineLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--red-ink);
+}
+
+@media (max-width: 640px) {
+  .facts > div {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .commandRow {
+    flex-direction: column;
+  }
+
+  .commandRow pre {
+    width: 100%;
+  }
+}

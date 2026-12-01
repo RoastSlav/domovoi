@@ -8,7 +8,7 @@ import { useSlidingIndicator } from "../../ui/useSlidingIndicator";
 import { useHosts } from "../incidents/queries";
 import { OperationTable } from "./OperationTable";
 import { TABS, useHostName, useOperationList, type TabId } from "./queries";
-import styles from "./OperationsPage.module.css";
+import styles from "../../ui/listPage.module.css";
 
 function tabFrom(value: string | null): TabId | null {
   return TABS.find((t) => t.id === value)?.id ?? null;

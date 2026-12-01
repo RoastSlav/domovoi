@@ -6,6 +6,9 @@ import { AttentionPage } from "./pages/attention/AttentionPage";
 import { HomePage } from "./pages/home/HomePage";
 import { IncidentPage } from "./pages/incidents/IncidentPage";
 import { IncidentsPage } from "./pages/incidents/IncidentsPage";
+import { AddHostPage } from "./pages/hosts/AddHostPage";
+import { HostPage } from "./pages/hosts/HostPage";
+import { HostsPage } from "./pages/hosts/HostsPage";
 import { OperationPage } from "./pages/operations/OperationPage";
 import { OperationsPage } from "./pages/operations/OperationsPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
@@ -49,7 +52,9 @@ export function App() {
         <Route path="operator/:id" element={<OperatorPage />} />
         <Route path="operations" element={<OperationsPage />} />
         <Route path="operations/:id" element={<OperationPage />} />
-        <Route path="hosts/*" element={<Placeholder title="Hosts" />} />
+        <Route path="hosts" element={<HostsPage />} />
+        <Route path="hosts/new" element={<AddHostPage />} />
+        <Route path="hosts/:name" element={<HostPage />} />
         <Route path="packages/*" element={<Placeholder title="Packages" />} />
         <Route path="knowledge/*" element={<Placeholder title="Knowledge" />} />
         <Route path="policy/*" element={<Placeholder title="Policy" />} />
