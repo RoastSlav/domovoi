@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Button, Panel, SectionHeading, StatusText } from "../../ui/kit";
-import { useIncidentCommands } from "./queries";
+import { useIncidentCommands, useNoModel } from "./queries";
 import { Result } from "./Result";
 import { operationDone, operationLook, triageLook } from "./tone";
 import { Time } from "./Time";
@@ -10,7 +10,14 @@ import styles from "./Sections.module.css";
 
 type Detail = Schemas["IncidentDetail"];
 
-function investigateBlocked(detail: Detail, pending: boolean): string | undefined {
+function investigateBlocked(
+  detail: Detail,
+  pending: boolean,
+  noModel: boolean,
+): string | undefined {
+  if (noModel) {
+    return "The model is not set up on this hub, so there is nobody to investigate.";
+  }
   if (pending) {
     return "The investigation is running. This can take a few minutes.";
   }
@@ -26,6 +33,7 @@ function investigateBlocked(detail: Detail, pending: boolean): string | undefine
 /** The operations attached to the incident, newest first, each linking to its page. */
 export function WorkSection({ detail }: { detail: Detail }) {
   const { triage } = useIncidentCommands(detail.incident.id);
+  const noModel = useNoModel(detail.incident.id);
   const outcome = triage.data ? triageLook(triage.data.kind) : null;
 
   return (
@@ -72,7 +80,7 @@ export function WorkSection({ detail }: { detail: Detail }) {
           <Button
             icon="operator"
             onClick={() => triage.mutate()}
-            disabledReason={investigateBlocked(detail, triage.isPending)}
+            disabledReason={investigateBlocked(detail, triage.isPending, noModel)}
           >
             {triage.isPending ? "Investigating…" : "Investigate again"}
           </Button>

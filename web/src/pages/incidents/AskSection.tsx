@@ -1,9 +1,8 @@
 /** Ask about this incident: a question box, the answer, and the conversation the model remembers. */
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../api/client";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
-import { useFollowups, useIncidentCommands } from "./queries";
+import { useFollowups, useIncidentCommands, useNoModel } from "./queries";
 import { Result } from "./Result";
 import { Time } from "./Time";
 import styles from "./Sections.module.css";
@@ -15,8 +14,8 @@ export function AskSection({ id }: { id: string }) {
   const { ask, clear } = useIncidentCommands(id);
   const [question, setQuestion] = useState("");
   const turns = followups.data?.turns ?? [];
-  // 503: this hub runs without the model, so there is nobody to answer. Say so once, plainly.
-  const noModel = followups.error instanceof ApiError && followups.error.status === 503;
+  // This hub runs without the model, so there is nobody to answer. Say so once, plainly.
+  const noModel = useNoModel(id);
   const unavailable = noModel
     ? "The model is not set up on this hub, so questions cannot be answered."
     : undefined;

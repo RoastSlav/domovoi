@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, unwrap } from "../../api/client";
+import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Button, Chip } from "../../ui/kit";
 import { describeError } from "../../ui/states";
@@ -29,6 +30,13 @@ export function AskBox() {
     },
     onSuccess: (id) => navigate(`/operator/${id}`),
   });
+
+  // The error line keeps its last words while it closes, so it can glide shut.
+  const error = ask.isError ? describeError(ask.error) : null;
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) {
+    setLastError(error);
+  }
 
   const question = text.trim();
   const submit = (event: FormEvent) => {
@@ -58,12 +66,12 @@ export function AskBox() {
           {ask.isPending ? "Asking…" : "Ask"}
         </Button>
       </div>
-      {ask.isError && (
+      <Collapse open={error !== null}>
         <p className={styles.error} id={errorId} role="alert">
           <Icon name="alert" />
-          {describeError(ask.error)}
+          {error ?? lastError}
         </p>
-      )}
+      </Collapse>
     </form>
   );
 }

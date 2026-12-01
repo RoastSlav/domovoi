@@ -60,6 +60,23 @@ describe("IncidentPage", () => {
     expect(screen.getByRole("button", { name: "Mute…" })).toBeEnabled();
   });
 
+  it("offers neither asking nor investigating on a hub without the model", async () => {
+    const body = detail();
+    mockApi((path: string) =>
+      path === "GET /api/v1/incidents/{id}/followups"
+        ? { status: 503, body: { error: "unavailable", message: "no model" } }
+        : hub(body)(path),
+    );
+    renderAt("/incidents/inc-1", routes);
+    const investigate = await screen.findByRole("button", { name: "Investigate again" });
+    await vi.waitFor(() => expect(investigate).toBeDisabled());
+    expect(investigate).toHaveAttribute(
+      "aria-description",
+      "The model is not set up on this hub, so there is nobody to investigate.",
+    );
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+  });
+
   it("acknowledges and reports the result next to the buttons", async () => {
     const { post } = mockApi(hub(detail()));
     renderAt("/incidents/inc-1", routes);

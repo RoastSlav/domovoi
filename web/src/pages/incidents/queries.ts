@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { ApiError, api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
 
 /** The list tabs and the API group each one asks for (none for All). */
@@ -74,6 +74,15 @@ export function useSimilar(id: string) {
 }
 
 /** The questions and answers the model still remembers for this incident. */
+/**
+ * Whether this hub runs without the model: the follow-ups read answers 503 then. Asking and
+ * investigating both need the model, so both read this one answer.
+ */
+export function useNoModel(id: string): boolean {
+  const { error } = useFollowups(id);
+  return error instanceof ApiError && error.status === 503;
+}
+
 export function useFollowups(id: string) {
   return useQuery({
     queryKey: [...keys.incidents, "followups", id],
