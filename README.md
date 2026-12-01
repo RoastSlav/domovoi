@@ -10,6 +10,8 @@ Named after the Slavic household spirit that quietly keeps a home in order.
 
 Domovoi has not had a tagged release yet. The documentation and the tests describe what is in the repository today.
 
+<img alt="Domovoi's Home page: whether anything needs you, a box to ask about your hosts, each host's state, and what happened since your last visit." src="docs/assets/home-dark.png">
+
 ## The problem
 
 It is 3 a.m. and your phone says "disk almost full". It does not say which disk, what filled it, or whether it is safe to clean. You keep a few cron scripts and five dashboards, none of them maintained, and you would never let a chatbot loose on the box, because one wrong `rm -rf` ends the evening.
