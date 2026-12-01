@@ -77,6 +77,25 @@ describe("IncidentPage", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   });
 
+  it("names the owner as you in the earlier questions, never by account id", async () => {
+    const body = detail();
+    const turn = {
+      question: "Is it safe to wait?",
+      answer: "Yes, until morning.",
+      asked_by: "user:01a233e7-1e35-714e",
+      at: new Date().toISOString(),
+    };
+    mockApi((path: string) =>
+      path === "GET /api/v1/incidents/{id}/followups"
+        ? { body: { turns: [turn] } }
+        : hub(body)(path),
+    );
+    renderAt("/incidents/inc-1", routes);
+    const earlier = await screen.findByRole("list", { name: "Earlier questions" });
+    expect(earlier).toHaveTextContent(/You,/);
+    expect(earlier).not.toHaveTextContent("user:");
+  });
+
   it("acknowledges and reports the result next to the buttons", async () => {
     const { post } = mockApi(hub(detail()));
     renderAt("/incidents/inc-1", routes);

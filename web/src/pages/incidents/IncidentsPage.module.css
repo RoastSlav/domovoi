@@ -203,3 +203,22 @@
 .results[data-stale] {
   opacity: 0.55;
 }
+
+/* The red cross-stitch edge of a row that waits for the owner. */
+.need td:first-child {
+  position: relative;
+}
+
+.need td:first-child::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--red-thread-dark) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--red-thread-light) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}

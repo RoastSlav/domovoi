@@ -13,25 +13,23 @@
   border-radius: 0;
   border-right: 0;
   border-bottom: 0;
-  animation: slide-in var(--duration-slow) var(--ease-out);
+  /* A transition, not keyframes, so closing halfway through opening (or the reverse) turns
+     around from where the panel is instead of jumping. It enters from the right edge. */
+  transform: none;
+  transition: transform var(--duration-slow) var(--ease-out);
 }
 
-@keyframes slide-in {
-  from {
+@starting-style {
+  .panel {
     transform: translateX(100%);
   }
 }
 
 /* Closing is quicker than opening and accelerates away: the owner is done with it. */
 .closing {
-  animation: slide-out var(--duration-exit) var(--ease-in) forwards;
+  transform: translateX(100%);
+  transition: transform var(--duration-exit) var(--ease-in);
   pointer-events: none;
-}
-
-@keyframes slide-out {
-  to {
-    transform: translateX(100%);
-  }
 }
 
 .header {

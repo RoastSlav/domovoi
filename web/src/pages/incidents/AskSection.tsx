@@ -8,6 +8,14 @@ import { Time } from "./Time";
 import styles from "./Sections.module.css";
 import form from "./Actions.module.css";
 
+/**
+ * Who asked, in words. The hub names the web account as `user:<id>`; there is one owner account,
+ * so in the owner's own UI that is "You" and the id never reaches the screen. Chat names stay.
+ */
+function askedBy(who: string): string {
+  return who.startsWith("user:") ? "You" : who;
+}
+
 /** The question box and the earlier questions and answers. */
 export function AskSection({ id }: { id: string }) {
   const followups = useFollowups(id);
@@ -55,7 +63,7 @@ export function AskSection({ id }: { id: string }) {
                   <p className={styles.question}>
                     {turn.question}
                     <small>
-                      {turn.asked_by}, <Time at={turn.at} />
+                      {askedBy(turn.asked_by)}, <Time at={turn.at} />
                     </small>
                   </p>
                   <p className={styles.answer}>{turn.answer}</p>
