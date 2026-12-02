@@ -6,16 +6,18 @@ Conversations are durable. They are stored on the hub, so they survive a restart
 
 ## Where it is
 
-A side panel opens from every page, so you can ask a question without leaving what you are looking at. The full workspace is at `/operator`, with the list of conversations beside the current one. Both show the same conversations.
+A side panel opens from every page, so you can ask a question without leaving what you are looking at. **Operator** at the top right, or Ctrl+J, opens it and closes it again; so does Escape, or its close button. The full workspace is at `/operator`, with the list of conversations beside the current one. Both show the same conversations.
+
+The list groups conversations by day, newest first, and marks each with the host it is about or with the fleet for all hosts. **Find a conversation** narrows it by title or host; it searches the conversations already loaded, so use **Show older** to reach older ones.
 
 Answers stream in live as they are written. **Stop** cancels an answer that is still being written. **Retry** asks the last question again once its answer has failed or was stopped, and only the last answer can be retried.
 
 ## Scope
 
-Every conversation has a scope, chosen when it is created:
+Every conversation has a scope, chosen under "What is this chat about?" when you start it with **New chat**:
 
 - **All hosts**: the answer is built from a summary of every host and its open incidents. The Operator calls no host tools.
-- **One host**: the model may use that host's read-only tools and read skills while the host is connected. The answer also gets that host's profile. If the host is offline, the answer falls back to the summary of every host and calls no tools.
+- **One host**: each host is listed with whether its agent is connected. The model may use that host's read-only tools and read skills while the host is connected. The answer also gets that host's profile. If the host is offline, the answer falls back to the summary of every host and calls no tools.
 
 The scope is shown on the conversation. It does not follow the host selector at the top of the page, so changing the selector never changes which hosts a conversation covers. To ask about another host, start a new conversation.
 

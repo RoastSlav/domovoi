@@ -62,29 +62,55 @@ Journal and audit entries never contain fact values. They name the fact by its i
 
 Confirming a management path writes `knowledge.management_path.confirmed`. A confirmation that is refused writes `knowledge.management_path.confirm_refused` with who asked, the host, the path (as `fact:<id>`) and the reason: the helper does not cover it, coverage cannot be verified, the fact changed meanwhile, or it is not a live fact of yours. A wrong or locked-out password is refused before that and is not in this row; the hub logs it, as for every other action that asks for the password again.
 
-## The Knowledge pages
+## The Knowledge page
 
-Open **Knowledge** in the sidebar to see and correct what Domovoi knows. The page follows the host
-you chose at the top: pick one host, or all of them.
+Open **Knowledge** in the sidebar. It has three tabs, **Facts**, **Notes** and **Past work**. The
+host and the words in the search field at the top narrow every tab, and the tab, the host and the
+words are in the page's address, so a view survives a reload and can be shared.
 
-- **Facts** lists each fact with its source, status and when it was last seen or checked. You can
-  filter by status, source and kind, or search by words. Retracted and replaced facts are left out
-  until you choose their status. Select a fact to see where it came from, its times, any competing
-  values and its history.
-- **Proposals** are the facts Domovoi inferred. They are not yours until you accept one. Accepting
-  saves a new fact in your name and keeps the original as history. You can retract a proposal
-  instead.
-- **Relations** and **Entities** list how things connect and the things you named yourself, such as
-  a VPN. You can add, retract, rename and delete them. An entity cannot be deleted while a live fact
-  or relation uses it.
+### Facts
 
-On a fact you can accept it (make it yours), verify it (mark it as checked today) or retract it.
-When two sources disagree, both facts show as disputed and **Use this value** on the right one
-settles it. You can also add a fact of your own with **Add a fact**.
+**Needs you** comes first and lists only what is waiting for you, in this order:
 
-Retracting asks you to confirm and never needs the password. Accepting, verifying or adding a
-management path or a trusted network asks for your password first, because Domovoi may use those
-for safety decisions. A wrong password changes nothing, and too many wrong tries make you wait.
+- **Disputes**: two sources give different values. Each value has **Keep this**; keeping one
+  settles the dispute in your name.
+- **Proposals**: facts Domovoi inferred. **Make it mine** saves a new fact in your name and keeps
+  the original as history. **Not true…** turns it down; Domovoi may propose it again if it sees it
+  again.
+- **Re-checks**: your own facts past their staleness period. **Still true** marks one as checked
+  today. **No longer true…** withdraws it.
+
+Each decision is made where it stands, and the row folds away when it is done. When nothing is
+left, the section closes and says what your last decision did.
+
+**What Domovoi knows** has one row per host, saying how many facts and links it holds and how much
+of it is weak (inferred, old or disputed). Hosts with something weak come first. A row opens into
+the host's own facts, then each container's and service's, then the links that touch the host,
+written as sentences ("photos-db depends on nas"). Each fact says where it came from: you, a check
+or skill, Domovoi's own inference, or the integration that wrote it by name. Things you named
+yourself, such as a VPN, close the list. Searching opens every host that matches.
+
+A fact's row opens to its history. **Withdraw…** retracts a fact and **Remove…** retracts a link;
+both ask you to confirm, and neither needs the password.
+
+**Tell Domovoi…** opens one form for everything you can state: a fact about a host, a container, a
+service or a named thing; a link between two of them; or a new named thing. A management path or a
+trusted network asks for your password first, because Domovoi may use those for safety decisions.
+A wrong password changes nothing, and too many wrong tries make you wait. So do **Make it mine**,
+**Keep this** and **Still true** on those two kinds.
+
+### Notes and Past work
+
+**Notes** lists your runbooks; see [Notes](../guide/notes.md). **Past work** lists finished
+operations with their problem and cause. You can narrow it to how they ended and sort it by newest,
+oldest or, while searching, best match. The filter and the order apply to the 50 results the hub
+returns for the search.
+
+### On a host's page
+
+A host's **Knowledge** tab shows the same rows for that host alone: what needs you about it, its
+facts and links, and its notes together with the notes for every host. It has **Tell Domovoi…**,
+**New note** and **Open in Knowledge**.
 
 ## Management paths
 
@@ -92,11 +118,17 @@ A management path records how a host is reached for management. Because a wrong 
 
 A confirmation needs a verified, fresh helper attestation that shows the path covered. If the hub cannot verify that, the confirmation is refused with the reason, such as "the helper's key is not pinned", "the helper has not sent an attestation", "the helper's attestation is too old" or "the helper's attestation does not cover this path". Pin the helper's key and check the attestation first: see [Helper key and attestation](../guide/helper.md). Monitoring and work you approve by hand are not affected. The hub keeps the last such refusal, with its time, and the path's row on the Management paths page shows it until the path is confirmed. A value that is not a network is refused before any password is asked for.
 
-### The Management paths page
+### Management paths on a host's page
 
-**Management paths** (under Knowledge) shows one host at a time: each path with its state, source, freshness and who confirmed it. You can add a path, accept one Domovoi found, confirm one (or confirm it again when it is stale) and retract a wrong one. Adding, accepting and confirming ask for your password.
+A host's **Safety** tab lists its management paths, each with its state, source, freshness and who
+confirmed it, and lets you confirm one, or confirm it again when it is stale. Confirming asks for
+your password and lasts 30 days. Add a path with **Tell Domovoi…**; accept one Domovoi found from
+**Needs you**, and withdraw a wrong one from its row on the Knowledge page.
 
-A line at the top says whether unattended containment is blocked on the host and why: no paths, paths Domovoi found that you have not accepted, paths not confirmed, or stale paths. It only reports what the hub knows. It never says an action is allowed, and it reminds you that monitoring and actions you approve yourself are not affected.
+The tab also says whether unattended containment is blocked on the host and why: no paths, paths
+Domovoi found that you have not accepted, paths not confirmed, or stale paths. It only reports what
+the hub knows. It never says an action is allowed, and monitoring and actions you approve yourself
+are not affected.
 
 ## Host profiles and facts
 

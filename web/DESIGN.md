@@ -30,7 +30,8 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - A 64px icon rail on the left (groups: Overview, Work, Fleet, Knowledge, Control; Settings at the
   bottom). It opens over the page on hover or keyboard focus and can be pinned open. On phones it
   is a menu.
-- A 56px top bar: page title (the only visible page title), search, live state, Operator.
+- A 56px top bar: page title (the only visible page title), search, live state, Operator. The
+  Operator button toggles the panel (as Ctrl+J does) and reads as pressed while it is open.
 - Content is centred up to `--content-max` (1600px); the top bar shares its edges (`--gutter`).
 - Design for 2 to 5 hosts first; check every page at 2, 5 and 30 hosts, and at 1920, 960 and 375px.
   No page may scroll sideways.
@@ -112,6 +113,16 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - Every chat (the Operator, an incident's Ask) is drawn with `pages/operator/Thread.tsx`: the
   question shows at once, the Operator's ring turns while it works with what it is doing and the
   seconds it has taken, and the answer flows in as Markdown behind a stitched caret.
+- The Operator's boxes (the panel and the page's conversation) carry its red cross-stitch seam down
+  the left edge, fading at both ends, and its domovoi in a dashed red ring in the header. The
+  conversation and its composer share one centred column; the composer sits on a recessed band
+  below a dashed seam. Starting a chat uses the same frame, with the choice said again on that
+  band beside Start chat.
+- A conversation in a list carries a stitched tile of what it is about (the host's own icon, or
+  the fleet); the open one's tile is red, and a short fading red thread rides its sliding
+  highlight.
+- A choice between a few things with something to say about each (a chat's scope) is radio cards:
+  tile, name and one line, a tick when chosen; never a bare radio list.
 - The operation graph draws links at right angles on their own tracks and never through a step:
   to the next column through the gap, past a column along a channel under the steps, to another
   cycle through the gap between cycles; one line per pair of steps.

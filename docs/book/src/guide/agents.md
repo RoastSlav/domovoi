@@ -33,6 +33,18 @@ Each time it connects, the agent says hello. The hub answers with a random chall
 
 The hub refuses an agent that it does not know, one that has been revoked, or one whose protocol `major.minor` differs from its own. A new connection from the same agent replaces the old one. An identity is never reused: a handshake that finishes after its agent was revoked or replaced is refused, even if its signature is genuine, so an old connection cannot take the session back.
 
+## The host's icon
+
+Each host is drawn with a machine icon wherever it appears: on **Hosts**, its own page, the
+Knowledge page, notes, the Operator and every host menu. The hub guesses it from the host's profile.
+A container agent is a container and an external host is a cloud. A NAS, firewall, router or hypervisor system (TrueNAS, Unraid,
+pfSense, OpenWrt, Proxmox and the like) gets its own icon. A 64-bit or 32-bit ARM machine with
+16 GiB of memory or less is a single-board computer. A machine with its own battery is a laptop (a
+wireless mouse's, keyboard's or UPS's battery does not count). Everything else is a server.
+
+To choose another, select the icon beside the host's name on its page and pick one; **Automatic**
+goes back to the guess. The change is recorded in the audit log as `host.icon_set`.
+
 ## Revoking and re-enrolling
 
 Revoking a host's agent closes its connection at once, and the agent can never connect again with that key. In the web UI, open the host's page, choose its actions menu and then **Revoke agent** (the same entry is in the menu of each row on **Hosts**). The dialog names the host and asks you to type its name before the button works.
