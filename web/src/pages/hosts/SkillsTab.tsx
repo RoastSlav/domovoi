@@ -10,6 +10,7 @@ import { Panel, SectionHeading, Tag } from "../../ui/kit";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Result } from "../incidents/Result";
 import { riskLook } from "../operations/tone";
+import { HostPackageSkills } from "../packages/HostPackageSkills";
 import { CapabilityGroups } from "./CapabilityGroups";
 import { useCapabilities, useCeiling, useHostCommands, useSkills } from "./queries";
 import styles from "./HostPage.module.css";
@@ -153,14 +154,15 @@ function Ceiling({ name }: { name: string }) {
 }
 
 /** The Skills tab. */
-export function SkillsTab({ name }: { name: string }) {
+export function SkillsTab({ name, connected }: { name: string; connected: boolean }) {
   return (
     <div className={styles.tabBody}>
       <Skills name={name} />
+      <HostPackageSkills host={name} connected={connected} />
       <Capabilities name={name} />
       <Ceiling name={name} />
       <p className={styles.soft}>
-        Installed packages and install jobs are on{" "}
+        Install jobs and checking what is installed are on{" "}
         <Link className={styles.inlineLink} to={`/packages?host=${name}`}>
           Packages
         </Link>

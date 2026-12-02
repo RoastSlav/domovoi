@@ -8,7 +8,7 @@ import type { Schemas } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Panel } from "../../ui/kit";
-import { StitchRhombus } from "../../ui/Stitch";
+import { Stepper } from "../../ui/Stepper";
 import { describeError } from "../../ui/states";
 import { NameStep, PlaceStep } from "./AddHostSteps";
 import { EnrollStep } from "./EnrollStep";
@@ -17,32 +17,6 @@ import { useHostCommands, useHostList } from "./queries";
 import styles from "./AddHost.module.css";
 
 const STEPS = ["Name", "Where it runs", "Run the command", "Connected"] as const;
-
-/** The numbered steps, with the current one marked and the finished ones ticked. */
-function Stepper({ current }: { current: number }) {
-  return (
-    <ol className={styles.stepper} aria-label="Steps">
-      {STEPS.map((label, i) => (
-        <li
-          key={label}
-          className={i < current ? styles.done : i === current ? styles.current : undefined}
-          aria-current={i === current ? "step" : undefined}
-        >
-          <span className={styles.marker} aria-hidden="true">
-            {i < current ? (
-              <Icon name="check" size={13} />
-            ) : i === current ? (
-              <StitchRhombus size={10} />
-            ) : (
-              i + 1
-            )}
-          </span>
-          {label}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 /** The Add host page. */
 export function AddHostPage() {
@@ -81,7 +55,7 @@ export function AddHostPage() {
       <h1 id="add-host-title" className={styles.title}>
         Add a host
       </h1>
-      <Stepper current={arrived ? STEPS.length : step} />
+      <Stepper steps={STEPS} current={arrived ? STEPS.length : step} />
       <Panel className={styles.panel}>
         {/* Each step swaps in place; the panel glides to the new height. */}
         <Collapse open>

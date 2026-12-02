@@ -1,0 +1,550 @@
+/* Packages: the list page's sections, a package's page, a job's page and the install flow. */
+
+.soft {
+  color: var(--text-soft);
+}
+
+.mono,
+.pre,
+.skillNames,
+.expect {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.inlineLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 1100px;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.cardBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.offNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-soft);
+}
+
+.offNotice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* The store's room above the package list. */
+.store {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.storeMeter {
+  display: grid;
+  gap: var(--space-1);
+  width: min(320px, 100%);
+}
+
+.storeFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.storeFacts dt,
+.facts dt,
+.approved dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.storeFacts dd,
+.facts dd {
+  font-weight: 600;
+}
+
+.signer {
+  color: var(--text-soft);
+}
+
+.sizeCol {
+  width: 96px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th.sizeCol {
+  text-align: right;
+}
+
+.jobProgress {
+  display: block;
+  max-width: 160px;
+  margin-top: var(--space-2);
+}
+
+/* Import */
+.importForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.importFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field > label {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.field input {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+}
+
+.field input:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.field input.file {
+  padding: 4px 6px;
+  color: var(--text-soft);
+}
+
+.file::file-selector-button {
+  height: 26px;
+  margin-right: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.good,
+.bad {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.good {
+  color: var(--sage);
+}
+
+.bad {
+  color: var(--red-ink);
+}
+
+.good svg,
+.bad svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Rows of installed copies, plan lines and job hosts, each with a stitched edge in its tone. */
+.copies {
+  display: grid;
+  list-style: none;
+}
+
+.copy,
+.target,
+.planRow {
+  position: relative;
+  padding: var(--space-3) 0 var(--space-3) var(--space-5);
+}
+
+.copies > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.copy,
+.target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.target {
+  justify-content: flex-start;
+}
+
+.planRow {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.copy::before,
+.target::before,
+.planRow::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+[data-tone="sage"]::before {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+[data-tone="ochre"]::before {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+[data-tone="blue"]::before {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+[data-tone="red"]::before {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.copyText {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: min(100%, 280px);
+}
+
+.copyTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+a.copyTitle:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.warnLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--ochre);
+}
+
+.warnLine svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.failure {
+  color: var(--red-ink);
+}
+
+.attempts {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--space-1);
+  padding-left: var(--space-4);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.targetActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.skillNames {
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Header of a package or a job */
+.header {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.identityText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.version {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.hashLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 22px;
+}
+
+.hashLine code {
+  font-family: var(--font-mono);
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A confirm hanging from its button */
+.hangForm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.hangTitle {
+  font-weight: 600;
+}
+
+.hangActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.expect {
+  padding: 1px 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+}
+
+/* The install flow */
+.flow {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 820px;
+}
+
+.flowPanel {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.swap {
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.step {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.stepTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.hostPicks {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.approved {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.approved > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+/* The decision band: what to type on the left, Approve at the right end. */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+  margin: 0 calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
+}
+
+.band .confirm {
+  max-width: 420px;
+}
+
+.bandActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .approved > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .band {
+    grid-template-columns: 1fr;
+  }
+
+  .targetActions {
+    margin-left: 0;
+  }
+
+  .sizeCol {
+    text-align: left;
+  }
+}

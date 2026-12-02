@@ -11,6 +11,10 @@ import { HostPage } from "./pages/hosts/HostPage";
 import { HostsPage } from "./pages/hosts/HostsPage";
 import { OperationPage } from "./pages/operations/OperationPage";
 import { OperationsPage } from "./pages/operations/OperationsPage";
+import { InstallPage } from "./pages/packages/InstallPage";
+import { JobPage } from "./pages/packages/JobPage";
+import { PackagePage } from "./pages/packages/PackagePage";
+import { PackagesPage } from "./pages/packages/PackagesPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
 import { Placeholder } from "./pages/Placeholder";
 import { SignInPage } from "./pages/signin/SignInPage";
@@ -55,7 +59,14 @@ export function App() {
         <Route path="hosts" element={<HostsPage />} />
         <Route path="hosts/new" element={<AddHostPage />} />
         <Route path="hosts/:name" element={<HostPage />} />
-        <Route path="packages/*" element={<Placeholder title="Packages" />} />
+        <Route path="packages" element={<PackagesPage />} />
+        <Route path="packages/jobs/:id" element={<JobPage />} />
+        <Route path="packages/:name/:version" element={<PackagePage />} />
+        <Route path="packages/:name/:version/install" element={<InstallPage kind="install" />} />
+        <Route
+          path="packages/:name/:version/uninstall"
+          element={<InstallPage kind="uninstall" />}
+        />
         <Route path="knowledge/*" element={<Placeholder title="Knowledge" />} />
         <Route path="policy/*" element={<Placeholder title="Policy" />} />
         <Route path="audit/*" element={<Placeholder title="Audit" />} />

@@ -57,7 +57,7 @@ export function HostPage() {
         {tab === "overview" && <OverviewTab detail={detail} />}
         {tab === "checks" && <ChecksTab name={name} />}
         {tab === "profile" && <ProfileTab name={name} connected={connected} />}
-        {tab === "skills" && <SkillsTab name={name} />}
+        {tab === "skills" && <SkillsTab name={name} connected={connected} />}
         {tab === "safety" && <SafetyTab name={name} connected={connected} />}
         {tab === "log" && <LogTab name={name} connected={connected} />}
       </div>

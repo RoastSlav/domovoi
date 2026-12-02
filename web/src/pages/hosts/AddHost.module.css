@@ -23,57 +23,6 @@
   line-height: 36px;
 }
 
-/* The steps: numbers on a running stitch, the current one marked with the stitched rhombus. */
-.stepper {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-  list-style: none;
-  color: var(--text-soft);
-}
-
-.stepper li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 500;
-}
-
-.stepper li + li::before {
-  content: "";
-  width: 24px;
-  height: 1.5px;
-  margin-right: var(--space-2);
-  background: repeating-linear-gradient(to right, var(--thread) 0 4px, transparent 4px 7px);
-}
-
-.marker {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1.5px dashed var(--thread);
-  border-radius: 50%;
-  font-size: var(--size-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.current {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.current .marker {
-  border-color: var(--red-thread-light);
-  color: var(--red-thread-light);
-}
-
-.done .marker {
-  border-style: solid;
-  border-color: var(--sage);
-  color: var(--sage);
-}
-
 .panel {
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
@@ -311,14 +260,6 @@
 }
 
 @media (max-width: 640px) {
-  .stepper {
-    gap: var(--space-2) var(--space-4);
-  }
-
-  .stepper li + li::before {
-    display: none;
-  }
-
   .facts > div {
     grid-template-columns: 1fr;
     gap: var(--space-1);
