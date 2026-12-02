@@ -69,10 +69,34 @@
 }
 
 /* Header */
+/*
+ * The header: back, the title with its tile, the details line, then the stats with the controls
+ * on the same row (their forms open full width below).
+ */
 .header {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
   padding: var(--space-5) var(--space-6);
+}
+
+.header > :not(.times):not(.controls) {
+  grid-column: 1 / -1;
+}
+
+.header > .controls {
+  display: contents;
+}
+
+.header .controlRow {
+  grid-column: 2;
+  grid-row: 4;
+  justify-content: flex-end;
+}
+
+.header .controls > :not(.controlRow) {
+  grid-column: 1 / -1;
 }
 
 .back {
@@ -117,12 +141,21 @@
 }
 
 .times {
+  grid-column: 1;
+  grid-row: 4;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-8);
-  padding: var(--space-3) 0;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+}
+
+/* The controls' row shares the stats' top rule. */
+.header .controlRow {
+  align-self: stretch;
+  align-items: flex-end;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .times dt {
@@ -203,11 +236,114 @@
 }
 
 /* Decisions: approval, question, unknown outcome */
+/* The approval card: what and why on top, the decision in a band of its own below. */
 .decision {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-5) var(--space-6);
+  overflow: hidden;
   animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.decisionTop {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.window {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  color: var(--text-soft);
+}
+
+.decisionWhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-soft);
+}
+
+.decisionWhere code,
+.runs code {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+}
+
+.arg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+}
+
+/* What exactly is approved, on three short lines. */
+.runs {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--size-small);
+}
+
+.runs > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.runs dt {
+  color: var(--text-soft);
+}
+
+.planNote {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/* The typed confirmation and the two buttons share one row; the warning and results span it. */
+.decisionBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+/* A destructive action's decision sits on a red-tinted band that says what that means. */
+.destructive .decisionBand {
+  border-top-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: linear-gradient(var(--red-tint), var(--red-tint)), var(--surface-2);
+}
+
+.decisionBand > .danger,
+.decisionBand > [aria-live] {
+  flex-basis: 100%;
+}
+
+.decisionBand > .confirmFields {
+  flex: 1 1 280px;
+  max-width: 520px;
+  margin-bottom: 0;
+}
+
+.decisionBand > .formActions {
+  min-height: 36px;
+}
+
+.danger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--red-ink);
+  font-weight: 600;
 }
 
 .decisionKind {
@@ -221,19 +357,12 @@
 .decisionTitle {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  font-size: var(--size-heading);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
-}
-
-.decisionTitle code {
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface-inset);
-  font-weight: 500;
 }
 
 /* What is being approved, as a small table: one line per fact, framed like Evidence. */

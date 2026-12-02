@@ -50,7 +50,15 @@ export function OperationHeader({
         <Icon name="back" />
         Operations
       </Link>
-      <div className={styles.statusLine}>
+      <div className={styles.identity}>
+        <StitchedTile tone={look.tone} label={look.label}>
+          <Icon name={look.icon} size={20} />
+        </StitchedTile>
+        <h1 id="operation-title" className={styles.title}>
+          {operation.goal}
+        </h1>
+      </div>
+      <p className={styles.where}>
         {/* A status that changes while the page is open pops once into place. */}
         <span key={look.label} className={seen !== look.label ? "pop" : undefined}>
           <Tag tone={look.tone} icon={look.icon}>
@@ -62,16 +70,6 @@ export function OperationHeader({
             {pauseWords(operation.pause_reason)}
           </StatusText>
         )}
-      </div>
-      <div className={styles.identity}>
-        <StitchedTile tone={look.tone} label={look.label}>
-          <Icon name={look.icon} size={20} />
-        </StitchedTile>
-        <h1 id="operation-title" className={styles.title}>
-          {operation.goal}
-        </h1>
-      </div>
-      <p className={styles.where}>
         {operation.hosts.map((h) => (
           <HostName key={h}>{hostName(h)}</HostName>
         ))}

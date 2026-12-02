@@ -5,6 +5,7 @@
  */
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
+import { Icon } from "../../ui/icons";
 import { HostName, Panel, Tag } from "../../ui/kit";
 import { absolute, relative } from "../incidents/Time";
 import { Result } from "../incidents/Result";
@@ -77,87 +78,91 @@ export function ApprovalCard({
     );
   };
 
+  const destructive = execution.risk === "destructive";
   return (
     <Panel
       level={2}
       as="section"
-      className={styles.decision}
+      className={`${styles.decision} ${destructive ? styles.destructive : ""}`}
       aria-labelledby={`approve-${execution.step}`}
     >
-      <p className={styles.decisionKind}>
-        <Tag tone="red" icon="approval">
-          Needs your approval
-        </Tag>
-        <span className={styles.soft}>
-          Window closes{" "}
-          <time dateTime={execution.expires_at}>{relative(execution.expires_at)}</time> (
-          {absolute(execution.expires_at)})
-        </span>
-      </p>
-      <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
-        Approve: {sentenceCase(name.replaceAll("_", " "))}
-        {execution.target && <code>{execution.target}</code>} on{" "}
-        <HostName>{hostName(execution.host_id)}</HostName>
-      </h2>
-      <dl className={styles.facts}>
-        <div>
-          <dt>Action</dt>
-          <dd>
-            {execution.contract} <span className={styles.soft}>v{execution.contract_version}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Target</dt>
-          <dd>{execution.target ?? "None"}</dd>
-        </div>
-        <div>
-          <dt>Arguments</dt>
-          <dd>
-            {args.length === 0 ? (
-              "None"
-            ) : (
-              <ul className={styles.args}>
-                {args.map(([key, value]) => (
-                  <li key={key}>
-                    <span className={styles.soft}>{key}</span> <code>{String(value)}</code>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Risk</dt>
-          <dd>
-            <Tag tone={risk.tone} icon={risk.icon}>
-              {risk.label}
-            </Tag>
-          </dd>
-        </div>
-        <div>
-          <dt>Plan</dt>
-          <dd className={styles.hash}>
-            <code>{fullHash ? execution.plan_hash : `${execution.plan_hash.slice(0, 12)}…`}</code>
-            <Button variant="link" onClick={() => setFullHash(!fullHash)}>
-              {fullHash ? "Shorter" : "Full hash"}
-            </Button>
-            <small className={styles.soft}>
-              Binds the skill, its host, target and arguments. Any change makes a new plan.
-            </small>
-          </dd>
-        </div>
-        <div>
-          <dt>Policy</dt>
-          <dd>{policy ? sentenceCase(policy) : "No policy decision; a person decides."}</dd>
-        </div>
-      </dl>
-      {plan && (
-        <blockquote className={styles.modelText}>
-          <span className={styles.modelLabel}>The model's reason</span>
-          {sentenceCase(plan)}
-        </blockquote>
-      )}
-      <form onSubmit={submit} aria-label={`Approve or deny ${name}`}>
+      <div className={styles.decisionTop}>
+        <p className={styles.decisionKind}>
+          <Tag tone="red" icon="approval">
+            Needs your approval
+          </Tag>
+          <span className={styles.window}>
+            <Icon name="clock" size={14} />
+            Window closes{" "}
+            <time dateTime={execution.expires_at}>{relative(execution.expires_at)}</time> (
+            {absolute(execution.expires_at)})
+          </span>
+        </p>
+        <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
+          {sentenceCase(name.replaceAll("_", " "))}
+          <Tag tone={risk.tone} icon={risk.icon}>
+            {risk.label}
+          </Tag>
+        </h2>
+        {/* Where and on what, in one line: the host, the target and every argument. */}
+        <p className={styles.decisionWhere}>
+          <span>on</span>
+          <HostName>{hostName(execution.host_id)}</HostName>
+          {execution.target && (
+            <>
+              <span>target</span>
+              <code>{execution.target}</code>
+            </>
+          )}
+          {args.map(([key, value]) => (
+            <span key={key} className={styles.arg}>
+              {key} <code>{String(value)}</code>
+            </span>
+          ))}
+        </p>
+        {plan && (
+          <blockquote className={styles.modelText}>
+            <span className={styles.modelLabel}>Why it asks (the model's words)</span>
+            {sentenceCase(plan)}
+          </blockquote>
+        )}
+        {/* What exactly is approved: the skill and version, the plan hash, the policy. */}
+        <dl className={styles.runs}>
+          <div>
+            <dt>Runs</dt>
+            <dd>
+              <code>{execution.contract}</code> v{execution.contract_version}
+            </dd>
+          </div>
+          <div>
+            <dt>Plan</dt>
+            <dd className={styles.hash}>
+              <code>{fullHash ? execution.plan_hash : `${execution.plan_hash.slice(0, 12)}…`}</code>
+              <Button variant="link" onClick={() => setFullHash(!fullHash)}>
+                {fullHash ? "Shorter" : "Full hash"}
+              </Button>
+            </dd>
+          </div>
+          <div>
+            <dt>Policy</dt>
+            <dd>{policy ? sentenceCase(policy) : "No policy decision; a person decides."}</dd>
+          </div>
+        </dl>
+        <p className={styles.planNote}>
+          The plan binds the skill, its host, target and arguments; any change makes a new plan.
+        </p>
+      </div>
+      <form
+        onSubmit={submit}
+        aria-label={`Approve or deny ${name}`}
+        className={styles.decisionBand}
+      >
+        {destructive && (
+          <p className={styles.danger}>
+            <Icon name="alert" size={14} />
+            Destructive: what it removes cannot be brought back.
+          </p>
+        )}
         <ApproveFields gate={gate} entered={entered} onChange={setEntered} />
         <div className={styles.formActions}>
           <Button
@@ -181,11 +186,11 @@ export function ApprovalCard({
             Deny
           </Button>
         </div>
+        <div aria-live="polite">
+          <Result of={approve} success="Approved. It is sent to the host next." />
+          <Result of={deny} success="Denied. The operation goes on without it." />
+        </div>
       </form>
-      <div aria-live="polite">
-        <Result of={approve} success="Approved. It is sent to the host next." />
-        <Result of={deny} success="Denied. The operation goes on without it." />
-      </div>
     </Panel>
   );
 }
