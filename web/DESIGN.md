@@ -66,6 +66,19 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - A state's word, tone and icon live in one place per area (`tone.ts`) and are shared, so a state
   reads the same everywhere.
 - Approvals are never given from a list or from chat; lists link to the operation.
+- Waiting approvals share one raised panel: its header says once that they need the owner, when
+  the first window closes and the shared reason; each action is its own bordered card (stitched
+  tile and edge in its risk's colour, where it runs, a framed table of what exactly is approved)
+  closed by a decision band with what to know or type on the left and Approve and Deny at the
+  right end, in the same place on every card. A destructive band is red-tinted.
+- A row that opens something (operations of an incident, actions of an operation) is one row
+  button: the state's stitched tile, the name and a meta line, a chevron; no underlined text.
+- Every chat (the Operator, an incident's Ask) is drawn with `pages/operator/Thread.tsx`: the
+  question shows at once, the Operator's ring turns while it works with what it is doing and the
+  seconds it has taken, and the answer flows in as Markdown behind a stitched caret.
+- The operation graph draws links at right angles on their own tracks and never through a step:
+  to the next column through the gap, past a column along a channel under the steps, to another
+  cycle through the gap between cycles; one line per pair of steps.
 - Network access goes only through `src/api/client.ts` (typed from `api/openapi.json`).
 - Source files stay at or under 250 lines.
 
