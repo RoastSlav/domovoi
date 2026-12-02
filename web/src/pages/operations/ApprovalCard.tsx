@@ -90,26 +90,28 @@ export function ApprovalCard({
       aria-labelledby={`approve-${execution.step}`}
     >
       <div className={styles.decisionTop}>
-        {number && <p className={styles.itemNumber}>Action {number}</p>}
-        <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
-          {sentenceCase(name.replaceAll("_", " "))}
+        <div className={styles.itemHead}>
+          <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
+            {sentenceCase(name.replaceAll("_", " "))}
+          </h2>
           <Tag tone={risk.tone} icon={risk.icon}>
             {risk.label}
           </Tag>
-        </h2>
-        {/* Where and on what, in one line: the host, the target and every argument. */}
+          {number && <span className={styles.itemNumber}>{number}</span>}
+        </div>
+        {/* Where and on what, in one line of plain words: the host, the target, each argument. */}
         <p className={styles.decisionWhere}>
-          <span>on</span>
-          <HostName>{hostName(execution.host_id)}</HostName>
+          <span>
+            on <HostName>{hostName(execution.host_id)}</HostName>
+          </span>
           {execution.target && (
-            <>
-              <span>target</span>
-              <code>{execution.target}</code>
-            </>
+            <span>
+              target <b>{execution.target}</b>
+            </span>
           )}
           {args.map(([key, value]) => (
-            <span key={key} className={styles.arg}>
-              {key} <code>{String(value)}</code>
+            <span key={key}>
+              {key} <b>{String(value)}</b>
             </span>
           ))}
         </p>
@@ -153,8 +155,17 @@ export function ApprovalCard({
             Destructive: what it removes cannot be brought back.
           </p>
         )}
-        <ApproveFields gate={gate} entered={entered} onChange={setEntered} />
-        <div className={styles.formActions}>
+        {/* Left: what to know or type. Right: Approve and Deny, in the same place on every action. */}
+        <div className={styles.bandLeft}>
+          {gate.kind === "plain" ? (
+            <p className={styles.bandNote}>
+              Approving sends it to {hostName(execution.host_id)} to run now.
+            </p>
+          ) : (
+            <ApproveFields gate={gate} entered={entered} onChange={setEntered} />
+          )}
+        </div>
+        <div className={styles.bandButtons}>
           <Button
             type="submit"
             variant="primary"

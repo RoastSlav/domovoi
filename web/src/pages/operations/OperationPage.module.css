@@ -261,7 +261,16 @@
   padding: var(--space-5) var(--space-6) var(--space-4);
 }
 
+/* The action's name, its risk beside it, and its place among the others at the far right. */
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
 .itemNumber {
+  margin-left: auto;
   color: var(--text-soft);
   font-size: var(--size-small);
   font-weight: 600;
@@ -276,6 +285,7 @@
   color: var(--text-soft);
 }
 
+/* Where and on what: soft labels, the values in plain bold, a dot between each pair. */
 .decisionWhere {
   display: flex;
   flex-wrap: wrap;
@@ -284,7 +294,17 @@
   color: var(--text-soft);
 }
 
-.decisionWhere code,
+.decisionWhere > span + span::before {
+  content: "·";
+  margin-right: var(--space-2);
+}
+
+.decisionWhere b {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
 .runs code {
   padding: 0 6px;
   border: 1px solid var(--line-strong);
@@ -295,25 +315,25 @@
   font-size: var(--size-small);
 }
 
-.arg {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: var(--space-2);
-}
-
-/* What exactly is approved, on three short lines. */
+/* What exactly is approved: a small framed table, one line per fact, at reading size. */
 .runs {
   display: grid;
-  gap: var(--space-1);
-  font-size: var(--size-small);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
 .runs > div {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-4);
   align-items: baseline;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+.runs > div + div {
+  border-top: 1px solid var(--line);
 }
 
 .runs dt {
@@ -327,12 +347,15 @@
   font-size: var(--size-small);
 }
 
-/* The typed confirmation and the two buttons share one row; the warning and results span it. */
+/*
+ * Every decision band has the same shape: what to know or type on the left, Approve and Deny at
+ * the right end (bottom-aligned); the destructive warning and the results span the band.
+ */
 .decisionBand {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3) var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
   padding: var(--space-4) var(--space-6) var(--space-5);
   border-top: 1px solid var(--line);
   /* Recessed under the raised card, so the decision always reads as its own place. */
@@ -347,17 +370,34 @@
 
 .decisionBand > .danger,
 .decisionBand > [aria-live] {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
-.decisionBand > .confirmFields {
-  flex: 1 1 280px;
+.bandLeft {
+  min-width: 0;
+}
+
+.bandLeft .confirmFields {
   max-width: 520px;
   margin-bottom: 0;
 }
 
-.decisionBand > .formActions {
+.bandNote {
+  display: flex;
+  align-items: center;
   min-height: 36px;
+  color: var(--text-soft);
+}
+
+.bandButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .decisionBand {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .danger {
@@ -559,65 +599,57 @@
   gap: 2px;
 }
 
-/* An action's state as a short stitched edge in its thread, as list rows have. */
-.actions li {
-  position: relative;
-  padding-left: var(--space-4);
-  --stitch-under: var(--thread-linen-under);
-  --stitch-over: var(--thread-linen-over);
-}
-
-.actions li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 2px;
-  bottom: 2px;
-  width: 8px;
-  background:
-    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
-    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
-  background-size: 8px 8px;
-  background-repeat: repeat-y;
-}
-
-.actions li + li::before {
-  top: calc(var(--space-3) + 2px);
-}
-
-.actions li[data-tone="sage"] {
-  --stitch-under: var(--sage-thread-dark);
-  --stitch-over: var(--sage-thread-light);
-}
-
-.actions li[data-tone="blue"] {
-  --stitch-under: var(--blue-thread-dark);
-  --stitch-over: var(--blue-thread-light);
-}
-
-.actions li[data-tone="ochre"] {
-  --stitch-under: var(--ochre-thread-dark);
-  --stitch-over: var(--ochre-thread-light);
-}
-
-.actions li[data-tone="red"] {
-  --stitch-under: var(--red-thread-dark);
-  --stitch-over: var(--red-thread-light);
-}
-
-.actions li + li,
 .similar li + li {
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
-.actionLink {
-  justify-self: start;
+/* The actions list: each row is one quiet button that opens its step. */
+.actions {
+  gap: 0;
+}
+
+.actions li + li {
+  border-top: 1px solid var(--line);
+}
+
+.actionRow {
+  display: grid;
+  gap: var(--space-1);
+  width: calc(100% + 2 * var(--space-3));
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.actionRow:hover {
+  background: var(--surface-hover);
+}
+
+.actionRow:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
+}
+
+.actionName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--space-2);
   font-weight: 600;
 }
 
-.actionLink code {
+.actionTarget {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
   font-weight: 400;
 }
 

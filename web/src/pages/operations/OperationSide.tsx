@@ -1,6 +1,6 @@
 /** The side of an operation: how much of each budget it used, and every action and who allowed it. */
 import type { Schemas } from "../../api/client";
-import { Button, HostName, Panel, SectionHeading, StatusText } from "../../ui/kit";
+import { HostName, Panel, RowButton, SectionHeading, StatusText } from "../../ui/kit";
 import { Meter } from "../../ui/Meter";
 import { EmptyState } from "../../ui/states";
 import { duration } from "./OperationHeader";
@@ -101,24 +101,23 @@ export function ActionsPanel({
             {executions.map((e) => {
               const look = executionLook(e.state);
               return (
-                <li key={e.step} data-tone={look.tone}>
-                  <Button
-                    variant="link"
-                    className={styles.actionLink}
-                    onClick={() => onOpen(e.step)}
-                  >
-                    {sentenceCase(contractName(e.contract).replaceAll("_", " "))}
-                    {e.target && <code>{e.target}</code>}
-                  </Button>
-                  <span className={styles.actionMeta}>
-                    <HostName>{hostName(e.host_id)}</HostName>
-                    <StatusText tone={look.tone} icon={look.icon}>
-                      {look.label}
-                    </StatusText>
-                  </span>
-                  {allowedBy(e) && (
-                    <small className={styles.soft}>Allowed by: {allowedBy(e)}</small>
-                  )}
+                <li key={e.step}>
+                  {/* The whole row opens the step; no underlined text. */}
+                  <RowButton className={styles.actionRow} onClick={() => onOpen(e.step)}>
+                    <span className={styles.actionName}>
+                      {sentenceCase(contractName(e.contract).replaceAll("_", " "))}
+                      {e.target && <span className={styles.actionTarget}>{e.target}</span>}
+                    </span>
+                    <span className={styles.actionMeta}>
+                      <HostName>{hostName(e.host_id)}</HostName>
+                      <StatusText tone={look.tone} icon={look.icon}>
+                        {look.label}
+                      </StatusText>
+                    </span>
+                    {allowedBy(e) && (
+                      <small className={styles.soft}>Allowed by: {allowedBy(e)}</small>
+                    )}
+                  </RowButton>
                 </li>
               );
             })}
