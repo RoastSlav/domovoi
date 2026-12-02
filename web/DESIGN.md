@@ -41,7 +41,9 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - Use the kit: `src/ui/kit.tsx` (Button, RowButton for a whole row or tile the page styles
   itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
   `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`,
-  `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Markdown.tsx`
+  `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Hanging.tsx` (a
+  confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow),
+  `src/ui/Markdown.tsx`
   (model text: never HTML, links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
 - A reading is shown against the levels that decide when it warns, and links to where those
   levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
@@ -66,6 +68,10 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - A state's word, tone and icon live in one place per area (`tone.ts`) and are shared, so a state
   reads the same everywhere.
 - Approvals are never given from a list or from chat; lists link to the operation.
+- A package decision (approving an install or uninstall job, a retry, switching a package's
+  skills) always asks for the package name typed out and the password
+  (`pages/packages/ConfirmFields.tsx`). A job is approved only at the end of the guided install,
+  with what exactly is approved (package, signer, hosts, plan) above the decision band.
 - Waiting approvals share one raised panel: its header says once that they need the owner, when
   the first window closes and the shared reason; each action is its own bordered card (stitched
   tile and edge in its risk's colour, where it runs, a framed table of what exactly is approved)
