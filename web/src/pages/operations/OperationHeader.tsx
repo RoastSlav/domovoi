@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { HostName, Panel, StatusText, Tag } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { Time } from "../incidents/Time";
 import { OperationControls } from "./OperationControls";
 import { kindWord } from "./OperationTable";
@@ -62,9 +63,14 @@ export function OperationHeader({
           </StatusText>
         )}
       </div>
-      <h1 id="operation-title" className={styles.title}>
-        {operation.goal}
-      </h1>
+      <div className={styles.identity}>
+        <StitchedTile tone={look.tone} label={look.label}>
+          <Icon name={look.icon} size={20} />
+        </StitchedTile>
+        <h1 id="operation-title" className={styles.title}>
+          {operation.goal}
+        </h1>
+      </div>
       <p className={styles.where}>
         {operation.hosts.map((h) => (
           <HostName key={h}>{hostName(h)}</HostName>

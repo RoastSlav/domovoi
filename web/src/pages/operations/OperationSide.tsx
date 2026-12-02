@@ -1,7 +1,7 @@
 /** The side of an operation: how much of each budget it used, and every action and who allowed it. */
 import type { Schemas } from "../../api/client";
 import { Button, HostName, Panel, SectionHeading, StatusText } from "../../ui/kit";
-import { StitchProgress } from "../../ui/Stitch";
+import { Meter } from "../../ui/Meter";
 import { EmptyState } from "../../ui/states";
 import { duration } from "./OperationHeader";
 import { budgetWord, contractName, executionLook, sentenceCase } from "./tone";
@@ -21,7 +21,10 @@ const ROWS = [
 
 function amount(kind: string, value: number): string {
   if (kind === "wall_seconds") return duration(value);
-  if (kind === "cost_micros") return (value / 1_000_000).toFixed(4);
+  if (kind === "cost_micros") {
+    const dollars = value / 1_000_000;
+    return `$${dollars < 1 ? dollars.toFixed(4) : dollars.toFixed(2)}`;
+  }
   return value.toLocaleString();
 }
 
@@ -35,22 +38,26 @@ export function BudgetsPanel({ budgets }: { budgets: Budgets }) {
           {ROWS.map(({ used, limit }) => {
             const u = budgets.used[used];
             const l = budgets.limits[limit] ?? null;
-            const spent = l !== null && u >= l;
+            const share = l ? u / l : 0;
+            const tone = share >= 1 ? "red" : share >= 0.8 ? "ochre" : "sage";
             return (
-              <div key={used}>
+              <div key={used} data-tone={l ? tone : undefined}>
                 <dt>{sentenceCase(budgetWord(used))}</dt>
-                <dd className={spent ? styles.spent : undefined}>
+                <dd>
                   {amount(used, u)}
                   <span className={styles.soft}>
-                    {l === null ? " · no limit" : ` of ${amount(used, l)}`}
+                    {l === null ? " · no limit" : ` / ${amount(used, l)}`}
                   </span>
                 </dd>
                 {l !== null && l > 0 && (
-                  <StitchProgress
-                    done={Math.min(5, Math.round((u / l) * 5))}
-                    total={5}
-                    label={`${amount(used, u)} of ${amount(used, l)} ${budgetWord(used)}`}
-                  />
+                  <span className={styles.budgetBar}>
+                    <Meter
+                      fill={share}
+                      tone={tone}
+                      zones={[{ from: 0.8, to: 1, tone: "ochre" }]}
+                      label={`${amount(used, u)} of ${amount(used, l)} ${budgetWord(used)}`}
+                    />
+                  </span>
                 )}
               </div>
             );
@@ -94,14 +101,14 @@ export function ActionsPanel({
             {executions.map((e) => {
               const look = executionLook(e.state);
               return (
-                <li key={e.step}>
+                <li key={e.step} data-tone={look.tone}>
                   <Button
                     variant="link"
                     className={styles.actionLink}
                     onClick={() => onOpen(e.step)}
                   >
-                    <code>{contractName(e.contract)}</code>
-                    {e.target ? ` ${e.target}` : ""}
+                    {sentenceCase(contractName(e.contract).replaceAll("_", " "))}
+                    {e.target && <code>{e.target}</code>}
                   </Button>
                   <span className={styles.actionMeta}>
                     <HostName>{hostName(e.host_id)}</HostName>

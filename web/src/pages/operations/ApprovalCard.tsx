@@ -95,7 +95,9 @@ export function ApprovalCard({
         </span>
       </p>
       <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
-        Approve <code>{name}</code> on <HostName>{hostName(execution.host_id)}</HostName>
+        Approve: {sentenceCase(name.replaceAll("_", " "))}
+        {execution.target && <code>{execution.target}</code>} on{" "}
+        <HostName>{hostName(execution.host_id)}</HostName>
       </h2>
       <dl className={styles.facts}>
         <div>

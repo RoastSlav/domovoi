@@ -30,9 +30,8 @@
 }
 
 .band {
-  fill: none;
+  fill: rgb(255 255 255 / 1.5%);
   stroke: var(--line);
-  stroke-dasharray: 4 3;
 }
 
 .cycle {
@@ -48,12 +47,15 @@
   letter-spacing: 0.12em;
 }
 
-/* Threads: a running stitch, coloured by what the link means. */
+/*
+ * Threads: solid lines at right angles, coloured by what the link means. Only "followed by" is
+ * dotted and "retried as" dashed, so a dash always says something.
+ */
 .link {
   fill: none;
-  stroke-width: 1.5;
+  stroke-width: 1.75;
   stroke-linecap: round;
-  stroke-dasharray: 5 3;
+  stroke-linejoin: round;
 }
 
 .link_depends_on,
@@ -62,7 +64,13 @@
 }
 
 .link_parent {
-  stroke-dasharray: 2 4;
+  stroke-width: 1.5;
+  stroke-dasharray: 1 4;
+}
+
+.link_retry_of {
+  stroke-width: 2;
+  stroke-dasharray: 7 4;
 }
 
 .link_caused_by {
@@ -110,12 +118,11 @@
 }
 
 .lit {
-  stroke-width: 2.2;
-  stroke-dasharray: 6 2.5;
+  stroke-width: 2.6;
 }
 
 .faded {
-  opacity: 0.22;
+  opacity: 0.18;
 }
 
 .node {
@@ -134,16 +141,19 @@
 
 .box {
   fill: var(--surface-raised);
-  stroke: var(--line-strong);
-  stroke-width: 1;
+  stroke: none;
   transition: fill var(--duration-fast) var(--ease-out);
 }
 
+/* A solid outline in the outcome's colour, and a short bar of it on the left edge. */
 .ring {
   fill: none;
-  stroke-width: 1.4;
-  stroke-dasharray: 6 3;
-  stroke-linecap: round;
+  stroke-width: 1.25;
+  stroke-opacity: 0.75;
+}
+
+.stripe {
+  fill: currentColor;
 }
 
 .node:hover .box {
@@ -172,34 +182,33 @@
   font-size: 11.5px;
 }
 
-.sage .ring,
-.sage .icon {
-  stroke: var(--sage);
+/* The outcome's colour sits on the whole node; its outline, bar and icon take it from there. */
+.sage {
   color: var(--sage);
 }
 
-.blue .ring,
-.blue .icon {
-  stroke: var(--blue);
+.blue {
   color: var(--blue);
 }
 
-.red .ring,
-.red .icon {
-  stroke: var(--red-thread-light);
+.red {
   color: var(--red-ink);
 }
 
-.ochre .ring,
-.ochre .icon {
-  stroke: var(--ochre);
+.ochre {
   color: var(--ochre);
 }
 
-.soft .ring,
-.soft .icon {
-  stroke: var(--thread);
+.soft {
   color: var(--text-soft);
+}
+
+.ring {
+  stroke: currentColor;
+}
+
+.red .ring {
+  stroke: var(--red-thread-light);
 }
 
 .ring {
@@ -211,12 +220,18 @@
   color: var(--red-thread-light);
 }
 
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .tools {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
   display: flex;
   gap: var(--space-1);
+  margin-left: auto;
 }
 
 .legend {

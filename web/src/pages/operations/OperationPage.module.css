@@ -95,6 +95,12 @@
   gap: var(--space-2) var(--space-4);
 }
 
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .title {
   font-size: var(--size-title);
   line-height: 36px;
@@ -213,23 +219,41 @@
 }
 
 .decisionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
   font-size: var(--size-heading);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
+.decisionTitle code {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  font-weight: 500;
+}
+
+/* What is being approved, as a small table: one line per fact, framed like Evidence. */
 .facts {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
 .facts > div {
   display: grid;
-  grid-template-columns: 120px 1fr;
-  gap: var(--space-3);
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+.facts > div + div {
+  border-top: 1px solid var(--line);
 }
 
 .facts dt {
@@ -314,12 +338,18 @@
   padding: var(--space-4) var(--space-5) var(--space-5);
 }
 
+/* The view switch and Follow share a baseline at the bottom of the switch. */
 .stepsBar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.stepsBar > label {
+  min-height: 36px;
+  align-items: center;
 }
 
 /* Side panels */
@@ -352,12 +382,17 @@
   font-weight: 400;
 }
 
-.budgets > div > [role="img"] {
+.budgetBar {
+  display: block;
   grid-column: 1 / -1;
 }
 
-.spent {
+.budgets > div[data-tone="ochre"] dd {
   color: var(--ochre);
+}
+
+.budgets > div[data-tone="red"] dd {
+  color: var(--red-ink);
 }
 
 .actions,
@@ -373,6 +408,52 @@
   gap: 2px;
 }
 
+/* An action's state as a short stitched edge in its thread, as list rows have. */
+.actions li {
+  position: relative;
+  padding-left: var(--space-4);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.actions li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.actions li + li::before {
+  top: calc(var(--space-3) + 2px);
+}
+
+.actions li[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.actions li[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.actions li[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.actions li[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
 .actions li + li,
 .similar li + li {
   padding-top: var(--space-3);
@@ -381,6 +462,12 @@
 
 .actionLink {
   justify-self: start;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.actionLink code {
+  font-weight: 400;
 }
 
 .actionMeta {

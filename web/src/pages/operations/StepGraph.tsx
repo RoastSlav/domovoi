@@ -62,7 +62,8 @@ function Node({
       onBlur={() => onHover(false)}
     >
       <rect className={styles.box} width={NODE_W} height={NODE_H} rx="8" />
-      <rect className={styles.ring} x="1.5" y="1.5" width={NODE_W - 3} height={NODE_H - 3} rx="7" />
+      <rect className={styles.ring} x="0.5" y="0.5" width={NODE_W - 1} height={NODE_H - 1} rx="8" />
+      <rect className={styles.stripe} x="0" y="12" width="3" height={NODE_H - 24} rx="1.5" />
       <g className={styles.icon} transform="translate(12 12)">
         <Icon name={kind.icon} size={16} />
       </g>
@@ -164,8 +165,8 @@ export function StepGraph({
                 viewBox="0 0 8 8"
                 refX="7"
                 refY="4"
-                markerWidth="6"
-                markerHeight="6"
+                markerWidth="5"
+                markerHeight="5"
                 orient="auto-start-reverse"
               >
                 <path d="M0 0 8 4 0 8z" className={styles[`mark_${k}`]} />
@@ -228,6 +229,21 @@ export function StepGraph({
             ))}
           </g>
         </svg>
+      </div>
+      {/* Under the graph, so nothing covers it: what the threads mean, then the view controls. */}
+      <div className={styles.foot}>
+        {kinds.length > 0 && (
+          <ul className={styles.legend} aria-label="What the threads mean">
+            {kinds.map((k) => (
+              <li key={k}>
+                <svg width="28" height="8" aria-hidden="true" focusable="false">
+                  <path d="M1 4h26" className={`${styles.link} ${styles[`link_${k}`]}`} />
+                </svg>
+                {linkWords(k)}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className={styles.tools} role="toolbar" aria-label="Graph view">
           <Button icon="zoomOut" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)} />
           <Button icon="zoomIn" aria-label="Zoom in" onClick={() => zoomBy(1.25)} />
@@ -236,18 +252,6 @@ export function StepGraph({
           </Button>
         </div>
       </div>
-      {kinds.length > 0 && (
-        <ul className={styles.legend} aria-label="What the threads mean">
-          {kinds.map((k) => (
-            <li key={k}>
-              <svg width="28" height="8" aria-hidden="true" focusable="false">
-                <path d="M1 4h26" className={`${styles.link} ${styles[`link_${k}`]}`} />
-              </svg>
-              {linkWords(k)}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
