@@ -78,6 +78,10 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   tile and edge in its risk's colour, where it runs, a framed table of what exactly is approved)
   closed by a decision band with what to know or type on the left and Approve and Deny at the
   right end, in the same place on every card. A destructive band is red-tinted.
+- Every row with a stitched edge has the same geometry: the thread in a gutter 4 to 12px from the
+  panel's edge, the row's text (and its column header) 24px in, so there is a clear 12px between
+  thread and text; 16px clear on the right. Group headers inside a list (a host over its
+  packages) start at the same 24px.
 - A row that opens something (operations of an incident, actions of an operation) is one row
   button: the state's stitched tile, the name and a meta line, a chevron; no underlined text.
 - Every chat (the Operator, an incident's Ask) is drawn with `pages/operator/Thread.tsx`: the
