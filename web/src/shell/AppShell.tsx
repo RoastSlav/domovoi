@@ -60,7 +60,8 @@ export function AppShell() {
         <TopBar
           onOpenMenu={() => setMenuOpen(true)}
           onOpenSearch={openSearch}
-          onOpenOperator={() => setOperator("open")}
+          onToggleOperator={() => setOperator((state) => (state === "open" ? "closing" : "open"))}
+          operatorOpen={operator === "open"}
         />
         <main className={styles.main} id="main">
           {/* Keyed by path so each page arrives with the same short rise; the shell stays still. */}

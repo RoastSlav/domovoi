@@ -17,11 +17,14 @@ const LIVE_LABEL = {
 type TopBarProps = {
   onOpenMenu: () => void;
   onOpenSearch: () => void;
-  onOpenOperator: () => void;
+  /** Opens the Operator panel, or closes it when it is open. */
+  onToggleOperator: () => void;
+  /** Whether the Operator panel is open, so the button can say so. */
+  operatorOpen: boolean;
 };
 
 /** Shows where the owner is and the tools that work from every page. */
-export function TopBar({ onOpenMenu, onOpenSearch, onOpenOperator }: TopBarProps) {
+export function TopBar({ onOpenMenu, onOpenSearch, onToggleOperator, operatorOpen }: TopBarProps) {
   const { pathname } = useLocation();
   const live = useLiveState();
   const current =
@@ -46,7 +49,13 @@ export function TopBar({ onOpenMenu, onOpenSearch, onOpenOperator }: TopBarProps
         <StitchRhombus className={styles.liveMark} size={10} />
         <span className={styles.liveWord}>{LIVE_LABEL[live]}</span>
       </span>
-      <Button onClick={onOpenOperator} className={styles.operator} aria-label="Operator">
+      <Button
+        onClick={onToggleOperator}
+        className={styles.operator}
+        aria-label="Operator"
+        aria-expanded={operatorOpen}
+        aria-keyshortcuts="Control+J"
+      >
         <DomovoiMark size={13} />
         <span className={styles.operatorWord}>Operator</span>
       </Button>
