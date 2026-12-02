@@ -80,6 +80,35 @@ describe("PackagesPage", () => {
     expect(within(store).getByText(/not installed/)).toBeInTheDocument();
   });
 
+  it("shows the newest packages first, the rest on Show all, and narrows to a typed name", async () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      pkg({ name: `tool-${i}`, imported_at: new Date(Date.now() - i * 60_000).toISOString() }),
+    );
+    mockApi((path) => {
+      if (path === "GET /api/v1/packages/status") return { body: status() };
+      if (path === "GET /api/v1/packages") return { body: many };
+      if (path === "GET /api/v1/packages/jobs") return { body: { items: [] } };
+      if (path === "GET /api/v1/hosts/{name}/packages") {
+        return { body: { host_id: "id-nas", observed_at: null, entries: [] } };
+      }
+      return { body: [host("nas")] };
+    });
+    renderAt("/packages", routes);
+    const store = await screen.findByRole("table", { name: "Imported packages" });
+    expect(within(store).getAllByRole("link")).toHaveLength(8);
+    await userEvent.click(screen.getByRole("button", { name: "Show all 12 packages" }));
+    expect(
+      within(screen.getByRole("table", { name: "Imported packages" })).getAllByRole("link"),
+    ).toHaveLength(12);
+    await userEvent.type(screen.getByRole("searchbox", { name: "Find a package" }), "tool-11");
+    const narrowed = screen.getByRole("table", { name: "Imported packages" });
+    expect(
+      within(narrowed)
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    ).toEqual(["tool-11"]);
+  });
+
   it("keeps everything readable when packages are off, and says where to switch them on", async () => {
     mockApi((path) => {
       if (path === "GET /api/v1/packages/status") return { body: status({ enabled: false }) };

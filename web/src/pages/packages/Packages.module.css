@@ -670,3 +670,178 @@ a.copyTitle:hover {
     color: var(--text-soft);
   }
 }
+
+/* Installed: one group per host, each package a single line where there is room. */
+.installed {
+  display: grid;
+}
+
+.hostGroup + .hostGroup {
+  border-top: 1px solid var(--line-strong);
+}
+
+.hostGroup {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5) var(--space-2);
+}
+
+.hostHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 36px;
+}
+
+.hostHead > button {
+  margin-left: auto;
+}
+
+.hostName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.hostName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.lines {
+  display: grid;
+  list-style: none;
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Name, states, skills, switch: columns shared by every line of every host. */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(200px, 300px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+}
+
+.line::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+/* The line's thread follows its state; the quiet linen is only the default. */
+.line {
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.line[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.line[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.line[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.line[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.lineName {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lineName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.lineSkills {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emptyHosts {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line-strong);
+  color: var(--text-soft);
+}
+
+.installed > [role="status"],
+.installed > p:only-child {
+  padding: var(--space-4) var(--space-5);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-3);
+}
+
+@media (max-width: 960px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .line > .tags {
+    grid-column: 1;
+  }
+
+  .line > .lineSkills {
+    display: none;
+  }
+
+  .line > :last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .hostGroup {
+    padding: var(--space-3) var(--space-4) var(--space-2);
+  }
+
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .line > :last-child {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

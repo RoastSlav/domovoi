@@ -1,22 +1,23 @@
 /**
- * Packages: running install jobs first, then what one host has installed (with `?host=`), the
- * imported packages with the store's room, and finished jobs. Every read works with packages
- * switched off; the page then says where to switch them on.
+ * Packages: running install jobs first, then what is installed on each host with its skills
+ * switch, the imported packages with the store's room, and finished jobs. A host (`?host=`) or a
+ * name (`?q=`) narrows every section. Every read works with packages switched off; the page then
+ * says where to switch them on.
  */
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Collapse } from "../../ui/Collapse";
-import { Select } from "../../ui/fields";
+import { SearchField, Select } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
-import { EmptyPanel, EmptyState, LoadError, Loading } from "../../ui/states";
+import { Loading } from "../../ui/states";
 import { useHostList } from "../hosts/queries";
 import { Installed, useInstalled } from "./Installed";
 import { ImportForm } from "./ImportForm";
 import { JobTable } from "./JobTable";
-import { PackageTable } from "./PackageTable";
-import { useJobs, usePackages, usePackagesStatus } from "./queries";
-import { StoreLine } from "./StoreLine";
+import { FinishedJobs } from "./FinishedJobs";
+import { useJobs, usePackagesStatus } from "./queries";
+import { StoreSection } from "./StoreSection";
 import list from "../../ui/listPage.module.css";
 import styles from "./Packages.module.css";
 
@@ -24,13 +25,13 @@ import styles from "./Packages.module.css";
 export function PackagesPage() {
   const [params, setParams] = useSearchParams();
   const hostName = params.get("host") ?? "";
+  const query = params.get("q") ?? "";
   const hosts = useHostList();
   const host = hosts.data?.find((h) => h.name === hostName);
   const filter = { hostId: host?.id };
   const ready = !hostName || Boolean(host);
   const unknownHost = Boolean(hostName) && hosts.isSuccess && !host;
   const status = usePackagesStatus();
-  const packages = usePackages();
   const active = useJobs("active", filter);
   const finished = useJobs("finished", filter);
   const [importing, setImporting] = useState(false);
@@ -39,10 +40,10 @@ export function PackagesPage() {
   // Read across every host, so each stored package can say where it is installed.
   const installed = useInstalled(enrolled);
 
-  const pickHost = (value: string) => {
+  const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
-    if (value) next.set("host", value);
-    else next.delete("host");
+    if (value) next.set(key, value);
+    else next.delete(key);
     setParams(next, { replace: true });
   };
 
@@ -71,10 +72,16 @@ export function PackagesPage() {
           Import a package…
         </Button>
         <div className={list.filters} role="search">
+          <SearchField
+            label="Find a package"
+            value={query}
+            placeholder="Find a package"
+            onChange={(value) => update("q", value)}
+          />
           <Select
             label="Host"
             value={hostName}
-            onChange={pickHost}
+            onChange={(value) => update("host", value)}
             options={[
               { value: "", label: "Every host" },
               ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
@@ -129,55 +136,28 @@ export function PackagesPage() {
         </Collapse>
       </div>
 
-      {hosts.data && <Installed hosts={host ? [host] : enrolled} packagesOn={on} />}
+      {hosts.data ? (
+        <Installed hosts={host ? [host] : enrolled} packagesOn={on} query={query} />
+      ) : (
+        <Loading label="Loading hosts" delay={300} />
+      )}
 
-      <section aria-labelledby="store-title" className={styles.section}>
-        <SectionHeading id="store-title" note="the hub checked each signature">
-          Imported packages
-        </SectionHeading>
-        {status.data && <StoreLine status={status.data} />}
-        {packages.isPending ? (
-          <Loading label="Loading packages" />
-        ) : packages.isError ? (
-          <LoadError error={packages.error} onRetry={() => void packages.refetch()} />
-        ) : packages.data.length === 0 ? (
-          <Panel>
-            <EmptyPanel
-              title="No packages yet"
-              action={
-                on ? (
-                  <Button icon="download" onClick={() => setImporting(true)}>
-                    Import the first one
-                  </Button>
-                ) : undefined
-              }
-            >
-              A package is a signed archive of skills. Import it here, then install it on hosts.
-            </EmptyPanel>
-          </Panel>
-        ) : (
-          <PackageTable items={packages.data} placed={installed.placed} />
-        )}
-      </section>
+      <StoreSection
+        status={status.data}
+        placed={installed.placed}
+        query={query}
+        canImport={on}
+        onImport={() => setImporting(true)}
+      />
 
-      <section aria-labelledby="finished-title" className={styles.section}>
-        <SectionHeading id="finished-title" note="the latest 20">
-          Finished jobs
-        </SectionHeading>
-        {finished.isPending || (!ready && !unknownHost) ? (
-          <Loading label="Loading jobs" delay={300} />
-        ) : finished.isError ? (
-          <LoadError error={finished.error} onRetry={() => void finished.refetch()} />
-        ) : done.length === 0 ? (
-          <Panel className={styles.card}>
-            <EmptyState>
-              {host ? `No finished jobs on ${host.name}.` : "No install has finished yet."}
-            </EmptyState>
-          </Panel>
-        ) : (
-          <JobTable jobs={done} label="Finished jobs" />
-        )}
-      </section>
+      <FinishedJobs
+        jobs={done}
+        pending={finished.isPending || (!ready && !unknownHost)}
+        error={finished.isError ? finished.error : null}
+        onRetry={() => void finished.refetch()}
+        hostName={host?.name ?? null}
+        query={query}
+      />
     </section>
   );
 }

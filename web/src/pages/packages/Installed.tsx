@@ -1,19 +1,14 @@
 /**
- * What is installed where, at the top of Packages: every host's copies as the hub last saw them,
- * each with its state, whether its skills run, and the switch for them. With a host chosen it
- * shows that host only. "Check" asks the agents to list what is really there (the step to take
- * after an outcome nobody knows).
+ * What is installed where, near the top of Packages: one group per host with its packages and
+ * their skills switches, as the hub last saw them. A chosen host shows that host only; a name
+ * typed in the filter narrows every group.
  */
 import { useQueries } from "@tanstack/react-query";
-import { useState } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
-import { Button, Panel, SectionHeading } from "../../ui/kit";
-import { EmptyState, LoadError, Loading, describeError } from "../../ui/states";
-import { Icon } from "../../ui/icons";
-import { Collapse } from "../../ui/Collapse";
-import { CopyRow } from "./HostCopies";
-import { usePackageCommands } from "./queries";
+import { Panel, SectionHeading } from "../../ui/kit";
+import { EmptyState, LoadError, Loading } from "../../ui/states";
+import { InstalledHost } from "./InstalledHost";
 import styles from "./Packages.module.css";
 
 type Host = Schemas["HostDto"];
@@ -34,12 +29,6 @@ export function useInstalled(hosts: Host[]) {
   results.forEach((r, i) => {
     for (const copy of r.data?.entries ?? []) placed.push({ host: hosts[i]!, copy });
   });
-  placed.sort(
-    (a, b) =>
-      a.copy.name.localeCompare(b.copy.name) ||
-      b.copy.version.localeCompare(a.copy.version) ||
-      a.host.name.localeCompare(b.host.name),
-  );
   return {
     placed,
     pending: results.some((r) => r.isPending),
@@ -48,67 +37,41 @@ export function useInstalled(hosts: Host[]) {
   };
 }
 
-/** The Installed section. `hosts` is every enrolled host, or the one chosen in the filter. */
-export function Installed({ hosts, packagesOn }: { hosts: Host[]; packagesOn: boolean }) {
-  const installed = useInstalled(hosts);
-  const { refresh } = usePackageCommands();
-  const [checking, setChecking] = useState(false);
-  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
-  const online = hosts.filter((h) => h.connected);
-  const one = hosts.length === 1 ? hosts[0] : null;
+/** Whether a package name matches what was typed in the filter. */
+export function matches(name: string, query: string): boolean {
+  return name.toLowerCase().includes(query.trim().toLowerCase());
+}
 
-  const check = async () => {
-    setChecking(true);
-    setOutcome(null);
-    const done = await Promise.allSettled(online.map((h) => refresh.mutateAsync(h.name)));
-    const failed = done.find((d) => d.status === "rejected");
-    setOutcome(
-      failed
-        ? { ok: false, text: describeError((failed as PromiseRejectedResult).reason) }
-        : {
-            ok: true,
-            text: one
-              ? "The host listed what it has installed."
-              : "Every online host listed what it has installed.",
-          },
-    );
-    setChecking(false);
-  };
-  const blocked = !packagesOn
-    ? "Packages are switched off on this hub (Settings)."
-    : online.length === 0
-      ? one
-        ? "The host is offline."
-        : "No host is online."
-      : checking
-        ? "Asking…"
-        : undefined;
+/** The Installed section. `hosts` is every enrolled host, or the one chosen in the filter. */
+export function Installed({
+  hosts,
+  packagesOn,
+  query,
+}: {
+  hosts: Host[];
+  packagesOn: boolean;
+  query: string;
+}) {
+  const installed = useInstalled(hosts);
+  const one = hosts.length === 1 ? hosts[0] : null;
+  const shown = installed.placed.filter((p) => matches(p.copy.name, query));
+  const groups = hosts
+    .map((host) => ({
+      host,
+      copies: shown.filter((p) => p.host.id === host.id).map((p) => p.copy),
+    }))
+    .filter((g) => g.copies.length > 0);
+  const empty = hosts.filter((h) => !installed.placed.some((p) => p.host.id === h.id));
 
   return (
     <section aria-labelledby="installed-title" className={styles.section}>
-      <SectionHeading id="installed-title" note="installing never switches skills on">
+      <SectionHeading
+        id="installed-title"
+        note="as the hub last saw it; each run of a skill still needs its own approval"
+      >
         {one ? `Installed on ${one.name}` : "Installed"}
       </SectionHeading>
-      <Panel className={styles.card}>
-        <div className={styles.cardBar}>
-          <span className={styles.soft}>
-            As the hub last saw it. Each run of a skill still needs its own approval.
-          </span>
-          <Button icon="refresh" onClick={() => void check()} disabledReason={blocked}>
-            {one ? "Check the host" : "Check every host"}
-          </Button>
-        </div>
-        <Collapse open={outcome !== null}>
-          {outcome && (
-            <p
-              className={outcome.ok ? styles.good : styles.bad}
-              role={outcome.ok ? "status" : "alert"}
-            >
-              <Icon name={outcome.ok ? "ok" : "alert"} draw={outcome.ok} />
-              {outcome.text}
-            </p>
-          )}
-        </Collapse>
+      <Panel className={styles.installed}>
         {installed.pending ? (
           <Loading label="Reading what is installed" delay={300} />
         ) : installed.error ? (
@@ -119,19 +82,24 @@ export function Installed({ hosts, packagesOn }: { hosts: Host[]; packagesOn: bo
               ? `No packages are installed on ${one.name}.`
               : "Nothing is installed yet. Open a package below to install it on hosts."}
           </EmptyState>
+        ) : groups.length === 0 ? (
+          <EmptyState>No installed package matches “{query.trim()}”.</EmptyState>
         ) : (
-          <ul className={styles.copies}>
-            {installed.placed.map(({ host, copy }) => (
-              <CopyRow
-                key={`${host.id}:${copy.name}@${copy.version}`}
-                host={host.name}
-                copy={copy}
+          <>
+            {groups.map((g) => (
+              <InstalledHost
+                key={g.host.id}
+                host={g.host}
+                copies={g.copies}
                 packagesOn={packagesOn}
-                connected={host.connected}
-                title={one ? "package" : "both"}
               />
             ))}
-          </ul>
+            {!one && empty.length > 0 && !query.trim() && (
+              <p className={styles.emptyHosts}>
+                Nothing installed on {empty.map((h) => h.name).join(", ")}.
+              </p>
+            )}
+          </>
         )}
       </Panel>
     </section>
