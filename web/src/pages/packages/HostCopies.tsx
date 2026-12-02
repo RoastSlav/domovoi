@@ -10,6 +10,7 @@ import { Button, Panel, SectionHeading, StatusText, Tag } from "../../ui/kit";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
+import { sentenceCase } from "../operations/tone";
 import { packagePath } from "./PackageTable";
 import { usePackageCommands, useHostPackages } from "./queries";
 import { SkillsSwitch } from "./SkillsSwitch";
@@ -61,8 +62,10 @@ export function CopyRow({
             </Tag>
           )}
         </span>
-        {copy.skills_off_reason && !copy.skills_enabled && (
-          <span className={styles.soft}>{copy.skills_off_reason}</span>
+        {/* The hub's reason only adds something when the signer or the files are the cause;
+            otherwise "Skills off" already says it. */}
+        {copy.skills_off_reason && !copy.skills_enabled && copy.status !== "active" && (
+          <span className={styles.soft}>{sentenceCase(copy.skills_off_reason)}</span>
         )}
         {copy.privilege_boundary === "not_in_effect" && (
           <StatusText tone="ochre" icon="alert">

@@ -27,6 +27,21 @@
   gap: var(--space-2);
 }
 
+/* Section headings bring their own space above, so the page's own gap stays small. */
+.packagesPage {
+  gap: var(--space-2);
+}
+
+/* The import form and the running jobs: closed, they take no room and add no gap. */
+.openings {
+  display: grid;
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.opening {
+  padding-bottom: var(--space-4);
+}
+
 .detail {
   display: grid;
   gap: var(--space-4);
@@ -232,8 +247,14 @@
   gap: var(--space-3) var(--space-4);
 }
 
+/* A job's host: its tile, then what happened, with Retry and Cancel at the right end. */
 .target {
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.target .copyText {
+  min-width: 0;
 }
 
 .planRow {
@@ -540,7 +561,12 @@ a.copyTitle:hover {
     grid-template-columns: 1fr;
   }
 
+  .target {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
   .targetActions {
+    grid-column: 2;
     margin-left: 0;
   }
 

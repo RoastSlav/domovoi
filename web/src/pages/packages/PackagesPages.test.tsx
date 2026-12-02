@@ -78,7 +78,7 @@ describe("PackagesPage", () => {
     const archive = new File(["zst"], "backup-tools-1.2.0.tar.zst");
     const signature = new File(["sig"], "backup-tools-1.2.0.sig.toml");
     await userEvent.upload(screen.getByLabelText("Package archive"), archive);
-    await userEvent.upload(screen.getByLabelText("Signature"), signature);
+    await userEvent.upload(screen.getByLabelText("Signature file"), signature);
     await userEvent.click(screen.getByRole("button", { name: "Import" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Imported backup-tools 1.2.0.");
     const [, init] = calls.post.mock.calls.find(([p]) => p === "/api/v1/packages/import")!;
@@ -219,5 +219,31 @@ describe("JobPage", () => {
       host_id: "id-nas",
     });
     expect((retry[1] as Init).body).toMatchObject({ plan_hash: "b".repeat(64) });
+  });
+
+  it("reads package data again once a running job finishes", async () => {
+    let reads = 0;
+    const calls = mockApi((path) => {
+      if (path === "GET /api/v1/packages/jobs/{id}") {
+        reads += 1;
+        return reads === 1
+          ? {
+              body: job([target({ status: "dispatched", finished_at: null })], {
+                status: "running",
+              }),
+            }
+          : { body: job([target()]) };
+      }
+      if (path === "GET /api/v1/packages/status") return { body: status() };
+      return { body: [] };
+    });
+    renderAt("/packages/jobs/job-1", routes);
+    expect(await screen.findByText("Installing")).toBeInTheDocument();
+    expect((await screen.findAllByText("Done", {}, { timeout: 4000 })).length).toBeGreaterThan(0);
+    await vi.waitFor(() =>
+      expect(
+        calls.get.mock.calls.filter(([p]) => p === "/api/v1/packages/status").length,
+      ).toBeGreaterThan(1),
+    );
   });
 });

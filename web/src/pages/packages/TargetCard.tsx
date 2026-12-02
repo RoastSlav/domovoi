@@ -12,6 +12,7 @@ import { Icon } from "../../ui/icons";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
 import { ConfirmFields, EMPTY, confirmMissing, type Entered } from "./ConfirmFields";
+import { sentenceCase } from "../operations/tone";
 import { usePackageCommands } from "./queries";
 import { targetActions, targetDone, targetLook } from "./tone";
 import styles from "./Packages.module.css";
@@ -130,7 +131,8 @@ export function TargetCard({
         </span>
         {latest.failure && (
           <span className={styles.failure}>
-            {latest.failure.message} <code className={styles.mono}>{latest.failure.code}</code>
+            {sentenceCase(latest.failure.message)}{" "}
+            <code className={styles.mono}>{latest.failure.code}</code>
           </span>
         )}
         {targetDone(latest.status) &&

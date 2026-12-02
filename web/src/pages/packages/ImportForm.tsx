@@ -82,7 +82,7 @@ export function ImportForm({ onDone, maxBytes }: { onDone: () => void; maxBytes:
         />
         <FilePick
           id="pkg-signature"
-          label="Signature"
+          label="Signature file"
           accept=".toml"
           hint="The matching <name>-<version>.sig.toml file."
           file={signature}

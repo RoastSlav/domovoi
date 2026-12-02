@@ -4,6 +4,7 @@
  * under `keys.packages`; a host's installed packages also sit under `keys.hosts` for its page.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
 import { jobActive } from "./tone";
@@ -14,6 +15,22 @@ const WORKING_MS = 2_000;
 type Job = Schemas["InstallJobDto"];
 
 const poll = (jobs: Job[] | undefined) => (jobs?.some(jobActive) ? WORKING_MS : false);
+
+/**
+ * Once work that was running has finished, reads everything packages show again: a finished job
+ * changes which hosts have a package and their skills, which nothing else polls.
+ */
+function useRefreshWhenDone(running: boolean | undefined) {
+  const client = useQueryClient();
+  const was = useRef(running);
+  useEffect(() => {
+    if (was.current === true && running === false) {
+      void client.invalidateQueries({ queryKey: keys.packages });
+      void client.invalidateQueries({ queryKey: [...keys.hosts, "skills"] });
+    }
+    was.current = running;
+  }, [running, client]);
+}
 
 /** Whether packages are on, the store's limits and the owner keys. */
 export function usePackagesStatus() {
@@ -42,7 +59,7 @@ export function usePackage(name: string, version: string) {
 
 /** Install jobs, newest first: `active` or `finished`, optionally for one host or package. */
 export function useJobs(status: "active" | "finished", filter: { hostId?: string; name?: string }) {
-  return useQuery({
+  const query = useQuery({
     queryKey: [...keys.packages, "jobs", status, filter.hostId ?? "", filter.name ?? ""],
     queryFn: () =>
       unwrap(
@@ -57,17 +74,21 @@ export function useJobs(status: "active" | "finished", filter: { hostId?: string
           },
         }),
       ),
-    refetchInterval: (query) => poll(query.state.data?.items),
+    refetchInterval: (q) => poll(q.state.data?.items),
   });
+  useRefreshWhenDone(query.data ? query.data.items.some(jobActive) : undefined);
+  return query;
 }
 
 /** One job with every attempt on every host, polled while it works. */
 export function useJob(id: string) {
-  return useQuery({
+  const query = useQuery({
     queryKey: [...keys.packages, "job", id],
     queryFn: () => unwrap(api.GET("/api/v1/packages/jobs/{id}", { params: { path: { id } } })),
-    refetchInterval: (query) => poll(query.state.data ? [query.state.data] : undefined),
+    refetchInterval: (q) => poll(q.state.data ? [q.state.data] : undefined),
   });
+  useRefreshWhenDone(query.data ? jobActive(query.data) : undefined);
+  return query;
 }
 
 /** What a host has installed, as the hub last saw it. */
@@ -120,7 +141,11 @@ export function usePackageCommands() {
         unwrap(
           api.DELETE("/api/v1/packages/{name}/{version}", { params: { path: { name, version } } }),
         ),
-      onSuccess: settle,
+      // The deleted package's own page is left behind, so its detail is dropped, not read again.
+      onSuccess: (_, { name, version }) => {
+        client.removeQueries({ queryKey: [...keys.packages, "detail", name, version] });
+        settle();
+      },
     }),
     create: useMutation({
       mutationFn: (body: Schemas["CreateJobRequestDto"]) =>

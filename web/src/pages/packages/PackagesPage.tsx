@@ -47,7 +47,7 @@ export function PackagesPage() {
   const done = ready ? (finished.data?.items ?? []) : [];
 
   return (
-    <section className={list.page} aria-labelledby="packages-title">
+    <section className={`${list.page} ${styles.packagesPage}`} aria-labelledby="packages-title">
       <header className={list.head}>
         <h1 id="packages-title" className="visually-hidden">
           Packages
@@ -101,23 +101,30 @@ export function PackagesPage() {
         </p>
       )}
 
-      <Collapse open={importing && on}>
-        <Panel className={styles.card}>
-          <ImportForm
-            onDone={() => setImporting(false)}
-            maxBytes={status.data?.max_artifact_bytes ?? Infinity}
-          />
-        </Panel>
-      </Collapse>
-
-      <Collapse open={running.length > 0}>
-        <section aria-labelledby="running-title" className={styles.section}>
-          <SectionHeading id="running-title" note="refreshes while a host is working">
-            Running
-          </SectionHeading>
-          <JobTable jobs={running} label="Running jobs" />
-        </section>
-      </Collapse>
+      {/* What opens here carries its own space below, so closed it adds no gap to the page. */}
+      <div className={styles.openings}>
+        <Collapse open={importing && on}>
+          <div className={styles.opening}>
+            <Panel className={styles.card}>
+              <ImportForm
+                onDone={() => setImporting(false)}
+                maxBytes={status.data?.max_artifact_bytes ?? Infinity}
+              />
+            </Panel>
+          </div>
+        </Collapse>
+        <Collapse open={running.length > 0}>
+          <section
+            aria-labelledby="running-title"
+            className={`${styles.section} ${styles.opening}`}
+          >
+            <SectionHeading id="running-title" note="refreshes while a host is working">
+              Running
+            </SectionHeading>
+            <JobTable jobs={running} label="Running jobs" />
+          </section>
+        </Collapse>
+      </div>
 
       {host && <HostCopies host={host.name} packagesOn={on} connected={host.connected} />}
 
