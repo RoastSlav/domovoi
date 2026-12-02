@@ -1,4 +1,5 @@
 .view {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -11,40 +12,134 @@
   opacity: 0.55;
 }
 
+/* A conversation that opens settles in: it rises a little as it fades in. */
 .scroll {
-  animation: fade-in var(--duration) var(--ease-out);
+  animation: thread-in var(--duration-slow) var(--ease-out);
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4);
+  overscroll-behavior: contain;
+}
+
+.inner {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6) var(--space-2);
 }
 
 .note {
-  margin: 0 0 var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
   padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--line-strong);
+  border-left: 2px dashed var(--thread);
   font-size: var(--size-small);
   color: var(--text-soft);
 }
 
+@keyframes thread-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-3));
+  }
+}
+
 .messages {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 
-.stop {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--line);
+/* The newest steps, the ones in view, arrive one after another when a conversation opens. */
+.messages > li:nth-last-child(-n + 4) {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
 }
 
-.error {
-  color: var(--red-ink);
+.messages > li:nth-last-child(4) {
+  animation-delay: 40ms;
+}
+
+.messages > li:nth-last-child(3) {
+  animation-delay: 80ms;
+}
+
+.messages > li:nth-last-child(2) {
+  animation-delay: 120ms;
+}
+
+.messages > li:nth-last-child(1) {
+  animation-delay: 160ms;
+}
+
+/* Pinned to the bottom of the scrolling messages while the reader is further up. */
+/* Zero height, so showing it never changes how far the messages scroll; the button draws upward. */
+.jump {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  height: 0;
+  padding-right: var(--space-5);
+  pointer-events: none;
+}
+
+.jump > * {
+  translate: 0 calc(-1 * var(--space-3));
+  pointer-events: auto;
+  box-shadow: var(--shadow-2);
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+/* An empty conversation: what to ask. */
+.start {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.startLead {
+  max-width: 52ch;
+  font-size: var(--size-heading);
+  font-weight: 600;
+  line-height: var(--leading);
+}
+
+.suggestions {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--thread);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.suggestion svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.suggestion:hover,
+.suggestion:focus-visible {
+  border-color: var(--thread-linen-over);
+  background: var(--surface-hover);
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding-inline: var(--space-4);
+  }
 }

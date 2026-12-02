@@ -15,13 +15,8 @@
   gap: var(--space-4);
 }
 
-.layout:has(> .context) {
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(220px, 300px);
-}
-
 .side,
-.centre,
-.context {
+.centre {
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -50,9 +45,25 @@
   overflow-y: auto;
 }
 
-.context {
-  padding: var(--space-4);
-  overflow-y: auto;
+/* The operation a conversation belongs to, in the header. */
+.attached {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.attached > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attached:hover > span:nth-child(2) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .paneHeader {
@@ -61,11 +72,12 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--line);
 }
 
 .paneTitle {
+  animation: fade-in var(--duration-enter) var(--ease-out);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -85,38 +97,116 @@
   color: var(--text-soft);
 }
 
-.intro {
-  margin: auto;
-  max-width: 440px;
+.centreBody {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.intro {
+  margin: auto;
+  max-width: 520px;
+  display: grid;
+  justify-items: center;
   gap: var(--space-3);
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-8) var(--space-6);
   text-align: center;
 }
 
+/* The domovoi in a stitched ring, as on the Now badge. */
+.introMark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--space-2);
+  border: 1.5px dashed color-mix(in srgb, var(--red-ink) 65%, transparent);
+  border-radius: 50%;
+  background: var(--red-tint);
+}
+
 .introLead {
-  margin: 0;
-  font-size: var(--size-heading);
+  font-size: var(--size-title);
   font-weight: 600;
-  line-height: var(--leading);
+  line-height: 1.2;
 }
 
 .introNote {
-  margin: 0 0 var(--space-2);
+  max-width: 44ch;
   color: var(--text-soft);
   line-height: var(--leading);
 }
 
-@media (max-width: 1199px) {
-  .layout:has(> .context) {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
-  }
+.introAsks {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+  list-style: none;
+}
 
-  .layout:has(> .context) .context {
-    display: none;
-  }
+.introAsk {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.introAsk svg {
+  color: var(--text-soft);
+}
+
+.introAsk:hover:not(:disabled),
+.introAsk:focus-visible {
+  border-color: var(--text-soft);
+  background: var(--surface-hover);
+}
+
+.introAsk:hover:not(:disabled) svg:last-child {
+  translate: 2px 0;
+}
+
+.introAsk svg:last-child {
+  transition: translate var(--duration-fast) var(--ease-out);
+}
+
+.introAsk:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.introAsk[data-busy] {
+  opacity: 1;
+  border-style: dashed;
+  border-color: var(--red-thread-light);
+}
+
+.introOr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  color: var(--text-soft);
+}
+
+.introError {
+  color: var(--red-ink);
 }
 
 @media (max-width: 767px) {
@@ -124,8 +214,7 @@
     height: auto;
   }
 
-  .layout,
-  .layout:has(> .context) {
+  .layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

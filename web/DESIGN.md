@@ -18,9 +18,11 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   level 2 (`Panel level={2}`).
 - **Restrained Slavic cross-stitch,** only through the pieces in `src/ui/Stitch.tsx`: the running
   stitch on timelines, the stitched diamond for the current place and the live state, short
-  stitched underlines on headings and the page title, four-stitch bands between rail groups, X
-  stitches on the edge of rows that need the owner, stitched progress segments, stitched badge
-  rings and host tiles, and the square-stitch domovoi mark. Do not add new ornament; the owner
+  stitched underlines on headings and the page title, four-stitch bands between rail groups and
+  day groups, an X-stitch edge on every list row in its state's thread (red for rows that need the
+  owner, linen for quiet ones; `data-tone` on the row), stitched progress segments, stitched badge
+  rings and host tiles, the running-stitch track of a `Meter`, small stitched crosses as Markdown
+  list markers and the writing caret, and the square-stitch domovoi mark. Do not add new ornament; the owner
   rejected both heavy folk decoration and a plain look.
 
 ## Layout
@@ -38,7 +40,15 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 
 - Use the kit: `src/ui/kit.tsx` (Button, RowButton for a whole row or tile the page styles
   itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
-  `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`.
+  `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`,
+  `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Markdown.tsx`
+  (model text: never HTML, links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
+- A reading is shown against the levels that decide when it warns, and links to where those
+  levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
+  beside the name in mono.
+- A toolbar gives every control its label above it, so controls share one baseline.
+- A confirm for a destructive action hangs from the button that opened it (Escape and a click
+  outside close it); it never opens somewhere else on the page.
 - No raw `<button>`, no inline `style`, no native `title`, no raw colours or sizes: every value
   comes from `src/styles/tokens.css`. CSS Modules sit next to their component.
 - Machine text the owner may copy (step output, plan hashes, arguments) uses `--font-mono`; all
@@ -75,6 +85,12 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 - Content swapped in place (a different step in the same panel) fades in; it does not rise again.
 - The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
   (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
+- A list's current item is marked by one highlight that slides between items (as tabs do).
+- Something deleted from a list folds away in place before the page moves on.
+- Opening something near the bottom of the window scrolls with it so its card's bottom stays in
+  view (`useRevealOnOpen`).
+- Waiting has a voice: a model at work shows what it is doing now and for how long, its reads as
+  they happen, and its text flows in behind a stitched caret; a sent question shows at once.
 - Results of an action rise in; a success check draws itself; a failure shakes briefly; a changed
   state tag pops once.
 - The Operator panel slides in (280ms) and out faster (140ms). Dropdown lists grow from their

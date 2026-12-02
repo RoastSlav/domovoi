@@ -48,8 +48,8 @@ export function App() {
         <Route path="attention" element={<AttentionPage />} />
         <Route path="incidents" element={<IncidentsPage />} />
         <Route path="incidents/:id" element={<IncidentPage />} />
-        <Route path="operator" element={<OperatorPage />} />
-        <Route path="operator/:id" element={<OperatorPage />} />
+        {/* One route, so opening or leaving a conversation keeps the page (and its list) mounted. */}
+        <Route path="operator/:id?" element={<OperatorPage />} />
         <Route path="operations" element={<OperationsPage />} />
         <Route path="operations/:id" element={<OperationPage />} />
         <Route path="hosts" element={<HostsPage />} />

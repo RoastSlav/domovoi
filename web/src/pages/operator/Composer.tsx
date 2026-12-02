@@ -32,14 +32,29 @@ type Props = {
   conversationId: string;
   /** Why a question cannot be sent now, such as an answer still being written. */
   blockedReason?: string;
+  /** A question to start from (a picked suggestion), focused and ready to send. */
+  initialText?: string;
+  /** What the conversation asks about, in words: "Asking about nas". */
+  scopeWords?: string;
+  /** Called as a question is sent, before the hub answers. */
+  onSend?: () => void;
+  /** While an answer is written, Stop takes Send's place, so nothing around it moves. */
+  stop?: { onStop: () => void; pending: boolean; error: string | null };
 };
 
 /**
  * The question field and the Send button; the scope is shown once, in the conversation header. Enter sends, Shift+Enter starts a new line.
  * Callers key it by conversation, so a different conversation starts from its own draft.
  */
-export function Composer({ conversationId, blockedReason }: Props) {
-  const [text, setText] = useState(() => readDraft(conversationId));
+export function Composer({
+  conversationId,
+  blockedReason,
+  initialText,
+  scopeWords,
+  onSend,
+  stop,
+}: Props) {
+  const [text, setText] = useState(() => initialText ?? readDraft(conversationId));
   const turn = useRef<string | null>(null);
   const send = useSendMessage(conversationId);
   const fieldId = useId();
@@ -68,6 +83,7 @@ export function Composer({ conversationId, blockedReason }: Props) {
     }
     // The same turn id is reused until the send succeeds, so repeating a failed send is safe.
     turn.current ??= crypto.randomUUID();
+    onSend?.();
     send.mutate(
       { turn: turn.current, text: trimmed },
       {
@@ -94,34 +110,52 @@ export function Composer({ conversationId, blockedReason }: Props) {
         submit();
       }}
     >
-      <label className={styles.label} htmlFor={fieldId}>
-        Your question
-      </label>
-      <textarea
-        id={fieldId}
-        className={styles.field}
-        rows={3}
-        value={text}
-        placeholder="Ask about your hosts…"
-        onChange={(event) => update(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className={styles.footer}>
-        {/* One fixed slot for the hint, the length warning or a failed send, so nothing moves. */}
-        {send.isError ? (
-          <span className={styles.error} role="alert">
-            {describeError(send.error)} Your question is kept.
-          </span>
-        ) : (
-          <span className={trimmed.length > MAX ? styles.over : styles.hint}>
-            {trimmed.length > MAX * 0.8
-              ? `${trimmed.length} / ${MAX}`
-              : "Enter sends, Shift+Enter adds a line"}
-          </span>
-        )}
-        <Button type="submit" variant="primary" icon="send" disabledReason={reason}>
-          Send
-        </Button>
+      <div className={styles.box} data-blocked={blockedReason ? "" : undefined}>
+        <label className={styles.label} htmlFor={fieldId}>
+          Your question
+        </label>
+        <textarea
+          id={fieldId}
+          className={styles.field}
+          rows={1}
+          value={text}
+          // A picked suggestion is ready to send or change.
+          autoFocus={Boolean(initialText)}
+          placeholder="Ask about your hosts…"
+          onChange={(event) => update(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className={styles.footer}>
+          {/* One fixed slot for the hint, the length warning or a failed send, so nothing moves. */}
+          {stop?.error ? (
+            <span className={styles.error} role="alert">
+              {stop.error}
+            </span>
+          ) : send.isError ? (
+            <span className={styles.error} role="alert">
+              {describeError(send.error)} Your question is kept.
+            </span>
+          ) : (
+            <span className={trimmed.length > MAX ? styles.over : styles.hint}>
+              {trimmed.length > MAX * 0.8
+                ? `${trimmed.length} / ${MAX}`
+                : `${scopeWords ?? "Asking"} · read-only · Enter sends, Shift+Enter adds a line`}
+            </span>
+          )}
+          {stop ? (
+            <Button
+              icon="stop"
+              onClick={stop.onStop}
+              disabledReason={stop.pending ? "Stopping…" : undefined}
+            >
+              Stop answering
+            </Button>
+          ) : (
+            <Button type="submit" variant="primary" icon="send" disabledReason={reason}>
+              Send
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   );

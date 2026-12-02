@@ -2,45 +2,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Icon } from "../../ui/icons";
-import { DomovoiMark } from "../../ui/Domovoi";
 import { Button, Panel } from "../../ui/kit";
-import { ContextColumn, hasContext } from "./ContextColumn";
 import { ConversationList } from "./ConversationList";
 import { ConversationPane } from "./ConversationPane";
-import { useConversation } from "./data";
+import { Intro } from "./Intro";
 import { NewChat } from "./NewChat";
 import styles from "./OperatorPage.module.css";
-
-/** What the Operator can do, shown when no conversation is open. */
-function Intro({ onNew }: { onNew: () => void }) {
-  return (
-    <div className={styles.intro}>
-      <DomovoiMark size={44} />
-      <p className={styles.introLead}>
-        Ask about your hosts. The Operator reads them with read-only tools and changes nothing.
-      </p>
-      <p className={styles.introNote}>
-        Pick a conversation on the left, or start a new one. Each chat is about all hosts or one
-        host, chosen at the start.
-      </p>
-      <Button variant="primary" icon="operator" onClick={onNew}>
-        New chat
-      </Button>
-    </div>
-  );
-}
-
-function Context({ id }: { id: string }) {
-  const query = useConversation(id);
-  if (!query.data || !hasContext(query.data)) {
-    return null;
-  }
-  return (
-    <Panel className={styles.context}>
-      <ContextColumn conversation={query.data} />
-    </Panel>
-  );
-}
 
 /** `/operator` and `/operator/:id`. */
 export function OperatorPage() {
@@ -59,7 +26,9 @@ export function OperatorPage() {
   } else if (id) {
     centre = <ConversationPane id={id} onDeleted={() => navigate("/operator")} />;
   } else {
-    centre = <Intro onNew={() => setCreating(true)} />;
+    centre = (
+      <Intro onNew={() => setCreating(true)} onOpen={(newId) => navigate(`/operator/${newId}`)} />
+    );
   }
 
   return (
@@ -87,9 +56,12 @@ export function OperatorPage() {
             <Icon name="back" />
             Conversations
           </Link>
-          {centre}
+          {/* The intro, a new chat and a conversation fade into each other. Between conversations the
+              view stays mounted: the old one dims while the next loads, then the next settles in. */}
+          <div key={creating ? "new" : id ? "chat" : "intro"} className={styles.centreBody}>
+            {centre}
+          </div>
         </Panel>
-        {id && !creating && <Context id={id} />}
       </div>
     </div>
   );

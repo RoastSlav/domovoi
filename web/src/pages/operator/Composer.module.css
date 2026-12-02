@@ -1,10 +1,30 @@
 .composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-6) var(--space-5);
   border-top: 1px solid var(--line);
   background: var(--surface-1);
+}
+
+/* The field and its footer share one framed box, so it reads as one place to write. */
+.box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: calc(920px - 2 * var(--space-6));
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.box:focus-within {
+  border-color: var(--text-soft);
+}
+
+.box[data-blocked] {
+  border-style: dashed;
 }
 
 .label {
@@ -16,19 +36,25 @@
   white-space: nowrap;
 }
 
+/* The field grows with its text up to a limit, then scrolls. */
 .field {
+  field-sizing: content;
   width: 100%;
-  min-height: 72px;
-  max-height: 240px;
-  resize: vertical;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-inset);
-  box-shadow: var(--shadow-inset);
+  min-height: 48px;
+  max-height: 220px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
   color: var(--text);
   font: inherit;
   line-height: var(--leading);
+}
+
+/* The box shows focus for the field, so the field draws no ring of its own. */
+.field:focus-visible {
+  outline: none;
 }
 
 .field::placeholder {
@@ -40,13 +66,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  height: 36px;
+  min-height: 36px;
 }
 
 .hint,
 .over {
-  font-size: var(--size-small);
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-soft);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .over {
@@ -61,4 +91,10 @@
   font-size: var(--size-small);
   line-height: 1.4;
   color: var(--red-ink);
+}
+
+@media (max-width: 767px) {
+  .composer {
+    padding-inline: var(--space-3);
+  }
 }

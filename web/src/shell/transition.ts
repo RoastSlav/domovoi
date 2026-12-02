@@ -46,10 +46,15 @@ export function useTransitionNavigate(): (to: string) => void {
       void navigate(to);
       return;
     }
-    void doc.startViewTransition(async () => {
+    // The animation layer takes the pointer from the rail while it runs, which would close a rail
+    // the owner is still hovering; hold it open until the page change is over.
+    const rail = document.querySelector("nav:hover");
+    if (rail) document.documentElement.dataset.railHold = "";
+    const transition = doc.startViewTransition(async () => {
       const rendered = waitForPage();
       void navigate(to);
       await rendered;
     });
+    void transition.finished.finally(() => delete document.documentElement.dataset.railHold);
   };
 }

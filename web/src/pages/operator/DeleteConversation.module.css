@@ -1,12 +1,87 @@
-.confirm {
-  animation: fade-in var(--duration) var(--ease-out);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.wrap {
+  position: relative;
+  flex: none;
 }
 
-.error {
-  flex-basis: 100%;
+/* While its confirm is open the button reads as the card's top, joined to it. */
+.wrap > button[data-open] {
+  border-color: var(--red);
   color: var(--red-ink);
+}
+
+/*
+ * The confirm hangs from the button: right edges aligned, a short stitched tie between them, and
+ * it grows out of the button's corner; it leaves faster than it came.
+ */
+.card {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: var(--layer-overlay);
+  display: grid;
+  gap: var(--space-1);
+  width: 300px;
+  padding: var(--space-4);
+  border: 1px solid var(--red);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  transform-origin: top right;
+  animation: grow-from-button var(--duration-enter) var(--ease-out) both;
+}
+
+/* The tie: a few running stitches from the button down to the card. */
+.card::before {
+  content: "";
+  position: absolute;
+  right: var(--space-5);
+  top: -11px;
+  width: 1.5px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, var(--red) 0 3px, transparent 3px 5px);
+}
+
+@keyframes grow-from-button {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+.card p {
+  font-weight: 600;
+}
+
+.card small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.card .error {
+  margin-top: var(--space-2);
+  color: var(--red-ink);
+  font-weight: 400;
+}
+
+/* On a phone the button sits at the left, so the card hangs from its left edge. */
+@media (max-width: 640px) {
+  .card {
+    right: auto;
+    left: 0;
+    width: min(300px, calc(100vw - 2 * var(--space-6)));
+    transform-origin: top left;
+  }
+
+  .card::before {
+    right: auto;
+    left: var(--space-5);
+  }
 }

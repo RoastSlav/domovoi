@@ -1,11 +1,12 @@
-/** The conversation itself: messages, the answer as it is written, Stop, Retry and the composer. */
+/** The conversation itself: messages, the answer as it is written, Stop, Ask again and the composer. */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/kit";
-import { EmptyState, LoadError, Loading, describeError } from "../../ui/states";
-import { isAnswering, useCancelTurn, useConversation, useRetryMessage } from "./data";
+import { LoadError, Loading, describeError } from "../../ui/states";
+import { Composer } from "./Composer";
+import { SENDING, isAnswering, useCancelTurn, useConversation, useRetryMessage } from "./data";
 import { useLiveAnswer } from "./live";
 import { MessageItem } from "./MessageItem";
-import { Composer } from "./Composer";
+import { Suggestions } from "./Suggestions";
 import { scopeHost } from "./tone";
 import styles from "./ConversationView.module.css";
 
@@ -13,41 +14,67 @@ import styles from "./ConversationView.module.css";
 export const GLOBAL_NOTE =
   "All-hosts chats answer from the summary of every host; pick a host to let it read that host.";
 
-/** Draws one conversation and lets the owner ask, stop and retry. It never approves anything. */
+/** Keeps a scroller on its newest content while the reader is at the bottom. */
+function useStickToBottom(resetKey: string) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const [away, setAway] = useState(false);
+
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    const inner = content.current;
+    if (!box || !inner) return undefined;
+    // A conversation opens at its newest message, before the first paint.
+    atEnd.current = true;
+    box.scrollTop = box.scrollHeight;
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const follow = new ResizeObserver(() => {
+      if (atEnd.current) box.scrollTop = box.scrollHeight;
+    });
+    follow.observe(inner);
+    return () => follow.disconnect();
+  }, [resetKey]);
+
+  const onScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    setAway(!atEnd.current);
+  };
+  const toEnd = () => {
+    const box = scroller.current;
+    if (!box) return;
+    atEnd.current = true;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ top: box.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+  };
+  return { scroller, content, away, onScroll, toEnd, stick: () => (atEnd.current = true) };
+}
+
+/** Draws one conversation and lets the owner ask, stop and ask again. It never approves anything. */
 export function ConversationView({ id }: { id: string }) {
   const query = useConversation(id);
   const live = useLiveAnswer(id);
   const cancel = useCancelTurn(id);
   const retry = useRetryMessage(id);
-  const scroller = useRef<HTMLDivElement>(null);
   const conversation = query.data;
-  const messageCount = conversation?.messages.length ?? 0;
-  const shownId = conversation?.id ?? "";
+  const { scroller, content, away, onScroll, toEnd, stick } = useStickToBottom(
+    conversation?.id ?? "",
+  );
+  const [seed, setSeed] = useState({ text: "", n: 0 });
 
-  // The messages already there when a conversation opens appear at once; only the ones that
-  // arrive while it is open rise in.
-  const [opened, setOpened] = useState<{ id: string; ids: Set<string> }>({
+  // Turns already there when a conversation opens appear at once; only new ones rise in.
+  const [opened, setOpened] = useState<{ id: string; turns: Set<string> }>({
     id: "",
-    ids: new Set(),
+    turns: new Set(),
   });
   if (conversation && !query.isPlaceholderData && opened.id !== conversation.id) {
-    setOpened({ id: conversation.id, ids: new Set(conversation.messages.map((m) => m.id)) });
+    setOpened({ id: conversation.id, turns: new Set(conversation.messages.map((m) => m.turn)) });
   }
 
-  // Before paint, so a conversation never shows its top for a frame before jumping down.
-  useLayoutEffect(() => {
-    const element = scroller.current;
-    if (element) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [shownId, messageCount, live?.text, live?.tools.length]);
-
-  if (query.isPending) {
-    return <Loading label="Loading the conversation" />;
-  }
-  if (query.isError) {
-    return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
-  }
+  if (query.isPending) return <Loading label="Loading the conversation" />;
+  if (query.isError) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
 
   const data = query.data;
   const host = scopeHost(data.scope);
@@ -62,62 +89,69 @@ export function ConversationView({ id }: { id: string }) {
 
   return (
     <div className={styles.view} data-stale={query.isPlaceholderData || undefined}>
-      <div key={`messages-${data.id}`} className={styles.scroll} ref={scroller}>
-        {data.scope.kind === "global" && <p className={styles.note}>{GLOBAL_NOTE}</p>}
-        {data.scope.kind === "host" && data.scope.host_name == null && (
-          <p className={styles.note}>
-            This host was removed, so the Operator answers without reading it.
-          </p>
-        )}
-        {data.messages.length === 0 ? (
-          <EmptyState>
-            No questions yet. The Operator reads with read-only tools and changes nothing.
-          </EmptyState>
-        ) : (
-          <ol className={styles.messages} aria-label="Messages">
-            {data.messages.map((message) => (
-              <MessageItem
-                key={message.id}
-                message={message}
-                fresh={opened.id === data.id && !opened.ids.has(message.id)}
-                host={host}
-                live={
-                  live && (live.message === message.id || live.turn === message.turn) ? live : null
-                }
-                retry={
-                  retryable && retryable.id === message.id
-                    ? {
-                        onRetry: () => retry.mutate(message.id),
-                        pending: retry.isPending,
-                        error: retry.error,
-                      }
-                    : undefined
-                }
-              />
-            ))}
-          </ol>
-        )}
-      </div>
-      {answering && pendingTurn && (
-        <div className={styles.stop}>
-          <Button
-            icon="stop"
-            onClick={() => cancel.mutate(pendingTurn)}
-            disabledReason={cancel.isPending ? "Stopping…" : undefined}
-          >
-            Stop answering
-          </Button>
-          {cancel.isError && (
-            <span className={styles.error} role="alert">
-              {describeError(cancel.error)}
-            </span>
+      <div key={`messages-${data.id}`} className={styles.scroll} ref={scroller} onScroll={onScroll}>
+        <div ref={content} className={styles.inner}>
+          {data.scope.kind === "global" && <p className={styles.note}>{GLOBAL_NOTE}</p>}
+          {data.scope.kind === "host" && data.scope.host_name == null && (
+            <p className={styles.note}>
+              This host was removed, so the Operator answers without reading it.
+            </p>
+          )}
+          {data.messages.length === 0 ? (
+            <Suggestions host={host} onPick={(text) => setSeed({ text, n: seed.n + 1 })} />
+          ) : (
+            <ol className={styles.messages} aria-label="Messages">
+              {data.messages.map((message) => (
+                <MessageItem
+                  // By turn and role, so a question shown before the hub stored it stays put.
+                  key={`${message.role}-${message.turn}`}
+                  message={message}
+                  sending={message.id.startsWith(SENDING) && message.role === "user"}
+                  fresh={opened.id === data.id && !opened.turns.has(message.turn)}
+                  host={host}
+                  live={
+                    live && (live.message === message.id || live.turn === message.turn)
+                      ? live
+                      : null
+                  }
+                  retry={
+                    retryable && retryable.id === message.id
+                      ? {
+                          onRetry: () => retry.mutate(message.id),
+                          pending: retry.isPending,
+                          error: retry.error,
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </ol>
           )}
         </div>
-      )}
+        {away && (
+          <div className={styles.jump}>
+            <Button icon="arrowDown" onClick={toEnd}>
+              Newest
+            </Button>
+          </div>
+        )}
+      </div>
       <Composer
-        key={id}
+        key={`${id}-${seed.n}`}
         conversationId={id}
+        initialText={seed.n ? seed.text : undefined}
+        scopeWords={host ? `Asking about ${host}` : "Asking about all hosts"}
+        onSend={stick}
         blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}
+        stop={
+          answering && pendingTurn
+            ? {
+                onStop: () => cancel.mutate(pendingTurn),
+                pending: cancel.isPending,
+                error: cancel.isError ? describeError(cancel.error) : null,
+              }
+            : undefined
+        }
       />
     </div>
   );

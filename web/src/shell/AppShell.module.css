@@ -40,6 +40,25 @@
   mix-blend-mode: normal;
 }
 
+/*
+ * The page's layer is drawn above the document during a page change, so without its own layer the
+ * rail, which is hovered when one of its links is clicked, would open underneath the page and only
+ * its group dividers would be seen to move. The rail gets its own layer above the page and holds
+ * still: no cross-fade, no move.
+ */
+:global(::view-transition-group(rail)) {
+  z-index: 2;
+  animation: none;
+}
+
+:global(::view-transition-old(rail)) {
+  display: none;
+}
+
+:global(::view-transition-new(rail)) {
+  animation: none;
+}
+
 :global(::view-transition-new(page)) {
   animation: page-in var(--duration-enter) var(--ease-out) both;
 }

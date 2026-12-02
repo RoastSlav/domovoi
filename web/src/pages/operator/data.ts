@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
+import { setLeaving } from "./leaving";
 
 /** One conversation with its messages. */
 export type Conversation = Schemas["ConversationDetailDto"];
@@ -134,12 +135,56 @@ export function useCreateConversation() {
   });
 }
 
-/** Asks a question. The same turn id sent again changes nothing, so a failed send can be repeated. */
+/** The id a question gets on this page before the hub has stored it. */
+export const SENDING = "sending-";
+
+/**
+ * Asks a question. The same turn id sent again changes nothing, so a failed send can be repeated.
+ * The question and an answer being written show at once, before the hub answers; the stored ones
+ * replace them on the next read, and a failed send takes them away again.
+ */
 export function useSendMessage(id: string) {
+  const client = useQueryClient();
   const refresh = useRefresh(id);
+  const key = operatorKeys.detail(id);
   return useMutation({
     mutationFn: (body: { turn: string; text: string }) =>
       unwrap(api.POST("/api/v1/conversations/{id}/messages", { params: { path: { id } }, body })),
+    onMutate: async ({ turn, text }) => {
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<Conversation>(key);
+      if (before) {
+        const now = new Date().toISOString();
+        const base = { tools: [], turn, created_at: now, completed_at: null, failure: null };
+        const ordinal = before.messages.length;
+        client.setQueryData<Conversation>(key, {
+          ...before,
+          messages: [
+            ...before.messages,
+            {
+              ...base,
+              id: `${SENDING}q-${turn}`,
+              role: "user",
+              status: "complete",
+              text,
+              ordinal: ordinal + 1,
+            },
+            {
+              ...base,
+              id: `${SENDING}a-${turn}`,
+              role: "assistant",
+              status: "pending",
+              text: "",
+              ordinal: ordinal + 2,
+            },
+          ],
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _body, context) => {
+      if (context?.before) client.setQueryData(key, context.before);
+    },
     onSuccess: refresh,
   });
 }
@@ -172,16 +217,27 @@ export function useRetryMessage(id: string) {
   });
 }
 
-/** Deletes a conversation for good. */
+/** How long a deleted conversation's row takes to fold away (`--duration-slow` and a frame). */
+export const FOLD_MS = 320;
+
+/**
+ * Deletes a conversation for good. The list reloads only after the row has folded away, so the
+ * row leaves smoothly instead of vanishing as soon as the hub answers.
+ */
 export function useDeleteConversation(id: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () =>
       unwrap(api.DELETE("/api/v1/conversations/{id}", { params: { path: { id } } })),
     onSuccess: () => {
-      client.removeQueries({ queryKey: operatorKeys.detail(id) });
-      void client.invalidateQueries({ queryKey: operatorKeys.list });
-      void client.invalidateQueries({ queryKey: operatorKeys.latest });
+      window.setTimeout(() => {
+        client.removeQueries({ queryKey: operatorKeys.detail(id) });
+        void client.invalidateQueries({ queryKey: operatorKeys.latest });
+        // The folded row is let go once the reloaded list no longer has it.
+        void client
+          .invalidateQueries({ queryKey: operatorKeys.list })
+          .finally(() => setLeaving(id, null));
+      }, FOLD_MS);
     },
   });
 }

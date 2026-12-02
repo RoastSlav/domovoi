@@ -1,20 +1,84 @@
-.list {
+/* One highlight slides to the open conversation (see useSlidingIndicator). */
+.track {
+  position: relative;
+  isolation: isolate;
+}
+
+.track[data-indicator]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  translate: var(--indicator-x) var(--indicator-y);
+  border-radius: var(--radius);
+  background: var(--surface-current);
+  box-shadow: var(--shadow-button);
+}
+
+.track[data-indicator="ready"]::before {
+  transition:
+    translate var(--duration-slow) var(--ease-in-out),
+    height var(--duration-slow) var(--ease-in-out);
+}
+
+.group {
+  padding: var(--space-3) var(--space-2) 0;
+}
+
+.group:last-of-type {
+  padding-bottom: var(--space-2);
+}
+
+.day {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: var(--space-2);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.list {
   list-style: none;
 }
 
+/* A row folds to nothing while its conversation is deleted, and unfolds if the delete fails. */
+.row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--duration-slow) var(--ease-in-out),
+    opacity var(--duration-exit) var(--ease-in);
+}
+
+.row[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.row[data-new] {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.fold {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  margin-bottom: 2px;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
   color: var(--text);
-  text-decoration: none;
   transition: background var(--duration-fast) var(--ease-out);
 }
 
@@ -22,9 +86,37 @@
   background: var(--surface-hover);
 }
 
-.item[aria-current="page"] {
-  background: var(--surface-current);
-  box-shadow: inset 2px 0 0 var(--red);
+.item[aria-current="page"],
+.item[aria-current="page"]:hover {
+  background: transparent;
+}
+
+/* The stitched rhombus is sewn in as the highlight arrives. */
+.item[aria-current="page"] .mark {
+  animation: pop-in var(--duration-slow) var(--ease-out) both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--text-soft);
+}
+
+.item[aria-current="page"] .mark {
+  color: var(--red-thread-light);
 }
 
 .title {
@@ -32,23 +124,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+  line-height: 20px;
 }
 
 .meta {
+  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--size-small);
   color: var(--text-soft);
+  font-size: var(--size-small);
 }
 
 .meta > span {
-  height: 22px;
-  min-width: 0;
-  font-size: var(--size-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .more {
   padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
 }

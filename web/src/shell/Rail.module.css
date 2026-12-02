@@ -1,4 +1,6 @@
 .rail {
+  /* Its own layer in a page change, drawn above the page (see AppShell.module.css). */
+  view-transition-name: rail;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: var(--layer-rail);
@@ -17,13 +19,15 @@
 .rail:hover,
 .rail:has(:focus-visible),
 .pinned,
-.mobileOpen {
+.mobileOpen,
+:global(html[data-rail-hold]) .rail {
   width: var(--rail-expanded);
 }
 
 .rail:hover,
 .rail:has(:focus-visible),
-.mobileOpen {
+.mobileOpen,
+:global(html[data-rail-hold]) .rail {
   box-shadow:
     inset -1px 0 0 rgb(236 229 218 / 6%),
     var(--shadow-overlay);
@@ -38,7 +42,8 @@
 .rail:hover .label,
 .rail:has(:focus-visible) .label,
 .pinned .label,
-.mobileOpen .label {
+.mobileOpen .label,
+:global(html[data-rail-hold]) .rail .label {
   opacity: 1;
 }
 
@@ -81,7 +86,8 @@
 .rail:hover .groupBand,
 .rail:has(:focus-visible) .groupBand,
 .pinned .groupBand,
-.mobileOpen .groupBand {
+.mobileOpen .groupBand,
+:global(html[data-rail-hold]) .rail .groupBand {
   left: 22px;
   top: 24px;
 }
@@ -145,7 +151,8 @@
 .rail:hover .badge,
 .rail:has(:focus-visible) .badge,
 .pinned .badge,
-.mobileOpen .badge {
+.mobileOpen .badge,
+:global(html[data-rail-hold]) .rail .badge {
   left: auto;
   right: 10px;
   top: 9px;

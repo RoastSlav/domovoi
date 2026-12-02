@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
@@ -60,9 +60,9 @@ describe("OperatorPage", () => {
     routeCalls(GET, { "/api/v1/conversations": () => ok({ items: [], as_of_seq: 1 }) });
     renderAt(<OperatorPage />, "/operator");
     expect(await screen.findByText("No conversations yet")).toBeInTheDocument();
-    expect(
-      screen.getByText(/reads them with read-only tools and changes nothing/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/It reads your hosts with read-only tools/)).toBeInTheDocument();
+    // A question can be picked to start straight away.
+    expect(screen.getByRole("button", { name: /How are my hosts doing\?/ })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /New chat/ }).length).toBeGreaterThan(0);
   });
 
@@ -88,7 +88,6 @@ describe("OperatorPage", () => {
     expect(screen.getByText("journal on nas")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "failed" })).toBeInTheDocument();
     expect(screen.getByText(/No tool ran for this answer/)).toBeInTheDocument();
-    expect(await screen.findByText("Load")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Why did nginx restart/ })[0]).toHaveAttribute(
       "aria-current",
       "page",
@@ -112,7 +111,7 @@ describe("OperatorPage", () => {
     });
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
     expect(
-      await screen.findByRole("status", { name: "The Operator is thinking" }),
+      await screen.findByRole("status", { name: "The Operator is working" }),
     ).toBeInTheDocument();
     const source = FakeEventSource.instances.at(-1);
     expect(source?.url).toContain(encodeURIComponent(`conversations:${CONVERSATION}`));
@@ -132,9 +131,12 @@ describe("OperatorPage", () => {
         text: "Three containers run ",
       });
     });
+    // What it is doing now, the read in progress, then the text flowing in.
     expect(screen.getByText("reading containers on nas…")).toBeInTheDocument();
-    expect(screen.getByText("Three containers run")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Send/ })).toBeDisabled();
+    expect(await screen.findByText("Three containers run")).toBeInTheDocument();
+    // Stop takes Send's place while it writes, so nothing around the box moves.
+    expect(screen.getByRole("button", { name: "Stop answering" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Send/ })).not.toBeInTheDocument();
     const before = calls;
     act(() => source?.emit("journal", { seq: 11 }));
     await waitFor(() => expect(calls).toBeGreaterThan(before));
@@ -175,7 +177,7 @@ describe("OperatorPage", () => {
     expect(
       await screen.findByText(/The model is busy.*Try again in 12 minutes\./),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ask again" }));
     expect(POST).toHaveBeenCalledWith("/api/v1/conversations/{id}/messages/{message}/retry", {
       params: { path: { id: CONVERSATION, message: "m2" } },
     });
@@ -208,6 +210,22 @@ describe("OperatorPage", () => {
     );
   });
 
+  it("shows the question and the Operator starting at once, before the hub answers", async () => {
+    routeCalls(GET, {
+      "/api/v1/conversations": () =>
+        ok({ items: [summary({ scope: { kind: "global" } })], as_of_seq: 1 }),
+      "/api/v1/conversations/{id}": () => ok(detail([], { scope: { kind: "global" } })),
+    });
+    // The hub never answers in this test.
+    POST.mockImplementation(() => new Promise(() => {}));
+    renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
+    await userEvent.type(await screen.findByLabelText("Your question"), "Is anything down?{Enter}");
+    const messages = await screen.findByRole("list", { name: "Messages" });
+    expect(within(messages).getByText("Is anything down?")).toBeInTheDocument();
+    expect(screen.getByText("Sending…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "The Operator is working" })).toBeInTheDocument();
+  });
+
   it("asks for the scope before starting a chat", async () => {
     routeCalls(GET, {
       "/api/v1/conversations": () => ok({ items: [], as_of_seq: 1 }),
@@ -233,11 +251,17 @@ describe("OperatorPage", () => {
     });
     DELETE.mockImplementation(() => ok(undefined, 204));
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
-    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete…" }));
     expect(DELETE).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Delete for good" }));
     expect(DELETE).toHaveBeenCalledWith("/api/v1/conversations/{id}", {
       params: { path: { id: CONVERSATION } },
     });
+    // Its row folds away in the list instead of vanishing.
+    const row = screen
+      .getAllByRole("link", { name: /Why did nginx restart/ })
+      .at(-1)
+      ?.closest("li");
+    expect(row).toHaveAttribute("data-leaving");
   });
 });

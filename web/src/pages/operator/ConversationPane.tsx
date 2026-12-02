@@ -1,10 +1,31 @@
 /** The centre of the Operator page: one conversation with its title, scope and Delete. */
+import { Link } from "react-router";
+import { Icon } from "../../ui/icons";
+import { StatusText } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
 import { ScopeChip, When } from "./bits";
 import { ConversationView } from "./ConversationView";
 import { DeleteConversation } from "./DeleteConversation";
-import { isAnswering, useConversation } from "./data";
+import { isAnswering, useConversation, useOperation } from "./data";
+import { operationStatus } from "./tone";
 import styles from "./OperatorPage.module.css";
+
+/** The operation a conversation belongs to, as a link with its state. */
+function AttachedOperation({ id }: { id: string }) {
+  const query = useOperation(id);
+  if (!query.data) return null;
+  const operation = query.data.operation;
+  const status = operationStatus(operation.status);
+  return (
+    <Link className={styles.attached} to={`/operations/${operation.id}`}>
+      <StatusText tone={status.tone} icon={status.icon}>
+        {status.word}
+      </StatusText>
+      <span>{operation.goal}</span>
+      <Icon name="chevron" size={14} />
+    </Link>
+  );
+}
 
 /** Heads the conversation and draws it; the right column is left to the page. */
 export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () => void }) {
@@ -16,21 +37,29 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
     return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
   }
   const conversation = query.data;
+  const title = conversation.title || "New conversation";
+  const questions = conversation.messages.filter((m) => m.role === "user").length;
   return (
     <>
       <header className={styles.paneHeader} data-stale={query.isPlaceholderData || undefined}>
-        <div className={styles.paneTitle}>
-          <h2>{conversation.title || "New conversation"}</h2>
+        <div key={`title-${conversation.id}`} className={styles.paneTitle}>
+          <h2>{title}</h2>
           <span className={styles.paneMeta}>
             <ScopeChip scope={conversation.scope} />
             <span>
               Started <When at={conversation.created_at} />
             </span>
+            {conversation.operation_id && <AttachedOperation id={conversation.operation_id} />}
+            {questions > 0 && (
+              <span>
+                {questions} question{questions === 1 ? "" : "s"}
+              </span>
+            )}
           </span>
         </div>
         <DeleteConversation
-          key={id}
-          id={id}
+          key={`delete-${conversation.id}`}
+          id={conversation.id}
           answering={isAnswering(conversation)}
           onDeleted={onDeleted}
         />
