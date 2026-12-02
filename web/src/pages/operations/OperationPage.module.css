@@ -258,6 +258,7 @@
 
 /* An action: its stitched tile on the left, everything about it in one column beside it. */
 .decisionTop {
+  position: relative;
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: var(--space-4);
@@ -288,7 +289,8 @@
   --stitch-over: var(--thread-linen-over);
 }
 
-.approvalItem::before {
+/* The stitching runs down the action's upper section only; the decision band stays plain. */
+.decisionTop::before {
   content: "";
   position: absolute;
   z-index: 1;
