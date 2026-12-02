@@ -1,12 +1,18 @@
 /**
  * A confirm that hangs from the button that opened it: it grows out of the button, nothing else
  * on the page moves, and Escape or a click outside closes it (Escape puts focus back on the
- * button). The card's first field or button takes focus when it opens.
+ * button). The card's first field or button takes focus when it opens. It enters and leaves by
+ * transitions, so a quick second press reverses it from where it is, and it leaves faster than it
+ * came; while leaving it is inert.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { IconName } from "./icons";
 import { Button } from "./kit";
+import { followBottom } from "./reveal";
 import styles from "./Hanging.module.css";
+
+/** A little longer than `--duration-exit`, so the card is gone only after it has faded. */
+const LEAVE_MS = 180;
 
 /** The button with its hanging card; `children` gets a `close` to call when done. */
 export function Hanging({
@@ -30,14 +36,26 @@ export function Hanging({
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  if (open && !mounted) setMounted(true);
   const wrap = useRef<HTMLDivElement>(null);
   const cardId = useId();
+
+  // Closing keeps the card while it fades, then lets it go (unless it was opened again).
+  useEffect(() => {
+    if (open || !mounted) return undefined;
+    const timer = window.setTimeout(() => setMounted(false), LEAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return undefined;
     wrap.current
       ?.querySelector<HTMLElement>(`[data-card] input, [data-card] button`)
       ?.focus({ preventScroll: true });
+    // Near the bottom of the window, the window follows the card so all of it can be read.
+    const card = wrap.current?.querySelector<HTMLElement>("[data-card]");
+    if (card) followBottom(card, wrap.current?.querySelector("button"));
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
@@ -65,10 +83,12 @@ export function Hanging({
       >
         {label}
       </Button>
-      {open && (
+      {mounted && (
         <div
           id={cardId}
           data-card=""
+          data-open={open || undefined}
+          inert={!open}
           className={`${styles.card} ${danger ? styles.danger : ""} ${styles[align]}`}
           role="group"
           aria-label={cardLabel}

@@ -44,8 +44,14 @@ export function PackageTable({ items }: { items: Package[] }) {
                 </Link>
                 <span className={list.where}>version {p.version}</span>
               </td>
-              <td className={styles.signer}>{signerWord(p)}</td>
-              <td className={styles.sizeCol}>{bytes(p.archive_size)}</td>
+              <td className={styles.signer}>
+                <span className={styles.phoneLabel}>Signed by </span>
+                {signerWord(p)}
+              </td>
+              <td className={styles.sizeCol}>
+                <span className={styles.phoneLabel}>Size </span>
+                {bytes(p.archive_size)}
+              </td>
               <td className={list.seen}>
                 <Time at={p.imported_at} />
               </td>

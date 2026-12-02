@@ -122,6 +122,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Labels a cell only on a phone, where the table's headers are hidden. */
+.phoneLabel {
+  display: none;
+}
+
 .table th.sizeCol {
   text-align: right;
 }
@@ -434,6 +439,15 @@ a.copyTitle:hover {
   font-family: var(--font-mono);
 }
 
+/* A job's progress in its header: closed, it takes no room and leaves no gap. */
+.progressFold {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.progressInner {
+  padding-bottom: var(--space-3);
+}
+
 .controlRow {
   display: flex;
   flex-wrap: wrap;
@@ -572,5 +586,10 @@ a.copyTitle:hover {
 
   .sizeCol {
     text-align: left;
+  }
+
+  .phoneLabel {
+    display: inline;
+    color: var(--text-soft);
   }
 }

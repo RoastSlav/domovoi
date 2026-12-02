@@ -1,4 +1,5 @@
 /** Install jobs as rows: state, what and where, how far it got, and when it was approved. */
+import { PopOnChange } from "../../ui/PopOnChange";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { HostName, Panel, Tag } from "../../ui/kit";
@@ -28,9 +29,11 @@ function JobRow({ job }: { job: Job }) {
   return (
     <tr className={list.row} data-tone={look.tone}>
       <td className={list.statusCol}>
-        <Tag tone={look.tone} icon={look.icon}>
-          {look.label}
-        </Tag>
+        <PopOnChange value={look.label}>
+          <Tag tone={look.tone} icon={look.icon}>
+            {look.label}
+          </Tag>
+        </PopOnChange>
         {line && <span className={list.waitLine}>{line}</span>}
         {jobActive(job) && (
           <span className={styles.jobProgress}>

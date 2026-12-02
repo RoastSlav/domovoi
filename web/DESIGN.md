@@ -42,7 +42,8 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
   `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`,
   `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Hanging.tsx` (a
-  confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow),
+  confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow), `src/ui/PopOnChange.tsx` (a state tag that
+  pops once when it changes),
   `src/ui/Markdown.tsx`
   (model text: never HTML, links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
 - A reading is shown against the levels that decide when it warns, and links to where those

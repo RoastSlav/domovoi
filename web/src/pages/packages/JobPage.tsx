@@ -4,8 +4,10 @@
  */
 import { Link, useParams } from "react-router";
 import type { Schemas } from "../../api/client";
+import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Panel, SectionHeading, Tag } from "../../ui/kit";
+import { PopOnChange } from "../../ui/PopOnChange";
 import { StitchedTile, StitchProgress } from "../../ui/Stitch";
 import { LoadError, Loading } from "../../ui/states";
 import { Time } from "../incidents/Time";
@@ -52,22 +54,29 @@ export function JobPage() {
               {kindWord(j.kind)} {j.name} <span className={styles.version}>{j.version}</span>
             </h1>
             <div className={styles.statusLine}>
-              <Tag tone={look.tone} icon={look.icon}>
-                {look.label}
-              </Tag>
+              <PopOnChange value={look.label}>
+                <Tag tone={look.tone} icon={look.icon}>
+                  {look.label}
+                </Tag>
+              </PopOnChange>
               <span className={styles.soft}>
                 {done} of {latest.length} {latest.length === 1 ? "host" : "hosts"} finished
               </span>
             </div>
           </div>
         </div>
-        {jobActive(j) && (
-          <StitchProgress
-            done={done}
-            total={latest.length}
-            label={`${done} of ${latest.length} hosts finished`}
-          />
-        )}
+        {/* The progress folds away when the last host finishes, so nothing below jumps. */}
+        <div className={styles.progressFold}>
+          <Collapse open={jobActive(j)}>
+            <div className={styles.progressInner}>
+              <StitchProgress
+                done={done}
+                total={latest.length}
+                label={`${done} of ${latest.length} hosts finished`}
+              />
+            </div>
+          </Collapse>
+        </div>
         <dl className={styles.facts}>
           <div>
             <dt>Approved</dt>

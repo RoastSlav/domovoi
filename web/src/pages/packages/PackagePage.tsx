@@ -72,7 +72,10 @@ export function PackagePage() {
   const finished = useJobs("finished", { name });
   const on = status.data?.enabled ?? false;
 
-  if (pkg.isPending) return <Loading label="Loading the package" />;
+  // Drawn once the jobs are read too, so the sections under them never jump into place.
+  if (pkg.isPending || active.isPending || finished.isPending) {
+    return <Loading label="Loading the package" />;
+  }
   if (pkg.isError) return <LoadError error={pkg.error} onRetry={() => void pkg.refetch()} />;
   const p = pkg.data;
   const jobs = [...(active.data?.items ?? []), ...(finished.data?.items ?? [])].filter(

@@ -2,6 +2,7 @@
  * One host in a job: its latest attempt's state and times, why it failed in the hub's words, and
  * Retry or Cancel where the hub allows them. Earlier attempts are listed under it.
  */
+import { PopOnChange } from "../../ui/PopOnChange";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
@@ -123,9 +124,11 @@ export function TargetCard({
           {latest.host_name}
         </Link>
         <span className={styles.tags}>
-          <Tag tone={look.tone} icon={look.icon}>
-            {look.label}
-          </Tag>
+          <PopOnChange value={look.label}>
+            <Tag tone={look.tone} icon={look.icon}>
+              {look.label}
+            </Tag>
+          </PopOnChange>
           {attempts.length > 1 && <span className={styles.soft}>attempt {latest.attempt}</span>}
           <span className={styles.soft}>{timesLine(latest)}</span>
         </span>

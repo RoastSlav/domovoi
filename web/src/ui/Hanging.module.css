@@ -20,7 +20,28 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-2);
   text-align: left;
-  animation: grow-from-button var(--duration-enter) var(--ease-out) both;
+  /* Leaving: quicker, easing in, back towards the button. */
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    transform var(--duration-exit) var(--ease-in);
+}
+
+/* Open: grows out of the button. A transition, so reversing it mid-way starts from where it is. */
+.card[data-open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-enter) var(--ease-out),
+    transform var(--duration-enter) var(--ease-out);
+}
+
+@starting-style {
+  .card[data-open] {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
 }
 
 .right {
@@ -56,19 +77,6 @@
 
 .left::before {
   left: var(--space-5);
-}
-
-@keyframes grow-from-button {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.96);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card {
-    animation: none;
-  }
 }
 
 /* On a phone the card hangs from the button's left edge and never runs off the screen. */

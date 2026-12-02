@@ -3,6 +3,7 @@
  * run, how the agent treats its signer, and the switch for its skills. Refresh asks the agent
  * to list what is really there (the step to take after an outcome nobody knows).
  */
+import { PopOnChange } from "../../ui/PopOnChange";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
@@ -50,12 +51,16 @@ export function CopyRow({
           </Link>
         )}
         <span className={styles.tags}>
-          <Tag tone={state.tone} icon={state.icon}>
-            {state.label}
-          </Tag>
-          <Tag tone={skills.tone} icon={skills.icon} outline>
-            {skills.label}
-          </Tag>
+          <PopOnChange value={state.label}>
+            <Tag tone={state.tone} icon={state.icon}>
+              {state.label}
+            </Tag>
+          </PopOnChange>
+          <PopOnChange value={skills.label}>
+            <Tag tone={skills.tone} icon={skills.icon} outline>
+              {skills.label}
+            </Tag>
+          </PopOnChange>
           {copy.key_state !== "trusted" && (
             <Tag tone={key.tone} icon={key.icon} outline>
               {key.label}

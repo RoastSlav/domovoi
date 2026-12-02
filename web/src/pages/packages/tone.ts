@@ -44,10 +44,16 @@ export function jobLook(job: Job): Look {
       return { label: "Done", tone: "sage", icon: "ok" };
     case "partial":
       return { label: "Done on some hosts", tone: "ochre", icon: "alert" };
-    case "failed":
-      return latestTargets(job).every((t) => t.status === "cancelled")
-        ? { label: "Cancelled", tone: "soft", icon: "close" }
-        : { label: "Failed", tone: "red", icon: "alert" };
+    case "failed": {
+      const latest = latestTargets(job);
+      if (latest.every((t) => t.status === "cancelled")) {
+        return { label: "Cancelled", tone: "soft", icon: "close" };
+      }
+      if (latest.every((t) => t.status === "not_run" || t.status === "cancelled")) {
+        return { label: "Not run", tone: "ochre", icon: "close" };
+      }
+      return { label: "Failed", tone: "red", icon: "alert" };
+    }
     default:
       return { label: job.status, tone: "soft", icon: "info" };
   }

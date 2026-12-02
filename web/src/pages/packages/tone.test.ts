@@ -25,6 +25,16 @@ describe("package job states", () => {
     );
   });
 
+  it("calls a job where no host ran not run, not failed", () => {
+    const j = job(
+      [target({ status: "not_run" }), target({ id: "t-2", host_id: "id-pi", status: "not_run" })],
+      {
+        status: "failed",
+      },
+    );
+    expect(jobLook(j)).toMatchObject({ label: "Not run", tone: "ochre" });
+  });
+
   it("allows retry only after a failure, a not-run or an unknown outcome, and cancel only while queued", () => {
     expect(targetActions("failed")).toEqual({ retry: true, cancel: false });
     expect(targetActions("outcome_unknown")).toEqual({ retry: true, cancel: false });
