@@ -13,6 +13,8 @@ export const keys = {
   operations: ["operations"] as const,
   hosts: ["hosts"] as const,
   packages: ["packages"] as const,
+  knowledge: ["knowledge"] as const,
+  notes: ["notes"] as const,
   conversations: ["conversations"] as const,
   advisories: ["advisories"] as const,
   audit: ["audit"] as const,

@@ -1,0 +1,716 @@
+/* Knowledge: facts by host, what needs the owner, notes and past work. */
+.soft {
+  color: var(--text-soft);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.page {
+  gap: var(--space-2);
+}
+
+/* A tab's content fades in when the tab changes; it does not rise again. */
+.swap {
+  display: grid;
+  gap: var(--space-2);
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.inlineLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A section's heading with its own filters at the right, on one line where there is room. */
+.sectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.sectionBar > :last-child:not(:first-child) {
+  margin-left: auto;
+  padding-bottom: var(--space-2);
+}
+
+/*
+ * What opens in place (a form, a result line) sits in one wrapper whose own gap is taken back,
+ * so closed it adds no space between the header and the first heading (as on Packages).
+ */
+.openings {
+  display: grid;
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+/* What opens at the top (the forms): closed, it takes no room. */
+.opening {
+  padding-bottom: var(--space-4);
+}
+
+.card {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-soft);
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---- Host groups: a header, then one line per fact, then the links as sentences. ---- */
+.groups {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  padding: 0;
+}
+
+.group {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.group + .group {
+  border-top: 1px solid var(--line-strong);
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 36px;
+  padding-left: var(--space-2);
+}
+
+.groupName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+a.groupName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.groupHead > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.lines {
+  display: grid;
+  list-style: none;
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* A row folds to nothing while it leaves, and unfolds if the change is refused. */
+.foldRow {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--duration-slow) var(--ease-in-out),
+    opacity var(--duration-exit) var(--ease-in);
+}
+
+/*
+ * Each row is its own stacking context (its rise-in animation fills), so a confirm hanging from
+ * it would sit under the next row: the row holding an open confirm is lifted above its siblings.
+ */
+.foldRow:has([data-card]) {
+  position: relative;
+  z-index: 1;
+}
+
+.foldRow[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * Clipped only while leaving, so the stitched thread left of the row and a confirm hanging from
+ * its buttons show the rest of the time; the clip still lets the thread's side through.
+ */
+.fold {
+  min-height: 0;
+}
+
+.foldRow[data-leaving] > .fold {
+  clip-path: inset(0 0 0 -24px);
+}
+
+/* A dispute has no action column: its choices run to the row's right edge like other actions. */
+.ask > .askText:last-child {
+  grid-column: 1 / -1;
+}
+
+/* The refusal under a row starts where the row's text does. */
+.rowError {
+  padding-left: var(--space-2);
+}
+
+/* What, value, tags, action: columns shared by every line of every group. */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 48px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.line::before {
+  content: "";
+  position: absolute;
+  left: var(--thread-at);
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+.line[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.line[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.line[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.line[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.what {
+  display: grid;
+  min-width: 0;
+}
+
+.what > strong {
+  font-weight: 600;
+}
+
+.what > small,
+.meta {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A link between two things, said as a sentence. */
+.sentence {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.sentence b {
+  font-weight: 600;
+}
+
+.subhead {
+  padding: var(--space-2) 0 0 var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 500;
+}
+
+/* ---- Rows that open something (a note, a past operation): the whole row is the link. ---- */
+.noteList {
+  padding: var(--space-2) var(--space-4);
+}
+
+.noteRow {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 60px;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.noteRow:hover,
+.noteRow:focus-within {
+  background: var(--surface-hover);
+}
+
+.rowLink {
+  font-weight: 600;
+}
+
+.rowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+.noteRow:has(.rowLink:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.chevron {
+  color: var(--text-soft);
+  transition: translate var(--duration-fast) var(--ease-out);
+}
+
+.noteRow:hover .chevron {
+  translate: 2px 0;
+}
+
+.pastRow {
+  align-items: start;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.pastRow > .tags,
+.pastRow > .chevron {
+  margin-top: 2px;
+}
+
+/* Problem, cause and fix: label in a narrow column, two lines of text at most each. */
+.story {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  max-width: 90ch;
+}
+
+.story > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.story dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 20px;
+}
+
+.story dd {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.skipped {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field input.file {
+  padding: 4px 6px;
+  color: var(--text-soft);
+}
+
+.file::file-selector-button {
+  height: 26px;
+  margin-right: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ---- Needs you: a raised panel of facts waiting for the owner. ---- */
+.needs {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  display: grid;
+  padding: var(--space-2) var(--space-4);
+}
+
+.ask {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 60px;
+}
+
+.askText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.askText > span {
+  overflow-wrap: anywhere;
+}
+
+/* The ask's tag leads its line, so the row's right edge holds only its decisions. */
+.askTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* The meta line starts under the text, not under the tag. */
+.askText > .meta {
+  padding-left: 0;
+}
+
+/* The values of a dispute, one per line, each with its source and its choice. */
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.choice > b {
+  font-weight: 600;
+}
+
+.choice > :last-child {
+  margin-left: auto;
+}
+
+/* ---- A note's page: a header panel like a package's, then the note. ---- */
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 1100px;
+}
+
+.header {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.title {
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+/* The note itself, at a width that reads comfortably. */
+.prose {
+  padding: var(--space-5) var(--space-6);
+}
+
+.prose > * {
+  max-width: 72ch;
+}
+
+.noteForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cardBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* The title takes the whole first row; host and tags share the next. */
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* The preview swapped in for the editor fades in; it does not rise. */
+.swapIn {
+  /* As tall as the empty editor, so switching to Preview does not move what is below. */
+  min-height: 320px;
+  padding: var(--space-2) 0;
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+/* ---- Hanging confirms ---- */
+.hangTitle {
+  font-weight: 600;
+}
+
+.hangActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.hangForm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* ---- Forms ---- */
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field > label {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field input,
+.field textarea {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  font: inherit;
+}
+
+.field textarea {
+  min-height: 320px;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.formBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.formBar > :first-child {
+  margin-right: auto;
+}
+
+.password {
+  display: grid;
+  gap: var(--space-2);
+  width: min(320px, 100%);
+}
+
+/* A tablet: the name beside value and tags (one over the other), the action at the right. */
+@media (max-width: 960px) {
+  .fact {
+    grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto;
+  }
+
+  .fact > .what {
+    grid-row: 1 / span 2;
+  }
+
+  .fact > .value,
+  .fact > .tags {
+    grid-column: 2;
+  }
+
+  .fact > .tags {
+    justify-content: flex-start;
+  }
+
+  .fact > .actions {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The header wraps: a tab's actions go last, so the filters stay put when tabs change. */
+  .headActions {
+    order: 1;
+  }
+
+  /* What and value take whole lines; the tags and the row's action share the last one. */
+  .fact {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fact > .what,
+  .fact > .value {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .fact > .tags {
+    grid-column: 1;
+  }
+
+  .fact > .actions {
+    grid-column: 2;
+    grid-row: auto;
+  }
+
+  /* A note or past operation: its text, then its tags under it; the chevron stays right. */
+  .noteRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .noteRow > .tags {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+
+  .noteRow > .chevron {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* An ask's decisions are buttons: they get their own line under its text. */
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ask > .actions {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+
+  /* A dispute's value and source on one line, its choice under them, the same for each value. */
+  .choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .choice > :last-child {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+}

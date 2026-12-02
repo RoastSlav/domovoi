@@ -11,6 +11,8 @@ import { HostPage } from "./pages/hosts/HostPage";
 import { HostsPage } from "./pages/hosts/HostsPage";
 import { OperationPage } from "./pages/operations/OperationPage";
 import { OperationsPage } from "./pages/operations/OperationsPage";
+import { KnowledgePage } from "./pages/knowledge/KnowledgePage";
+import { NotePage } from "./pages/knowledge/NotePage";
 import { InstallPage } from "./pages/packages/InstallPage";
 import { JobPage } from "./pages/packages/JobPage";
 import { PackagePage } from "./pages/packages/PackagePage";
@@ -67,7 +69,8 @@ export function App() {
           path="packages/:name/:version/uninstall"
           element={<InstallPage kind="uninstall" />}
         />
-        <Route path="knowledge/*" element={<Placeholder title="Knowledge" />} />
+        <Route path="knowledge" element={<KnowledgePage />} />
+        <Route path="knowledge/notes/:id" element={<NotePage />} />
         <Route path="policy/*" element={<Placeholder title="Policy" />} />
         <Route path="audit/*" element={<Placeholder title="Audit" />} />
         <Route path="settings/*" element={<Placeholder title="Settings" />} />
