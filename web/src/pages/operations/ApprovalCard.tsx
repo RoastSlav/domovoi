@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { HostName, Tag } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { Result } from "../incidents/Result";
 import { Button } from "../../ui/kit";
 import { ApproveFields } from "./ApproveFields";
@@ -87,9 +88,16 @@ export function ApprovalCard({
   return (
     <section
       className={`${styles.approvalItem} ${destructive ? styles.destructive : ""}`}
+      data-tone={risk.tone}
       aria-labelledby={`approve-${execution.step}`}
     >
       <div className={styles.decisionTop}>
+        {/* The action's tile in its risk's colour, as rows and headers have across the app. */}
+        <span className={styles.itemTile}>
+          <StitchedTile tone={risk.tone} label={risk.label}>
+            <Icon name="play" size={16} />
+          </StitchedTile>
+        </span>
         <div className={styles.itemHead}>
           <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
             {sentenceCase(name.replaceAll("_", " "))}

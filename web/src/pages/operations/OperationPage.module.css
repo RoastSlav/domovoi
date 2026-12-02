@@ -255,10 +255,65 @@
   border-top: 1px solid var(--line-strong);
 }
 
+/* An action: its stitched tile on the left, everything about it in one column beside it. */
 .decisionTop {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-3);
   padding: var(--space-5) var(--space-6) var(--space-4);
+}
+
+.decisionTop > :not(.itemTile) {
+  grid-column: 2;
+}
+
+.itemTile {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+/* A cross-stitch edge down the whole action in its risk's thread, as list rows have. */
+.approvalItem {
+  position: relative;
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.approvalItem::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: var(--space-1);
+  top: var(--space-4);
+  bottom: var(--space-4);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.approvalItem[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.approvalItem[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.approvalItem[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.approvalItem[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
 }
 
 /* The action's name, its risk beside it, and its place among the others at the far right. */
@@ -305,11 +360,8 @@
   font-weight: 600;
 }
 
+/* Inside the table, machine text is plain monospace: no boxes in boxes. */
 .runs code {
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface-inset);
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--size-small);
@@ -356,7 +408,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--space-3) var(--space-5);
-  padding: var(--space-4) var(--space-6) var(--space-5);
+  /* Its content starts in line with the action's content, right of the tile. */
+  padding: var(--space-4) var(--space-6) var(--space-5) calc(var(--space-6) + 36px + var(--space-4));
   border-top: 1px solid var(--line);
   /* Recessed under the raised card, so the decision always reads as its own place. */
   background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
@@ -599,57 +652,65 @@
   gap: 2px;
 }
 
+/* An action's state as a short stitched edge in its thread, as list rows have. */
+.actions li {
+  position: relative;
+  padding-left: var(--space-4);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.actions li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.actions li + li::before {
+  top: calc(var(--space-3) + 2px);
+}
+
+.actions li[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.actions li[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.actions li[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.actions li[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.actions li + li,
 .similar li + li {
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
-/* The actions list: each row is one quiet button that opens its step. */
-.actions {
-  gap: 0;
-}
-
-.actions li + li {
-  border-top: 1px solid var(--line);
-}
-
-.actionRow {
-  display: grid;
-  gap: var(--space-1);
-  width: calc(100% + 2 * var(--space-3));
-  margin: 0 calc(-1 * var(--space-3));
-  padding: var(--space-3);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--duration-fast) var(--ease-out);
-}
-
-.actionRow:hover {
-  background: var(--surface-hover);
-}
-
-.actionRow:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--text-soft);
-}
-
-.actionName {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+.actionLink {
+  justify-self: start;
   gap: var(--space-2);
   font-weight: 600;
 }
 
-.actionTarget {
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--size-small);
+.actionLink code {
   font-weight: 400;
 }
 
@@ -709,4 +770,10 @@
 
 .decidedLine > svg {
   color: var(--sage);
+}
+
+@media (max-width: 640px) {
+  .decisionBand {
+    padding-left: var(--space-6);
+  }
 }
