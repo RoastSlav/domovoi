@@ -9,6 +9,7 @@ import { useHosts } from "../incidents/queries";
 import { OperationTable } from "./OperationTable";
 import { TABS, useHostName, useOperationList, type TabId } from "./queries";
 import styles from "../../ui/listPage.module.css";
+import { everyHost, hostOption } from "../hosts/options";
 
 function tabFrom(value: string | null): TabId | null {
   return TABS.find((t) => t.id === value)?.id ?? null;
@@ -68,10 +69,7 @@ export function OperationsPage() {
             label="Host"
             value={host}
             onChange={(value) => update("host", value)}
-            options={[
-              { value: "", label: "Every host" },
-              ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
-            ]}
+            options={[everyHost(""), ...(hosts.data ?? []).map((h) => hostOption(h))]}
           />
         </div>
       </header>

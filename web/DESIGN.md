@@ -44,8 +44,9 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Hanging.tsx` (a
   confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow), `src/ui/PopOnChange.tsx` (a state tag that
   pops once when it changes),
-  `src/ui/Markdown.tsx`
-  (model text: never HTML, links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
+  `src/ui/Modal.tsx` (a dialog for writing at length), `src/ui/hostIcons.ts` (the machine icons
+  a host can have), `src/ui/Markdown.tsx` (model and owner text, tables included: never HTML,
+  links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
 - A reading is shown against the levels that decide when it warns, and links to where those
   levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
   beside the name in mono.
@@ -56,9 +57,24 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   tall, like buttons, so a field and its buttons line up.
 - A confirm for a destructive action hangs from the button that opened it (Escape and a click
   outside close it); it never opens somewhere else on the page.
-- An action repeated on every row of a long list (Withdraw…, Remove…) is a quiet link-styled
-  trigger (`Hanging trigger="link"`) at the row's right end, so the list reads as content, not as
-  a wall of buttons; decisions that need the owner (Make it mine, Still true) stay buttons.
+- An action repeated on every row of a dense list (History, Withdraw…, Remove…) is a small
+  button (`size="small"`, `Hanging small`, 28px) with its icon, in a fixed-width actions column so
+  the buttons line up from row to row. Decisions that need the owner (Keep this, Make it mine,
+  Still true) are regular buttons of one width, in the same column on every item.
+- Writing at length (telling Domovoi something) opens a `Modal`: a 65% scrim, the box rising in
+  and closing faster, page scroll locked. Escape and the close button close it; a click on the
+  scrim does not, because it holds unsaved words. A short confirm still hangs from its button.
+- Every host select shows each host with its machine icon (`pages/hosts/options.ts`:
+  `hostOption`, `everyHost` for the fleet), in the closed field and the open list, so a host
+  reads the same everywhere. The icon is the owner's choice, set from the host's tile, or the
+  hub's guess from what the agent reports.
+- A long record grouped by host (what Domovoi knows) is one row per host that opens: its machine
+  tile (ochre when some of it is weak), counts and how much is weak; weak hosts first; a search
+  opens every row. Each fact says how far it can be trusted with three pips, the source in words
+  and when it last held, and keeps its earlier values one click away.
+- Tags are chosen from the tags already in use (the most used first, ten then "+N more") and a
+  typed tag that matches one in any case takes its spelling, so one idea has one tag. Tags read
+  as blue-thread chips; a list row shows three and "+N".
 - In a form, a Select takes `layout="form"`: its label sits above it in the same weight as the
   other fields' labels and it fills its column. `inline` is for toolbars and filter rows.
 - What opens at the top of a page (a form, the line saying what it just did) sits in one wrapper

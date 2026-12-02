@@ -13,7 +13,9 @@ import { LoadError, Loading } from "../../ui/states";
 import { useHostList } from "../hosts/queries";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
+import { hostIcon } from "../hosts/tone";
 import { NoteEditor } from "./NoteEditor";
+import { NoteTags } from "./NoteTags";
 import { useNote, useNoteCommands } from "./noteQueries";
 import styles from "./Knowledge.module.css";
 
@@ -46,18 +48,14 @@ export function NotePage() {
     return <LoadError error={note.error} onRetry={() => void note.refetch()} />;
   }
   const n = isNew ? null : (note.data ?? null);
-  const on = n?.host_id ? hosts.data.find((h) => h.id === n.host_id)?.name : null;
+  const onHost = n?.host_id ? hosts.data.find((h) => h.id === n.host_id) : undefined;
+  const on = n?.host_id ? (onHost?.name ?? "a removed host") : null;
 
   if (editing) {
     return (
-      <article className={styles.detail} aria-labelledby="note-title">
-        <Panel as="section" className={styles.header}>
-          <Back />
-          <h1 id="note-title" className={styles.title}>
-            {n ? `Editing “${n.title}”` : "A new note"}
-          </h1>
-        </Panel>
+      <article className={styles.detail} aria-label={n ? `Editing ${n.title}` : "A new note"}>
         <NoteEditor
+          back={<Back />}
           key={n?.id ?? "new"}
           note={n}
           hosts={hosts.data}
@@ -87,10 +85,8 @@ export function NotePage() {
           {n.title}
         </h1>
         <div className={styles.statusLine}>
-          <Chip icon="hosts">{on ?? "Every host"}</Chip>
-          {n.tags.map((t) => (
-            <Chip key={t}>{t}</Chip>
-          ))}
+          <Chip icon={onHost ? hostIcon(onHost) : "hosts"}>{on ?? "Every host"}</Chip>
+          <NoteTags tags={n.tags} />
           <span className={styles.soft}>
             changed <Time at={n.updated_at} />
           </span>

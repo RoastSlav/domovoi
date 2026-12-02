@@ -5,12 +5,12 @@ import type { Schemas } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Button, Panel, StatusText, Tag } from "../../ui/kit";
-import { StitchedTile } from "../../ui/Stitch";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
 import { parseProfile } from "./profile";
 import { useHostCommands, useProfile } from "./queries";
-import { hostIcon, kindWord, linkLook } from "./tone";
+import { HostIconPicker } from "./HostIconPicker";
+import { kindWord, linkLook } from "./tone";
 import styles from "./HostPage.module.css";
 
 type Host = Schemas["HostDto"];
@@ -56,9 +56,7 @@ export function HostHeader({ host }: { host: Host }) {
         Hosts
       </Link>
       <div className={styles.identity}>
-        <StitchedTile tone={link.tone} label={`${host.name}: ${link.label}`}>
-          <Icon name={hostIcon(host)} size={20} />
-        </StitchedTile>
+        <HostIconPicker host={host} tone={link.tone} status={link.label} />
         <div className={styles.identityText}>
           <h1 id="host-title" className={styles.title}>
             {host.name}

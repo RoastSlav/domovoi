@@ -1,0 +1,62 @@
+/* The machine icon picker: Automatic, then every icon, in a grid of small labelled tiles. */
+.picker {
+  display: inline-flex;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--space-1);
+}
+
+.choice {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.choice:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: -2px;
+}
+
+.choice[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--surface-current);
+  color: var(--text);
+}
+
+.auto {
+  border-style: dashed;
+  border-color: var(--line);
+}
+
+.note {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}

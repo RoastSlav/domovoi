@@ -4,9 +4,15 @@
  * `container:<host id>/<name>`), so every view passes the same `Names` built from the host list
  * and the entities.
  */
+import type { IconName } from "../../ui/icons";
 
 /** Host ids and entity ids to the names people know them by. */
-export type Names = { hosts: Map<string, string>; entities: Map<string, string> };
+export type Names = {
+  hosts: Map<string, string>;
+  entities: Map<string, string>;
+  /** Each host's machine icon, by host id. */
+  icons: Map<string, IconName>;
+};
 
 /** What a subject reference points at. */
 export type Subject =

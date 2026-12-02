@@ -1,0 +1,214 @@
+/* A note's tags: chips inside a field that looks like the other fields, tags in use under it. */
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 3px var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  cursor: text;
+}
+
+.box:focus-within {
+  border-color: var(--text-soft);
+}
+
+.box input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.chips {
+  display: contents;
+  list-style: none;
+}
+
+.offered .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 2px 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--blue-tint);
+  font-size: var(--size-small);
+  font-weight: 600;
+  animation: rise-in var(--duration) var(--ease-out);
+}
+
+.remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.remove:hover,
+.remove:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.hint {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.offered {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.offer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.offer svg {
+  opacity: 0;
+  width: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    width var(--duration-fast) var(--ease-out);
+}
+
+.offer:hover,
+.offer:focus-visible {
+  border-style: solid;
+  color: var(--text);
+}
+
+.offer:hover svg,
+.offer:focus-visible svg {
+  opacity: 1;
+  width: 12px;
+}
+
+/* A note's tags where they are read: a stitch of blue thread before each word. */
+.noteTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.noteTag,
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--blue-tint);
+  color: var(--text);
+  font-size: var(--size-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.noteTag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background:
+    linear-gradient(45deg, transparent 40%, var(--blue-thread-dark) 40% 60%, transparent 60%),
+    linear-gradient(-45deg, transparent 40%, var(--blue-thread-light) 40% 60%, transparent 60%);
+}
+
+.more {
+  background: none;
+  color: var(--text-soft);
+}
+
+/* "+N more" under the tags in use: a quiet text button. */
+.showAll {
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.showAll:hover,
+.showAll:focus-visible {
+  color: var(--text);
+}
+
+/* The same stitch of blue thread before a chip in the field and a tag offered under it. */
+.chip::before,
+.offer::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  background:
+    linear-gradient(45deg, transparent 40%, var(--blue-thread-dark) 40% 60%, transparent 60%),
+    linear-gradient(-45deg, transparent 40%, var(--blue-thread-light) 40% 60%, transparent 60%);
+}
+
+.offer::before {
+  margin-right: 0;
+  opacity: 0.6;
+}
+
+.offer:hover::before,
+.offer:focus-visible::before {
+  opacity: 1;
+}

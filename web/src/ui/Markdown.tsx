@@ -1,6 +1,6 @@
 /**
- * The short Markdown a model writes, drawn as elements: paragraphs, lists, headings, quotes,
- * code blocks, and inline code, bold and italic. It builds React elements and never injects HTML.
+ * The Markdown a model or an owner writes, drawn as elements: paragraphs, lists, headings,
+ * quotes, code blocks, pipe tables, rules, and inline code, bold and italic. It builds React elements and never injects HTML.
  * Links are shown as text with their address, never as links: the text is untrusted. Half-written
  * Markdown (while an answer streams in) draws sensibly: an open code fence runs to the end.
  */
@@ -12,10 +12,24 @@ type Block =
   | { kind: "h"; text: string }
   | { kind: "quote"; text: string }
   | { kind: "code"; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] };
+  | { kind: "list"; ordered: boolean; items: string[] }
+  | { kind: "table"; head: string[]; rows: string[][] }
+  | { kind: "rule" };
 
 const BULLET = /^\s{0,3}[-*•]\s+/;
 const NUMBER = /^\s{0,3}\d+[.)]\s+/;
+const ROW = /^\s{0,3}\|.*\|\s*$/;
+const DIVIDER = /^\s{0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** The cells of a `| a | b |` row. */
+function cells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
 
 /** Splits text into blocks. */
 export function blocksOf(text: string): Block[] {
@@ -37,6 +51,20 @@ export function blocksOf(text: string): Block[] {
     }
     if (line.trim() === "") {
       flush();
+      continue;
+    }
+    if (ROW.test(line) && i + 1 < lines.length && DIVIDER.test(lines[i + 1]!)) {
+      flush();
+      const head = cells(line);
+      const rows: string[][] = [];
+      for (i += 2; i < lines.length && ROW.test(lines[i]!); i++) rows.push(cells(lines[i]!));
+      i--;
+      out.push({ kind: "table", head, rows });
+      continue;
+    }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flush();
+      out.push({ kind: "rule" });
       continue;
     }
     const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
@@ -147,6 +175,34 @@ export function Markdown({ text, tail }: { text: string; tail?: ReactNode }) {
                 <code>{b.text}</code>
                 {end}
               </pre>
+            );
+          case "rule":
+            return <hr key={k} className={styles.rule} />;
+          case "table":
+            return (
+              <div key={k} className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      {b.head.map((c, j) => (
+                        <th key={j} scope="col">
+                          {inline(c, `${k}h${j}`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, j) => (
+                      <tr key={j}>
+                        {b.head.map((_, c) => (
+                          <td key={c}>{inline(row[c] ?? "", `${k}r${j}c${c}`)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {end}
+              </div>
             );
           case "list": {
             const List = b.ordered ? "ol" : "ul";

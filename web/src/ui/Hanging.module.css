@@ -95,3 +95,28 @@
     left: calc(var(--space-5) - var(--shift, 0px));
   }
 }
+
+/* A trigger drawn as something else (a host's tile): no look of its own but a focus ring. */
+.bare {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bare:hover {
+  filter: brightness(1.15);
+}
+
+.bare:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: 2px;
+}
+
+/* A card holding a grid of choices rather than a confirm. */
+.wide {
+  width: min(520px, calc(100vw - 24px));
+}

@@ -20,6 +20,7 @@ import { useJobs, usePackagesStatus } from "./queries";
 import { StoreSection } from "./StoreSection";
 import list from "../../ui/listPage.module.css";
 import styles from "./Packages.module.css";
+import { everyHost, hostOption } from "../hosts/options";
 
 /** The Packages page. */
 export function PackagesPage() {
@@ -82,10 +83,7 @@ export function PackagesPage() {
             label="Host"
             value={hostName}
             onChange={(value) => update("host", value)}
-            options={[
-              { value: "", label: "Every host" },
-              ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
-            ]}
+            options={[everyHost(""), ...(hosts.data ?? []).map((h) => hostOption(h))]}
           />
         </div>
       </header>

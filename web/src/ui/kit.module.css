@@ -18,6 +18,14 @@
     transform var(--duration-press) var(--ease-out);
 }
 
+/* A small button, for an action repeated on every row of a dense list. */
+.small {
+  height: 28px;
+  gap: 5px;
+  padding: 0 var(--space-3);
+  font-size: var(--size-small);
+}
+
 /* Press: the button gives a little, the way a key does. */
 .button:active:not(:disabled) {
   transform: translateY(1px) scale(0.98);

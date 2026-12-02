@@ -10,6 +10,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
    * danger: an action that destroys something, never drawn as the inviting primary.
    */
   variant?: "primary" | "plain" | "link" | "danger";
+  /** small: 28px, for an action repeated on every row of a dense list. */
+  size?: "regular" | "small";
   icon?: IconName;
   /** Why the button cannot be used right now; shown as its description and disables it. */
   disabledReason?: string;
@@ -18,6 +20,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 /** A button in one of three weights. A disabled button always says why. */
 export function Button({
   variant = "plain",
+  size = "regular",
   icon,
   disabledReason,
   children,
@@ -31,7 +34,9 @@ export function Button({
       {...rest}
       disabled={disabled}
       aria-description={disabledReason}
-      className={[styles.button, styles[variant], className].filter(Boolean).join(" ")}
+      className={[styles.button, styles[variant], size === "small" && styles.small, className]
+        .filter(Boolean)
+        .join(" ")}
     >
       {icon && <Icon name={icon} />}
       {children}

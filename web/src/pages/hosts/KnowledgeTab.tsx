@@ -5,14 +5,13 @@
  */
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Collapse } from "../../ui/Collapse";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
-import { FactGroups, relationHost } from "../knowledge/FactGroups";
+import { KnownHosts, relationHost } from "../knowledge/KnownHosts";
 import { NeedsYou } from "../knowledge/NeedsYou";
 import { newNotePath, NotesTab } from "../knowledge/NotesTab";
 import { useEntities, useFacts, useNames, useRelations } from "../knowledge/queries";
-import { StateForm } from "../knowledge/StateForm";
+import { TellDomovoi } from "../knowledge/TellDomovoi";
 import { LIVE } from "../knowledge/tone";
 import { Result } from "../incidents/Result";
 import { hostOf } from "../knowledge/words";
@@ -62,19 +61,14 @@ export function KnowledgeTab({ name }: { name: string }) {
             </Button>
           </div>
         </div>
-        <Collapse open={telling}>
-          <div className={k.opening}>
-            <Panel className={k.card}>
-              <StateForm
-                hosts={hosts.data}
-                entities={entities.data ?? []}
-                hostId={host.id}
-                onDone={() => setTelling(false)}
-                onSaved={setSaved}
-              />
-            </Panel>
-          </div>
-        </Collapse>
+        <TellDomovoi
+          open={telling}
+          hosts={hosts.data}
+          entities={entities.data ?? []}
+          hostId={host.id}
+          onClose={() => setTelling(false)}
+          onSaved={setSaved}
+        />
         <Result
           of={{ isSuccess: saved !== null && !telling, isError: false, error: null }}
           success={saved ?? ""}
@@ -86,7 +80,7 @@ export function KnowledgeTab({ name }: { name: string }) {
             </EmptyPanel>
           </Panel>
         ) : (
-          <FactGroups hosts={[host]} facts={mine} relations={links} entities={[]} names={names} />
+          <KnownHosts hosts={[host]} facts={mine} relations={links} entities={[]} names={names} />
         )}
       </section>
       <NotesTab

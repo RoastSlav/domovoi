@@ -1,0 +1,87 @@
+/* A dialog over a dimmed page: rises in, leaves faster than it came. */
+.dialog {
+  width: min(640px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-6, 48px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    transform var(--duration-exit) var(--ease-in),
+    overlay var(--duration-exit) allow-discrete,
+    display var(--duration-exit) allow-discrete;
+}
+
+.dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ease-out);
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+/* A dark page barely changes at a light dim, so the scrim is deep. */
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0%);
+  transition:
+    background var(--duration-exit) var(--ease-in),
+    overlay var(--duration-exit) allow-discrete,
+    display var(--duration-exit) allow-discrete;
+}
+
+.dialog[open]::backdrop {
+  background: rgb(0 0 0 / 65%);
+  transition-duration: var(--duration-slow);
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0%);
+  }
+}
+
+:global(html:has(dialog[open])) {
+  overflow: hidden;
+}
+
+.box {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5, 20px) var(--space-6, 24px) var(--space-6, 24px);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.note {
+  margin-top: 2px;
+  color: var(--text-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog[open] {
+    transform: none;
+  }
+}

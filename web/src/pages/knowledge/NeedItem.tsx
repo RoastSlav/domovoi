@@ -1,9 +1,10 @@
 /**
  * One thing that needs the owner: a dispute (keep one value), a proposal (make it theirs or turn
- * it down) or their own fact due a re-check (still true, or no longer). Its tag leads its line,
- * the decisions sit at its right end, and once decided it folds away; a refusal unfolds it with
- * the hub's reason under it.
+ * it down) or their own fact due a re-check (still true, or no longer). Every kind has the same
+ * shape: its tag in the first column, what it is about, then each value with its decisions on
+ * the same line. Once decided it folds away; a refusal unfolds it with the hub's reason under it.
  */
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { Tag } from "../../ui/kit";
@@ -23,6 +24,7 @@ import {
   type Names,
 } from "./words";
 import styles from "./Knowledge.module.css";
+import needs from "./Needs.module.css";
 
 type Fact = Schemas["KnowledgeFactDto"];
 
@@ -115,52 +117,32 @@ export function NeedItem({
     decide("retract", () => cmd.retract.mutateAsync({ id: fact.id, version: fact.version }));
 
   return (
-    <FoldRow leaving={leaving} tone={look.tone} className={styles.ask} error={failed}>
-      <div className={styles.askText}>
-        <span className={styles.askTitle}>
-          <Tag tone={look.tone} icon={look.icon}>
-            {look.label}
-          </Tag>
-          <span>
-            <Who fact={fact} names={names} /> · {what}
-            {ask !== "disputed" && <>: {valueText(fact.predicate, fact.value, names)}</>}
-          </span>
-        </span>
-        {ask === "disputed" ? (
-          <ul className={styles.choices}>
-            {facts.map((f) => (
-              <li key={f.id} className={styles.choice}>
-                <b>{valueText(f.predicate, f.value, names)}</b>
-                <span className={styles.meta}>
-                  {sourceLook(f.source).label} · <Time at={f.observed_at} />
-                </span>
-                <FactDecision
-                  label="Keep this"
-                  password={pw && !isOwners(f)}
-                  question={`Keep ${what.toLowerCase()} as ${valueText(f.predicate, f.value, names)}?`}
-                  onConfirm={(p) => keep(f, p)}
-                  disabledReason={later}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <span className={styles.meta}>
-            {ask === "stale" ? (
-              <>
-                Yours, last checked <Time at={fact.last_verified_at ?? fact.observed_at} />
-              </>
-            ) : (
-              <>
-                {sourceLook(fact.source).label} · <Time at={fact.observed_at} />
-              </>
-            )}
-            <Evidence of={fact.evidence} />
-          </span>
-        )}
-      </div>
-      {ask !== "disputed" && (
-        <div className={styles.actions}>
+    <FoldRow leaving={leaving} tone={look.tone} className={needs.item} error={failed}>
+      <span className={needs.kind}>
+        <Tag tone={look.tone} icon={look.icon}>
+          {look.label}
+        </Tag>
+      </span>
+      <p className={needs.subject}>
+        <Who fact={fact} names={names} />
+        <span className={styles.soft}> · </span>
+        {what}
+      </p>
+      {ask === "disputed" ? (
+        facts.map((f) => (
+          <Claim key={f.id} fact={f} names={names}>
+            <FactDecision
+              label="Keep this"
+              icon="check"
+              password={pw && !isOwners(f)}
+              question={`Keep ${what.toLowerCase()} as ${valueText(f.predicate, f.value, names)}?`}
+              onConfirm={(p) => keep(f, p)}
+              disabledReason={later}
+            />
+          </Claim>
+        ))
+      ) : (
+        <Claim fact={fact} names={names} stale={ask === "stale"}>
           <FactDecision
             label={ask === "proposed" ? "Make it mine" : "Still true"}
             icon={ask === "proposed" ? "personCheck" : "check"}
@@ -185,6 +167,7 @@ export function NeedItem({
           />
           <Withdraw
             label={ask === "proposed" ? "Not true…" : "No longer true…"}
+            icon="close"
             question={
               ask === "proposed"
                 ? `Turn down this ${what.toLowerCase()}?`
@@ -198,8 +181,45 @@ export function NeedItem({
             confirm={ask === "proposed" ? "Turn it down" : "Withdraw"}
             onConfirm={withdraw}
           />
-        </div>
+        </Claim>
       )}
     </FoldRow>
+  );
+}
+
+/**
+ * One value under decision: the value itself, where it came from and when under it, and its
+ * decisions at the right in the same two columns on every item, the yes always first.
+ */
+function Claim({
+  fact,
+  names,
+  stale = false,
+  children,
+}: {
+  fact: Fact;
+  names: Names;
+  stale?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div className={needs.claim}>
+        <span className={needs.value}>{valueText(fact.predicate, fact.value, names)}</span>
+        <span className={styles.meta}>
+          {stale ? (
+            <>
+              Yours, last checked <Time at={fact.last_verified_at ?? fact.observed_at} />
+            </>
+          ) : (
+            <>
+              {sourceLook(fact.source).label} · <Time at={fact.observed_at} />
+            </>
+          )}
+          <Evidence of={fact.evidence} />
+        </span>
+      </div>
+      <div className={needs.decide}>{children}</div>
+    </>
   );
 }

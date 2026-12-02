@@ -7,6 +7,7 @@ import { useId } from "react";
 import type { Schemas } from "../../api/client";
 import { Select, type Option } from "../../ui/fields";
 import styles from "./Knowledge.module.css";
+import { hostOption } from "../hosts/options";
 
 /** A choice in the "about" select: a full subject, or a container or service still to name. */
 export type About = string;
@@ -18,11 +19,19 @@ export function aboutOptions(
 ): Option<About>[] {
   return [
     ...hosts.flatMap((h) => [
-      { value: `host:${h.id}`, label: h.name },
-      { value: `container@${h.id}`, label: `A container on ${h.name}` },
-      { value: `unit@${h.id}`, label: `A service on ${h.name}` },
+      hostOption(h, `host:${h.id}`),
+      {
+        value: `container@${h.id}`,
+        label: `A container on ${h.name}`,
+        icon: "hostContainer" as const,
+      },
+      { value: `unit@${h.id}`, label: `A service on ${h.name}`, icon: "settings" as const },
     ]),
-    ...entities.map((e) => ({ value: `entity:${e.id}`, label: `${e.name} (${e.kind})` })),
+    ...entities.map((e) => ({
+      value: `entity:${e.id}`,
+      label: `${e.name} (${e.kind})`,
+      icon: "knowledge" as const,
+    })),
   ];
 }
 
@@ -74,7 +83,7 @@ export function valueMissing(predicate: string, v: ValueInput): string | undefin
   if (predicate === "maintenance_window") {
     return v.starts && v.ends ? undefined : "Choose when the window starts and ends.";
   }
-  return v.text.trim() ? undefined : "Write the value first.";
+  return v.text.trim() ? undefined : "Write the information first.";
 }
 
 function Text({
@@ -105,6 +114,38 @@ function Text({
         onChange={(e) => onChange(e.target.value)}
       />
       {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}
+
+/** The free text of a fact, with room to write it and a count where there is a limit. */
+function Information({
+  value,
+  onChange,
+  limit,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  limit?: number;
+}) {
+  const id = useId();
+  return (
+    <div className={`${styles.field} ${styles.wide}`}>
+      <label htmlFor={id}>Information</label>
+      <textarea
+        id={id}
+        className={styles.information}
+        rows={4}
+        value={value}
+        maxLength={limit}
+        aria-describedby={limit ? `${id}-count` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {limit && (
+        <small id={`${id}-count`}>
+          {value.length} of {limit} characters
+        </small>
+      )}
     </div>
   );
 }
@@ -180,11 +221,10 @@ export function ValueFields({
       );
     default:
       return (
-        <Text
-          label="Value"
+        <Information
           value={value.text}
           onChange={(text) => set({ text })}
-          hint={predicate === "owner_note" ? "Up to 1000 characters." : undefined}
+          limit={predicate === "owner_note" ? 1000 : undefined}
         />
       );
   }

@@ -17,12 +17,15 @@ export function FoldRow({
   tone,
   className,
   error,
+  below,
   children,
 }: {
   leaving: boolean;
   tone: string;
   className?: string;
   error?: { isError: boolean; error: unknown };
+  /** What opens under the row (a fact's history), folding away with it. */
+  below?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -31,6 +34,7 @@ export function FoldRow({
         <div className={`${styles.line} ${className ?? ""}`} data-tone={tone}>
           {children}
         </div>
+        {below}
         {error && (
           <div className={styles.rowError}>
             <RowError of={error} />

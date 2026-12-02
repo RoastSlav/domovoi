@@ -17,23 +17,26 @@ export function Withdraw({
   confirm,
   onConfirm,
   disabledReason,
-  quiet = false,
+  small = false,
+  icon,
 }: {
   label: string;
+  icon?: IconName;
   question: string;
   why: string;
   confirm: string;
   onConfirm: () => void;
   disabledReason?: string;
-  /** Link weight, for the same action repeated on every row of a list. */
-  quiet?: boolean;
+  /** A small button, for a row of a dense list. */
+  small?: boolean;
 }) {
   return (
     <Hanging
       label={label}
+      icon={icon}
       cardLabel={`Confirm: ${question}`}
       disabledReason={disabledReason}
-      trigger={quiet ? "link" : "plain"}
+      small={small}
     >
       {(close) => (
         <>

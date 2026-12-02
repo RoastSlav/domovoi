@@ -177,7 +177,7 @@ export function StateForm({
             {mode === "fact" ? (
               <>
                 <Select
-                  label="Fact"
+                  label="Kind of information"
                   layout="form"
                   value={chosen}
                   onChange={(p) => {
@@ -232,7 +232,6 @@ export function StateForm({
         <p className={styles.soft}>{mode === "fact" ? PREDICATES[chosen]?.hint : null}</p>
       </Collapse>
       <div className={styles.formBar}>
-        <span className={styles.soft}>Domovoi treats what you say here as your word.</span>
         <Button variant="link" onClick={onDone}>
           Cancel
         </Button>
@@ -240,9 +239,7 @@ export function StateForm({
           Save
         </Button>
       </div>
-      <RowError of={cmd.assert} />
-      <RowError of={cmd.link} />
-      <RowError of={cmd.name} />
+      <RowError of={[cmd.assert, cmd.link, cmd.name].find((m) => m.isError) ?? cmd.assert} />
     </form>
   );
 }

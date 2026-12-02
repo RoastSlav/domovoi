@@ -14,6 +14,10 @@ export const names: Names = {
     ["id-pi", "pi"],
   ]),
   entities: new Map([["ent-b2", "B2 home-hub"]]),
+  icons: new Map([
+    ["id-nas", "hostNas"],
+    ["id-pi", "hostBoard"],
+  ]),
 };
 
 /** The owner's current fact about nas. */

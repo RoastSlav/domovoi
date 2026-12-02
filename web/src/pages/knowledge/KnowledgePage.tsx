@@ -19,9 +19,10 @@ import { newNotePath, NotesTab } from "./NotesTab";
 import { PastTab } from "./PastTab";
 import { useEntities } from "./queries";
 import { Result } from "../incidents/Result";
-import { StateForm } from "./StateForm";
+import { TellDomovoi } from "./TellDomovoi";
 import list from "../../ui/listPage.module.css";
 import styles from "./Knowledge.module.css";
+import { everyHost, hostOption } from "../hosts/options";
 
 const TABS = [
   { id: "facts", label: "Facts", find: "Find a fact" },
@@ -126,10 +127,7 @@ export function KnowledgePage() {
             label="Host"
             value={hostName}
             onChange={(v) => update("host", v)}
-            options={[
-              { value: "", label: "Every host" },
-              ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
-            ]}
+            options={[everyHost(""), ...(hosts.data ?? []).map((h) => hostOption(h))]}
           />
         </div>
       </header>
@@ -141,22 +139,17 @@ export function KnowledgePage() {
         </p>
       )}
 
+      {hosts.data && (
+        <TellDomovoi
+          open={telling && tab.id === "facts"}
+          hosts={hosts.data}
+          entities={entities.data ?? []}
+          hostId={host?.id}
+          onClose={() => setTelling(false)}
+          onSaved={setSaved}
+        />
+      )}
       <div className={styles.openings}>
-        <Collapse open={telling && tab.id === "facts" && hosts.isSuccess}>
-          <div className={styles.opening}>
-            <Panel className={styles.card}>
-              {hosts.data && (
-                <StateForm
-                  hosts={hosts.data}
-                  entities={entities.data ?? []}
-                  hostId={host?.id}
-                  onDone={() => setTelling(false)}
-                  onSaved={setSaved}
-                />
-              )}
-            </Panel>
-          </div>
-        </Collapse>
         <Collapse open={importing && tab.id === "notes" && hosts.isSuccess}>
           <div className={styles.opening}>
             <Panel className={styles.card}>
@@ -187,9 +180,7 @@ export function KnowledgePage() {
               host={host}
               q={q}
               source={(params.get("from") ?? "") as SourceFilter}
-              history={params.get("history") === "1"}
               onSource={(s) => update("from", s)}
-              onHistory={(h) => update("history", h ? "1" : "")}
             />
           )}
           {tab.id === "notes" && <NotesTab hosts={hosts.data} host={host} q={q} />}

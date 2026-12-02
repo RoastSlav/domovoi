@@ -10,6 +10,7 @@ import { Button } from "../../ui/kit";
 import { Result } from "../incidents/Result";
 import { useNoteCommands } from "./noteQueries";
 import styles from "./Knowledge.module.css";
+import { everyHost, hostOption } from "../hosts/options";
 
 /** The form. */
 export function ImportNotes({
@@ -60,10 +61,7 @@ export function ImportNotes({
           layout="form"
           value={scope}
           onChange={setScope}
-          options={[
-            { value: "", label: "Every host" },
-            ...hosts.map((h) => ({ value: h.name, label: h.name })),
-          ]}
+          options={[everyHost(""), ...hosts.map((h) => hostOption(h))]}
         />
       </div>
       <div className={styles.formBar}>

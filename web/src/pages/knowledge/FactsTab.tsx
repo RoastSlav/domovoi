@@ -1,13 +1,13 @@
 /**
  * The Facts tab: what needs the owner first, then everything Domovoi knows grouped by host. The
- * page's host and words narrow both; this tab adds where a fact came from and whether withdrawn
- * and replaced facts show too.
+ * page's host and words narrow both; this tab adds where a fact came from. What a fact replaced
+ * opens under the fact itself (History), so years of changes never crowd the list.
  */
 import type { Schemas } from "../../api/client";
-import { Checkbox, Select } from "../../ui/fields";
+import { Select } from "../../ui/fields";
 import { SectionHeading } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
-import { FactGroups, relationHost } from "./FactGroups";
+import { KnownHosts, relationHost } from "./KnownHosts";
 import { NeedsYou } from "./NeedsYou";
 import { useEntities, useFacts, useNames, useRelations } from "./queries";
 import { isOwners, LIVE } from "./tone";
@@ -33,19 +33,15 @@ export function FactsTab({
   host,
   q,
   source,
-  history,
   onSource,
-  onHistory,
 }: {
   hosts: Schemas["HostDto"][];
   host: Schemas["HostDto"] | null;
   q: string;
   source: SourceFilter;
-  history: boolean;
   onSource: (s: SourceFilter) => void;
-  onHistory: (h: boolean) => void;
 }) {
-  const facts = useFacts({ q, history });
+  const facts = useFacts({ q });
   const relations = useRelations();
   const entities = useEntities();
   const names = useNames();
@@ -86,9 +82,6 @@ export function FactsTab({
                 { value: "integration", label: "Integrations" },
               ]}
             />
-            <Checkbox checked={history} onChange={onHistory}>
-              Withdrawn and replaced too
-            </Checkbox>
           </div>
         </div>
         {shown.length === 0 && links.length === 0 ? (
@@ -98,8 +91,9 @@ export function FactsTab({
               : "Tell Domovoi what each host is for and what it needs; investigations read it."}
           </EmptyPanel>
         ) : (
-          <FactGroups
+          <KnownHosts
             hosts={host ? [host] : hosts}
+            expandAll={Boolean(words)}
             facts={shown}
             relations={source && source !== "mine" ? [] : links}
             entities={host ? [] : (entities.data ?? [])}

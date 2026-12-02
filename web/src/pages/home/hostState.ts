@@ -1,5 +1,6 @@
 /** What one host's row says: presence, what waits on it, and its tile's tone. */
 import type { Schemas } from "../../api/client";
+import { hostIconInfo } from "../../ui/hostIcons";
 import type { IconName } from "../../ui/icons";
 import { ago } from "../attention/format";
 import type { Look } from "../attention/tone";
@@ -22,9 +23,9 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The machine icon. Platform data (NAS, board) is not in the API, so only containers differ. */
+/** The machine icon: the one the owner chose, else the hub's guess from what the agent reports. */
 export function hostIcon(host: Host): IconName {
-  return host.kind === "container_agent" ? "hostContainer" : "hostServer";
+  return hostIconInfo(host.icon).icon;
 }
 
 /** "Online · agent 0.9.4", "Offline · last seen 2 h ago" or "No agent". */

@@ -1,0 +1,131 @@
+/*
+ * The note editor: what it is in one panel, then the note written on a stitched page, with the
+ * decision band (Cancel, Save) on the page's bottom edge, as approvals have theirs.
+ */
+.about {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* The header is the title field: written where the note's name will stand on its page. */
+.head {
+  gap: var(--space-2);
+}
+
+.eyebrow {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.titleInput {
+  width: 100%;
+  min-width: 0;
+  height: 56px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  color: var(--text-bright);
+  font: inherit;
+  font-size: var(--size-title);
+  font-weight: 600;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.titleInput:hover {
+  border-color: var(--text-soft);
+}
+
+.titleInput:focus-visible {
+  border-style: solid;
+  border-color: var(--text-soft);
+  outline: none;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* The page the note is written on: a thread down its left edge, room to write. */
+.page {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  padding: 0;
+  overflow: clip;
+}
+
+.sheet {
+  position: relative;
+  padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+}
+
+.sheet::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: var(--space-4);
+  bottom: var(--space-2);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--sage-thread-dark) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--sage-thread-light) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.7;
+}
+
+.sheet textarea {
+  display: block;
+  width: 100%;
+  min-height: 360px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  line-height: 1.7;
+  resize: vertical;
+  outline: none;
+}
+
+.sheet textarea::placeholder {
+  color: var(--text-soft);
+  opacity: 0.6;
+}
+
+.preview {
+  min-height: 360px;
+  padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+}
+
+/* Cancel and Save on the page's bottom edge, what to know at the left. */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface-recessed);
+}
+
+.band > :first-child {
+  margin-right: auto;
+}
+
+@media (max-width: 640px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet,
+  .preview {
+    padding-left: var(--space-5);
+  }
+}

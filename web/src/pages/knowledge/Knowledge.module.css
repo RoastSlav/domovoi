@@ -107,20 +107,6 @@
   padding-left: var(--space-2);
 }
 
-.groupName {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--size-heading);
-  font-weight: 600;
-}
-
-a.groupName:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-}
-
 .groupHead > :last-child:not(:first-child) {
   margin-left: auto;
 }
@@ -168,11 +154,6 @@ a.groupName:hover {
 
 .foldRow[data-leaving] > .fold {
   clip-path: inset(0 0 0 -24px);
-}
-
-/* A dispute has no action column: its choices run to the row's right edge like other actions. */
-.ask > .askText:last-child {
-  grid-column: 1 / -1;
 }
 
 /* The refusal under a row starts where the row's text does. */
@@ -286,7 +267,7 @@ a.groupName:hover {
 }
 
 .noteRow {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   min-height: 60px;
   transition: background var(--duration-fast) var(--ease-out);
 }
@@ -405,37 +386,6 @@ a.groupName:hover {
 .ask {
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: 60px;
-}
-
-.askText {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.askText > span {
-  overflow-wrap: anywhere;
-}
-
-/* The ask's tag leads its line, so the row's right edge holds only its decisions. */
-.askTitle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-/* The meta line starts under the text, not under the tag. */
-.askText > .meta {
-  padding-left: 0;
-}
-
-/* The values of a dispute, one per line, each with its source and its choice. */
-.choices {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  list-style: none;
 }
 
 .choice {
@@ -713,4 +663,12 @@ a.groupName:hover {
     grid-column: 1 / -1;
     margin-left: 0;
   }
+}
+
+/* A fact's free text: room for a few sentences in the UI's own type, growing as needed. */
+.field textarea.information {
+  min-height: 7.5em;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
 }

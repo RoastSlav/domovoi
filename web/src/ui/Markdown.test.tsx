@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Markdown } from "./Markdown";
+import { blocksOf, Markdown } from "./Markdown";
 
 afterEach(cleanup);
 
@@ -29,5 +29,18 @@ describe("Markdown from a model", () => {
   it("runs an unclosed code fence to the end while it streams", () => {
     const { container } = render(<Markdown text={"Run:\n\n```\nsystemctl status nginx"} />);
     expect(container.querySelector("pre")?.textContent).toBe("systemctl status nginx");
+  });
+
+  it("draws a pipe table with its header, and a rule", () => {
+    expect(blocksOf("| Range | What |\n| --- | :-: |\n| 10.8.0.0/24 | WireGuard |\n\n---")).toEqual(
+      [
+        { kind: "table", head: ["Range", "What"], rows: [["10.8.0.0/24", "WireGuard"]] },
+        { kind: "rule" },
+      ],
+    );
+  });
+
+  it("leaves pipes without a divider row as a paragraph", () => {
+    expect(blocksOf("| not a table |")).toEqual([{ kind: "p", text: "| not a table |" }]);
   });
 });

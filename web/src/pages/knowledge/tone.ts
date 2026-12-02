@@ -88,3 +88,39 @@ export function rowTone(fact: Fact): Look["tone"] {
   if (!LIVE.includes(fact.status)) return "soft";
   return isOwners(fact) ? "sage" : "soft";
 }
+
+/** How far a fact can be relied on: 3 the owner's word or seen on the host, 0 no longer live. */
+export type Trust = { level: 0 | 1 | 2 | 3; label: string; tone: Look["tone"] };
+
+/**
+ * A fact's trust, in three steps. The owner's own word and what the agent saw on the host are
+ * firm; an integration's report is good; an inference, an old reading or a dispute is weak.
+ */
+export function trustOf(fact: Fact): Trust {
+  if (!LIVE.includes(fact.status)) {
+    return { level: 0, label: statusLook(fact).label, tone: "soft" };
+  }
+  if (fact.status === "disputed") return { level: 1, label: "Disputed", tone: "ochre" };
+  if (fact.status === "stale") {
+    return isOwners(fact)
+      ? { level: 1, label: "Needs a re-check", tone: "ochre" }
+      : { level: 1, label: "Old reading", tone: "ochre" };
+  }
+  switch (fact.source) {
+    case "user":
+      return { level: 3, label: "Yours", tone: "sage" };
+    case "imported":
+      return { level: 3, label: "Imported by you", tone: "sage" };
+    case "discovered":
+      return { level: 3, label: "Seen on the host", tone: "sage" };
+    case "integration":
+      return { level: 2, label: "From an integration", tone: "blue" };
+    default:
+      return { level: 1, label: "Inferred, not confirmed", tone: "blue" };
+  }
+}
+
+/** When a fact was last known to hold: its last check, else when it was seen. */
+export function lastHeld(fact: Fact): string {
+  return fact.last_verified_at ?? fact.observed_at;
+}

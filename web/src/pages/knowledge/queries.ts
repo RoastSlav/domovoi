@@ -7,6 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useMemo } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
+import { hostIcon } from "../hosts/tone";
 import { useHostList } from "../hosts/queries";
 import type { Names } from "./words";
 
@@ -16,13 +17,12 @@ type Fact = Schemas["KnowledgeFactDto"];
 const MAX_PAGES = 10;
 
 /**
- * Facts in the given states, every page of them; with `q`, the hub's full-text search over live
+ * The live facts, every page of them; with `q`, the hub's full-text search over live
  * facts instead (best 50).
  */
-export function useFacts({ q = "", history = false }: { q?: string; history?: boolean } = {}) {
-  const status = history ? "current,stale,disputed,superseded,retracted" : undefined;
+export function useFacts({ q = "" }: { q?: string } = {}) {
   return useQuery({
-    queryKey: [...keys.knowledge, "facts", q, history],
+    queryKey: [...keys.knowledge, "facts", q],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       if (q.trim()) {
@@ -35,7 +35,7 @@ export function useFacts({ q = "", history = false }: { q?: string; history?: bo
       let cursor: string | undefined;
       for (let i = 0; i < MAX_PAGES; i += 1) {
         const page = await unwrap(
-          api.GET("/api/v1/knowledge/facts", { params: { query: { status, limit: 200, cursor } } }),
+          api.GET("/api/v1/knowledge/facts", { params: { query: { limit: 200, cursor } } }),
         );
         all.push(...page.items);
         cursor = page.next_cursor ?? undefined;
@@ -43,6 +43,24 @@ export function useFacts({ q = "", history = false }: { q?: string; history?: bo
       }
       return all;
     },
+  });
+}
+
+/** What one fact replaced or was withdrawn from: the same subject and predicate, no longer live. */
+export function useFactHistory(subject: string, predicate: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.knowledge, "history", subject, predicate],
+    enabled,
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.GET("/api/v1/knowledge/facts", {
+            params: {
+              query: { subject, predicate, status: "superseded,retracted", limit: 50 },
+            },
+          }),
+        )
+      ).items,
   });
 }
 
@@ -72,6 +90,7 @@ export function useNames(): Names {
     () => ({
       hosts: new Map((hosts.data ?? []).map((h) => [h.id, h.name])),
       entities: new Map((entities.data ?? []).map((e) => [e.id, e.name])),
+      icons: new Map((hosts.data ?? []).map((h) => [h.id, hostIcon(h)])),
     }),
     [hosts.data, entities.data],
   );

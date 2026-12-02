@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { IconName } from "./icons";
-import { Button } from "./kit";
+import { Button, RowButton } from "./kit";
 import { followBottom } from "./reveal";
 import styles from "./Hanging.module.css";
 
@@ -26,10 +26,22 @@ export function Hanging({
   align = "right",
   cardLabel,
   trigger = "plain",
+  small = false,
+  face,
+  wide = false,
   children,
 }: {
-  /** The opening button's weight: "link" for a quiet action repeated on every row of a list. */
-  trigger?: "plain" | "link";
+  /**
+   * The opening button's weight: "link" for a quiet action said in passing; "bare" for a
+   * button drawn as `face` (a host's tile), named by `label`.
+   */
+  trigger?: "plain" | "link" | "bare";
+  /** A wider card, for a grid of choices rather than a confirm. */
+  wide?: boolean;
+  /** What a "bare" trigger shows. */
+  face?: ReactNode;
+  /** A small trigger, for a row of a dense list. */
+  small?: boolean;
   label: string;
   icon?: IconName;
   disabledReason?: string;
@@ -92,23 +104,37 @@ export function Hanging({
 
   return (
     <div ref={wrap} className={styles.wrap}>
-      <Button
-        variant={trigger}
-        icon={icon}
-        aria-expanded={open}
-        aria-controls={cardId}
-        onClick={() => setOpen(!open)}
-        disabledReason={disabledReason}
-      >
-        {label}
-      </Button>
+      {trigger === "bare" ? (
+        <RowButton
+          className={styles.bare}
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={cardId}
+          onClick={() => setOpen(!open)}
+          disabledReason={disabledReason}
+        >
+          {face}
+        </RowButton>
+      ) : (
+        <Button
+          variant={trigger}
+          size={small ? "small" : "regular"}
+          icon={icon}
+          aria-expanded={open}
+          aria-controls={cardId}
+          onClick={() => setOpen(!open)}
+          disabledReason={disabledReason}
+        >
+          {label}
+        </Button>
+      )}
       {mounted && (
         <div
           id={cardId}
           data-card=""
           data-open={open || undefined}
           inert={!open}
-          className={`${styles.card} ${danger ? styles.danger : ""} ${styles[align]}`}
+          className={`${styles.card} ${danger ? styles.danger : ""} ${wide ? styles.wide : ""} ${styles[align]}`}
           role="group"
           aria-label={cardLabel}
         >

@@ -154,6 +154,11 @@ export function useHostCommands(name: string) {
         unwrap(api.PUT("/api/v1/hosts/{name}/checks", { ...path(name), body: { overrides } })),
       onSettled: settle,
     }),
+    setIcon: useMutation({
+      mutationFn: (icon: string | null) =>
+        unwrap(api.PUT("/api/v1/hosts/{name}/icon", { ...path(name), body: { icon } })),
+      onSettled: settle,
+    }),
     saveDocker: useMutation({
       mutationFn: (enabled: boolean | null) =>
         unwrap(api.PUT("/api/v1/hosts/{name}/docker", { ...path(name), body: { enabled } })),

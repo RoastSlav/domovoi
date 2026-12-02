@@ -1,11 +1,17 @@
 /** Form controls for filters and forms: a select and a search field, styled as one family. */
 import { useId } from "react";
 import { useSlidingIndicator } from "./useSlidingIndicator";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
+import { optionIconClass } from "./iconMask";
 import styles from "./fields.module.css";
 
 /** One choice in a `Select`. */
-export type Option<T extends string> = { value: T; label: string };
+export type Option<T extends string> = {
+  value: T;
+  label: string;
+  /** Drawn before the words (a host's machine), in the closed control and in the open list. */
+  icon?: IconName;
+};
 
 type SelectProps<T extends string> = {
   /** Visible label, shown before the control. */
@@ -32,20 +38,33 @@ export function Select<T extends string>({
   layout = "inline",
 }: SelectProps<T>) {
   const id = useId();
+  const lead = options.find((o) => o.value === value)?.icon;
+  const withIcons = options.some((o) => o.icon);
   return (
     <div className={`${styles.field} ${styles[layout]}`}>
       <label htmlFor={id} className={styles.label}>
         {label}
       </label>
       <span className={styles.selectWrap}>
+        {lead && <Icon name={lead} className={styles.lead} />}
         <select
           id={id}
-          className={styles.select}
+          className={`${styles.select} ${lead ? styles.withIcons : ""}`}
           value={value}
           onChange={(event) => onChange(event.target.value as T)}
         >
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option
+              key={option.value}
+              value={option.value}
+              className={
+                option.icon
+                  ? `${styles.iconOption} ${optionIconClass(option.icon)}`
+                  : withIcons
+                    ? `${styles.iconOption} ${styles.noIcon}`
+                    : undefined
+              }
+            >
               {option.label}
             </option>
           ))}
@@ -86,6 +105,8 @@ type SegmentedProps<T extends string> = {
   value: T;
   options: ReadonlyArray<Option<T>>;
   onChange: (value: T) => void;
+  /** Keeps the label for screen readers only, where a heading beside it already says it. */
+  hideLabel?: boolean;
 };
 
 /** A small set of mutually exclusive choices shown side by side, like the incident tabs. */
@@ -94,12 +115,13 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  hideLabel = false,
 }: SegmentedProps<T>) {
   const name = useId();
   const track = useSlidingIndicator<HTMLDivElement>("input:checked + span", value);
   return (
     <div className={styles.segmentedField}>
-      <span className={styles.label} id={`${name}-label`}>
+      <span className={hideLabel ? "visually-hidden" : styles.label} id={`${name}-label`}>
         {label}
       </span>
       <div

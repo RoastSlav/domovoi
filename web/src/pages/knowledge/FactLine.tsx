@@ -1,31 +1,30 @@
 /**
- * One fact as a row (what, value, where it came from, Withdraw) and one link as a sentence
- * ("domovoi backs up to B2 home-hub", Remove). Withdrawing folds the row away in place; a
- * refusal unfolds it with the hub's reason under it.
+ * One fact as a row (what, value, how far it can be trusted, History and Withdraw) and one link as
+ * a sentence ("domovoi backs up to B2 home-hub", Remove). History opens under the row with what
+ * the fact replaced; withdrawing folds the row away in place, and a refusal unfolds it with the
+ * hub's reason under it.
  */
-import { Link } from "react-router";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
-import { Tag } from "../../ui/kit";
+import { Collapse } from "../../ui/Collapse";
+import { Button } from "../../ui/kit";
+import { LoadError } from "../../ui/states";
+import { Time } from "../incidents/Time";
 import { Withdraw } from "./FactActions";
 import { FoldRow } from "./FoldRow";
 import { foldAway } from "./leaving";
-import { useKnowledgeCommands } from "./queries";
+import { useFactHistory, useKnowledgeCommands } from "./queries";
 import { LIVE, rowTone, sourceLook, statusLook } from "./tone";
-import {
-  hostOf,
-  predicateLabel,
-  relationVerb,
-  subjectKindWord,
-  subjectName,
-  valueText,
-  type Names,
-} from "./words";
+import { TrustMeter } from "./TrustMeter";
+import { hostOf, predicateLabel, relationVerb, subjectName, valueText, type Names } from "./words";
 import styles from "./Knowledge.module.css";
+import known from "./Known.module.css";
 
 type Fact = Schemas["KnowledgeFactDto"];
 type Relation = Schemas["RelationDto"];
 
-/** The row's action: a link where the fact is kept elsewhere, Withdraw while it is live. */
+/** The row's own action: where the fact is kept elsewhere, a way there; else Withdraw. */
 function FactAction({
   fact,
   hostName,
@@ -35,26 +34,31 @@ function FactAction({
   hostName: string | undefined;
   retract: ReturnType<typeof useKnowledgeCommands>["retract"];
 }) {
+  const navigate = useNavigate();
   const what = predicateLabel(fact.predicate).toLowerCase();
-  if (fact.predicate === "host_platform" && hostName) {
+  const elsewhere =
+    fact.predicate === "host_platform"
+      ? { label: "Profile", tab: "profile" }
+      : fact.predicate === "management_path"
+        ? { label: "Safety", tab: "safety" }
+        : null;
+  if (elsewhere && hostName) {
     return (
-      <Link className={styles.inlineLink} to={`/hosts/${hostName}?tab=profile`}>
-        Profile
-      </Link>
-    );
-  }
-  if (fact.predicate === "management_path" && hostName) {
-    return (
-      <Link className={styles.inlineLink} to={`/hosts/${hostName}?tab=safety`}>
-        Safety
-      </Link>
+      <Button
+        size="small"
+        icon="chevron"
+        onClick={() => void navigate(`/hosts/${hostName}?tab=${elsewhere.tab}`)}
+      >
+        {elsewhere.label}
+      </Button>
     );
   }
   if (!LIVE.includes(fact.status)) return null;
   return (
     <Withdraw
       label="Withdraw…"
-      quiet
+      icon="close"
+      small
       question={`Withdraw this ${what}?`}
       why="Domovoi stops relying on it. Its history stays."
       confirm="Withdraw"
@@ -67,44 +71,61 @@ function FactAction({
   );
 }
 
-/** A fact's row. `showSubject` names the container or service the fact is about. */
-export function FactLine({
-  fact,
-  names,
-  showSubject,
-  leaving,
-}: {
-  fact: Fact;
-  names: Names;
-  showSubject: boolean;
-  leaving: boolean;
-}) {
+/** What a fact replaced or was withdrawn from, newest first. */
+function FactHistory({ fact, names, open }: { fact: Fact; names: Names; open: boolean }) {
+  const history = useFactHistory(fact.subject, fact.predicate, open);
+  if (history.isPending) return <p className={known.history}>Reading its history…</p>;
+  if (history.isError) {
+    return <LoadError error={history.error} onRetry={() => void history.refetch()} />;
+  }
+  const earlier = history.data.filter((f) => f.id !== fact.id);
+  if (earlier.length === 0) {
+    return <p className={known.history}>Nothing earlier: this is the first thing said about it.</p>;
+  }
+  return (
+    <ol className={known.history}>
+      {earlier.map((f) => (
+        <li key={f.id}>
+          <span>{valueText(f.predicate, f.value, names)}</span>
+          <small>
+            {statusLook(f).label} · {sourceLook(f.source).label} ·{" "}
+            <Time at={f.retracted_at ?? f.observed_at} />
+          </small>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A fact's row. `label` overrides the predicate's name (a container's fact names it). */
+export function FactLine({ fact, names, leaving }: { fact: Fact; names: Names; leaving: boolean }) {
   const { retract } = useKnowledgeCommands();
-  const source = sourceLook(fact.source);
-  const state = statusLook(fact);
+  const [history, setHistory] = useState(false);
   const host = hostOf(fact.subject);
   return (
-    <FoldRow leaving={leaving} tone={rowTone(fact)} className={styles.fact} error={retract}>
-      <span className={styles.what}>
-        <strong>{predicateLabel(fact.predicate)}</strong>
-        {showSubject && (
-          <small>
-            {subjectName(fact.subject, names)} · {subjectKindWord(fact.subject)}
-          </small>
-        )}
-      </span>
+    <FoldRow
+      leaving={leaving}
+      tone={rowTone(fact)}
+      className={known.fact}
+      error={retract}
+      below={
+        <Collapse open={history}>
+          <FactHistory fact={fact} names={names} open={history} />
+        </Collapse>
+      }
+    >
+      <span className={known.label}>{predicateLabel(fact.predicate)}</span>
       <span className={styles.value}>{valueText(fact.predicate, fact.value, names)}</span>
-      <span className={styles.tags}>
-        {fact.status !== "current" && (
-          <Tag tone={state.tone} icon={state.icon}>
-            {state.label}
-          </Tag>
-        )}
-        <Tag tone={source.tone} icon={source.icon} outline>
-          {source.label}
-        </Tag>
-      </span>
-      <span className={styles.actions}>
+      <TrustMeter fact={fact} />
+      <span className={known.rowActions}>
+        <Button
+          size="small"
+          icon="clock"
+          aria-expanded={history}
+          onClick={() => setHistory(!history)}
+        >
+          History
+        </Button>
         <FactAction
           fact={fact}
           hostName={host ? names.hosts.get(host) : undefined}
@@ -137,14 +158,15 @@ export function Sentence({
   const { unlink } = useKnowledgeCommands();
   const [from, verb, to] = sentenceOf(relation, names);
   return (
-    <FoldRow leaving={leaving} tone="soft" className={styles.sentence} error={unlink}>
+    <FoldRow leaving={leaving} tone="soft" className={known.sentence} error={unlink}>
       <span className={styles.value}>
         <b>{from}</b> {verb} <b>{to}</b>
       </span>
-      <span className={styles.actions}>
+      <span className={known.rowActions}>
         <Withdraw
           label="Remove…"
-          quiet
+          icon="close"
+          small
           question={`Remove “${from} ${verb} ${to}”?`}
           why="Investigations stop following this link."
           confirm="Remove"

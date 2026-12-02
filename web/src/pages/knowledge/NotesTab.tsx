@@ -7,10 +7,13 @@
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
-import { Chip, Panel, SectionHeading } from "../../ui/kit";
+import { Panel, SectionHeading } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { Time } from "../incidents/Time";
+import { hostIcon } from "../hosts/tone";
 import { useNoteList } from "./noteQueries";
+import { NoteTags } from "./NoteTags";
 import styles from "./Knowledge.module.css";
 
 /** The address that starts a new note, for one host when one is chosen. */
@@ -32,8 +35,7 @@ export function NotesTab({
   action?: React.ReactNode;
 }) {
   const notes = useNoteList(hosts, host?.name ?? null, q);
-  const hostName = (id: string | null | undefined) =>
-    id ? (hosts.find((h) => h.id === id)?.name ?? "a removed host") : null;
+  const hostOf = (id: string | null | undefined) => (id ? hosts.find((h) => h.id === id) : null);
 
   return (
     <section className={styles.section} aria-labelledby="notes-title">
@@ -57,25 +59,31 @@ export function NotesTab({
         </Panel>
       ) : (
         <Panel as="ul" className={`${styles.groups} ${styles.lines} ${styles.noteList} stagger`}>
-          {notes.data.map(({ note, snippet }) => (
-            <li key={note.id} className={`${styles.line} ${styles.noteRow}`} data-tone="soft">
-              <span className={styles.what}>
-                <Link className={styles.rowLink} to={`/knowledge/notes/${note.id}`}>
-                  {note.title}
-                </Link>
-                <small>
-                  {hostName(note.host_id) ?? "Every host"} · changed <Time at={note.updated_at} />
-                </small>
-                {snippet && <small className={styles.snippet}>{snippet}</small>}
-              </span>
-              <span className={styles.tags}>
-                {note.tags.map((t) => (
-                  <Chip key={t}>{t}</Chip>
-                ))}
-              </span>
-              <Icon name="chevron" className={styles.chevron} />
-            </li>
-          ))}
+          {notes.data.map(({ note, snippet }) => {
+            const on = hostOf(note.host_id);
+            const name = note.host_id ? (on?.name ?? "a removed host") : "Every host";
+            const tone = note.host_id ? "sage" : "blue";
+            return (
+              <li key={note.id} className={`${styles.line} ${styles.noteRow}`} data-tone={tone}>
+                <StitchedTile tone={tone} label={note.host_id ? `For ${name}` : "For every host"}>
+                  <Icon name={on ? hostIcon(on) : "hosts"} size={18} />
+                </StitchedTile>
+                <span className={styles.what}>
+                  <Link className={styles.rowLink} to={`/knowledge/notes/${note.id}`}>
+                    {note.title}
+                  </Link>
+                  <small>
+                    {name} · changed <Time at={note.updated_at} />
+                  </small>
+                  {snippet && <small className={styles.snippet}>{snippet}</small>}
+                </span>
+                <span className={styles.tags}>
+                  <NoteTags tags={note.tags} max={3} />
+                </span>
+                <Icon name="chevron" className={styles.chevron} />
+              </li>
+            );
+          })}
         </Panel>
       )}
     </section>

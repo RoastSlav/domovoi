@@ -10,6 +10,7 @@ import { needsAction } from "./tone";
 import { SearchField, Select } from "../../ui/fields";
 import { useSlidingIndicator } from "../../ui/useSlidingIndicator";
 import styles from "./IncidentsPage.module.css";
+import { everyHost, hostOption } from "../hosts/options";
 
 function tabFrom(value: string | null): TabId {
   return TABS.find((t) => t.id === value)?.id ?? "needs";
@@ -76,10 +77,7 @@ export function IncidentsPage() {
             label="Host"
             value={host}
             onChange={(value) => update("host", value)}
-            options={[
-              { value: "", label: "Every host" },
-              ...(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name })),
-            ]}
+            options={[everyHost(""), ...(hosts.data ?? []).map((h) => hostOption(h))]}
           />
         </div>
       </header>

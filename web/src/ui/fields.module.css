@@ -61,6 +61,20 @@
   border-color: var(--text-soft);
 }
 
+/* The chosen option's icon, inside the closed control before its words. */
+.lead {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+.select.withIcons {
+  padding-left: 36px;
+}
+
 .chevron {
   position: absolute;
   right: 11px;
@@ -136,6 +150,29 @@
 
   .select option:checked {
     background: var(--surface-current);
+  }
+
+  /* An option's icon (see ui/iconMask.ts); options without one keep the same indent. */
+  .select option.iconOption {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .select option.iconOption::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    mask-repeat: no-repeat;
+    mask-size: contain;
+    opacity: 0.75;
+  }
+
+  /* An option without an icon in a list that has them: lined up, nothing drawn. */
+  .select option.iconOption.noIcon::before {
+    background: none;
   }
 
   .select option::checkmark {

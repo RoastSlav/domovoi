@@ -9,7 +9,9 @@ import { countWord } from "./format";
 import { ATTENTION_ORDER, HOME_KINDS, KIND, type AttentionKind } from "./tone";
 import { useAttention } from "./useAttention";
 import { useNow } from "./useNow";
+import { useHostList } from "../hosts/queries";
 import styles from "./AttentionPage.module.css";
+import { everyHost, namedHostOption } from "../hosts/options";
 
 const ALL = "all";
 
@@ -17,6 +19,7 @@ const ALL = "all";
 export function AttentionPage() {
   const attention = useAttention();
   const now = useNow();
+  const hostList = useHostList();
   const [host, setHost] = useState(ALL);
   const [kind, setKind] = useState<AttentionKind | typeof ALL>(ALL);
   // Set once the owner changes a filter; from then on results cross-fade instead of rising.
@@ -73,8 +76,8 @@ export function AttentionPage() {
                 setHost(value);
               }}
               options={[
-                { value: ALL, label: "All hosts" },
-                ...hosts.map((name) => ({ value: name, label: name })),
+                everyHost(ALL, "All hosts"),
+                ...hosts.map((name) => namedHostOption(name, hostList.data ?? [])),
               ]}
             />
             <Select<AttentionKind | typeof ALL>

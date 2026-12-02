@@ -37,12 +37,17 @@ function hub(
 }
 
 describe("KnowledgePage", () => {
-  it("groups facts by host and says links as sentences inside the host's group", async () => {
+  it("groups facts by host in rows that open, and says links as sentences inside", async () => {
     hub([fact()], [relation()]);
     const { container } = renderAt("/knowledge", routes);
     const known = await screen.findByRole("region", { name: /What Domovoi knows/ });
+    const row = await within(known).findByRole("button", { name: /nas/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
     expect(await within(known).findByText("file server")).toBeInTheDocument();
     expect(within(known).getByText("Role")).toBeInTheDocument();
+    await userEvent.click(within(known).getByRole("button", { name: /\bpi\b/ }));
     expect(within(known).getByText(/needs/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /Needs you/ })).not.toBeInTheDocument();
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
@@ -83,9 +88,48 @@ describe("KnowledgePage", () => {
     expect(await screen.findByText("Checked: still true.")).toBeInTheDocument();
   });
 
+  it("puts the hosts with weak facts first and says how many", async () => {
+    hub([fact({ id: "a", subject: "host:id-pi", source: "inferred" }), fact({ id: "b" })]);
+    renderAt("/knowledge", routes);
+    const known = await screen.findByRole("region", { name: /What Domovoi knows/ });
+    const [first] = await within(known).findAllByRole("button", { name: /\b(nas|pi)\b/ });
+    expect(first).toHaveAccessibleName(/^pi: .*1 weak$/);
+    expect(within(first!).getByText("1 weak")).toBeInTheDocument();
+  });
+
+  it("opens every host row while searching", async () => {
+    hub([fact()]);
+    renderAt("/knowledge?q=file", routes);
+    const known = await screen.findByRole("region", { name: /What Domovoi knows/ });
+    expect(await within(known).findByRole("button", { name: /nas/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("tells Domovoi something in a dialog, with room for the information", async () => {
+    const api = hub([]);
+    renderAt("/knowledge", routes);
+    await userEvent.click(await screen.findByRole("button", { name: "Tell Domovoi…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Tell Domovoi something" });
+    const information = within(dialog).getByRole("textbox", { name: "Information" });
+    expect(information.tagName).toBe("TEXTAREA");
+    await userEvent.type(information, "Family photos and backups");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/v1/knowledge/facts",
+        expect.objectContaining({
+          body: expect.objectContaining({ value: "Family photos and backups" }),
+        }),
+      ),
+    );
+  });
+
   it("withdraws a fact only after the owner confirms", async () => {
     const api = hub([fact({ version: 2 })]);
     renderAt("/knowledge", routes);
+    await userEvent.click(await screen.findByRole("button", { name: /nas/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Withdraw…" }));
     expect(api.post).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
@@ -111,7 +155,8 @@ describe("NotePage", () => {
     const api = hub([], [], [note()]);
     renderAt("/knowledge/notes/n-1", routes);
     expect(await screen.findByRole("heading", { name: "Who to call" })).toBeInTheDocument();
-    expect(screen.getByRole("list")).toBeInTheDocument();
+    const lists = screen.getAllByRole("list");
+    expect(lists.filter((l) => !l.hasAttribute("aria-label"))).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Delete…" }));
     expect(api.del).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Delete the note" }));

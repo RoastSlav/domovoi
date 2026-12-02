@@ -1,0 +1,244 @@
+/*
+ * What Domovoi knows: one row per host that opens into its facts. Rows inside follow the app's
+ * row geometry (thread in the gutter, text 24px in); each fact says how far it can be trusted.
+ */
+.list {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--line-strong);
+}
+
+/* The row that opens a host: chevron, machine, name, how much is known, how much is weak. */
+.head {
+  display: grid;
+  grid-template-columns: 16px auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.head:hover {
+  background: var(--surface-hover);
+}
+
+.head:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: -2px;
+}
+
+.item:first-child .head {
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+.item:last-child:not([data-open]) .head {
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+
+.chevron {
+  color: var(--text-soft);
+  transition: rotate var(--duration) var(--ease-out);
+}
+
+.item[data-open] .chevron {
+  rotate: 90deg;
+}
+
+.name {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.counts {
+  color: var(--text-soft);
+}
+
+/* An opened host: its subjects one under another, then a way to its page. */
+.body {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* The same body standing alone, on a host's page or with one host chosen. */
+.single {
+  padding-top: var(--space-4);
+}
+
+.subject {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.subjectHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.subjectHead small {
+  font-weight: 500;
+}
+
+.openHost {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.openHost:hover {
+  color: var(--text);
+}
+
+/* A fact: what, value, trust, actions; the same columns in every host. */
+.fact {
+  grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) 13.5rem 13.5rem;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.sentence {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Trust: three steps, filled in its colour, then its word and when it last held. */
+.trust {
+  --on: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.trust[data-tone="sage"] {
+  --on: var(--sage);
+}
+
+.trust[data-tone="blue"] {
+  --on: var(--blue);
+}
+
+.trust[data-tone="ochre"] {
+  --on: var(--ochre);
+}
+
+.pips {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pips > i {
+  width: 6px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.pips > i[data-on] {
+  background: var(--on);
+}
+
+.trustWords {
+  display: grid;
+  line-height: 1.25;
+}
+
+.trustLabel {
+  font-size: var(--size-small);
+  font-weight: 600;
+  color: var(--on);
+}
+
+.trustWords small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/* What a fact replaced, under its row, starting where its value does. */
+.history {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2) calc(var(--space-2) + min(190px, 22%) + var(--space-4));
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--line);
+  color: var(--text-soft);
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.history li > span {
+  color: var(--text);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+
+.history small {
+  font-size: var(--size-small);
+}
+
+@media (max-width: 960px) {
+  .fact {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fact > .label,
+  .fact > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .history {
+    margin-left: var(--space-2);
+  }
+}
+
+@media (max-width: 640px) {
+  .head {
+    grid-template-columns: 16px auto minmax(0, 1fr) auto;
+    padding-inline: var(--space-3);
+  }
+
+  .counts {
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+
+  .fact > .rowActions,
+  .sentence > .rowActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

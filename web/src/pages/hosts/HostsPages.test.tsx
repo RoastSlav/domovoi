@@ -126,6 +126,29 @@ function hub(over: Record<string, unknown> = {}) {
 }
 
 describe("HostPage", () => {
+  it("sets the machine icon from the tile, and gives it back to the guess", async () => {
+    const api = mockApi(hub({ "PUT /api/v1/hosts/{name}/icon": { body: host("nas") } }));
+    renderAt("/hosts/nas", hostRoutes);
+    const tile = await screen.findByRole("button", { name: /Machine icon: Server/ });
+    await userEvent.click(tile);
+    const icons = screen.getByRole("group", { name: "Icons" });
+    expect(within(icons).getByRole("button", { name: "Automatic" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(within(icons).getByRole("button", { name: "NAS" }));
+    expect(api.put).toHaveBeenCalledWith("/api/v1/hosts/{name}/icon", {
+      params: { path: { name: "nas" } },
+      body: { icon: "nas" },
+    });
+    await userEvent.click(tile);
+    await userEvent.click(screen.getByRole("button", { name: "Automatic" }));
+    expect(api.put).toHaveBeenLastCalledWith("/api/v1/hosts/{name}/icon", {
+      params: { path: { name: "nas" } },
+      body: { icon: null },
+    });
+  });
+
   it("names an agent that speaks another protocol and says to upgrade it", async () => {
     mockApi(
       hub({
