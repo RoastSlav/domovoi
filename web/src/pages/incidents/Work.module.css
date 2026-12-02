@@ -118,19 +118,18 @@
 
 /* Investigate again: what it does, or the work while it runs, beside the button. */
 .investigate {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-4);
+  gap: 0 var(--space-4);
   padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--line);
   background: var(--surface-2);
 }
 
-.result:not(:empty) {
-  padding: 0 var(--space-5) var(--space-4);
-  background: var(--surface-2);
+/* The outcome of an investigation takes its own line in the bar. */
+.result {
+  grid-column: 1 / -1;
 }
 
 .outcome {

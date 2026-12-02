@@ -1,14 +1,15 @@
 /** Evidence: the triage report, the reads it made, and what it could not see, shown honestly. */
-import type { Schemas } from "../../api/client";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Icon } from "../../ui/icons";
+import type { Schemas } from "../../api/client";
+import { Icon, type IconName } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
 import { Panel, SectionHeading, StatusText } from "../../ui/kit";
 import { EmptyState } from "../../ui/states";
 import { toolName } from "../operator/tone";
 import { triageLook } from "./tone";
 import { Time } from "./Time";
-import card from "./Card.module.css";
+import ev from "./Evidence.module.css";
 import styles from "./Sections.module.css";
 
 type Detail = Schemas["IncidentDetail"];
@@ -55,6 +56,30 @@ function Gaps({ detail }: { detail: Detail }) {
 /** The model's own steps (planning, finishing), which read nothing on the host. */
 const OWN_STEPS = new Set(["propose_plan", "finish", "list_capabilities", "describe_capability"]);
 
+/** A part of the evidence card: an icon, a title and a count over its rows. */
+function Part({
+  icon,
+  title,
+  count,
+  children,
+}: {
+  icon: IconName;
+  title: string;
+  count?: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className={ev.part}>
+      <h3 className={ev.partTitle}>
+        <Icon name={icon} size={14} />
+        {title}
+        {count !== undefined && <span>{count}</span>}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
 /** The report's evidence, the reads it made and its gaps. */
 export function EvidenceSection({ detail }: { detail: Detail }) {
   const { report, triage, tools_used: tools } = detail;
@@ -66,61 +91,60 @@ export function EvidenceSection({ detail }: { detail: Detail }) {
   return (
     <section aria-labelledby="evidence-title">
       <SectionHeading id="evidence-title">Evidence</SectionHeading>
-      <Panel className={card.card}>
-        {outcome && (
-          <p className={card.outcome}>
-            <StatusText tone={outcome.tone} icon={outcome.icon}>
-              {outcome.label}
-            </StatusText>
-            {triage?.reason && <span className={card.soft}>{triage.reason}</span>}
-          </p>
-        )}
-        <Gaps detail={detail} />
-        {report ? (
-          <>
-            {report.summary && <Markdown text={report.summary} />}
-            {report.evidence.length > 0 && (
-              <dl className={card.facts}>
-                {report.evidence.map((item, i) => (
-                  <div key={i} className={card.fact}>
-                    <dt>{item.label}</dt>
-                    <dd>
-                      <b>{item.value}</b>
-                      {item.source && (
-                        <small>
-                          <Icon name="note" size={12} />
-                          {item.source}
-                        </small>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </>
-        ) : (
-          <EmptyState>No investigation report yet.</EmptyState>
-        )}
-        <div className={card.section}>
-          <h3>What it read on the host</h3>
-          {reads.length === 0 ? (
-            <p className={card.soft}>Nothing read on the host for this incident.</p>
+      <Panel className={ev.panel}>
+        <div className={ev.part}>
+          {outcome && (
+            <p className={ev.outcome}>
+              <StatusText tone={outcome.tone} icon={outcome.icon}>
+                {outcome.label}
+              </StatusText>
+              {triage?.reason && <span>{triage.reason}</span>}
+            </p>
+          )}
+          <Gaps detail={detail} />
+          {report ? (
+            <>
+              {report.summary && (
+                <div className={ev.summary}>
+                  <Markdown text={report.summary} />
+                </div>
+              )}
+              {report.evidence.length > 0 && (
+                <dl className={ev.facts}>
+                  {report.evidence.map((item, i) => (
+                    <div key={i}>
+                      <dt>{item.label}</dt>
+                      <dd>
+                        <b>{item.value}</b>
+                        {item.source && <small>from {item.source}</small>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </>
           ) : (
-            <ul className={card.reads}>
+            <EmptyState>No investigation report yet.</EmptyState>
+          )}
+        </div>
+        <Part icon="search" title="Read on the host" count={reads.length}>
+          {reads.length === 0 ? (
+            <p className={ev.soft}>Nothing was read on the host for this incident.</p>
+          ) : (
+            <ul className={ev.rows}>
               {reads.map((tool) => {
                 const failed = tool.failures > 0 || tool.refused > 0;
                 return (
-                  <li
-                    key={`${tool.kind}:${tool.name}`}
-                    className={card.read}
-                    data-failed={failed || undefined}
-                  >
-                    <Icon name={failed ? "alert" : "ok"} size={13} />
-                    {tool.kind === "skill" ? tool.name : toolName(tool.name)}
-                    <span>
-                      {tool.calls > 1 && `×${tool.calls} · `}
-                      {tool.failures > 0 && `${tool.failures} failed · `}
-                      {tool.refused > 0 && `${tool.refused} over budget · `}
+                  <li key={`${tool.kind}:${tool.name}`} data-failed={failed || undefined}>
+                    <Icon name={failed ? "alert" : "ok"} size={14} />
+                    <span className={ev.rowName}>
+                      {tool.kind === "skill" ? tool.name : toolName(tool.name)}
+                    </span>
+                    <span className={ev.rowMeta}>
+                      {tool.calls === 1 ? "once" : `${tool.calls} times`}
+                      {tool.failures > 0 && `, ${tool.failures} failed`}
+                      {tool.refused > 0 && `, ${tool.refused} over budget`}
+                      {" · "}
                       <Time at={tool.last_used} />
                     </span>
                   </li>
@@ -128,33 +152,28 @@ export function EvidenceSection({ detail }: { detail: Detail }) {
               })}
             </ul>
           )}
-        </div>
+        </Part>
         {report && report.proposals.length > 0 && (
-          <div className={card.section}>
-            <h3>What it suggested</h3>
-            <ul className={card.proposals}>
+          <Part icon="plan" title="Suggested" count={report.proposals.length}>
+            <ul className={ev.rows}>
               {report.proposals.map((proposal, i) => (
-                <li key={i}>
+                <li key={i} className={ev.suggestion}>
                   <code>{proposal.skill}</code>
                   <span>{proposal.reason}</span>
                 </li>
               ))}
             </ul>
-            <p className={card.approveNote}>
+            <p className={ev.approve}>
               <Icon name="approval" size={14} />
-              <span>
-                Nothing runs until you approve it
-                {investigation ? (
-                  <>
-                    {" "}
-                    on <Link to={`/operations/${investigation.id}`}>the investigation</Link>.
-                  </>
-                ) : (
-                  "."
-                )}
-              </span>
+              <span>Nothing runs until you approve it.</span>
+              {investigation && (
+                <Link to={`/operations/${investigation.id}`}>
+                  Review on the investigation
+                  <Icon name="chevron" size={14} />
+                </Link>
+              )}
             </p>
-          </div>
+          </Part>
         )}
       </Panel>
     </section>

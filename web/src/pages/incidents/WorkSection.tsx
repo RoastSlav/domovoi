@@ -112,18 +112,18 @@ export function WorkSection({ detail }: { detail: Detail }) {
           >
             Investigate again
           </Button>
-        </div>
-        <div aria-live="polite" className={work.result}>
-          {outcome && triage.data ? (
-            <p className={work.outcome}>
-              <StatusText tone={outcome.tone} icon={outcome.icon}>
-                {outcome.label}
-              </StatusText>
-              {triage.data.reason && <span className={work.soft}>{triage.data.reason}</span>}
-            </p>
-          ) : (
-            <Result of={triage} success="Investigation finished." />
-          )}
+          <div aria-live="polite" className={work.result}>
+            {outcome && triage.data ? (
+              <p className={work.outcome}>
+                <StatusText tone={outcome.tone} icon={outcome.icon}>
+                  {outcome.label}
+                </StatusText>
+                {triage.data.reason && <span className={work.soft}>{triage.data.reason}</span>}
+              </p>
+            ) : (
+              <Result of={triage} success="Investigation finished." />
+            )}
+          </div>
         </div>
       </Panel>
     </section>
