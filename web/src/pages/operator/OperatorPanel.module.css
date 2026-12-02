@@ -175,14 +175,10 @@
 }
 
 .newChat {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.lead {
-  margin: 0;
-  padding: var(--space-4) var(--space-4) 0 var(--space-6);
-  line-height: var(--leading);
 }
 
 @media (prefers-reduced-motion: reduce) {

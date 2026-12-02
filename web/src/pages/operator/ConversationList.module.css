@@ -18,6 +18,31 @@
   box-shadow: var(--shadow-button);
 }
 
+/* A red thread runs down the open conversation's highlight and fades at both ends. */
+.track[data-indicator]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 2px;
+  top: 6px;
+  width: 6px;
+  height: calc(var(--indicator-h) - 12px);
+  translate: var(--indicator-x) var(--indicator-y);
+  background:
+    linear-gradient(45deg, transparent 42%, var(--thread-red-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--thread-red-over) 42% 58%, transparent 58%);
+  background-size: 6px 6px;
+  background-repeat: repeat-y;
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  pointer-events: none;
+}
+
+.track[data-indicator="ready"]::after {
+  transition:
+    translate var(--duration-slow) var(--ease-in-out),
+    height var(--duration-slow) var(--ease-in-out);
+}
+
 .track[data-indicator="ready"]::before {
   transition:
     translate var(--duration-slow) var(--ease-in-out),
@@ -72,7 +97,8 @@
 
 .item {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
   column-gap: var(--space-3);
   row-gap: 2px;
   margin-bottom: 2px;
@@ -91,15 +117,14 @@
   background: transparent;
 }
 
-/* The stitched rhombus is sewn in as the highlight arrives. */
+/* The open conversation's tile pops once as the highlight arrives. */
 .item[aria-current="page"] .mark {
   animation: pop-in var(--duration-slow) var(--ease-out) both;
 }
 
 @keyframes pop-in {
-  from {
-    opacity: 0;
-    scale: 0.4;
+  50% {
+    scale: 1.08;
   }
 }
 
@@ -110,14 +135,9 @@
 }
 
 .mark {
+  grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  height: 20px;
-  color: var(--text-soft);
-}
-
-.item[aria-current="page"] .mark {
-  color: var(--red-thread-light);
 }
 
 .title {

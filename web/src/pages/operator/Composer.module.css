@@ -1,7 +1,16 @@
+/* The composer sits on a recessed band below a stitched seam, like a decision band. */
 .composer {
-  padding: var(--space-3) var(--space-6) var(--space-5);
-  border-top: 1px solid var(--line);
-  background: var(--surface-1);
+  position: relative;
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  background: var(--surface-recessed);
+}
+
+.composer::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--line-strong) 0 6px, transparent 6px 10px);
 }
 
 /* The field and its footer share one framed box, so it reads as one place to write. */
@@ -9,7 +18,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  max-width: calc(920px - 2 * var(--space-6));
+  max-width: calc(920px - var(--space-6) - var(--space-8));
+  margin-inline: auto;
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);

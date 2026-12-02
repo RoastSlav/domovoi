@@ -1,6 +1,8 @@
 /**
  * The left column of the Operator page: every conversation, newest first, grouped by day under
- * stitched bands. The open one carries the stitched rhombus, as the rail marks the current page.
+ * stitched bands, each with a stitched tile of what it is about (a host's machine, or the fleet).
+ * The open one's tile turns red and a red thread runs down its highlight, which slides from row to
+ * row. Words narrow the list to the conversations whose title or host match.
  * A conversation being deleted folds away; one that appears rises in.
  */
 import { useState } from "react";
@@ -9,9 +11,9 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { Button } from "../../ui/kit";
-import { StitchBand, StitchRhombus } from "../../ui/Stitch";
+import { StitchBand, StitchedTile } from "../../ui/Stitch";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
-import { When } from "./bits";
+import { useScopeIcon, When } from "./bits";
 import { useConversationList, usePrefetchConversation } from "./data";
 import { useLeaving, withLeaving } from "./leaving";
 import { scopeLabel } from "./tone";
@@ -40,22 +42,44 @@ function groups(items: readonly Item[]): { label: string; items: Item[] }[] {
   return out;
 }
 
-/** Lists conversations with their scope and when they were last used. */
-export function ConversationList({ currentId }: { currentId: string | undefined }) {
+/** Whether a conversation matches the words typed in the filter. */
+export function matches(item: Item, q: string): boolean {
+  const words = q.trim().toLowerCase();
+  if (!words) return true;
+  return `${item.title} ${scopeLabel(item.scope)}`.toLowerCase().includes(words);
+}
+
+/** Lists conversations with their scope and when they were last used; `q` narrows them. */
+export function ConversationList({
+  currentId,
+  q = "",
+}: {
+  currentId: string | undefined;
+  q?: string;
+}) {
   const list = useConversationList();
+  const iconOf = useScopeIcon();
   const prefetch = usePrefetchConversation();
   const leaving = useLeaving();
   // The open conversation's highlight slides from row to row instead of jumping.
   const track = useSlidingIndicator<HTMLDivElement>('a[aria-current="page"]', currentId);
   // Conversations seen on first draw; any that appear later rise in.
   const [known, setKnown] = useState<Set<string> | null>(null);
-  const items = withLeaving(list.data?.pages.flatMap((page) => page.items) ?? [], leaving);
-  if (list.data && known === null) setKnown(new Set(items.map((i) => i.id)));
+  const all = withLeaving(list.data?.pages.flatMap((page) => page.items) ?? [], leaving);
+  if (list.data && known === null) setKnown(new Set(all.map((i) => i.id)));
+  const items = all.filter((i) => matches(i, q));
 
   if (list.isPending) return <Loading label="Loading conversations" />;
   if (!list.data) return <LoadError error={list.error} onRetry={() => void list.refetch()} />;
-  if (items.length === 0) {
+  if (all.length === 0) {
     return <EmptyPanel title="No conversations yet">Start one with New chat.</EmptyPanel>;
+  }
+  if (items.length === 0) {
+    return (
+      <EmptyPanel title="Nothing matches">
+        No loaded conversation has those words in its title or host.
+      </EmptyPanel>
+    );
   }
 
   return (
@@ -84,15 +108,13 @@ export function ConversationList({ currentId }: { currentId: string | undefined 
                       onFocus={() => prefetch(item.id)}
                       aria-current={current ? "page" : undefined}
                     >
-                      <span className={styles.mark} aria-hidden="true">
-                        {current ? (
-                          <StitchRhombus size={10} />
-                        ) : (
-                          <Icon
-                            name={item.scope.kind === "global" ? "hosts" : "hostServer"}
-                            size={14}
-                          />
-                        )}
+                      <span className={styles.mark}>
+                        <StitchedTile
+                          tone={current ? "red" : "soft"}
+                          label={scopeLabel(item.scope)}
+                        >
+                          <Icon name={iconOf(item.scope)} size={16} />
+                        </StitchedTile>
                       </span>
                       <span className={styles.title}>{item.title || "New conversation"}</span>
                       <span className={styles.meta}>

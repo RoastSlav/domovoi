@@ -1,6 +1,7 @@
 /** The centre of the Operator page: one conversation with its title, scope and Delete. */
 import { Link } from "react-router";
 import { Icon } from "../../ui/icons";
+import { DomovoiMark } from "../../ui/Domovoi";
 import { StatusText } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
 import { ScopeChip, When } from "./bits";
@@ -45,6 +46,9 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
   return (
     <>
       <header className={styles.paneHeader} data-stale={query.isPlaceholderData || undefined}>
+        <span className={styles.paneBadge} aria-hidden="true">
+          <DomovoiMark size={22} />
+        </span>
         <div key={`title-${conversation.id}`} className={styles.paneTitle}>
           <h2>{title}</h2>
           <span className={styles.paneMeta}>

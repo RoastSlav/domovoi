@@ -23,7 +23,8 @@
 
 .inner {
   max-width: 920px;
-  padding: var(--space-5) var(--space-6) var(--space-2);
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-6) var(--space-2) var(--space-8);
 }
 
 .note {

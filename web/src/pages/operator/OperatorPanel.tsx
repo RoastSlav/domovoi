@@ -128,10 +128,8 @@ export function OperatorPanel({
   } else if (showNew) {
     body = (
       <div className={styles.newChat}>
-        <p className={styles.lead}>
-          Ask about your hosts. The Operator reads them with read-only tools and changes nothing.
-        </p>
         <NewChat
+          compact
           onCreated={(newId) => {
             setChosen(newId);
             setCreating(false);

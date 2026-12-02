@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Icon } from "../../ui/icons";
+import { SearchField } from "../../ui/fields";
 import { Button, Panel } from "../../ui/kit";
 import { ConversationList } from "./ConversationList";
 import { ConversationPane } from "./ConversationPane";
@@ -14,6 +15,7 @@ export function OperatorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [q, setQ] = useState("");
 
   const created = (newId: string) => {
     setCreating(false);
@@ -47,8 +49,16 @@ export function OperatorPage() {
               New chat
             </Button>
           </div>
+          <div className={styles.sideFilter}>
+            <SearchField
+              label="Find a conversation"
+              placeholder="Find a conversation"
+              value={q}
+              onChange={setQ}
+            />
+          </div>
           <div className={styles.sideList}>
-            <ConversationList currentId={id} />
+            <ConversationList currentId={id} q={q} />
           </div>
         </Panel>
         <Panel as="section" className={styles.centre} aria-label="Conversation">

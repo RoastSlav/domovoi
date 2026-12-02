@@ -1,70 +1,147 @@
+/*
+ * Starting a chat, laid out like a conversation: the Operator's header, the choices in the middle,
+ * and a band at the bottom where the composer will be.
+ */
 .newChat {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  min-height: 0;
+  height: 100%;
 }
 
-.fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--surface-2), transparent);
+}
+
+/* The domovoi in its stitched ring, as on the conversation's header. */
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1.5px dashed color-mix(in srgb, var(--red-ink) 70%, transparent);
+  border-radius: 50%;
+  background: var(--red-tint);
+}
+
+.titles {
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
 
-.legend {
-  padding: 0;
-  font-size: var(--size-heading);
+.titles h2 {
+  font-size: calc(var(--size-heading) * 1.15);
   font-weight: 600;
 }
 
-.hint {
-  margin: var(--space-1) 0 var(--space-3);
-  font-size: var(--size-small);
+.titles p {
   color: var(--text-soft);
+  font-size: var(--size-small);
 }
 
-.options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-height: 320px;
+.body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  list-style: none;
 }
 
-.option {
-  display: flex;
-  align-items: center;
+.fieldset {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 920px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6) var(--space-5) var(--space-8);
+  border: 0;
+}
+
+.groupLabel {
+  margin-top: var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--space-2);
-  min-height: 36px;
-  padding: 0 var(--space-3);
+}
+
+/* A choice is a card: its tile, its name and one line, a tick when chosen. */
+.choice {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  padding: var(--space-3);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-panel);
   background: var(--surface-raised);
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
 }
 
-.option:hover,
-.option:has(input:checked) {
-  border-color: var(--text-soft);
+.choice:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
 }
 
-.option:has(input:checked) {
+.choice:has(input:checked) {
+  border-color: color-mix(in srgb, var(--red-ink) 55%, var(--line-strong));
   background: var(--surface-current);
 }
 
-.option input {
-  accent-color: var(--text);
-  margin: 0;
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--text-soft);
+  outline-offset: 2px;
 }
 
-.optionName {
-  flex: 1;
+.wide {
+  min-height: 72px;
+}
+
+.words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 1.4;
+}
+
+.tick {
+  color: var(--red-thread-light);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    scale var(--duration) var(--ease-out);
+}
+
+.choice:has(input:checked) .tick {
+  opacity: 1;
+  scale: 1;
 }
 
 .presence_sage,
@@ -72,23 +149,68 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--size-small);
 }
 
 .presence_sage {
   color: var(--sage);
 }
 
-.presence_soft {
-  color: var(--text-soft);
+/* The choice said again with Start chat, on the band the composer will sit on. */
+.band {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-8);
+  background: var(--surface-recessed);
 }
 
-.actions {
-  display: flex;
-  gap: var(--space-2);
+.band::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--line-strong) 0 6px, transparent 6px 10px);
+}
+
+.said {
+  margin-right: auto;
+  color: var(--text-soft);
+  font-size: var(--size-small);
 }
 
 .error {
-  margin: 0;
+  flex-basis: 100%;
   color: var(--red-ink);
+}
+
+/* In the side panel: the panel's own padding, no gradient under a second header. */
+.compact .head,
+.compact .fieldset,
+.compact .band {
+  padding-inline: var(--space-6) var(--space-4);
+}
+
+.compact .head {
+  background: none;
+}
+
+.compact .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 640px) {
+  .head,
+  .fieldset,
+  .band {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick {
+    transition: none;
+  }
 }

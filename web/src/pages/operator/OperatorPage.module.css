@@ -39,6 +39,15 @@
   font-weight: 600;
 }
 
+.sideFilter {
+  padding: var(--space-3) var(--space-3) 0;
+}
+
+.sideFilter > * {
+  width: 100%;
+  min-width: 0;
+}
+
 .sideList {
   flex: 1;
   min-height: 0;
@@ -69,11 +78,23 @@
 /* The title and its details, with the quiet Delete in the corner beside the title. */
 .paneHeader {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-8);
   border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--surface-2), transparent);
+}
+
+/* The domovoi in its stitched ring, as the side panel's header carries it. */
+.paneBadge {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1.5px dashed color-mix(in srgb, var(--red-ink) 70%, transparent);
+  border-radius: 50%;
+  background: var(--red-tint);
 }
 
 .paneTitle {
@@ -85,6 +106,7 @@
 }
 
 .paneTitle h2 {
+  font-size: calc(var(--size-heading) * 1.15);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -259,4 +281,46 @@
 
 .paneHeader[data-stale] {
   opacity: 0.55;
+}
+
+/*
+ * The conversation box carries the side panel's seam: red cross stitches down its left edge,
+ * sewn in from the top as the page opens and fading out at both ends.
+ */
+.centre {
+  position: relative;
+}
+
+.centre::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 6px;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--thread-red-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--thread-red-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+  mask-image: linear-gradient(transparent, #000 12%, #000 80%, transparent);
+  animation: sew-down 520ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes sew-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .centre::before {
+    animation: none;
+  }
 }
