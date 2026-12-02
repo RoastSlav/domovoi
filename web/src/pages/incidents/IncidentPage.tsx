@@ -39,8 +39,9 @@ export function IncidentPage() {
         <CardSection detail={detail} />
         <EvidenceSection detail={detail} />
         <WorkSection detail={detail} />
-        <AskSection id={incident.id} />
         <SimilarFixes id={incident.id} />
+        {/* The chat comes last, so the page reads top to bottom and ends where you ask. */}
+        <AskSection id={incident.id} />
       </div>
       <aside className={styles.side} aria-label="Facts and timeline">
         <Facts detail={detail} />

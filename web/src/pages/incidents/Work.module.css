@@ -1,0 +1,141 @@
+.panel {
+  display: grid;
+  overflow: hidden;
+}
+
+.empty {
+  padding: var(--space-4) var(--space-5);
+  color: var(--text-soft);
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.ops {
+  list-style: none;
+}
+
+.ops li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-6);
+  transition: background var(--duration-fast) var(--ease-out);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.ops li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ops li:hover,
+.ops li:focus-within {
+  background: var(--surface-hover);
+}
+
+/* The cross-stitch edge in the operation's thread, as in every list. */
+.ops li::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.ops li[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.ops li[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.ops li[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.ops li[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.opBody {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.opGoal {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+/* The goal's link covers the row. */
+.opGoal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.opGoal:focus-visible {
+  outline: none;
+}
+
+.opGoal:focus-visible::after {
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
+}
+
+.opMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.chevron {
+  color: var(--text-soft);
+  transition: translate var(--duration-fast) var(--ease-out);
+}
+
+.ops li:hover .chevron {
+  translate: 2px 0;
+}
+
+/* Investigate again: what it does, or the work while it runs, beside the button. */
+.investigate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.result:not(:empty) {
+  padding: 0 var(--space-5) var(--space-4);
+  background: var(--surface-2);
+}
+
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}

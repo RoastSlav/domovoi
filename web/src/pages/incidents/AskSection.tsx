@@ -1,12 +1,18 @@
-/** Ask about this incident: a question box, the answer, and the conversation the model remembers. */
-import { useState, type FormEvent } from "react";
+/**
+ * Ask about this incident, drawn like the Operator's chat: the questions and answers on a stitched
+ * thread, the question shown the moment it is sent, the Operator working on it (with the seconds it
+ * takes), and the answer flowing in when it comes. The model remembers these turns until cleared.
+ */
+import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
+import { SettledAnswer } from "../operator/AnswerBody";
+import { AnswerStep, QuestionStep, Thread, WorkingLine } from "../operator/Thread";
 import { useFollowups, useIncidentCommands, useNoModel } from "./queries";
 import { Result } from "./Result";
 import { Time } from "./Time";
 import styles from "./Sections.module.css";
-import form from "./Actions.module.css";
+import composer from "../operator/Composer.module.css";
 
 /**
  * Who asked, in words. The hub names the web account as `user:<id>`; there is one owner account,
@@ -21,6 +27,9 @@ export function AskSection({ id }: { id: string }) {
   const followups = useFollowups(id);
   const { ask, clear } = useIncidentCommands(id);
   const [question, setQuestion] = useState("");
+  // The question being answered now, shown at once; and the answer that just came, which flows in.
+  const [asking, setAsking] = useState<{ text: string; at: string } | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const turns = followups.data?.turns ?? [];
   // This hub runs without the model, so there is nobody to answer. Say so once, plainly.
   const noModel = useNoModel(id);
@@ -35,20 +44,47 @@ export function AskSection({ id }: { id: string }) {
         ? "Keep the question to 1000 characters."
         : undefined;
 
+  const send = () => {
+    if (missing || ask.isPending || unavailable) return;
+    const text = question.trim();
+    clear.reset();
+    setAsking({ text, at: new Date().toISOString() });
+    // The box empties at once, as in the Operator; a failed ask puts the question back.
+    setQuestion("");
+    ask.mutate(text, {
+      onSuccess: (data) => setFresh(data.answer),
+      onError: () => setQuestion(text),
+      onSettled: () => setAsking(null),
+    });
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!missing) {
-      clear.reset();
-      ask.mutate(question.trim(), { onSuccess: () => setQuestion("") });
+    send();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
     }
   };
+
+  // The thread scrolls inside its card, about five steps high, and keeps to the newest.
+  const scroller = useRef<HTMLDivElement>(null);
+  const steps = turns.length + (asking ? 1 : 0);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [steps, fresh]);
+
+  // The answer that just came, until the remembered turns include it.
+  const late = ask.data && !turns.some((t) => t.answer === ask.data.answer) ? ask.data : null;
 
   return (
     <section aria-labelledby="ask-title">
       <SectionHeading id="ask-title" note="It reads, it never changes anything">
         Ask about this incident
       </SectionHeading>
-      <Panel className={styles.card}>
+      <Panel className={styles.askCard}>
         {followups.isPending ? (
           <Loading label="Loading the conversation" />
         ) : noModel ? (
@@ -56,65 +92,95 @@ export function AskSection({ id }: { id: string }) {
         ) : followups.isError ? (
           <LoadError error={followups.error} onRetry={() => void followups.refetch()} />
         ) : (
-          turns.length > 0 && (
-            <ol className={styles.turns} aria-label="Earlier questions">
-              {turns.map((turn, i) => (
-                <li key={i}>
-                  <p className={styles.question}>
+          (turns.length > 0 || asking || late) && (
+            <div
+              ref={scroller}
+              className={styles.askThread}
+              tabIndex={0}
+              aria-label="Questions and answers, newest at the bottom"
+            >
+              <Thread label="Questions and answers">
+                {turns.flatMap((turn, i) => [
+                  <QuestionStep
+                    key={`q${i}`}
+                    who={askedBy(turn.asked_by)}
+                    when={<Time at={turn.at} />}
+                  >
                     {turn.question}
-                    <small>
-                      {askedBy(turn.asked_by)}, <Time at={turn.at} />
-                    </small>
-                  </p>
-                  <p className={styles.answer}>{turn.answer}</p>
-                </li>
-              ))}
-            </ol>
+                  </QuestionStep>,
+                  <AnswerStep key={`a${i}`} working={false}>
+                    <SettledAnswer text={turn.answer} reveal={turn.answer === fresh} />
+                  </AnswerStep>,
+                ])}
+                {late && (
+                  <AnswerStep key="late" working={false} fresh>
+                    <SettledAnswer text={late.answer} reveal={late.answer === fresh} />
+                  </AnswerStep>
+                )}
+                {asking && [
+                  <QuestionStep key="asking-q" fresh sending>
+                    {asking.text}
+                  </QuestionStep>,
+                  <AnswerStep key="asking-a" working fresh>
+                    <WorkingLine since={asking.at} doing="Reading the incident and thinking" />
+                  </AnswerStep>,
+                ]}
+              </Thread>
+            </div>
           )
         )}
-        {ask.data && !turns.some((t) => t.answer === ask.data.answer) && (
-          <p className={styles.answer} aria-live="polite">
-            {ask.data.answer}
-          </p>
-        )}
-        <form className={styles.askForm} onSubmit={submit}>
-          <label className={form.field}>
-            <span className="visually-hidden">Your question</span>
+        <form className={composer.composer} onSubmit={submit}>
+          <div className={composer.box} data-blocked={ask.isPending ? "" : undefined}>
+            <label className={composer.label} htmlFor={`ask-${id}`}>
+              Your question
+            </label>
             <textarea
-              rows={2}
+              id={`ask-${id}`}
+              className={composer.field}
+              rows={1}
               maxLength={1000}
               value={question}
               placeholder="Why did this start? Is it safe to wait until morning?"
               onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={onKeyDown}
             />
-          </label>
-          <div className={form.formActions}>
-            <Button
-              type="submit"
-              icon="send"
-              disabledReason={unavailable ?? (ask.isPending ? "Waiting for the answer…" : missing)}
-            >
-              {ask.isPending ? "Asking…" : "Ask"}
-            </Button>
-            <Button
-              variant="link"
-              onClick={() => {
-                ask.reset();
-                clear.mutate();
-              }}
-              disabledReason={
-                clear.isPending
-                  ? "Clearing…"
-                  : turns.length === 0
-                    ? "There is nothing to clear."
-                    : undefined
-              }
-            >
-              Clear the conversation
-            </Button>
+            <div className={composer.footer}>
+              <span className={composer.hint}>
+                About this incident · read-only · Enter sends, Shift+Enter adds a line
+              </span>
+              <span className={styles.askActions}>
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    ask.reset();
+                    setFresh(null);
+                    clear.mutate();
+                  }}
+                  disabledReason={
+                    clear.isPending
+                      ? "Clearing…"
+                      : turns.length === 0
+                        ? "There is nothing to clear."
+                        : undefined
+                  }
+                >
+                  Start over
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  icon="send"
+                  disabledReason={
+                    unavailable ?? (ask.isPending ? "Waiting for the answer…" : missing)
+                  }
+                >
+                  Ask
+                </Button>
+              </span>
+            </div>
           </div>
         </form>
-        <div aria-live="polite">
+        <div aria-live="polite" className={styles.askResult}>
           {ask.isError && <Result of={ask} success="" />}
           <Result of={clear} success="Cleared. The next question starts fresh." />
         </div>

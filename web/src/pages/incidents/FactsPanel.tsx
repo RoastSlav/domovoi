@@ -82,7 +82,16 @@ export function SimilarFixes({ id }: { id: string }) {
   const similar = useSimilar(id);
   return (
     <section aria-labelledby="similar-title">
-      <SectionHeading id="similar-title">Similar past fixes</SectionHeading>
+      <SectionHeading
+        id="similar-title"
+        note={
+          similar.data && similar.data.items.length > 5
+            ? `5 of ${similar.data.items.length}, best matches first`
+            : undefined
+        }
+      >
+        Similar past fixes
+      </SectionHeading>
       <Panel className={styles.card}>
         {similar.isPending ? (
           <Loading label="Looking for similar fixes" />

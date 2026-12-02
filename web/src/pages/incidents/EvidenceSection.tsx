@@ -1,10 +1,14 @@
 /** Evidence: the triage report, the reads it made, and what it could not see, shown honestly. */
 import type { Schemas } from "../../api/client";
+import { Link } from "react-router";
 import { Icon } from "../../ui/icons";
+import { Markdown } from "../../ui/Markdown";
 import { Panel, SectionHeading, StatusText } from "../../ui/kit";
 import { EmptyState } from "../../ui/states";
+import { toolName } from "../operator/tone";
 import { triageLook } from "./tone";
 import { Time } from "./Time";
+import card from "./Card.module.css";
 import styles from "./Sections.module.css";
 
 type Detail = Schemas["IncidentDetail"];
@@ -48,35 +52,46 @@ function Gaps({ detail }: { detail: Detail }) {
   );
 }
 
-/** The report's evidence, the tools it used and its gaps. */
+/** The model's own steps (planning, finishing), which read nothing on the host. */
+const OWN_STEPS = new Set(["propose_plan", "finish", "list_capabilities", "describe_capability"]);
+
+/** The report's evidence, the reads it made and its gaps. */
 export function EvidenceSection({ detail }: { detail: Detail }) {
   const { report, triage, tools_used: tools } = detail;
   const outcome = triage ? triageLook(triage.kind) : null;
+  const reads = tools.filter((t) => !OWN_STEPS.has(t.name));
+  // Suggestions are decided on the investigation that made them.
+  const investigation = detail.operations.find((op) => op.kind === "investigate");
 
   return (
     <section aria-labelledby="evidence-title">
       <SectionHeading id="evidence-title">Evidence</SectionHeading>
-      <Panel className={styles.card}>
+      <Panel className={card.card}>
         {outcome && (
-          <p className={styles.triage}>
+          <p className={card.outcome}>
             <StatusText tone={outcome.tone} icon={outcome.icon}>
               {outcome.label}
             </StatusText>
-            {triage?.reason && <span className={styles.soft}>{triage.reason}</span>}
+            {triage?.reason && <span className={card.soft}>{triage.reason}</span>}
           </p>
         )}
         <Gaps detail={detail} />
         {report ? (
           <>
-            <p>{report.summary}</p>
+            {report.summary && <Markdown text={report.summary} />}
             {report.evidence.length > 0 && (
-              <dl className={styles.evidence}>
+              <dl className={card.facts}>
                 {report.evidence.map((item, i) => (
-                  <div key={i}>
+                  <div key={i} className={card.fact}>
                     <dt>{item.label}</dt>
                     <dd>
-                      {item.value}
-                      <small>{item.source}</small>
+                      <b>{item.value}</b>
+                      {item.source && (
+                        <small>
+                          <Icon name="note" size={12} />
+                          {item.source}
+                        </small>
+                      )}
                     </dd>
                   </div>
                 ))}
@@ -86,33 +101,38 @@ export function EvidenceSection({ detail }: { detail: Detail }) {
         ) : (
           <EmptyState>No investigation report yet.</EmptyState>
         )}
-        <div className={styles.block}>
-          <h3>Reads it made</h3>
-          {tools.length === 0 ? (
-            <p className={styles.soft}>No reads recorded for this incident.</p>
+        <div className={card.section}>
+          <h3>What it read on the host</h3>
+          {reads.length === 0 ? (
+            <p className={card.soft}>Nothing read on the host for this incident.</p>
           ) : (
-            <ul className={styles.tools}>
-              {tools.map((tool) => (
-                <li key={`${tool.kind}:${tool.name}`}>
-                  <code>{tool.name}</code>
-                  <span className={styles.soft}>
-                    {tool.kind === "skill" ? "skill" : "read"}, {tool.calls}{" "}
-                    {tool.calls === 1 ? "call" : "calls"}
-                    {tool.failures > 0 && `, ${tool.failures} failed`}
-                    {tool.refused > 0 && `, ${tool.refused} refused`}
-                  </span>
-                  <span className={styles.soft}>
-                    <Time at={tool.last_used} />
-                  </span>
-                </li>
-              ))}
+            <ul className={card.reads}>
+              {reads.map((tool) => {
+                const failed = tool.failures > 0 || tool.refused > 0;
+                return (
+                  <li
+                    key={`${tool.kind}:${tool.name}`}
+                    className={card.read}
+                    data-failed={failed || undefined}
+                  >
+                    <Icon name={failed ? "alert" : "ok"} size={13} />
+                    {tool.kind === "skill" ? tool.name : toolName(tool.name)}
+                    <span>
+                      {tool.calls > 1 && `×${tool.calls} · `}
+                      {tool.failures > 0 && `${tool.failures} failed · `}
+                      {tool.refused > 0 && `${tool.refused} over budget · `}
+                      <Time at={tool.last_used} />
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
         {report && report.proposals.length > 0 && (
-          <div className={styles.block}>
+          <div className={card.section}>
             <h3>What it suggested</h3>
-            <ul className={styles.tools}>
+            <ul className={card.proposals}>
               {report.proposals.map((proposal, i) => (
                 <li key={i}>
                   <code>{proposal.skill}</code>
@@ -120,8 +140,19 @@ export function EvidenceSection({ detail }: { detail: Detail }) {
                 </li>
               ))}
             </ul>
-            <p className={styles.soft}>
-              Suggestions run only after you approve them on the operation.
+            <p className={card.approveNote}>
+              <Icon name="approval" size={14} />
+              <span>
+                Nothing runs until you approve it
+                {investigation ? (
+                  <>
+                    {" "}
+                    on <Link to={`/operations/${investigation.id}`}>the investigation</Link>.
+                  </>
+                ) : (
+                  "."
+                )}
+              </span>
             </p>
           </div>
         )}

@@ -91,9 +91,25 @@ describe("IncidentPage", () => {
         : hub(body)(path),
     );
     renderAt("/incidents/inc-1", routes);
-    const earlier = await screen.findByRole("list", { name: "Earlier questions" });
-    expect(earlier).toHaveTextContent(/You,/);
+    const earlier = await screen.findByRole("list", { name: "Questions and answers" });
+    expect(earlier).toHaveTextContent(/You/);
     expect(earlier).not.toHaveTextContent("user:");
+    expect(earlier).toHaveTextContent("Yes, until morning.");
+  });
+
+  it("shows the question and the Operator working the moment a question is asked", async () => {
+    const body = detail();
+    mockApi((path: string) => {
+      if (path === "GET /api/v1/incidents/{id}/followups") return { body: { turns: [] } };
+      // The answer never comes in this test.
+      if (path === "POST /api/v1/incidents/{id}/ask") return new Promise(() => {}) as never;
+      return hub(body)(path);
+    });
+    renderAt("/incidents/inc-1", routes);
+    await userEvent.type(await screen.findByLabelText("Your question"), "Why now?{Enter}");
+    const thread = await screen.findByRole("list", { name: "Questions and answers" });
+    expect(thread).toHaveTextContent("Why now?");
+    expect(screen.getByRole("status", { name: "The Operator is working" })).toBeInTheDocument();
   });
 
   it("acknowledges and reports the result next to the buttons", async () => {

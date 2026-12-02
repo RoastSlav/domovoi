@@ -8,6 +8,7 @@ import { useLiveAnswer } from "./live";
 import { memoryOf } from "./memory";
 import { MessageItem } from "./MessageItem";
 import { Suggestions } from "./Suggestions";
+import { Thread } from "./Thread";
 import { scopeHost } from "./tone";
 import styles from "./ConversationView.module.css";
 
@@ -104,7 +105,7 @@ export function ConversationView({ id }: { id: string }) {
           {data.messages.length === 0 ? (
             <Suggestions host={host} onPick={(text) => setSeed({ text, n: seed.n + 1 })} />
           ) : (
-            <ol className={styles.messages} aria-label="Messages">
+            <Thread label="Messages">
               {data.messages.map((message) => [
                 message.id === forgetsBefore && (
                   <li key="memory" className={styles.memoryLine}>
@@ -137,7 +138,7 @@ export function ConversationView({ id }: { id: string }) {
                   }
                 />,
               ])}
-            </ol>
+            </Thread>
           )}
         </div>
         {away && (

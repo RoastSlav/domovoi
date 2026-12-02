@@ -1,18 +1,20 @@
 /** Ask the Operator from Home: starts an all-hosts conversation and opens it. */
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
 import { api, unwrap } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Button, Chip } from "../../ui/kit";
+import { StitchWriting } from "../../ui/Stitch";
 import { describeError } from "../../ui/states";
+import { useTransitionNavigate } from "../../shell/transition";
 import styles from "./AskBox.module.css";
 
 /** The question box under the status sentence. */
 export function AskBox() {
   const [text, setText] = useState("");
-  const navigate = useNavigate();
+  // Into the conversation with the page-change animation, where it shows the Operator at work.
+  const navigate = useTransitionNavigate();
   const errorId = useId();
 
   const ask = useMutation({
@@ -70,7 +72,14 @@ export function AskBox() {
             ask.isPending ? "Sending your question" : question ? undefined : "Type a question first"
           }
         >
-          {ask.isPending ? "Asking…" : "Ask"}
+          {ask.isPending ? (
+            <>
+              <StitchWriting label="Starting the chat" />
+              Asking
+            </>
+          ) : (
+            "Ask"
+          )}
         </Button>
       </div>
       <Collapse open={error !== null}>

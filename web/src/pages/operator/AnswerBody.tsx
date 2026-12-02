@@ -6,10 +6,9 @@
  */
 import { Icon } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
-import { StitchWriting } from "../../ui/Stitch";
-import { useNow } from "../attention/useNow";
 import type { Message } from "./data";
 import type { LiveAnswer } from "./live";
+import { WorkingLine } from "./Thread";
 import { toolActivity } from "./tone";
 import { useSmoothText } from "./useSmoothText";
 import styles from "./MessageItem.module.css";
@@ -32,26 +31,6 @@ function phase(live: LiveAnswer | null, host: string | null): string {
   if (live?.text) return "Writing";
   if (live?.tools.length) return "Thinking about what it read";
   return "Thinking";
-}
-
-function Working({
-  since,
-  live,
-  host,
-}: {
-  since: string;
-  live: LiveAnswer | null;
-  host: string | null;
-}) {
-  const now = useNow(1000);
-  const seconds = Math.max(0, Math.round((now - new Date(since).getTime()) / 1000));
-  return (
-    <p className={styles.working} role="status">
-      <StitchWriting label="The Operator is working" />
-      <span>{phase(live, host)}</span>
-      <span className={styles.elapsed}>{seconds} s</span>
-    </p>
-  );
 }
 
 function Reads({ live, host }: { live: LiveAnswer; host: string | null }) {
@@ -85,7 +64,7 @@ export function PendingAnswer({
   const caret = <span className={styles.caret} aria-hidden="true" />;
   return (
     <>
-      <Working since={message.created_at} live={live} host={host} />
+      <WorkingLine since={message.created_at} doing={phase(live, host)} />
       {live && <Reads live={live} host={host} />}
       {text && (
         <div className={styles.body} aria-live="polite" aria-busy="true">
@@ -96,14 +75,22 @@ export function PendingAnswer({
   );
 }
 
-/** A settled answer's text, with the provenance note apart. */
-export function SettledAnswer({ text }: { text: string }) {
+/**
+ * A settled answer's text, with the provenance note apart. `reveal` lets an answer that has only
+ * just arrived in one piece flow in, as a streamed one does.
+ */
+export function SettledAnswer({ text, reveal = false }: { text: string; reveal?: boolean }) {
   const { answer, note } = splitNote(text);
+  const shown = useSmoothText(answer, reveal);
+  const writing = reveal && shown.length < answer.length;
   return (
     <>
       {answer && (
-        <div className={styles.body}>
-          <Markdown text={answer} />
+        <div className={styles.body} aria-busy={writing || undefined}>
+          <Markdown
+            text={shown}
+            tail={writing ? <span className={styles.caret} aria-hidden="true" /> : undefined}
+          />
         </div>
       )}
       {note && (

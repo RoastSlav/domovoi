@@ -1,3 +1,29 @@
+.thread {
+  list-style: none;
+}
+
+/* The newest steps, the ones in view, arrive one after another when a conversation opens. */
+.thread > li:nth-last-child(-n + 4) {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.thread > li:nth-last-child(4) {
+  animation-delay: 40ms;
+}
+
+.thread > li:nth-last-child(3) {
+  animation-delay: 80ms;
+}
+
+.thread > li:nth-last-child(2) {
+  animation-delay: 120ms;
+}
+
+.thread > li:nth-last-child(1) {
+  animation-delay: 160ms;
+}
+
+/* Pinned to the bottom of the scrolling messages while the reader is further up. */
 /* One step of the thread: a badge on the running stitch, then the content. */
 .step {
   position: relative;
