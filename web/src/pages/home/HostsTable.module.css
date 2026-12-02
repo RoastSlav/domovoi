@@ -114,3 +114,10 @@
     padding-block: var(--space-2);
   }
 }
+
+/* The host name opens its page; the underline shows only on hover and focus, as in lists. */
+.hostLink:hover,
+.hostLink:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

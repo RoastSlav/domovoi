@@ -106,7 +106,8 @@
   max-width: 420px;
 }
 
-.field > span {
+.field > span,
+.field > label {
   font-weight: 600;
 }
 
@@ -310,6 +311,14 @@
 }
 
 @media (max-width: 640px) {
+  .stepper {
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .stepper li + li::before {
+    display: none;
+  }
+
   .facts > div {
     grid-template-columns: 1fr;
     gap: var(--space-1);

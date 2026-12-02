@@ -29,9 +29,10 @@ export function NameStep({
       <h2 id="step-name" className={styles.stepTitle}>
         What is this machine called?
       </h2>
-      <label className={styles.field}>
-        <span>Host name</span>
+      <div className={styles.field}>
+        <label htmlFor="host-name">Host name</label>
         <input
+          id="host-name"
           value={name}
           autoFocus
           autoComplete="off"
@@ -45,7 +46,7 @@ export function NameStep({
             ? problem
             : "Lower-case letters, digits and dashes, such as nas or pi-garage. It cannot be changed later."}
         </small>
-      </label>
+      </div>
       {existing?.agent_enrolled && (
         <p className={styles.warning} role="note">
           <Icon name="alert" />

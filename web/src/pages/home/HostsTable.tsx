@@ -129,7 +129,11 @@ export function HostsTable({ hosts, operations, incidents, now }: Props) {
                       </StitchedTile>
                     </td>
                     <th scope="row">
-                      <strong>{host.name}</strong>
+                      <strong>
+                        <Link to={`/hosts/${host.name}`} className={styles.hostLink}>
+                          {host.name}
+                        </Link>
+                      </strong>
                       <small>{state.presence}</small>
                     </th>
                     <td>

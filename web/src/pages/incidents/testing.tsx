@@ -18,7 +18,7 @@ function respond({ status = 200, body }: Reply) {
   };
 }
 
-/** Routes every GET and POST through `handler`, which answers by path. */
+/** Routes every GET, POST, PUT and DELETE through `handler`, which answers by "METHOD path". */
 export function mockApi(handler: Handler) {
   const get = vi
     .spyOn(api, "GET")
@@ -28,8 +28,21 @@ export function mockApi(handler: Handler) {
     .spyOn(api, "POST")
     .mockImplementation((async (path: string, init?: unknown) =>
       respond(await handler(`POST ${path}`, init))) as never);
+  const put = vi
+    .spyOn(api, "PUT")
+    .mockImplementation((async (path: string, init?: unknown) =>
+      respond(await handler(`PUT ${path}`, init))) as never);
+  const del = vi
+    .spyOn(api, "DELETE")
+    .mockImplementation((async (path: string, init?: unknown) =>
+      respond(await handler(`DELETE ${path}`, init))) as never);
   type Call = MockInstance<(path: string, init?: unknown) => unknown>;
-  return { get: get as unknown as Call, post: post as unknown as Call };
+  return {
+    get: get as unknown as Call,
+    post: post as unknown as Call,
+    put: put as unknown as Call,
+    del: del as unknown as Call,
+  };
 }
 
 /** Renders `element` at `path` inside a router and a query client that does not retry. */

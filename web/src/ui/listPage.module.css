@@ -261,12 +261,22 @@
   .row {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: var(--space-2) var(--space-3);
+    /* Each status keeps its reason line close and stands apart from the next status. */
+    gap: var(--space-3) var(--space-3);
     padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
   }
 
   .table td {
     padding: 0;
+  }
+
+  .waitLine {
+    margin-top: 2px;
+  }
+
+  /* Each cell (a status and its reason) stands apart from the next one. */
+  .table td + td {
+    margin-top: var(--space-3);
   }
 
   .row td:first-child {

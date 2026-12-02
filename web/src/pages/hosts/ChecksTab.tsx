@@ -89,6 +89,9 @@ export function ChecksTab({ name }: { name: string }) {
   const checks = useChecks(name);
   const { saveChecks } = useHostCommands(name);
   const [editing, setEditing] = useState<string | null>(null);
+  // The editor last opened stays drawn while it closes, so closing glides too.
+  const [lastEditing, setLastEditing] = useState<string | null>(null);
+  if (editing && editing !== lastEditing) setLastEditing(editing);
 
   if (checks.isPending) return <Loading label="Reading the checks" />;
   if (checks.isError)
@@ -149,8 +152,9 @@ export function ChecksTab({ name }: { name: string }) {
                       </Button>
                     </div>
                     <Collapse open={editing === check.key}>
-                      {editing === check.key && (
+                      {lastEditing === check.key && (
                         <CheckEditor
+                          key={editing === check.key ? "open" : "closing"}
                           name={check.key}
                           reported={check.reported}
                           override={check.overrides}
