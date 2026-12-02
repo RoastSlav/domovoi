@@ -90,7 +90,7 @@ export function KnowledgePage() {
           <div className={styles.headActions}>
             <Button
               variant="primary"
-              icon="knowledge"
+              icon="send"
               aria-expanded={telling}
               onClick={() => setTelling(!telling)}
             >

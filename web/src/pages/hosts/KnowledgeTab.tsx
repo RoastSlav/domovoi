@@ -4,7 +4,7 @@
  * The same rows as the Knowledge page, which shows every host.
  */
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { KnownHosts, relationHost } from "../knowledge/KnownHosts";
@@ -48,12 +48,15 @@ export function KnowledgeTab({ name }: { name: string }) {
             What Domovoi knows
           </SectionHeading>
           <div className={k.actions}>
-            <Link className={k.inlineLink} to={`/knowledge?host=${encodeURIComponent(name)}`}>
+            <Button
+              icon="knowledge"
+              onClick={() => void navigate(`/knowledge?host=${encodeURIComponent(name)}`)}
+            >
               Open in Knowledge
-            </Link>
+            </Button>
             <Button
               variant="primary"
-              icon="knowledge"
+              icon="send"
               aria-expanded={telling}
               onClick={() => setTelling(!telling)}
             >

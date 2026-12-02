@@ -130,3 +130,51 @@ ol.list > li::marker {
   border: 0;
   border-top: 1.5px dashed var(--line-strong);
 }
+
+/* An owner's note: more air, heading levels in their sizes, tables framed and full width. */
+.document {
+  gap: var(--space-4);
+  line-height: 1.7;
+}
+
+.document .heading {
+  margin-top: var(--space-3);
+  font-size: var(--size-heading);
+}
+
+.document .heading[data-level="1"] {
+  font-size: var(--size-title);
+  line-height: 1.25;
+}
+
+.document .heading[data-level="2"] {
+  padding-bottom: var(--space-1);
+  border-bottom: 1.5px dashed var(--line-strong);
+  font-size: calc(var(--size-heading) * 1.25);
+}
+
+.document > .heading:first-child {
+  margin-top: 0;
+}
+
+.document .tableWrap {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.document .table {
+  width: 100%;
+}
+
+.document .table th,
+.document .table td {
+  padding: var(--space-2) var(--space-3);
+}
+
+.document .table th {
+  background: var(--surface-recessed);
+}
+
+.document .table tbody tr:nth-child(even) td {
+  background: var(--surface-hover);
+}

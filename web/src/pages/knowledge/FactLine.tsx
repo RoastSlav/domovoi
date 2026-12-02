@@ -15,7 +15,7 @@ import { Withdraw } from "./FactActions";
 import { FoldRow } from "./FoldRow";
 import { foldAway } from "./leaving";
 import { useFactHistory, useKnowledgeCommands } from "./queries";
-import { LIVE, rowTone, sourceLook, statusLook } from "./tone";
+import { LIVE, rowTone, sourceWords, statusLook } from "./tone";
 import { TrustMeter } from "./TrustMeter";
 import { hostOf, predicateLabel, relationVerb, subjectName, valueText, type Names } from "./words";
 import styles from "./Knowledge.module.css";
@@ -88,8 +88,7 @@ function FactHistory({ fact, names, open }: { fact: Fact; names: Names; open: bo
         <li key={f.id}>
           <span>{valueText(f.predicate, f.value, names)}</span>
           <small>
-            {statusLook(f).label} · {sourceLook(f.source).label} ·{" "}
-            <Time at={f.retracted_at ?? f.observed_at} />
+            {statusLook(f).label} · {sourceWords(f)} · <Time at={f.retracted_at ?? f.observed_at} />
           </small>
         </li>
       ))}

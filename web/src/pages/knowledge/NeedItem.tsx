@@ -13,7 +13,7 @@ import { FactDecision, Withdraw } from "./FactActions";
 import { FoldRow } from "./FoldRow";
 import { foldAway } from "./leaving";
 import { useKnowledgeCommands } from "./queries";
-import { askLook, isOwners, sourceLook, type Ask } from "./tone";
+import { askLook, isOwners, sourceWords, type Ask } from "./tone";
 import {
   hostOf,
   needsPassword,
@@ -213,7 +213,7 @@ function Claim({
             </>
           ) : (
             <>
-              {sourceLook(fact.source).label} · <Time at={fact.observed_at} />
+              {sourceWords(fact)} · <Time at={fact.observed_at} />
             </>
           )}
           <Evidence of={fact.evidence} />

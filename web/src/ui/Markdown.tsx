@@ -9,7 +9,7 @@ import styles from "./Markdown.module.css";
 
 type Block =
   | { kind: "p"; text: string }
-  | { kind: "h"; text: string }
+  | { kind: "h"; text: string; level: number }
   | { kind: "quote"; text: string }
   | { kind: "code"; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
@@ -67,10 +67,14 @@ export function blocksOf(text: string): Block[] {
       out.push({ kind: "rule" });
       continue;
     }
-    const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
     if (heading) {
       flush();
-      out.push({ kind: "h", text: heading[1]!.replace(/\s+#+\s*$/, "") });
+      out.push({
+        kind: "h",
+        level: heading[1]!.length,
+        text: heading[2]!.replace(/\s+#+\s*$/, ""),
+      });
       continue;
     }
     if (/^\s{0,3}>\s?/.test(line)) {
@@ -146,18 +150,29 @@ export function inline(text: string, key = "i"): ReactNode[] {
   );
 }
 
-/** Draws `text`. `tail` is placed at the end of the last block, such as a writing caret. */
-export function Markdown({ text, tail }: { text: string; tail?: ReactNode }) {
+/**
+ * Draws `text`. `tail` is placed at the end of the last block, such as a writing caret.
+ * `document` draws an owner's note: heading levels in their sizes, framed tables, more air.
+ */
+export function Markdown({
+  text,
+  tail,
+  document = false,
+}: {
+  text: string;
+  tail?: ReactNode;
+  document?: boolean;
+}) {
   const blocks = blocksOf(text);
   return (
-    <div className={styles.md}>
+    <div className={`${styles.md} ${document ? styles.document : ""}`}>
       {blocks.map((b, i) => {
         const end = i === blocks.length - 1 ? tail : null;
         const k = `b${i}`;
         switch (b.kind) {
           case "h":
             return (
-              <p key={k} className={styles.heading}>
+              <p key={k} className={styles.heading} data-level={b.level}>
                 {inline(b.text, k)}
                 {end}
               </p>

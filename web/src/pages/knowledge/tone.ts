@@ -34,6 +34,24 @@ export function sourceLook(source: string): Look {
   }
 }
 
+/**
+ * The integration that stated a fact, from its actor: an integration writes as `system:<name>`
+ * ("system:home_assistant" reads "Home assistant"). Null when the actor names none.
+ */
+export function integrationName(actor: string): string | null {
+  const name = actor.startsWith("system:") ? actor.slice("system:".length).trim() : "";
+  if (!name || name === "integration") return null;
+  const words = name.replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Where a fact came from, in words, naming the integration when it is known. */
+export function sourceWords(fact: Pick<Fact, "source" | "actor">): string {
+  if (fact.source !== "integration") return sourceLook(fact.source).label;
+  const name = integrationName(fact.actor);
+  return name ? `From ${name}` : "From an unnamed integration";
+}
+
 /** A fact's state, for a fact that is not simply current. */
 export function statusLook(fact: Fact): Look {
   switch (fact.status) {
@@ -114,7 +132,7 @@ export function trustOf(fact: Fact): Trust {
     case "discovered":
       return { level: 3, label: "Seen on the host", tone: "sage" };
     case "integration":
-      return { level: 2, label: "From an integration", tone: "blue" };
+      return { level: 2, label: sourceWords(fact), tone: "blue" };
     default:
       return { level: 1, label: "Inferred, not confirmed", tone: "blue" };
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { arrangePast } from "./PastTab";
 import { tagFor } from "./TagField";
 import { fact } from "./testing";
-import { trustOf } from "./tone";
+import { sourceWords, trustOf } from "./tone";
 
 const op = (outcome: string, ended_at: string) => ({ operation: { outcome, ended_at } });
 
@@ -53,5 +53,19 @@ describe("trust", () => {
     expect(trustOf(fact({ status: "disputed" })).label).toBe("Disputed");
     expect(trustOf(fact({ status: "stale" })).label).toBe("Needs a re-check");
     expect(trustOf(fact({ status: "superseded" })).level).toBe(0);
+  });
+});
+
+describe("integration names", () => {
+  it("names the integration a fact came from, and says when none was named", () => {
+    expect(sourceWords(fact({ source: "integration", actor: "system:home_assistant" }))).toBe(
+      "From Home assistant",
+    );
+    expect(sourceWords(fact({ source: "integration", actor: "system:integration" }))).toBe(
+      "From an unnamed integration",
+    );
+    expect(trustOf(fact({ source: "integration", actor: "system:uptime-kuma" })).label).toBe(
+      "From Uptime kuma",
+    );
   });
 });

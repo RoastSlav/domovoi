@@ -98,7 +98,34 @@
   opacity: 0.6;
 }
 
+/* The note as it reads on its page: the same stitched sheet, the text at a reading width. */
+.reading {
+  position: relative;
+  padding: var(--space-5) var(--space-6) var(--space-6) var(--space-8);
+}
+
+.reading::before,
+.preview::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--sage-thread-dark) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--sage-thread-light) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.7;
+}
+
+.reading > * {
+  max-width: 76ch;
+}
+
 .preview {
+  position: relative;
   min-height: 360px;
   padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
 }
@@ -128,4 +155,56 @@
   .preview {
     padding-left: var(--space-5);
   }
+}
+
+/* The note page's identity and facts, as a host's page draws its own. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.identityText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts > div {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.facts dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.facts dd {
+  font-weight: 600;
+}
+
+.hostLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+a.hostLink {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+a.hostLink:hover {
+  text-decoration-color: var(--text-soft);
 }
