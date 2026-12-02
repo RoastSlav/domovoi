@@ -1,6 +1,6 @@
 /* What it learned: problem, cause and fix as three steps on a running-stitch thread. */
 .panel {
-  padding: var(--space-5) var(--space-6) var(--space-2);
+  padding: var(--space-5) var(--space-6);
 }
 
 .soft {
@@ -20,6 +20,11 @@
 }
 
 /* The thread from one step's tile to the next. */
+/* The last step has no thread below it, so no room for one either. */
+.step:last-child {
+  padding-bottom: 0;
+}
+
 .step:not(:last-child)::before {
   content: "";
   position: absolute;
@@ -30,9 +35,9 @@
   background: repeating-linear-gradient(to bottom, var(--thread) 0 4px, transparent 4px 8px);
 }
 
+/* No grid gap: the closed text, editor and result take no room at all; spacing sits inside. */
 .body {
   display: grid;
-  gap: var(--space-2);
   min-width: 0;
   padding-top: 6px;
 }
@@ -43,6 +48,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: 28px;
+  margin-bottom: var(--space-2);
 }
 
 .head h3 {
