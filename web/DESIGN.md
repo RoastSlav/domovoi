@@ -56,6 +56,15 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   tall, like buttons, so a field and its buttons line up.
 - A confirm for a destructive action hangs from the button that opened it (Escape and a click
   outside close it); it never opens somewhere else on the page.
+- An action repeated on every row of a long list (Withdraw…, Remove…) is a quiet link-styled
+  trigger (`Hanging trigger="link"`) at the row's right end, so the list reads as content, not as
+  a wall of buttons; decisions that need the owner (Make it mine, Still true) stay buttons.
+- In a form, a Select takes `layout="form"`: its label sits above it in the same weight as the
+  other fields' labels and it fills its column. `inline` is for toolbars and filter rows.
+- What opens at the top of a page (a form, the line saying what it just did) sits in one wrapper
+  whose gap is taken back, so closed it adds no space and the first heading sits where it does on
+  every other page. A tab's actions come before the filters (after them on a phone), so the
+  filters never move between tabs.
 - No raw `<button>`, no inline `style`, no native `title`, no raw colours or sizes: every value
   comes from `src/styles/tokens.css`. CSS Modules sit next to their component.
 - Machine text the owner may copy (step output, plan hashes, arguments) uses `--font-mono`; all
@@ -114,7 +123,11 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 - The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
   (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
 - A list's current item is marked by one highlight that slides between items (as tabs do).
-- Something deleted from a list folds away in place before the page moves on.
+- Something deleted from a list folds away in place before the page moves on: the row stays,
+  as it was when the owner decided, collapsing its height (a `1fr` to `0fr` grid row) while the
+  hub changes it and the list reloads; a refused change unfolds it again with the reason on the
+  row. A section left empty folds shut the same way. Clip a row only while it folds, so its
+  thread and any confirm hanging from it are never cut.
 - Opening something near the bottom of the window scrolls with it so its card's bottom stays in
   view (`useRevealOnOpen`).
 - Waiting has a voice: a model at work shows what it is doing now and for how long, its reads as
