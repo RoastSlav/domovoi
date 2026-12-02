@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Panel } from "../../ui/kit";
 import { Time } from "../incidents/Time";
+import type { Placed } from "./Installed";
 import { bytes } from "./tone";
 import list from "../../ui/listPage.module.css";
 import styles from "./Packages.module.css";
@@ -20,7 +21,11 @@ export function packagePath(p: { name: string; version: string }): string {
 }
 
 /** The store's packages, newest import first, in a panel table. */
-export function PackageTable({ items }: { items: Package[] }) {
+export function PackageTable({ items, placed }: { items: Package[]; placed: Placed[] }) {
+  const where = (p: Package) =>
+    placed
+      .filter((x) => x.copy.name === p.name && x.copy.version === p.version)
+      .map((x) => x.host.name);
   const sorted = [...items].sort((a, b) => b.imported_at.localeCompare(a.imported_at));
   return (
     <Panel className={list.tableWrap}>
@@ -42,7 +47,11 @@ export function PackageTable({ items }: { items: Package[] }) {
                 <Link to={packagePath(p)} className={list.title}>
                   {p.name}
                 </Link>
-                <span className={list.where}>version {p.version}</span>
+                <span className={list.where}>
+                  version {p.version}
+                  <span aria-hidden="true">&nbsp;·&nbsp;</span>
+                  {where(p).length === 0 ? "not installed" : `on ${where(p).join(", ")}`}
+                </span>
               </td>
               <td className={styles.signer}>
                 <span className={styles.phoneLabel}>Signed by </span>

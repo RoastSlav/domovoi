@@ -1,19 +1,15 @@
 /**
- * What one host has installed, as the hub last saw it: each copy's state, whether its skills
- * run, how the agent treats its signer, and the switch for its skills. Refresh asks the agent
- * to list what is really there (the step to take after an outcome nobody knows).
+ * One installed copy of a package on a host, as the hub last saw it: its state, whether its
+ * skills run, how the agent treats its signer, and the switch for its skills.
  */
 import { PopOnChange } from "../../ui/PopOnChange";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
-import { Button, Panel, SectionHeading, Tag } from "../../ui/kit";
-import { EmptyState, LoadError, Loading } from "../../ui/states";
-import { Result } from "../incidents/Result";
+import { Tag } from "../../ui/kit";
 import { Time } from "../incidents/Time";
 import { sentenceCase } from "../operations/tone";
 import { packagePath } from "./PackageTable";
-import { usePackageCommands, useHostPackages } from "./queries";
 import { SkillsSwitch } from "./SkillsSwitch";
 import { copyLook, keyLook, skillsLook } from "./tone";
 import styles from "./Packages.module.css";
@@ -32,8 +28,11 @@ export function CopyRow({
   copy: Copy;
   packagesOn: boolean;
   connected: boolean;
-  /** What the row leads with: the package (on a host's list) or the host (on a package's page). */
-  title: "package" | "host";
+  /**
+   * What the row leads with: the package (on one host's list), the host (on a package's page),
+   * or both (on the list across hosts).
+   */
+  title: "package" | "host" | "both";
 }) {
   const state = copyLook(copy.status);
   const skills = skillsLook(copy);
@@ -41,7 +40,15 @@ export function CopyRow({
   return (
     <li className={styles.copy} data-tone={state.tone === "sage" ? skills.tone : state.tone}>
       <div className={styles.copyText}>
-        {title === "package" ? (
+        {title === "both" ? (
+          <span className={styles.copyTitle}>
+            <Link to={packagePath(copy)}>
+              {copy.name} <span className={styles.soft}>{copy.version}</span>
+            </Link>
+            <span className={styles.on}> on </span>
+            <Link to={`/hosts/${host}`}>{host}</Link>
+          </span>
+        ) : title === "package" ? (
           <Link className={styles.copyTitle} to={packagePath(copy)}>
             {copy.name} <span className={styles.soft}>{copy.version}</span>
           </Link>
@@ -86,79 +93,5 @@ export function CopyRow({
       </div>
       <SkillsSwitch host={host} copy={copy} packagesOn={packagesOn} connected={connected} />
     </li>
-  );
-}
-
-/** The host's section on the Packages page. */
-export function HostCopies({
-  host,
-  packagesOn,
-  connected,
-}: {
-  host: string;
-  packagesOn: boolean;
-  connected: boolean;
-}) {
-  const copies = useHostPackages(host);
-  const { refresh } = usePackageCommands();
-  const refreshBlocked = !packagesOn
-    ? "Packages are switched off on this hub (Settings)."
-    : !connected
-      ? "The host is offline."
-      : refresh.isPending
-        ? "Asking the host…"
-        : undefined;
-  return (
-    <section aria-labelledby="copies-title" className={styles.section}>
-      <SectionHeading
-        id="copies-title"
-        note={
-          copies.data?.observed_at ? (
-            <>
-              checked <Time at={copies.data.observed_at} />
-            </>
-          ) : (
-            "as the hub last saw it"
-          )
-        }
-      >
-        Installed on {host}
-      </SectionHeading>
-      <Panel className={styles.card}>
-        <div className={styles.cardBar}>
-          <Link className={styles.inlineLink} to={`/hosts/${host}`}>
-            <Icon name="hosts" /> {host}
-          </Link>
-          <Button
-            icon="refresh"
-            onClick={() => refresh.mutate(host)}
-            disabledReason={refreshBlocked}
-          >
-            Check the host
-          </Button>
-        </div>
-        <Result of={refresh} success="The host listed what it has installed." />
-        {copies.isPending ? (
-          <Loading label="Reading what is installed" delay={300} />
-        ) : copies.isError ? (
-          <LoadError error={copies.error} onRetry={() => void copies.refetch()} />
-        ) : copies.data.entries.length === 0 ? (
-          <EmptyState>No packages are installed on {host}.</EmptyState>
-        ) : (
-          <ul className={styles.copies}>
-            {copies.data.entries.map((c) => (
-              <CopyRow
-                key={`${c.name}@${c.version}`}
-                host={host}
-                copy={c}
-                packagesOn={packagesOn}
-                connected={connected}
-                title="package"
-              />
-            ))}
-          </ul>
-        )}
-      </Panel>
-    </section>
   );
 }

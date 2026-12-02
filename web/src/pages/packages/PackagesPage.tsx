@@ -11,7 +11,7 @@ import { Icon } from "../../ui/icons";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { EmptyPanel, EmptyState, LoadError, Loading } from "../../ui/states";
 import { useHostList } from "../hosts/queries";
-import { HostCopies } from "./HostCopies";
+import { Installed, useInstalled } from "./Installed";
 import { ImportForm } from "./ImportForm";
 import { JobTable } from "./JobTable";
 import { PackageTable } from "./PackageTable";
@@ -35,6 +35,9 @@ export function PackagesPage() {
   const finished = useJobs("finished", filter);
   const [importing, setImporting] = useState(false);
   const on = status.data?.enabled ?? false;
+  const enrolled = (hosts.data ?? []).filter((h) => h.agent_enrolled);
+  // Read across every host, so each stored package can say where it is installed.
+  const installed = useInstalled(enrolled);
 
   const pickHost = (value: string) => {
     const next = new URLSearchParams(params);
@@ -126,7 +129,7 @@ export function PackagesPage() {
         </Collapse>
       </div>
 
-      {host && <HostCopies host={host.name} packagesOn={on} connected={host.connected} />}
+      {hosts.data && <Installed hosts={host ? [host] : enrolled} packagesOn={on} />}
 
       <section aria-labelledby="store-title" className={styles.section}>
         <SectionHeading id="store-title" note="the hub checked each signature">
@@ -153,7 +156,7 @@ export function PackagesPage() {
             </EmptyPanel>
           </Panel>
         ) : (
-          <PackageTable items={packages.data} />
+          <PackageTable items={packages.data} placed={installed.placed} />
         )}
       </section>
 

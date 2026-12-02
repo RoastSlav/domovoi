@@ -352,10 +352,17 @@
   font-weight: 600;
 }
 
+.copyTitle a:hover,
 a.copyTitle:hover {
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 3px;
+}
+
+/* "on" between a package and its host, quieter than both. */
+.on {
+  color: var(--text-soft);
+  font-weight: 400;
 }
 
 .tags {

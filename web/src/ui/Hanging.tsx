@@ -14,6 +14,9 @@ import styles from "./Hanging.module.css";
 /** A little longer than `--duration-exit`, so the card is gone only after it has faded. */
 const LEAVE_MS = 180;
 
+/** Room kept between the card and the window's sides. */
+const EDGE = 12;
+
 /** The button with its hanging card; `children` gets a `close` to call when done. */
 export function Hanging({
   label,
@@ -53,9 +56,21 @@ export function Hanging({
     wrap.current
       ?.querySelector<HTMLElement>(`[data-card] input, [data-card] button`)
       ?.focus({ preventScroll: true });
-    // Near the bottom of the window, the window follows the card so all of it can be read.
     const card = wrap.current?.querySelector<HTMLElement>("[data-card]");
-    if (card) followBottom(card, wrap.current?.querySelector("button"));
+    if (card) {
+      // A card that would run past the window's side moves back inside it; its tie still points
+      // at the button.
+      card.style.setProperty("--shift", "0px");
+      // Its layout box, not its drawn one: it is still scaled down while it enters.
+      const left = (wrap.current?.getBoundingClientRect().left ?? 0) + card.offsetLeft;
+      const right = left + card.offsetWidth;
+      const over = right - (document.documentElement.clientWidth - EDGE);
+      const under = EDGE - left;
+      const shift = over > 0 ? -over : under > 0 ? under : 0;
+      card.style.setProperty("--shift", `${shift}px`);
+      // Near the bottom of the window, the window follows the card so all of it can be read.
+      followBottom(card, wrap.current?.querySelector("button"));
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);

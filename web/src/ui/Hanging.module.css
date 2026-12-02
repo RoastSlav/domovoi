@@ -20,6 +20,8 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-2);
   text-align: left;
+  /* Moved sideways when it would run past the window (set when it opens). */
+  translate: var(--shift, 0px) 0;
   /* Leaving: quicker, easing in, back towards the button. */
   opacity: 0;
   transform: translateY(-4px) scale(0.96);
@@ -72,11 +74,11 @@
 }
 
 .right::before {
-  right: var(--space-5);
+  right: calc(var(--space-5) + var(--shift, 0px));
 }
 
 .left::before {
-  left: var(--space-5);
+  left: calc(var(--space-5) - var(--shift, 0px));
 }
 
 /* On a phone the card hangs from the button's left edge and never runs off the screen. */
@@ -90,6 +92,6 @@
 
   .card::before {
     right: auto;
-    left: var(--space-5);
+    left: calc(var(--space-5) - var(--shift, 0px));
   }
 }

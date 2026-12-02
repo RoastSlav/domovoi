@@ -35,6 +35,9 @@ describe("PackagesPage", () => {
       if (path === "GET /api/v1/packages/jobs") {
         return { body: { items: query.status === "active" ? [running] : [job([target()])] } };
       }
+      if (path === "GET /api/v1/hosts/{name}/packages") {
+        return { body: { host_id: "id-nas", observed_at: null, entries: [] } };
+      }
       return { body: [host("nas")] };
     });
     const { container } = renderAt("/packages", routes);
@@ -50,6 +53,31 @@ describe("PackagesPage", () => {
     expect(screen.getByText("owner laptop", { selector: "dd" })).toBeInTheDocument();
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations).toEqual([]);
+  });
+
+  it("shows what is installed on every host, each with its skills switch", async () => {
+    mockApi((path, init) => {
+      const name = (init as { params?: { path?: { name?: string } } } | undefined)?.params?.path
+        ?.name;
+      if (path === "GET /api/v1/packages/status") return { body: status() };
+      if (path === "GET /api/v1/packages") return { body: [pkg(), pkg({ version: "0.9.0" })] };
+      if (path === "GET /api/v1/packages/jobs") return { body: { items: [] } };
+      if (path === "GET /api/v1/hosts/{name}/packages") {
+        const entries = name === "nas" ? [copy()] : [copy({ skills_enabled: true })];
+        return { body: { host_id: `id-${name}`, observed_at: null, entries } };
+      }
+      return { body: [host("nas"), host("pi")] };
+    });
+    renderAt("/packages", routes);
+    const section = (await screen.findByRole("heading", { name: /^Installed/ })).closest(
+      "section",
+    )!;
+    expect(await within(section).findByText("pi")).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Switch skills on…" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Switch skills off…" })).toBeInTheDocument();
+    const store = screen.getByRole("table", { name: "Imported packages" });
+    expect(within(store).getByText(/on nas, pi/)).toBeInTheDocument();
+    expect(within(store).getByText(/not installed/)).toBeInTheDocument();
   });
 
   it("keeps everything readable when packages are off, and says where to switch them on", async () => {
