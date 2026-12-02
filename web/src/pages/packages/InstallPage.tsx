@@ -9,11 +9,12 @@ import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Panel } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
+import { StitchedTile } from "../../ui/Stitch";
 import { Stepper } from "../../ui/Stepper";
 import { useHostList } from "../hosts/queries";
 import { ConfirmStep } from "./ConfirmStep";
 import { HostsStep, PlanStep } from "./InstallSteps";
-import { packagePath } from "./PackageTable";
+import { packagePath, signerWord } from "./PackageTable";
 import { usePackage, usePlan } from "./queries";
 import styles from "./Packages.module.css";
 
@@ -40,15 +41,27 @@ export function InstallPage({ kind }: { kind: "install" | "uninstall" }) {
   const verb = kind === "install" ? "Install" : "Uninstall";
 
   return (
-    <section className={styles.flow} aria-labelledby="flow-title">
-      <Link to={packagePath(pkg.data)} className={styles.back}>
-        <Icon name="back" />
-        {name} {version}
-      </Link>
-      <h1 id="flow-title" className={styles.title}>
-        {verb} {name} <span className={styles.version}>{version}</span>
-      </h1>
-      <Stepper steps={STEPS} current={step} />
+    <section className={styles.detail} aria-labelledby="flow-title">
+      <Panel className={styles.header}>
+        <Link to={packagePath(pkg.data)} className={styles.back}>
+          <Icon name="back" />
+          {name} {version}
+        </Link>
+        <div className={styles.identity}>
+          <StitchedTile tone="soft" label={`${name} ${version}`}>
+            <Icon name="packages" size={20} />
+          </StitchedTile>
+          <div className={styles.identityText}>
+            <h1 id="flow-title" className={styles.title}>
+              {verb} {name} <span className={styles.version}>{version}</span>
+            </h1>
+            <span className={styles.soft}>signed by {signerWord(pkg.data)}</span>
+          </div>
+        </div>
+        <div className={styles.flowSteps}>
+          <Stepper steps={STEPS} current={step} />
+        </div>
+      </Panel>
       <Panel className={styles.flowPanel}>
         <Collapse open>
           <div key={step} className={styles.swap}>

@@ -60,7 +60,11 @@ export function ConfirmStep({
   };
 
   return (
-    <form className={styles.step} onSubmit={submit} aria-labelledby="step-approve">
+    <form
+      className={`${styles.step} ${styles.approveStep}`}
+      onSubmit={submit}
+      aria-labelledby="step-approve"
+    >
       <h2 id="step-approve" className={styles.stepTitle}>
         Approve {kind === "install" ? "the install" : "the uninstall"}
       </h2>
@@ -123,13 +127,13 @@ export function ConfirmStep({
             Approve
           </Button>
         </div>
+        <Result of={create} success="Approved." />
+        {changed && (
+          <div className={styles.formActions}>
+            <Button onClick={onReplan}>Review the new plan</Button>
+          </div>
+        )}
       </div>
-      <Result of={create} success="Approved." />
-      {changed && (
-        <div className={styles.formActions}>
-          <Button onClick={onReplan}>Review the new plan</Button>
-        </div>
-      )}
     </form>
   );
 }

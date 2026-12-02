@@ -50,7 +50,7 @@ export function HostsStep({
       ) : (
         <ul className={styles.hostPicks}>
           {enrolled.map((h) => (
-            <li key={h.id}>
+            <li key={h.id} className={picked.includes(h.id) ? styles.picked : undefined}>
               <Checkbox
                 checked={picked.includes(h.id)}
                 onChange={(on) => toggle(h.id, on)}
