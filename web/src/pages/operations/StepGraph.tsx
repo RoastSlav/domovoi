@@ -5,82 +5,16 @@
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Schemas } from "../../api/client";
-import { Icon } from "../../ui/icons";
 import { Button } from "../../ui/kit";
-import { StitchRhombus } from "../../ui/Stitch";
-import { NODE_H, NODE_W, layoutTrace, type PlacedStep } from "./graphLayout";
-import { linkWords, stepLook, phaseWord, stepKindLook, stepOpen } from "./tone";
+import { NODE_H, NODE_W, layoutTrace } from "./graphLayout";
+import { Node } from "./StepNode";
+import { linkWords, phaseWord } from "./tone";
 import { useViewport } from "./useViewport";
 import styles from "./StepGraph.module.css";
 
 type Trace = Schemas["OperationTraceDto"];
 
 const LINK_KINDS = ["depends_on", "caused_by", "verifies", "retry_of", "answers", "parent"];
-
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-function Node({
-  placed,
-  selected,
-  onSelect,
-  onKey,
-  register,
-  onHover,
-  dim,
-}: {
-  placed: PlacedStep;
-  dim: boolean;
-  selected: boolean;
-  onSelect: () => void;
-  onKey: (event: KeyboardEvent<SVGGElement>) => void;
-  register: (el: SVGGElement | null) => void;
-  onHover: (on: boolean) => void;
-}) {
-  const { step } = placed;
-  const kind = stepKindLook(step.kind);
-  const outcome = stepLook(step);
-  const open = stepOpen(step.outcome);
-  const line = step.summary ? `${outcome.label} · ${step.summary}` : outcome.label;
-  return (
-    <g
-      ref={register}
-      className={`${styles.node} ${styles[outcome.tone]} ${selected ? styles.selected : ""} ${
-        dim ? styles.dim : ""
-      }`}
-      transform={`translate(${placed.x} ${placed.y})`}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      aria-label={`${kind.label}, ${phaseWord(step.phase)}: ${outcome.label}${step.summary ? `, ${step.summary}` : ""}`}
-      onClick={onSelect}
-      onKeyDown={onKey}
-      onPointerEnter={() => onHover(true)}
-      onPointerLeave={() => onHover(false)}
-      onFocus={() => onHover(true)}
-      onBlur={() => onHover(false)}
-    >
-      <rect className={styles.box} width={NODE_W} height={NODE_H} rx="8" />
-      <rect className={styles.ring} x="0.5" y="0.5" width={NODE_W - 1} height={NODE_H - 1} rx="8" />
-      <rect className={styles.stripe} x="0" y="12" width="3" height={NODE_H - 24} rx="1.5" />
-      <g className={styles.icon} transform="translate(12 12)">
-        <Icon name={kind.icon} size={16} />
-      </g>
-      <text className={styles.kind} x="36" y="24">
-        {clip(kind.label, 20)}
-      </text>
-      <text className={styles.line} x="12" y="44">
-        {clip(line, 27)}
-      </text>
-      {open && (
-        <g className={styles.live} transform={`translate(${NODE_W - 20} 9)`}>
-          <StitchRhombus size={10} />
-        </g>
-      )}
-    </g>
-  );
-}
 
 /** The graph of `trace`, with `selected` raised; `current` is followed while `follow` is on. */
 export function StepGraph({
