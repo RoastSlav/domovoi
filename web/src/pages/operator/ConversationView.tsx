@@ -5,6 +5,7 @@ import { LoadError, Loading, describeError } from "../../ui/states";
 import { Composer } from "./Composer";
 import { SENDING, isAnswering, useCancelTurn, useConversation, useRetryMessage } from "./data";
 import { useLiveAnswer } from "./live";
+import { memoryOf } from "./memory";
 import { MessageItem } from "./MessageItem";
 import { Suggestions } from "./Suggestions";
 import { scopeHost } from "./tone";
@@ -81,6 +82,9 @@ export function ConversationView({ id }: { id: string }) {
   const answering = isAnswering(data);
   const pendingTurn =
     data.turn_in_progress?.turn ?? data.messages.find((m) => m.status === "pending")?.turn ?? null;
+  const memory = memoryOf(data.messages);
+  // Where the Operator's memory begins, when the conversation has outgrown it.
+  const forgetsBefore = memory.remembered < memory.total ? memory.firstRemembered : null;
   const last = data.messages.at(-1);
   const retryable =
     last && last.role === "assistant" && (last.status === "failed" || last.status === "cancelled")
@@ -101,7 +105,15 @@ export function ConversationView({ id }: { id: string }) {
             <Suggestions host={host} onPick={(text) => setSeed({ text, n: seed.n + 1 })} />
           ) : (
             <ol className={styles.messages} aria-label="Messages">
-              {data.messages.map((message) => (
+              {data.messages.map((message) => [
+                message.id === forgetsBefore && (
+                  <li key="memory" className={styles.memoryLine}>
+                    <span>
+                      The Operator no longer remembers the messages above; it is given only the ones
+                      below.
+                    </span>
+                  </li>
+                ),
                 <MessageItem
                   // By turn and role, so a question shown before the hub stored it stays put.
                   key={`${message.role}-${message.turn}`}
@@ -123,8 +135,8 @@ export function ConversationView({ id }: { id: string }) {
                         }
                       : undefined
                   }
-                />
-              ))}
+                />,
+              ])}
             </ol>
           )}
         </div>

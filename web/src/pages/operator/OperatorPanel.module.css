@@ -11,8 +11,11 @@
   display: flex;
   flex-direction: column;
   border-radius: 0;
+  border-top: 0;
   border-right: 0;
   border-bottom: 0;
+  border-left: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-overlay-left);
   /* A transition, not keyframes, so closing halfway through opening (or the reverse) turns
      around from where the panel is instead of jumping. It enters from the right edge. */
   transform: none;
@@ -32,28 +35,91 @@
   pointer-events: none;
 }
 
-.header {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+/*
+ * A seam of cross stitches runs down the panel's left edge, sewn in from the top as the panel
+ * arrives, so it reads as a piece set onto the page rather than loose text.
+ */
+.panel::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--thread-red-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--thread-red-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+  animation: sew-down 520ms var(--ease-out) both;
+  pointer-events: none;
 }
 
-.headRow,
-.subRow {
+@keyframes sew-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* The header and the conversation settle in just after the panel slides in. */
+.header,
+.body {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.header {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--surface-2), transparent);
+  animation-delay: 60ms;
+}
+
+.body {
+  animation-delay: 120ms;
+}
+
+.headRow {
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
-.headRow {
-  justify-content: space-between;
+.subRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
 }
 
-.close {
-  width: 32px;
-  height: 32px;
-  padding: 0;
+/* The domovoi in its stitched ring, as on the Operator's answers. */
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1.5px dashed color-mix(in srgb, var(--red-ink) 70%, transparent);
+  border-radius: 50%;
+  background: var(--red-tint);
+}
+
+.titles {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The title takes focus when the panel opens, for screen readers; it draws no ring. */
+.title:focus {
+  outline: none;
 }
 
 .title {
@@ -62,17 +128,41 @@
   font-weight: 600;
 }
 
-.spacer {
-  flex: 1;
+.chatTitle {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.link {
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.iconButton,
+.iconLink {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.iconLink {
+  border-radius: var(--radius);
+  color: var(--text-soft);
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.iconLink:hover,
+.iconLink:focus-visible {
+  background: var(--surface-hover);
   color: var(--text);
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: var(--text-soft);
-  text-underline-offset: 3px;
-  white-space: nowrap;
 }
 
 .body {
@@ -90,6 +180,14 @@
 
 .lead {
   margin: 0;
-  padding: var(--space-4) var(--space-4) 0;
+  padding: var(--space-4) var(--space-4) 0 var(--space-6);
   line-height: var(--leading);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel::before,
+  .header,
+  .body {
+    animation: none;
+  }
 }

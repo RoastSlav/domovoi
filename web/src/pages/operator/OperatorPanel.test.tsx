@@ -45,7 +45,7 @@ describe("OperatorPanel", () => {
     renderAt(<OperatorPanel onClose={() => {}} />, "/");
     expect(screen.getByText(/Loading the conversation/)).toBeInTheDocument();
     expect(await screen.findByText(/out-of-memory kill/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open full page" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open the full page" })).toHaveAttribute(
       "href",
       `/operator/${CONVERSATION}`,
     );

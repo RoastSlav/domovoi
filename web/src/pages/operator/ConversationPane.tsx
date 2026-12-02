@@ -7,7 +7,8 @@ import { ScopeChip, When } from "./bits";
 import { ConversationView } from "./ConversationView";
 import { DeleteConversation } from "./DeleteConversation";
 import { isAnswering, useConversation, useOperation } from "./data";
-import { operationStatus } from "./tone";
+import { MemoryMeter } from "./MemoryMeter";
+import { operationStatus, scopeHost } from "./tone";
 import styles from "./OperatorPage.module.css";
 
 /** The operation a conversation belongs to, as a link with its state. */
@@ -39,6 +40,8 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
   const conversation = query.data;
   const title = conversation.title || "New conversation";
   const questions = conversation.messages.filter((m) => m.role === "user").length;
+  const reads = conversation.messages.flatMap((m) => m.tools);
+  const failedReads = reads.filter((t) => t.failed).length;
   return (
     <>
       <header className={styles.paneHeader} data-stale={query.isPlaceholderData || undefined}>
@@ -53,16 +56,22 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
             {questions > 0 && (
               <span>
                 {questions} question{questions === 1 ? "" : "s"}
+                {reads.length > 0 &&
+                  ` · ${reads.length} read${reads.length === 1 ? "" : "s"} of the host`}
+                {failedReads > 0 && ` (${failedReads} failed)`}
               </span>
             )}
           </span>
         </div>
-        <DeleteConversation
-          key={`delete-${conversation.id}`}
-          id={conversation.id}
-          answering={isAnswering(conversation)}
-          onDeleted={onDeleted}
-        />
+        <div className={styles.paneSide}>
+          <MemoryMeter messages={conversation.messages} host={scopeHost(conversation.scope)} />
+          <DeleteConversation
+            key={`delete-${conversation.id}`}
+            id={conversation.id}
+            answering={isAnswering(conversation)}
+            onDeleted={onDeleted}
+          />
+        </div>
       </header>
       <ConversationView id={id} />
     </>

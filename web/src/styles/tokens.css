@@ -62,6 +62,7 @@
   --shadow-button: inset 0 1px 0 rgb(236 229 218 / 7%), 0 1px 2px rgb(0 0 0 / 35%);
   --shadow-button-primary: inset 0 1px 0 rgb(255 255 255 / 55%), 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-overlay: 12px 0 32px rgb(0 0 0 / 50%);
+  --shadow-overlay-left: -16px 0 40px rgb(0 0 0 / 55%);
   --shadow-inset: inset 0 1px 2px rgb(0 0 0 / 50%);
   --highlight-rail: inset -1px 0 0 rgb(236 229 218 / 5%), inset -10px 0 14px -10px rgb(0 0 0 / 60%);
 

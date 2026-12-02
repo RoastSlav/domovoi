@@ -10,7 +10,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   max-width: calc(920px - 2 * var(--space-6));
-  margin: 0 auto;
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);

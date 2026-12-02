@@ -1,0 +1,119 @@
+.wrap {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+}
+
+.meter {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.meter:hover,
+.meter[aria-expanded="true"] {
+  border-color: var(--line-strong);
+}
+
+.meter:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--size-small);
+}
+
+.line svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.line > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The card hangs from the meter and grows out of it. */
+.card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--layer-overlay);
+  display: grid;
+  gap: var(--space-2);
+  width: 340px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  transform-origin: top right;
+  animation: grow-from-meter var(--duration-enter) var(--ease-out) both;
+}
+
+@keyframes grow-from-meter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.cardTitle {
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: var(--leading);
+}
+
+.steps li::marker {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.compact {
+  width: 100%;
+}
+
+.compact .meter {
+  padding: 6px var(--space-3);
+}
+
+/* In the side panel the meter ends near the panel's right edge, so the card hangs from there. */
+.compact .card {
+  width: min(340px, calc(var(--operator-panel-width, 420px) - 2 * var(--space-6)));
+}
+
+.note {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  opacity: 0.8;
+}

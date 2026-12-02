@@ -4,12 +4,16 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { DomovoiMark } from "../../ui/Domovoi";
+import { Icon } from "../../ui/icons";
 import { Button, Panel } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
 import { ScopeChip } from "./bits";
 import { ConversationView } from "./ConversationView";
 import { useConversation, useLatestConversation } from "./data";
+import { MemoryMeter } from "./MemoryMeter";
 import { NewChat } from "./NewChat";
+import { scopeHost } from "./tone";
 import styles from "./OperatorPanel.module.css";
 
 type HeaderProps = {
@@ -21,33 +25,56 @@ type HeaderProps = {
 
 function Header({ id, onClose, onNew, titleRef }: HeaderProps) {
   const detail = useConversation(id ?? "", Boolean(id));
+  const conversation = id ? detail.data : undefined;
   return (
     <header className={styles.header}>
       <div className={styles.headRow}>
-        <h2 id="operator-panel-title" className={styles.title} tabIndex={-1} ref={titleRef}>
-          Operator
-        </h2>
-        <Button
-          icon="close"
-          onClick={onClose}
-          aria-label="Close the Operator"
-          className={styles.close}
-        />
-      </div>
-      {(id || onNew) && (
-        <div className={styles.subRow}>
-          {id && detail.data && <ScopeChip scope={detail.data.scope} />}
-          <span className={styles.spacer} />
+        <span className={styles.badge} aria-hidden="true">
+          <DomovoiMark size={20} />
+        </span>
+        <div className={styles.titles}>
+          <h2 id="operator-panel-title" className={styles.title} tabIndex={-1} ref={titleRef}>
+            Operator
+          </h2>
+          <span className={styles.chatTitle}>
+            {id ? conversation?.title || "New conversation" : "New chat"}
+          </span>
+        </div>
+        <div className={styles.actions}>
           {onNew && (
-            <Button variant="link" onClick={onNew}>
-              New chat
-            </Button>
+            <Button
+              icon="operator"
+              onClick={onNew}
+              aria-label="Start a new chat"
+              className={styles.iconButton}
+            />
           )}
           {id && (
-            <Link className={styles.link} to={`/operator/${id}`} onClick={onClose}>
-              Open full page
+            <Link
+              className={styles.iconLink}
+              to={`/operator/${id}`}
+              onClick={onClose}
+              aria-label="Open the full page"
+            >
+              <Icon name="fit" />
             </Link>
           )}
+          <Button
+            icon="close"
+            onClick={onClose}
+            aria-label="Close the Operator"
+            className={styles.iconButton}
+          />
+        </div>
+      </div>
+      {conversation && (
+        <div className={styles.subRow}>
+          <ScopeChip scope={conversation.scope} />
+          <MemoryMeter
+            messages={conversation.messages}
+            host={scopeHost(conversation.scope)}
+            compact
+          />
         </div>
       )}
     </header>
@@ -75,7 +102,8 @@ export function OperatorPanel({
   // Runs once per opening: focus moves in, Escape closes, and focus returns on close.
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    title.current?.focus();
+    // Focus moves in without scrolling the page under the panel.
+    title.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();

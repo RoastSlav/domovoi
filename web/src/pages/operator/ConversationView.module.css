@@ -23,7 +23,6 @@
 
 .inner {
   max-width: 920px;
-  margin: 0 auto;
   padding: var(--space-5) var(--space-6) var(--space-2);
 }
 
@@ -70,6 +69,30 @@
 }
 
 /* Pinned to the bottom of the scrolling messages while the reader is further up. */
+/* Where the Operator's memory begins: a stitched seam across the thread. */
+.memoryLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+  color: var(--ochre);
+  font-size: var(--size-small);
+}
+
+.memoryLine::before,
+.memoryLine::after {
+  content: "";
+  flex: 1;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--ochre) 0 5px, transparent 5px 9px);
+  opacity: 0.6;
+}
+
+.memoryLine span {
+  max-width: 46ch;
+  text-align: center;
+}
+
 /* Zero height, so showing it never changes how far the messages scroll; the button draws upward. */
 .jump {
   position: sticky;
