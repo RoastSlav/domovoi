@@ -27,6 +27,19 @@ function Track({ selected }: { selected: string }) {
   );
 }
 
+/** A row that only appears once its page has loaded, as on a host page. */
+function LateTrack({ ready }: { ready: boolean }) {
+  const ref = useSlidingIndicator<HTMLDivElement>("[data-selected]", "one");
+  if (!ready) return <p>Loading</p>;
+  return (
+    <div ref={ref} data-testid="track" data-rect="track">
+      <button type="button" data-rect="one" data-selected="">
+        One
+      </button>
+    </div>
+  );
+}
+
 const pill = (track: HTMLElement) => ({
   x: track.style.getPropertyValue("--indicator-x"),
   y: track.style.getPropertyValue("--indicator-y"),
@@ -87,5 +100,12 @@ describe("useSlidingIndicator", () => {
 
     const track = screen.getByTestId("track");
     expect(pill(track)).toEqual({ x: "8px", y: "40px", w: "50px", h: "30px" });
+  });
+
+  test("places the highlight on a row that appears after the page has loaded", () => {
+    const { rerender } = render(<LateTrack ready={false} />);
+    rerender(<LateTrack ready />);
+
+    expect(pill(screen.getByTestId("track"))).toEqual({ x: "8px", y: "4px", w: "60px", h: "30px" });
   });
 });

@@ -14,7 +14,10 @@ function IncidentRow({ incident, hostName }: { incident: Incident; hostName: str
   const severity = severityLook(incident.severity);
   const state = stateLook(incident);
   return (
-    <tr className={`${styles.row} ${needsAction(incident) ? styles.need : ""}`}>
+    <tr
+      className={`${styles.row} ${needsAction(incident) ? styles.need : ""}`}
+      data-tone={needsAction(incident) ? "red" : verdict.tone}
+    >
       <td>
         <Tag tone={verdict.tone} icon={verdict.icon}>
           {verdict.label}

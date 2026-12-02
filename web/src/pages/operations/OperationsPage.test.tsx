@@ -32,7 +32,7 @@ describe("OperationsPage", () => {
     mockApi(hub([summary("waiting"), summary("success")]));
     const { container } = renderAt("/operations", routes);
     const row = (await screen.findByRole("link", { name: /find out why plex/ })).closest("tr")!;
-    expect(within(row).getByText("Waiting for your approval")).toBeInTheDocument();
+    expect(within(row).getByText("Waiting approval")).toBeInTheDocument();
     expect(screen.queryByText(/succeeded/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Waiting on you" })).toHaveAttribute(
       "aria-current",

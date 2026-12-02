@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Schemas } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Button, Chip, StatusText } from "../../ui/kit";
+import { useRevealOnOpen } from "../../ui/reveal";
 import { capabilityLook } from "./tone";
 import styles from "./HostPage.module.css";
 
@@ -44,11 +45,13 @@ function groupsOf(entries: readonly Capability[]): Group[] {
 /** The grouped capabilities. */
 export function CapabilityGroups({ entries }: { entries: readonly Capability[] }) {
   const [open, setOpen] = useState(false);
+  // Opening the reasons scrolls the panel's bottom up to the window's bottom.
+  const root = useRevealOnOpen<HTMLDivElement>(open, true);
   const available = entries.filter((c) => c.state === "available");
   const groups = groupsOf(entries);
   const hidden = entries.length - available.length;
   return (
-    <div className={styles.capGroups}>
+    <div ref={root} className={styles.capGroups}>
       <div className={styles.capGroup}>
         <StatusText tone="sage" icon="ok">
           {available.length} available

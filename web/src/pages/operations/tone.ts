@@ -55,7 +55,7 @@ export function operationLook(status: string): Look {
     case "running":
       return { label: "Running", tone: "blue", icon: "running" };
     case "waiting_approval":
-      return { label: "Waiting for your approval", tone: "red", icon: "approval" };
+      return { label: "Waiting approval", tone: "red", icon: "approval" };
     case "waiting_user":
       return { label: "Waiting for your answer", tone: "red", icon: "question" };
     case "waiting_agent":
@@ -241,7 +241,7 @@ export function executionLook(state: string): Look {
     case "proposed":
       return { label: "Proposed", tone: "soft", icon: "plan" };
     case "awaiting_approval":
-      return { label: "Waiting for your approval", tone: "red", icon: "approval" };
+      return { label: "Waiting approval", tone: "red", icon: "approval" };
     case "authorized":
       return { label: "Approved, not sent yet", tone: "blue", icon: "personCheck" };
     case "dispatched":

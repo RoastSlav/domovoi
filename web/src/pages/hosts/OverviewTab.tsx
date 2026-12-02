@@ -1,77 +1,27 @@
-/** A host at a glance: what it is, what it reports, what it stopped reporting, and its notices. */
+/**
+ * A host at a glance: what is open on it, its readings against their levels, the machine itself
+ * and what changed on it. Everything links to where it is decided or explained.
+ */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
-import { Panel, SectionHeading, StatusText } from "../../ui/kit";
+import { Icon } from "../../ui/icons";
+import { Panel, SectionHeading, Tag } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Time } from "../incidents/Time";
-import { severityLook } from "../incidents/tone";
-import { useAdvisories, useProfile } from "./queries";
-import styles from "./HostPage.module.css";
+import { severityLook, verdictLook } from "../incidents/tone";
+import { healthGroups, uptimeWords } from "./health";
+import { HealthNow } from "./HealthNow";
+import { MachineSide } from "./MachineSide";
+import { parseProfile, type ParsedProfile } from "./profile";
+import { useAdvisories, useChecks, useProfile } from "./queries";
+import styles from "./Overview.module.css";
 
 type Detail = Schemas["HostDetailDto"];
 
-function Facts({ detail }: { detail: Detail }) {
-  return (
-    <section aria-labelledby="facts-title">
-      <SectionHeading id="facts-title" note="latest values, last 24 h">
-        What it reports
-      </SectionHeading>
-      <Panel className={styles.card}>
-        {detail.facts.length === 0 ? (
-          <EmptyState>Nothing reported yet. Agents send their facts every hour.</EmptyState>
-        ) : (
-          <dl className={styles.factGrid}>
-            {detail.facts.map((f) => (
-              <div key={f.key}>
-                <dt>{f.label}</dt>
-                <dd>
-                  {f.value}
-                  {f.unit ? ` ${f.unit}` : ""}
-                  <small>
-                    <Time at={f.observed_at} />
-                  </small>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {detail.retired_facts.length > 0 && (
-          <p className={styles.soft}>
-            No longer reported: {detail.retired_facts.map((r) => r.fact.label).join(", ")}
-          </p>
-        )}
-      </Panel>
-    </section>
-  );
-}
-
-function Profile({ name }: { name: string }) {
-  const profile = useProfile(name);
-  if (profile.isPending) return <Loading label="Reading the profile" delay={300} />;
-  if (profile.isError) return null;
-  return (
-    <section aria-labelledby="profile-title">
-      <SectionHeading id="profile-title" note={<Time at={profile.data.collected_at} />}>
-        What the hub learned about it
-      </SectionHeading>
-      <Panel className={styles.card}>
-        <ul className={styles.checklist}>
-          {profile.data.sections.map((s) => (
-            <li key={s.title}>
-              <StatusText tone={s.ok ? "sage" : "ochre"} icon={s.ok ? "ok" : "alert"}>
-                {s.title}
-              </StatusText>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-    </section>
-  );
-}
-
-function Recent({ name, hostId }: { name: string; hostId: string }) {
+function Open({ name, hostId }: { name: string; hostId: string }) {
   const incidents = useQuery({
     queryKey: [...keys.incidents, "host", name],
     queryFn: () =>
@@ -80,9 +30,11 @@ function Recent({ name, hostId }: { name: string; hostId: string }) {
   const advisories = useAdvisories();
   const mine = (advisories.data ?? []).filter((a) => a.host_id === hostId);
   return (
-    <section aria-labelledby="recent-title">
-      <SectionHeading id="recent-title">Recent incidents and notices</SectionHeading>
-      <Panel className={styles.card}>
+    <section aria-labelledby="recent-title" className={styles.block}>
+      <SectionHeading id="recent-title" note="newest first">
+        Incidents and notices
+      </SectionHeading>
+      <Panel className={styles.listPanel}>
         {incidents.isPending ? (
           <Loading label="Loading incidents" delay={300} />
         ) : incidents.isError ? (
@@ -90,29 +42,41 @@ function Recent({ name, hostId }: { name: string; hostId: string }) {
         ) : incidents.data.items.length === 0 && mine.length === 0 ? (
           <EmptyState>Nothing recent on this host.</EmptyState>
         ) : (
-          <ul className={styles.list}>
+          <ul className={styles.rows}>
             {incidents.data.items.map((i) => {
-              const look = severityLook(i.severity);
+              const severity = severityLook(i.severity);
+              const verdict = verdictLook(i);
+              const open = i.status !== "resolved";
               return (
-                <li key={i.id}>
-                  <Link className={styles.inlineLink} to={`/incidents/${i.id}`}>
-                    {i.title}
-                  </Link>
-                  <span className={styles.meta}>
-                    <StatusText tone={look.tone} icon={look.icon}>
-                      {look.label}
-                    </StatusText>
-                    <span className={styles.soft}>
-                      {i.status} · <Time at={i.last_firing_at} />
+                <li key={i.id} data-tone={open ? severity.tone : "soft"}>
+                  <StitchedTile tone={open ? severity.tone : "soft"} label={severity.label}>
+                    <Icon name={severity.icon} size={18} />
+                  </StitchedTile>
+                  <div className={styles.rowBody}>
+                    <Link className={styles.rowTitle} to={`/incidents/${i.id}`}>
+                      {i.title}
+                    </Link>
+                    <span className={styles.rowMeta}>
+                      <Tag tone={verdict.tone} icon={verdict.icon} outline>
+                        {verdict.label}
+                      </Tag>
+                      <span>{open ? "Open" : "Resolved"}</span>
+                      <span aria-hidden="true">·</span>
+                      <Time at={i.last_firing_at} />
                     </span>
-                  </span>
+                  </div>
                 </li>
               );
             })}
             {mine.map((a) => (
-              <li key={a.id}>
-                <b>{a.title}</b>
-                <span className={styles.soft}>{a.detail}</span>
+              <li key={a.id} data-tone="blue">
+                <StitchedTile tone="blue" label="Notice">
+                  <Icon name="info" size={18} />
+                </StitchedTile>
+                <div className={styles.rowBody}>
+                  <b className={styles.rowTitle}>{a.title}</b>
+                  <span className={styles.rowMeta}>{a.detail}</span>
+                </div>
               </li>
             ))}
           </ul>
@@ -124,11 +88,32 @@ function Recent({ name, hostId }: { name: string; hostId: string }) {
 
 /** The Overview tab. */
 export function OverviewTab({ detail }: { detail: Detail }) {
+  const name = detail.host.name;
+  const profile = useProfile(name);
+  const checks = useChecks(name);
+  const parsed: ParsedProfile | null = profile.data ? parseProfile(profile.data) : null;
+  const empty = { uptime: null, load: null, memory: null, swap: null, disks: [] };
+  const groups = healthGroups(detail.facts, parsed?.vitals ?? empty, checks.data?.checks ?? []);
   return (
-    <div className={styles.tabBody}>
-      <Recent name={detail.host.name} hostId={detail.host.id} />
-      <Facts detail={detail} />
-      <Profile name={detail.host.name} />
+    <div className={styles.overview}>
+      <div className={styles.main}>
+        <Open name={name} hostId={detail.host.id} />
+        {profile.isPending ? (
+          <Loading label="Reading the host" delay={300} />
+        ) : (
+          <HealthNow groups={groups} />
+        )}
+        {detail.retired_facts.length > 0 && (
+          <p className={styles.soft}>
+            No longer reported: {detail.retired_facts.map((r) => r.fact.label).join(", ")}
+          </p>
+        )}
+      </div>
+      <MachineSide
+        parsed={parsed}
+        collectedAt={profile.data?.collected_at ?? null}
+        upFor={uptimeWords(detail.facts)}
+      />
     </div>
   );
 }

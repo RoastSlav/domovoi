@@ -1,0 +1,379 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.offline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.refused {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+}
+
+.refused ul {
+  padding-left: var(--space-5);
+}
+
+/* A group: its tile and name, then its checks. */
+.group {
+  display: grid;
+  padding: var(--space-4) 0 var(--space-2);
+  scroll-margin-top: calc(var(--topbar) + var(--space-4));
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.groupHead h2 {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.groupHead small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.checks {
+  list-style: none;
+}
+
+.check {
+  border-top: 1px solid var(--line);
+  scroll-margin-top: calc(var(--topbar) + var(--space-4));
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.check[data-open] {
+  background: var(--surface-2);
+}
+
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+}
+
+.checkText {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.checkTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.checkTitle b {
+  font-weight: 600;
+}
+
+.checkTitle code {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+}
+
+.watches {
+  color: var(--text-soft);
+}
+
+.checkNow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: 2px;
+}
+
+.checkNow > span + span:not(.nowValue)::before,
+.nowValue::before {
+  content: "·";
+  margin-right: var(--space-3);
+  color: var(--text-soft);
+}
+
+.nowValue {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkSide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+}
+
+.badge,
+.badgeQuiet {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.badge {
+  border: 1px solid var(--thread-linen-over);
+  color: var(--text);
+}
+
+.badgeQuiet {
+  border: 1px dashed var(--thread);
+  color: var(--text-soft);
+}
+
+/* The container switch */
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.switchText {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.switchText small,
+.locked {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.locked code {
+  font-family: var(--font-mono);
+}
+
+/* The editor */
+.editor {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0 var(--space-5);
+  padding: var(--space-4) 0 var(--space-5);
+  border-top: 1px dashed var(--line-strong);
+}
+
+.editorTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.scale {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 640px;
+}
+
+.scaleLegend {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.scaleLegend span:nth-child(2) {
+  color: var(--text);
+  text-align: center;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  border: 0;
+}
+
+.field > label,
+.field > legend {
+  font-weight: 600;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field small.problem {
+  color: var(--red-ink);
+}
+
+.field input {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.field input::placeholder {
+  color: var(--text-soft);
+  opacity: 0.7;
+}
+
+.field input:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.field input[aria-invalid] {
+  border-color: var(--red);
+}
+
+/* A field with its own value set for this host reads stronger than one left to the agent. */
+.field[data-own] input {
+  border-color: var(--thread-linen-over);
+}
+
+.numberRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.numberRow input {
+  width: 96px;
+}
+
+.unit {
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+/* Lists as chips, with the field that adds one at the end. */
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: 640px;
+  padding: var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.tokens input {
+  flex: 1;
+  min-width: 160px;
+  min-height: 26px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.token {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+}
+
+.token code {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+}
+
+.tokenRemove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.tokenRemove:hover,
+.tokenRemove:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.mounts {
+  gap: var(--space-2);
+}
+
+.mountRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.mountRow > input {
+  width: 220px;
+  font-family: var(--font-mono);
+}
+
+.mountRow label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.mountRow label input {
+  width: 64px;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .checkRow {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .checkSide {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

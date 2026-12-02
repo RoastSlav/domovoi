@@ -35,7 +35,10 @@ function OperationRow({
   const look = operationLook(operation.status);
   const line = waitLine(operation);
   return (
-    <tr className={`${styles.row} ${waitsOnYou(operation) ? styles.need : ""}`}>
+    <tr
+      className={`${styles.row} ${waitsOnYou(operation) ? styles.need : ""}`}
+      data-tone={waitsOnYou(operation) ? "red" : look.tone}
+    >
       <td className={styles.statusCol}>
         <Tag tone={look.tone} icon={look.icon}>
           {look.label}

@@ -1,4 +1,4 @@
-/** One host: its header and controls, then its tabs (overview, checks, skills, safety, log). */
+/** One host: its header and controls, then its tabs (overview, checks, profile, skills, safety, log). */
 import { Link, useParams, useSearchParams } from "react-router";
 import { LoadError, Loading } from "../../ui/states";
 import { useSlidingIndicator } from "../../ui/useSlidingIndicator";
@@ -6,6 +6,7 @@ import { ChecksTab } from "./ChecksTab";
 import { HostHeader } from "./HostHeader";
 import { LogTab } from "./LogTab";
 import { OverviewTab } from "./OverviewTab";
+import { ProfileTab } from "./ProfileTab";
 import { useHost } from "./queries";
 import { SafetyTab } from "./SafetyTab";
 import { SkillsTab } from "./SkillsTab";
@@ -15,6 +16,7 @@ import styles from "./HostPage.module.css";
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "checks", label: "Checks" },
+  { id: "profile", label: "Profile" },
   { id: "skills", label: "Skills" },
   { id: "safety", label: "Safety" },
   { id: "log", label: "Agent log" },
@@ -54,6 +56,7 @@ export function HostPage() {
       <div key={tab} className={styles.swap}>
         {tab === "overview" && <OverviewTab detail={detail} />}
         {tab === "checks" && <ChecksTab name={name} />}
+        {tab === "profile" && <ProfileTab name={name} connected={connected} />}
         {tab === "skills" && <SkillsTab name={name} />}
         {tab === "safety" && <SafetyTab name={name} connected={connected} />}
         {tab === "log" && <LogTab name={name} connected={connected} />}

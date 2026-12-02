@@ -41,8 +41,12 @@
   /* States: muted, warm-shifted, always paired with a word and an icon. */
   --sage: #8fb29a;
   --sage-tint: rgb(143 178 154 / 12%);
+  --sage-thread-dark: #6b8f77;
+  --sage-thread-light: #a9c7b2;
   --ochre: #d1a24a;
   --ochre-tint: rgb(209 162 74 / 12%);
+  --ochre-thread-dark: #a87d2f;
+  --ochre-thread-light: #e2bb6c;
   --blue: #8aa4c8;
   --blue-tint: rgb(138 164 200 / 12%);
   --blue-thread-dark: #6d86a8;

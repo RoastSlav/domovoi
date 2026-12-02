@@ -102,6 +102,18 @@ describe("Adding a host", () => {
 
 const hostRoutes = [{ path: "/hosts/:name", element: <HostPage /> }];
 
+const docker = {
+  connected: true,
+  reported: true,
+  engine: "docker",
+  endpoint: "",
+  available: true,
+  locked: false,
+  enabled: true,
+  choice: null,
+  problem: null,
+};
+
 function hub(over: Record<string, unknown> = {}) {
   return (path: string) => {
     if (path in over) return over[path] as { status?: number; body?: unknown };
@@ -155,12 +167,12 @@ describe("HostPage", () => {
       refused: [],
       checks: [
         {
-          key: "disk.usage",
-          reported: { enabled: true, interval_seconds: 300, thresholds: { warning_percent: 85 } },
+          key: "disk.free",
+          reported: { enabled: true, interval_seconds: 300, thresholds: {} },
           overrides: null,
         },
         {
-          key: "load.high",
+          key: "kernel.errors",
           reported: { enabled: true, interval_seconds: 60, thresholds: {} },
           overrides: { enabled: false, interval_seconds: null, thresholds: {} },
         },
@@ -169,33 +181,44 @@ describe("HostPage", () => {
     const { put } = mockApi(
       hub({
         "GET /api/v1/hosts/{name}/checks": { body: checks },
-        "GET /api/v1/hosts/{name}/docker": {
-          body: {
-            connected: true,
-            reported: true,
-            engine: "docker",
-            endpoint: "",
-            available: true,
-            locked: false,
-            enabled: true,
-            choice: null,
-            problem: null,
-          },
-        },
+        "GET /api/v1/hosts/{name}/docker": { body: docker },
         "PUT /api/v1/hosts/{name}/checks": { body: { delivered: true } },
       }),
     );
     renderAt("/hosts/nas?tab=checks", hostRoutes);
-    const row = (await screen.findByText("disk.usage")).closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
-    const field = within(row).getByLabelText("warning percent");
-    await userEvent.clear(field);
-    await userEvent.type(field, "70");
-    await userEvent.click(within(row).getByRole("button", { name: "Save" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Free disk space" }));
+    const form = screen.getByRole("form", { name: "Edit Free disk space" });
+    // The agent's own levels show as the fields' placeholders, in plain words with units.
+    const warn = within(form).getByRole("textbox", { name: "Warn below" });
+    expect(warn).toHaveAttribute("placeholder", "15");
+    await userEvent.type(warn, "20");
+    await userEvent.click(within(form).getByRole("button", { name: "Save for this host" }));
     const body = (put.mock.calls.at(-1)?.[1] as { body: { overrides: Record<string, unknown> } })
       .body;
-    expect(Object.keys(body.overrides).sort()).toEqual(["disk.usage", "load.high"]);
-    expect(body.overrides["disk.usage"]).toMatchObject({ thresholds: { warning_percent: 70 } });
+    expect(Object.keys(body.overrides).sort()).toEqual(["disk.free", "kernel.errors"]);
+    expect(body.overrides["disk.free"]).toMatchObject({ thresholds: { warning_free_pct: 20 } });
+  });
+
+  it("refuses a critical level that comes before the warning level", async () => {
+    mockApi(
+      hub({
+        "GET /api/v1/hosts/{name}/checks": {
+          body: {
+            connected: true,
+            refused: [],
+            checks: [{ key: "temperature.cpu", reported: null, overrides: null }],
+          },
+        },
+        "GET /api/v1/hosts/{name}/docker": { body: docker },
+      }),
+    );
+    renderAt("/hosts/nas?tab=checks&check=temperature.cpu", hostRoutes);
+    const form = await screen.findByRole("form", { name: "Edit CPU temperature" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "Critical at" }), "70");
+    expect(
+      within(form).getByText("The critical level must be at or above the warning level."),
+    ).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Save for this host" })).toBeDisabled();
   });
 
   it("pins the helper key only with the whole fingerprint and the password", async () => {

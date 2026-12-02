@@ -5,10 +5,12 @@ import type { Schemas } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Button, Panel, StatusText, Tag } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
-import { useHostCommands } from "./queries";
-import { kindWord, linkLook } from "./tone";
+import { parseProfile } from "./profile";
+import { useHostCommands, useProfile } from "./queries";
+import { hostIcon, kindWord, linkLook } from "./tone";
 import styles from "./HostPage.module.css";
 
 type Host = Schemas["HostDto"];
@@ -29,6 +31,11 @@ export function HostHeader({ host }: { host: Host }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const link = linkLook(host);
+  const profile = useProfile(host.name);
+  const parsed = profile.data ? parseProfile(profile.data) : null;
+  const machine = [parsed?.system?.replace(/,\s*kernel\s+.*/, ""), parsed?.hardware]
+    .filter(Boolean)
+    .join(" · ");
   const missing = typed !== host.name ? `Type ${host.name} to confirm.` : undefined;
 
   const submit = (event: FormEvent) => {
@@ -48,15 +55,23 @@ export function HostHeader({ host }: { host: Host }) {
         <Icon name="back" />
         Hosts
       </Link>
-      <div className={styles.statusLine}>
-        <Tag tone={link.tone} icon={link.icon}>
-          {link.label}
-        </Tag>
-        <span className={styles.soft}>{kindWord(host.kind)}</span>
+      <div className={styles.identity}>
+        <StitchedTile tone={link.tone} label={`${host.name}: ${link.label}`}>
+          <Icon name={hostIcon(host)} size={20} />
+        </StitchedTile>
+        <div className={styles.identityText}>
+          <h1 id="host-title" className={styles.title}>
+            {host.name}
+          </h1>
+          <div className={styles.statusLine}>
+            <Tag tone={link.tone} icon={link.icon}>
+              {link.label}
+            </Tag>
+            <span className={styles.soft}>{kindWord(host.kind)}</span>
+            {machine && <span className={styles.soft}>{machine}</span>}
+          </div>
+        </div>
       </div>
-      <h1 id="host-title" className={styles.title}>
-        {host.name}
-      </h1>
       <dl className={styles.times}>
         <div>
           <dt>Agent</dt>

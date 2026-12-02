@@ -1,125 +1,183 @@
 /**
- * Editing one check's override: on or off, how often, and its thresholds. Numbers get number
- * fields; lists and tables are edited as JSON. The agent checks the result again when it arrives.
+ * Editing one check on one host: on or off, how often, and its levels, each field with its unit
+ * and the agent's own value. Levels with a warning and a critical are drawn on a scale that moves
+ * as they are typed, with the latest reading on it. Bad values are refused before saving; the
+ * agent checks again when the change arrives.
  */
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
-import { Checkbox } from "../../ui/fields";
+import { Segmented } from "../../ui/fields";
 import { Button } from "../../ui/kit";
-import styles from "./HostPage.module.css";
+import { duration } from "../operations/OperationHeader";
+import type { CheckInfo } from "./checkCatalog";
+import { agentValues, problems, type Values } from "./checkSettings";
+import { LevelScale } from "./LevelScale";
+import { ListField, MountsField, NumberField, type MountRow } from "./SettingFields";
+import styles from "./Checks.module.css";
 
+type Check = Schemas["HostCheckDto"];
 type Settings = Schemas["CheckSettingsDto"];
 
-/** A threshold's text in a field: the number, or JSON for anything else. */
-function asText(value: unknown): string {
-  return typeof value === "number" ? String(value) : JSON.stringify(value);
+const PRESETS = [10, 30, 60, 300, 900, 3600, 21600];
+
+function parse(text: string): number | undefined | typeof NaN {
+  const t = text.trim().replace(",", ".");
+  return t === "" ? undefined : Number(t);
 }
 
-/** Parses a field back: numbers stay numbers, anything else must be JSON. */
-function fromText(text: string, was: unknown): { value?: unknown; problem?: string } {
-  if (typeof was === "number" || /^-?\d+(\.\d+)?$/.test(text.trim())) {
-    const n = Number(text);
-    return Number.isFinite(n) && text.trim() !== "" ? { value: n } : { problem: "Enter a number." };
-  }
-  try {
-    return { value: JSON.parse(text) };
-  } catch {
-    return { problem: "Write it as JSON, as shown." };
-  }
+function mountRows(values: Values): MountRow[] {
+  const mounts = (values.mounts ?? {}) as Record<string, Values>;
+  return Object.entries(mounts).map(([mount, v]) => ({
+    mount,
+    warning: v.warning_free_pct === undefined ? "" : String(v.warning_free_pct),
+    critical: v.critical_free_pct === undefined ? "" : String(v.critical_free_pct),
+  }));
 }
 
-/** The editor for check `name`, starting from the agent's settings with the override on top. */
+/** The editor for one check. */
 export function CheckEditor({
-  name,
-  reported,
-  override,
+  info,
+  check,
+  reading,
+  mounts,
+  services,
   pending,
   onSave,
-  onReset,
   onCancel,
 }: {
-  name: string;
-  reported: Settings | null | undefined;
-  override: Settings | null | undefined;
+  info: CheckInfo;
+  check: Check | undefined;
+  reading: number | null;
+  mounts: readonly string[];
+  services: readonly string[];
   pending: boolean;
-  onSave: (settings: Settings) => void;
-  onReset: () => void;
+  onSave: (settings: Settings | null) => void;
   onCancel: () => void;
 }) {
-  const base = { ...(reported?.thresholds ?? {}), ...(override?.thresholds ?? {}) } as Record<
-    string,
-    unknown
-  >;
-  const [enabled, setEnabled] = useState(override?.enabled ?? reported?.enabled ?? true);
-  const [interval, setEvery] = useState(
-    String(override?.interval_seconds ?? reported?.interval_seconds ?? ""),
+  const agent = agentValues(info, check);
+  const over = (check?.overrides?.thresholds ?? {}) as Values;
+  const agentEvery = check?.reported?.interval_seconds ?? null;
+  const [enabled, setEnabled] = useState(
+    (check?.overrides?.enabled ?? check?.reported?.enabled ?? true) ? "on" : "off",
   );
-  const [fields, setFields] = useState(() =>
-    Object.fromEntries(Object.entries(base).map(([k, v]) => [k, asText(v)])),
+  const [every, setEvery] = useState(String(check?.overrides?.interval_seconds ?? "agent"));
+  const [texts, setTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(over)
+        .filter(([, v]) => typeof v === "number")
+        .map(([k, v]) => [k, String(v)]),
+    ),
   );
-  const parsed = Object.entries(fields).map(([k, text]) => [k, fromText(text, base[k])] as const);
-  const bad = parsed.find(([, r]) => r.problem);
-  const seconds = Number(interval);
-  const missing = bad
-    ? `${bad[0]}: ${bad[1].problem}`
-    : interval && !(Number.isInteger(seconds) && seconds > 0)
-      ? "The interval is whole seconds."
+  const [lists, setLists] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(
+      info.settings
+        .filter((s) => s.kind === "list")
+        .map((s) => [s.key, ((over[s.key] ?? agent[s.key] ?? []) as string[]).slice()]),
+    ),
+  );
+  const [rows, setRows] = useState(() => mountRows(over));
+
+  const typed = Object.fromEntries(Object.entries(texts).map(([k, t]) => [k, parse(t)]));
+  const values: Values = { ...agent, ...lists };
+  for (const [k, v] of Object.entries(typed)) if (v !== undefined) values[k] = v;
+  const found = problems(info, values);
+  const rowProblem = rows.find(
+    (r) => !r.mount.trim() || [r.warning, r.critical].some((t) => Number.isNaN(parse(t))),
+  );
+  const firstProblem = Object.entries(found)[0];
+  const blocked = firstProblem
+    ? `${info.settings.find((s) => s.key === firstProblem[0])?.label ?? firstProblem[0]}: ${firstProblem[1]}`
+    : rowProblem
+      ? "Each disk needs a mount point and numbers."
       : undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (missing) return;
+    if (blocked) return;
+    const thresholds: Values = {};
+    for (const [k, v] of Object.entries(typed)) if (v !== undefined) thresholds[k] = v;
+    for (const [k, items] of Object.entries(lists)) {
+      if (JSON.stringify(items) !== JSON.stringify(agent[k] ?? [])) thresholds[k] = items;
+    }
+    if (rows.length) {
+      thresholds.mounts = Object.fromEntries(
+        rows.map((r) => {
+          const own: Values = {};
+          const w = parse(r.warning);
+          const c = parse(r.critical);
+          if (w !== undefined) own.warning_free_pct = w;
+          if (c !== undefined) own.critical_free_pct = c;
+          return [r.mount.trim(), own];
+        }),
+      );
+    }
     onSave({
-      enabled,
-      interval_seconds: interval ? seconds : null,
+      enabled: enabled === "on",
+      interval_seconds: every === "agent" ? null : Number(every),
       // The API types thresholds as an empty object; each check defines its own keys.
-      thresholds: Object.fromEntries(
-        parsed.map(([k, r]) => [k, r.value]),
-      ) as Settings["thresholds"],
+      thresholds: thresholds as Settings["thresholds"],
     });
   };
 
+  const presets = PRESETS.filter((s) => s >= info.minInterval);
+  if (every !== "agent" && !presets.includes(Number(every))) presets.push(Number(every));
   return (
-    <form className={styles.editor} onSubmit={submit} aria-label={`Edit ${name}`}>
-      <Checkbox
-        checked={enabled}
-        onChange={setEnabled}
-        description="Off stops this check on this host."
-      >
-        Run this check
-      </Checkbox>
-      <label className={styles.field}>
-        <span>How often, in seconds</span>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={10}
-          value={interval}
-          placeholder="The check's own interval"
-          onChange={(e) => setEvery(e.target.value)}
+    <form className={styles.editor} onSubmit={submit} aria-label={`Edit ${info.title}`}>
+      <div className={styles.editorTop}>
+        <Segmented
+          label="Run this check"
+          value={enabled}
+          onChange={setEnabled}
+          options={[
+            { value: "on", label: "On" },
+            { value: "off", label: "Off" },
+          ]}
         />
-      </label>
-      {Object.keys(fields).length > 0 && (
-        <fieldset className={styles.thresholds}>
-          <legend>Thresholds</legend>
-          {Object.entries(fields).map(([key, text]) => (
-            <label key={key} className={styles.field}>
-              <span>{key.replaceAll("_", " ")}</span>
-              <input
-                value={text}
-                className={typeof base[key] === "number" ? undefined : styles.mono}
-                onChange={(e) => setFields({ ...fields, [key]: e.target.value })}
+        <Segmented
+          label="How often"
+          value={every}
+          onChange={setEvery}
+          options={[
+            { value: "agent", label: agentEvery ? `Agent's (${duration(agentEvery)})` : "Agent's" },
+            ...presets.sort((a, b) => a - b).map((s) => ({ value: String(s), label: duration(s) })),
+          ]}
+        />
+      </div>
+      {info.scale && <LevelScale info={info} values={values} reading={reading} />}
+      {info.settings.length > 0 && (
+        <div className={styles.fields}>
+          {info.settings.map((s) =>
+            s.kind === "number" ? (
+              <NumberField
+                key={s.key}
+                setting={s}
+                text={texts[s.key] ?? ""}
+                agent={typeof agent[s.key] === "number" ? (agent[s.key] as number) : null}
+                problem={found[s.key]}
+                onText={(t) => setTexts({ ...texts, [s.key]: t })}
               />
-            </label>
-          ))}
-        </fieldset>
+            ) : s.kind === "list" ? (
+              <ListField
+                key={s.key}
+                setting={s}
+                items={lists[s.key] ?? []}
+                suggestions={
+                  s.suggest === "mounts" ? mounts : s.suggest === "services" ? services : []
+                }
+                onChange={(items) => setLists({ ...lists, [s.key]: items })}
+              />
+            ) : (
+              <MountsField key={s.key} rows={rows} mounts={mounts} onChange={setRows} />
+            ),
+          )}
+        </div>
       )}
       <div className={styles.formActions}>
-        <Button type="submit" variant="primary" disabledReason={pending ? "Saving…" : missing}>
-          Save
+        <Button type="submit" variant="primary" disabledReason={pending ? "Saving…" : blocked}>
+          Save for this host
         </Button>
-        {override && (
-          <Button onClick={onReset} disabledReason={pending ? "Saving…" : undefined}>
+        {check?.overrides && (
+          <Button onClick={() => onSave(null)} disabledReason={pending ? "Saving…" : undefined}>
             Use the agent's settings
           </Button>
         )}

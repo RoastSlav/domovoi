@@ -39,7 +39,10 @@ function HostRow({
   const link = linkLook(host);
   const trust = helper?.data ? helperLook(helper.data) : null;
   return (
-    <tr className={`${styles.row} ${state.problem ? styles.need : ""}`}>
+    <tr
+      className={`${styles.row} ${state.problem ? styles.need : ""}`}
+      data-tone={state.attention.tone}
+    >
       <td className={own.tileCell}>
         <StitchedTile tone={state.attention.tone} label={`${host.name}: ${state.attention.label}`}>
           <Icon name={hostIcon(host)} size={20} />

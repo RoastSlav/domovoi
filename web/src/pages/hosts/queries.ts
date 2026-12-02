@@ -111,7 +111,7 @@ export function useSelftest(name: string) {
 }
 
 /** The agent's own log, read from the host on request. */
-export function useAgentLog(name: string, level: string, lines: number) {
+export function useAgentLog(name: string, level: string, lines: number, follow = false) {
   return useQuery({
     queryKey: [...keys.hosts, "log", name, level, lines],
     queryFn: () =>
@@ -121,7 +121,9 @@ export function useAgentLog(name: string, level: string, lines: number) {
         }),
       ),
     retry: false,
-    refetchInterval: false,
+    // Following reads the log again every few seconds; otherwise only when asked.
+    refetchInterval: follow ? 4000 : false,
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -189,6 +191,13 @@ export function useHostCommands(name: string) {
           api.POST("/api/v1/knowledge/facts/{id}/confirm", { params: { path: { id } }, body }),
         ),
       onSuccess: settle,
+    }),
+    collectProfile: useMutation({
+      mutationFn: () => unwrap(api.POST("/api/v1/hosts/{name}/profile", path(name))),
+      onSuccess: (profile) => {
+        client.setQueryData([...keys.hosts, "profile", name], profile);
+        return settle();
+      },
     }),
     refreshContainment: useMutation({
       mutationFn: () => unwrap(api.POST("/api/v1/hosts/{name}/containment/refresh", path(name))),

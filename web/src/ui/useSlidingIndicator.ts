@@ -4,14 +4,23 @@
  * (`--indicator-x`, `--indicator-y`, `--indicator-w`, `--indicator-h`); the container's CSS draws
  * and animates the pill. The first placement does not animate (`data-indicator="ready"` comes after).
  */
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-/** Attach the returned ref to the container; `selector` finds the selected option inside it. */
+/**
+ * Attach the returned ref to the container; `selector` finds the selected option inside it. The
+ * ref is a callback, so a container that mounts later (after its page has loaded) is placed too.
+ */
 export function useSlidingIndicator<T extends HTMLElement>(selector: string, selected: unknown) {
-  const ref = useRef<T>(null);
+  const node = useRef<T | null>(null);
+  // Bumped each time the container mounts, so placing runs again for a late container.
+  const [mounts, setMounts] = useState(0);
+  const ref = useCallback((el: T | null) => {
+    node.current = el;
+    if (el) setMounts((n) => n + 1);
+  }, []);
 
   useLayoutEffect(() => {
-    const container = ref.current;
+    const container = node.current;
     if (!container) return undefined;
     const place = () => {
       const active = container.querySelector<HTMLElement>(selector);
@@ -40,7 +49,7 @@ export function useSlidingIndicator<T extends HTMLElement>(selector: string, sel
     const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(place);
     resize?.observe(container);
     return () => resize?.disconnect();
-  }, [selector, selected]);
+  }, [mounts, selector, selected]);
 
   return ref;
 }
