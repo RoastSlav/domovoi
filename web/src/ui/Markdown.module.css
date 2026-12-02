@@ -48,6 +48,11 @@ ul.list > li::before {
     linear-gradient(-45deg, transparent 40%, var(--thread-linen-over) 40% 60%, transparent 60%);
 }
 
+/* The base style takes markers off every list; a numbered list gets its numbers back. */
+ol.list {
+  list-style: decimal;
+}
+
 ol.list > li::marker {
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;

@@ -13,8 +13,11 @@ type SelectProps<T extends string> = {
   value: T;
   options: ReadonlyArray<Option<T>>;
   onChange: (value: T) => void;
-  /** "inline" puts the label beside the control, for filter bars; "stacked" above it, for forms. */
-  layout?: "inline" | "stacked";
+  /**
+   * "inline" puts the label beside the control, for filter bars; "stacked" above it, for a
+   * toolbar; "form" above it in a form's label style, the select filling its column.
+   */
+  layout?: "inline" | "stacked" | "form";
 };
 
 /**

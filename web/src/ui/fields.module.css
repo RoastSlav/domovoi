@@ -7,9 +7,26 @@
   align-items: center;
 }
 
-.stacked {
+.stacked,
+.form {
   flex-direction: column;
   align-items: stretch;
+}
+
+/* In a form, a select reads like the fields around it: a plain bold label, full column width. */
+.form {
+  gap: var(--space-1);
+}
+
+.form .label {
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.form .selectWrap,
+.form .select {
+  width: 100%;
 }
 
 .label {

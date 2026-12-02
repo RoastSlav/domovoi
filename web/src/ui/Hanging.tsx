@@ -25,8 +25,11 @@ export function Hanging({
   danger = false,
   align = "right",
   cardLabel,
+  trigger = "plain",
   children,
 }: {
+  /** The opening button's weight: "link" for a quiet action repeated on every row of a list. */
+  trigger?: "plain" | "link";
   label: string;
   icon?: IconName;
   disabledReason?: string;
@@ -90,6 +93,7 @@ export function Hanging({
   return (
     <div ref={wrap} className={styles.wrap}>
       <Button
+        variant={trigger}
         icon={icon}
         aria-expanded={open}
         aria-controls={cardId}
