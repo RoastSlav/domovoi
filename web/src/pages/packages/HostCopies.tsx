@@ -7,7 +7,7 @@ import { PopOnChange } from "../../ui/PopOnChange";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
-import { Button, Panel, SectionHeading, StatusText, Tag } from "../../ui/kit";
+import { Button, Panel, SectionHeading, Tag } from "../../ui/kit";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
@@ -73,10 +73,11 @@ export function CopyRow({
           <span className={styles.soft}>{sentenceCase(copy.skills_off_reason)}</span>
         )}
         {copy.privilege_boundary === "not_in_effect" && (
-          <StatusText tone="ochre" icon="alert">
+          <span className={styles.caution}>
+            <Icon name="alert" size={14} />
             The agent runs as root here: no separate account protects the host from this package's
             skills.
-          </StatusText>
+          </span>
         )}
         <span className={styles.soft}>
           Installed <Time at={copy.installed_at} />

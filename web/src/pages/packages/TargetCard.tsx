@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Hanging } from "../../ui/Hanging";
-import { Button, StatusText, Tag } from "../../ui/kit";
+import { Button, Tag } from "../../ui/kit";
 import { StitchedTile } from "../../ui/Stitch";
 import { Icon } from "../../ui/icons";
 import { Result } from "../incidents/Result";
@@ -146,9 +146,10 @@ export function TargetCard({
             </span>
           )}
         {latest.privilege_boundary === "not_in_effect" && (
-          <StatusText tone="ochre" icon="alert">
+          <span className={styles.caution}>
+            <Icon name="alert" size={14} />
             The agent runs as root here: no separate account protects the host.
-          </StatusText>
+          </span>
         )}
         {earlier.length > 0 && (
           <ul className={styles.attempts} aria-label="Earlier attempts">

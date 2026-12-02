@@ -252,14 +252,48 @@
   gap: var(--space-3) var(--space-4);
 }
 
-/* A job's host: its tile, then what happened, with Retry and Cancel at the right end. */
+/*
+ * A job's host: its stitched tile carries the state (no edge as well), lined up with the host's
+ * name, then what happened, with Retry and Cancel at the right end.
+ */
 .target {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-4);
+  padding-left: 0;
+}
+
+.copies > .target::before {
+  content: none;
+}
+
+.target .copyText {
+  padding-top: 2px;
 }
 
 .target .copyText {
   min-width: 0;
+}
+
+/* A caution that matters but is not the result: a quiet line behind an ochre sign. */
+.caution {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.caution svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}
+
+/* A header whose facts close it has no rule under them. */
+.header > .facts:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .planRow {
@@ -343,7 +377,12 @@ a.copyTitle:hover {
   margin-top: 2px;
 }
 
+/* The hub's words for what went wrong, in red only when the host failed (not when it did not run). */
 .failure {
+  color: var(--text);
+}
+
+.target[data-tone="red"] .failure {
   color: var(--red-ink);
 }
 
