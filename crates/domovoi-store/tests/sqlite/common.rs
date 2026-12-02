@@ -27,7 +27,7 @@ impl Fresh {
 /// A migration after the baseline, so a database opened with it has one change pending.
 pub fn pending_migration() -> sqlx::migrate::Migration {
     sqlx::migrate::Migration::new(
-        2,
+        1000,
         "probe".into(),
         sqlx::migrate::MigrationType::Simple,
         sqlx::SqlSafeStr::into_sql_str(

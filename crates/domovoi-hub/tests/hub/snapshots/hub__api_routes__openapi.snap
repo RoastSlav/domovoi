@@ -3492,6 +3492,17 @@ expression: spec
             "description": "The protocol this hub speaks.",
             "type": "string"
           },
+          "icon": {
+            "description": "The icon to show: the owner's choice, or else the hub's guess. One of `server`,\n`rack`, `nas`, `board`, `mini_pc`, `desktop`, `laptop`, `gpu`, `vm`, `container`,\n`cloud`, `router`, `firewall` or `media`.",
+            "type": "string"
+          },
+          "icon_choice": {
+            "description": "The icon the owner chose; null means the hub guesses (automatic).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "description": "Host id.",
             "type": "string"
@@ -3571,8 +3582,22 @@ expression: spec
           "protocol_state",
           "hub_protocol",
           "open_incidents",
-          "first_scan_waiting"
+          "first_scan_waiting",
+          "icon"
         ],
+        "type": "object"
+      },
+      "HostIconRequest": {
+        "description": "The body of an icon change.",
+        "properties": {
+          "icon": {
+            "description": "The icon to use; null returns to the automatic guess.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "HostPackageDto": {
@@ -11958,6 +11983,78 @@ expression: spec
         "summary": "Asks host `name`'s helper for a fresh attestation now.",
         "tags": [
           "helper"
+        ]
+      }
+    },
+    "/api/v1/hosts/{name}/icon": {
+      "put": {
+        "operationId": "set_host_icon",
+        "parameters": [
+          {
+            "description": "Host name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostIconRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostDto"
+                }
+              }
+            },
+            "description": "The host with its new icon"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not one of the host icons"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such host"
+          }
+        },
+        "summary": "Sets the icon of host `name`, or returns it to the automatic guess with `null`.",
+        "tags": [
+          "hosts"
         ]
       }
     },

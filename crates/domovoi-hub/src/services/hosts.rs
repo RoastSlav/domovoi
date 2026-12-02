@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use domovoi_core::ports::{HostRepo, IncidentFilter, IncidentRepo, Page, Presence, StoreError};
-use domovoi_core::{AgentReport, Host, HostId, HostKind, HostName};
+use domovoi_core::{AgentReport, Host, HostIcon, HostId, HostKind, HostName};
+
+use super::Caller;
 use jiff::Timestamp;
 
 use crate::agent_server::{AgentAdmin, ProtocolState, protocol_state};
@@ -49,6 +51,8 @@ pub struct HostStatus {
     pub open_incidents: u32,
     /// Findings of the host's first scan that nobody has decided about yet.
     pub first_scan_waiting: u32,
+    /// The icon the owner chose; `None` means the hub guesses.
+    pub icon_choice: Option<HostIcon>,
 }
 
 /// Builds host statuses.
@@ -60,6 +64,19 @@ pub struct HostService {
 }
 
 impl HostService {
+    /// Sets the icon the owner chose for `host`, or clears it with `None` so the hub guesses
+    /// again. [`StoreError::NotFound`] when the host does not exist. The caller audits the
+    /// change.
+    pub async fn set_icon(
+        &self,
+        caller: &Caller,
+        host: HostId,
+        icon: Option<HostIcon>,
+    ) -> Result<(), StoreError> {
+        tracing::info!(%host, actor = ?caller.user(), icon = icon.map(HostIcon::as_str), "host icon set");
+        self.hosts.set_host_icon(host, icon).await
+    }
+
     /// The status of `host`, with its agent's presence and its count of unresolved incidents.
     pub async fn status(&self, host: &Host) -> Result<HostStatus, StoreError> {
         let filter = IncidentFilter {
@@ -102,6 +119,7 @@ impl HostService {
             hub_protocol: domovoi_proto::PROTOCOL_VERSION.to_string(),
             open_incidents: u32::try_from(open).unwrap_or(u32::MAX),
             first_scan_waiting: super::first_scan::waiting_count(&*self.incidents, host.id).await?,
+            icon_choice: self.hosts.host_icon(host.id).await?,
         };
         match presence {
             Presence::Connected { since, version } => {

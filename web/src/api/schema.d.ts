@@ -635,6 +635,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/{name}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets the icon of host `name`, or returns it to the automatic guess with `null`. */
+        put: operations["set_host_icon"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/{name}/logs": {
         parameters: {
             query?: never;
@@ -3634,6 +3651,14 @@ export interface components {
             first_scan_waiting: number;
             /** @description The protocol this hub speaks. */
             hub_protocol: string;
+            /**
+             * @description The icon to show: the owner's choice, or else the hub's guess. One of `server`,
+             *     `rack`, `nas`, `board`, `mini_pc`, `desktop`, `laptop`, `gpu`, `vm`, `container`,
+             *     `cloud`, `router`, `firewall` or `media`.
+             */
+            icon: string;
+            /** @description The icon the owner chose; null means the hub guesses (automatic). */
+            icon_choice?: string | null;
             /** @description Host id. */
             id: string;
             /** @description When this hub first rejected the agent's protocol, as RFC 3339; absent otherwise. */
@@ -3667,6 +3692,11 @@ export interface components {
             reported_release?: string | null;
             /** @description The agent's version, while connected. */
             version?: string | null;
+        };
+        /** @description The body of an icon change. */
+        HostIconRequest: {
+            /** @description The icon to use; null returns to the automatic guess. */
+            icon?: string | null;
         };
         /** @description A package installed on a host, as the agent last reported it. */
         HostPackageDto: {
@@ -7945,6 +7975,60 @@ export interface operations {
             };
             /** @description The helper was asked less than ten seconds ago (recheck_too_soon) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_host_icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Host name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostIconRequest"];
+            };
+        };
+        responses: {
+            /** @description The host with its new icon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostDto"];
+                };
+            };
+            /** @description Not one of the host icons */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

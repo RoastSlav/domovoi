@@ -44,9 +44,9 @@ pub(crate) async fn host_dto(
     host: &domovoi_core::Host,
 ) -> Result<HostDto, ApiError> {
     let status = state.services().hosts.status(host).await?;
-    let profile_collected_at = match &state.deps.profiles {
+    let profile = match &state.deps.profiles {
         Some(profiles) => match crate::profile::stored(profiles, host.id).await {
-            Ok(found) => found.map(|profile| profile.collected_at.to_string()),
+            Ok(found) => found,
             Err(err) => {
                 tracing::warn!(%err, host = host.name.as_str(), "could not read the host profile");
                 None
@@ -54,11 +54,17 @@ pub(crate) async fn host_dto(
         },
         None => None,
     };
+    let kind = kind(status.kind, status.in_container);
+    let icon = status
+        .icon_choice
+        .unwrap_or_else(|| super::hosts_icon::guess(kind, profile.as_ref()));
     Ok(HostDto {
-        profile_collected_at,
+        profile_collected_at: profile.as_ref().map(|p| p.collected_at.to_string()),
+        icon: icon.as_str().to_owned(),
+        icon_choice: status.icon_choice.map(|choice| choice.as_str().to_owned()),
         id: status.id.to_string(),
         name: status.name.to_string(),
-        kind: kind(status.kind, status.in_container).to_owned(),
+        kind: kind.to_owned(),
         connected: status.connected,
         agent_enrolled: status.agent_enrolled,
         version: status.version,

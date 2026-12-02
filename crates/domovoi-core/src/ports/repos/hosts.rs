@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::StoreError;
 use crate::host::{AgentIdentity, AgentReport, AuthenticatedReport, Host, HostName, ReportOutcome};
+use crate::host_icon::HostIcon;
 use crate::id::{AgentId, HostId};
 
 /// A one-time token that lets an agent enroll for a host. Only its hash is stored.
@@ -45,6 +46,13 @@ pub trait HostRepo: Send + Sync {
 
     /// Every host, sorted by name.
     async fn list_hosts(&self) -> Result<Vec<Host>, StoreError>;
+
+    /// The icon the owner chose for `host`; `None` when it is automatic.
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError>;
+
+    /// Sets the owner's icon for `host`, or clears it with `None` so the guess applies again.
+    /// [`StoreError::NotFound`] when the host does not exist.
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError>;
 
     /// Records an enrolled agent, or updates the version of an existing one.
     ///

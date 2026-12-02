@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use domovoi_core::ports::{AgentLink, Clock, EnrollmentToken, HostRepo, StoreError};
 use domovoi_core::{
-    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostId, HostKind, HostName,
-    ReportOutcome, RequestId,
+    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostIcon, HostId, HostKind,
+    HostName, ReportOutcome, RequestId,
 };
 use domovoi_proto::messages::{
     Challenge, ChallengeResponse, Hello, HelperStatus, HostFacts, Message, SkillRunnerStatus,
@@ -239,6 +239,14 @@ impl HostRepo for MutatingHosts {
 
     async fn list_hosts(&self) -> Result<Vec<Host>, StoreError> {
         self.inner.list_hosts().await
+    }
+
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError> {
+        self.inner.host_icon(host).await
+    }
+
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError> {
+        self.inner.set_host_icon(host, icon).await
     }
 
     async fn put_agent(&self, agent: &AgentIdentity) -> Result<(), StoreError> {

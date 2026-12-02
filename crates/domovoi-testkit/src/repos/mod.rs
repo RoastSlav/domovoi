@@ -72,6 +72,7 @@ pub struct UsageRow {
 #[derive(Default, Clone)]
 struct State {
     hosts: BTreeMap<HostId, Host>,
+    host_icons: BTreeMap<HostId, domovoi_core::HostIcon>,
     agents: BTreeMap<AgentId, AgentIdentity>,
     reports: BTreeMap<AgentId, AgentReport>,
     tokens: BTreeMap<[u8; 32], EnrollmentToken>,

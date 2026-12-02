@@ -77,6 +77,8 @@ export function host(name: string, extra: Partial<Schemas["HostDto"]> = {}): Sch
     id: `id-${name}`,
     name,
     kind: "remote",
+    icon: "server",
+    icon_choice: null,
     agent_enrolled: true,
     connected: true,
     connected_since: minutes(-600),

@@ -2487,6 +2487,78 @@
         }
       }
     },
+    "/api/v1/hosts/{name}/icon": {
+      "put": {
+        "tags": [
+          "hosts"
+        ],
+        "summary": "Sets the icon of host `name`, or returns it to the automatic guess with `null`.",
+        "operationId": "set_host_icon",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostIconRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The host with its new icon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the host icons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hosts/{name}/logs": {
       "get": {
         "tags": [
@@ -12878,7 +12950,8 @@
           "protocol_state",
           "hub_protocol",
           "open_incidents",
-          "first_scan_waiting"
+          "first_scan_waiting",
+          "icon"
         ],
         "properties": {
           "agent_enrolled": {
@@ -12905,6 +12978,17 @@
           "hub_protocol": {
             "type": "string",
             "description": "The protocol this hub speaks."
+          },
+          "icon": {
+            "type": "string",
+            "description": "The icon to show: the owner's choice, or else the hub's guess. One of `server`,\n`rack`, `nas`, `board`, `mini_pc`, `desktop`, `laptop`, `gpu`, `vm`, `container`,\n`cloud`, `router`, `firewall` or `media`."
+          },
+          "icon_choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The icon the owner chose; null means the hub guesses (automatic)."
           },
           "id": {
             "type": "string",
@@ -12973,6 +13057,19 @@
               "null"
             ],
             "description": "The agent's version, while connected."
+          }
+        }
+      },
+      "HostIconRequest": {
+        "type": "object",
+        "description": "The body of an icon change.",
+        "properties": {
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The icon to use; null returns to the automatic guess."
           }
         }
       },

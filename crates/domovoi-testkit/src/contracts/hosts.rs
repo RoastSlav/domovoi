@@ -2,7 +2,7 @@
 
 use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
-    AgentId, AgentIdentity, AuthenticatedReport, HostId, ReportOutcome, ReportedProtocol,
+    AgentId, AgentIdentity, AuthenticatedReport, HostIcon, HostId, ReportOutcome, ReportedProtocol,
 };
 
 use super::{ContractError, ContractResult};
@@ -22,6 +22,7 @@ fn agent(host: HostId) -> AgentIdentity {
 /// Exercises hosts, agents and enrollment tokens on an empty `repo`.
 pub async fn host_repo_contract(repo: &dyn HostRepo) -> ContractResult {
     hosts(repo).await?;
+    host_icon_is_set_read_and_cleared(repo).await?;
     agents(repo).await?;
     agent_report_is_recorded_only_on_change(repo).await?;
     enrollment_token_is_single_use(repo).await?;
@@ -57,6 +58,27 @@ async fn hosts(repo: &dyn HostRepo) -> ContractResult {
     assert!(
         matches!(repo.upsert_host(&clash).await, Err(StoreError::Conflict(_))),
         "a second host may not take an existing name"
+    );
+    Ok(())
+}
+
+async fn host_icon_is_set_read_and_cleared(repo: &dyn HostRepo) -> ContractResult {
+    let tower = host("icon-box")?;
+    repo.upsert_host(&tower).await?;
+    assert_eq!(repo.host_icon(tower.id).await?, None, "automatic at first");
+    repo.set_host_icon(tower.id, Some(HostIcon::Nas)).await?;
+    assert_eq!(repo.host_icon(tower.id).await?, Some(HostIcon::Nas));
+    repo.upsert_host(&tower).await?;
+    assert_eq!(
+        repo.host_icon(tower.id).await?,
+        Some(HostIcon::Nas),
+        "saving the host keeps the choice"
+    );
+    repo.set_host_icon(tower.id, None).await?;
+    assert_eq!(repo.host_icon(tower.id).await?, None);
+    assert_eq!(
+        repo.set_host_icon(HostId::new(), Some(HostIcon::Vm)).await,
+        Err(StoreError::NotFound)
     );
     Ok(())
 }

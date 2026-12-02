@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
-    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostId, HostName,
+    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostIcon, HostId, HostName,
     REPORT_REFRESH, ReportOutcome,
 };
 use jiff::Timestamp;
@@ -150,6 +150,30 @@ impl HostRepo for Store {
             .await
             .map_err(db)?;
         rows.into_iter().map(HostRow::into_host).collect()
+    }
+
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError> {
+        let row: Option<(Option<String>,)> = sqlx::query_as("SELECT icon FROM hosts WHERE id = ?")
+            .bind(host.to_string())
+            .fetch_optional(&self.read)
+            .await
+            .map_err(db)?;
+        row.and_then(|(icon,)| icon)
+            .map(|icon| parse(&icon, "host icon"))
+            .transpose()
+    }
+
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError> {
+        let done = sqlx::query("UPDATE hosts SET icon = ? WHERE id = ?")
+            .bind(icon.map(HostIcon::as_str))
+            .bind(host.to_string())
+            .execute(&self.write)
+            .await
+            .map_err(db)?;
+        if done.rows_affected() == 0 {
+            return Err(StoreError::NotFound);
+        }
+        Ok(())
     }
 
     async fn put_agent(&self, agent: &AgentIdentity) -> Result<(), StoreError> {

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use domovoi_core::ports::{EnrollmentToken, EnrollmentTokenProblem, HostRepo, StoreError};
 use domovoi_core::{
-    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostId, HostName,
+    AgentId, AgentIdentity, AgentReport, AuthenticatedReport, Host, HostIcon, HostId, HostName,
     REPORT_REFRESH, ReportOutcome,
 };
 use jiff::Timestamp;
@@ -40,6 +40,22 @@ impl HostRepo for InMemoryStore {
         let mut hosts: Vec<Host> = self.begin()?.hosts.values().cloned().collect();
         hosts.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(hosts)
+    }
+
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError> {
+        Ok(self.begin()?.host_icons.get(&host).copied())
+    }
+
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError> {
+        let mut state = self.begin()?;
+        if !state.hosts.contains_key(&host) {
+            return Err(StoreError::NotFound);
+        }
+        match icon {
+            Some(icon) => state.host_icons.insert(host, icon),
+            None => state.host_icons.remove(&host),
+        };
+        Ok(())
     }
 
     async fn put_agent(&self, agent: &AgentIdentity) -> Result<(), StoreError> {

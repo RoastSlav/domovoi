@@ -74,11 +74,11 @@ async fn a_fresh_database_has_no_table_for_the_removed_action_rows() {
 }
 
 #[tokio::test]
-async fn a_fresh_database_is_created_by_exactly_one_migration() {
+async fn a_fresh_database_is_created_by_the_baseline_and_the_migrations_after_it() {
     let fresh = Fresh::new().await;
     let versions: Vec<(i64,)> = sqlx::query_as("SELECT version FROM _sqlx_migrations")
         .fetch_all(fresh.store.pool_for_tests())
         .await
         .unwrap();
-    assert_eq!(versions, vec![(1,)]);
+    assert_eq!(versions, vec![(1,), (2,)]);
 }

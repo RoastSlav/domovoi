@@ -20,9 +20,9 @@ use domovoi_core::ports::{
 };
 use domovoi_core::{
     AckRule, AckRuleId, Advisory, AdvisoryId, AgentId, AgentIdentity, AgentReport,
-    AuthenticatedReport, ContractId, ExecutionId, ExecutionRecord, Fingerprint, Host, HostId,
-    HostName, Incident, IncidentId, MaintenanceWindow, Note, NoteId, Operation, OperationId,
-    OperationSnapshot, ReportOutcome, Signal,
+    AuthenticatedReport, ContractId, ExecutionId, ExecutionRecord, Fingerprint, Host, HostIcon,
+    HostId, HostName, Incident, IncidentId, MaintenanceWindow, Note, NoteId, Operation,
+    OperationId, OperationSnapshot, ReportOutcome, Signal,
 };
 use domovoi_store::Store;
 use domovoi_testkit::crash::{IntegrityRead, Orphan, OrphanStorage, check_invariants};
@@ -351,6 +351,14 @@ impl HostRepo for SqliteStore {
 
     async fn list_hosts(&self) -> Result<Vec<Host>, StoreError> {
         HostRepo::list_hosts(&*self.0).await
+    }
+
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError> {
+        HostRepo::host_icon(&*self.0, host).await
+    }
+
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError> {
+        HostRepo::set_host_icon(&*self.0, host, icon).await
     }
 
     async fn put_agent(&self, agent: &AgentIdentity) -> Result<(), StoreError> {

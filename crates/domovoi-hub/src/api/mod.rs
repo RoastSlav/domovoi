@@ -43,6 +43,7 @@ mod helper;
 mod host_docker;
 mod host_selftest;
 pub(crate) mod hosts;
+mod hosts_icon;
 mod hosts_skills;
 pub(crate) mod incidents;
 mod knowledge;
@@ -372,6 +373,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))
         .routes(routes!(hosts::revoke))
+        .routes(routes!(hosts_icon::set_icon))
         .routes(routes!(hosts_skills::skills))
         .routes(routes!(capability::list_capabilities))
         .routes(routes!(capability_ceiling::get_ceiling))

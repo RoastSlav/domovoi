@@ -83,6 +83,19 @@ pub struct HostDto {
     /// When the host's profile was collected; absent while the hub has none, and then
     /// `GET /api/v1/hosts/{name}/profile` answers 404.
     pub profile_collected_at: Option<String>,
+    /// The icon to show: the owner's choice, or else the hub's guess. One of `server`,
+    /// `rack`, `nas`, `board`, `mini_pc`, `desktop`, `laptop`, `gpu`, `vm`, `container`,
+    /// `cloud`, `router`, `firewall` or `media`.
+    pub icon: String,
+    /// The icon the owner chose; null means the hub guesses (automatic).
+    pub icon_choice: Option<String>,
+}
+
+/// The body of an icon change.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct HostIconRequest {
+    /// The icon to use; null returns to the automatic guess.
+    pub icon: Option<String>,
 }
 
 /// One digest fact about a host.

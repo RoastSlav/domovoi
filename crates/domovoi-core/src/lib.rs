@@ -27,6 +27,7 @@ pub mod first_scan;
 pub mod helper;
 pub mod history;
 pub mod host;
+pub mod host_icon;
 pub mod id;
 pub mod identity;
 pub mod incident;
@@ -91,6 +92,7 @@ pub use host::{
     ProtocolParseError, REPORT_REFRESH, ReportOutcome, ReportedProtocol, host_target_text,
     profile_text_key,
 };
+pub use host_icon::{HostIcon, IconHint};
 pub use id::{
     AckRuleId, AdvisoryId, AgentId, AgentSessionId, ConversationId, EffectId, EntityId,
     ExecutionId, FactRecordId, HostId, IncidentId, InstallJobId, InstallTargetId, MessageId,

@@ -11,7 +11,7 @@ use domovoi_core::ports::{
 };
 use domovoi_core::{
     AgentId, AgentIdentity, AgentReport, AgentSessionId, AuthenticatedReport, ExecutionId, Host,
-    HostId, HostName, PlanHash, ReadToolCall, ReportOutcome, Risk, SkillName,
+    HostIcon, HostId, HostName, PlanHash, ReadToolCall, ReportOutcome, Risk, SkillName,
 };
 use domovoi_proto::messages::{HostFacts, SessionId, ToolOutcome, ToolResult, ToolSuccess};
 use domovoi_proto::{Message, decode};
@@ -46,6 +46,14 @@ impl HostRepo for StalledHosts {
     async fn list_hosts(&self) -> Result<Vec<Host>, StoreError> {
         self.inner.list_hosts().await
     }
+    async fn host_icon(&self, host: HostId) -> Result<Option<HostIcon>, StoreError> {
+        self.inner.host_icon(host).await
+    }
+
+    async fn set_host_icon(&self, host: HostId, icon: Option<HostIcon>) -> Result<(), StoreError> {
+        self.inner.set_host_icon(host, icon).await
+    }
+
     async fn put_agent(&self, agent: &AgentIdentity) -> Result<(), StoreError> {
         self.inner.put_agent(agent).await
     }

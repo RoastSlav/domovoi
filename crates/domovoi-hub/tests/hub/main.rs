@@ -15,6 +15,7 @@ mod api_auth;
 mod api_events;
 #[cfg(test)]
 mod api_harness;
+mod api_host_icon;
 #[cfg(test)]
 mod api_logs;
 #[cfg(test)]

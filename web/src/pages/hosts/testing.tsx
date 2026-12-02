@@ -25,6 +25,8 @@ export function host(name: string, over: Partial<Schemas["HostDto"]> = {}): Sche
     open_incidents: 0,
     first_scan_waiting: 0,
     profile_collected_at: null,
+    icon: "server",
+    icon_choice: null,
     ...over,
   };
 }

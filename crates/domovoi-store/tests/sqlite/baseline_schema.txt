@@ -93,7 +93,7 @@ table helper_attestation: host_id TEXT pk not null, latest_outcome TEXT not null
 table helper_high_water: host_id TEXT pk not null, fingerprint TEXT pk not null, generation INTEGER not null, config_hash TEXT not null, route_state_hash TEXT not null, updated_at INTEGER not null
 table helper_keys: host_id TEXT pk not null, public_key BLOB not null, fingerprint TEXT not null, pinned_at INTEGER not null, pinned_by TEXT not null
 table host_packages: host_id TEXT pk not null, name TEXT pk not null, version TEXT not null, key_id TEXT not null, archive_sha256 TEXT not null, installed_at INTEGER not null, status TEXT not null, key_state TEXT not null, skills TEXT not null, privilege_boundary TEXT not null, observed_at INTEGER not null, observed_by TEXT not null
-table hosts: id TEXT pk not null, name TEXT not null, kind TEXT not null, labels TEXT not null, created_at INTEGER not null
+table hosts: id TEXT pk not null, name TEXT not null, kind TEXT not null, labels TEXT not null, created_at INTEGER not null, icon TEXT
 table incident_events: seq INTEGER pk, incident_id TEXT not null, at INTEGER not null, kind TEXT not null, summary TEXT not null, detail TEXT not null
 table incident_signals: incident_id TEXT pk not null, signal_id TEXT pk not null
 table incidents: id TEXT pk not null, fingerprint TEXT not null, host_id TEXT not null, check_key TEXT not null, target TEXT, title TEXT not null, summary_text TEXT not null, status TEXT not null, severity TEXT not null, opened_at INTEGER not null, resolved_at INTEGER, body TEXT not null, version INTEGER not null
