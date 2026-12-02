@@ -5,37 +5,56 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
-import { Button, Panel, SectionHeading, StatusText } from "../../ui/kit";
+import { Collapse } from "../../ui/Collapse";
+import { Icon } from "../../ui/icons";
+import { Button, Panel, SectionHeading, StatusText, Tag } from "../../ui/kit";
+import { StitchedTile } from "../../ui/Stitch";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
 import { useOperationCommands, useSimilar, useSummary } from "./queries";
 import { operationLook } from "./tone";
+import learn from "./Learned.module.css";
 import styles from "./OperationPage.module.css";
 
 const FIELDS = [
-  { field: "problem", label: "Problem" },
-  { field: "cause", label: "Cause" },
-  { field: "fix", label: "Fix" },
+  { field: "problem", label: "Problem", icon: "alert", tone: "ochre" },
+  { field: "cause", label: "Cause", icon: "question", tone: "blue" },
+  { field: "fix", label: "Fix", icon: "ok", tone: "sage" },
 ] as const;
-
-const SOURCES: Record<string, string> = {
-  code: "Domovoi",
-  model: "The model's draft",
-  user: "You",
-};
 
 type Field = Schemas["SummaryFieldDto"];
 
+/** Who wrote a field, as a tag: the model's draft waits for you; yours and Domovoi's stand. */
+function sourceTag(source: string) {
+  if (source === "model") {
+    return (
+      <Tag tone="ochre" icon="note" outline>
+        Model's draft
+      </Tag>
+    );
+  }
+  if (source === "user") {
+    return (
+      <Tag tone="sage" icon="personCheck" outline>
+        Confirmed by you
+      </Tag>
+    );
+  }
+  return (
+    <Tag tone="soft" icon="info" outline>
+      Written by Domovoi
+    </Tag>
+  );
+}
+
 function SummaryField({
   operationId,
-  label,
-  field,
+  info,
   current,
 }: {
   operationId: string;
-  label: string;
-  field: string;
+  info: (typeof FIELDS)[number];
   current: Field | undefined;
 }) {
   const { editSummary } = useOperationCommands(operationId);
@@ -43,33 +62,79 @@ function SummaryField({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   const missing = text.trim().length === 0 ? "Write something first." : undefined;
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (missing) return;
+  const save = (next: string) =>
     editSummary.mutate(
-      { field, body: { value: text.trim(), expected_revision: current?.revision ?? 0 } },
+      { field: info.field, body: { value: next, expected_revision: current?.revision ?? 0 } },
       { onSuccess: () => setEditing(false) },
     );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!missing) save(text.trim());
   };
+  const draft = current?.source === "model";
 
   return (
-    <div className={styles.learnedRow}>
-      <dt>{label}</dt>
-      <dd>
-        {editing ? (
+    <li className={learn.step} data-draft={draft || undefined}>
+      <StitchedTile tone={info.tone} label={info.label}>
+        <Icon name={info.icon} size={16} />
+      </StitchedTile>
+      <div className={learn.body}>
+        <div className={learn.head}>
+          <h3>{info.label}</h3>
+          {current && (
+            <span key={current.source} className="pop">
+              {sourceTag(current.source)}
+            </span>
+          )}
+          {current && (
+            <small>
+              <Time at={current.created_at} />
+            </small>
+          )}
+          {current?.editable && (
+            // Kept in place (only hidden) while editing, so the row keeps its height.
+            <span className={learn.actions} data-hidden={editing || undefined} inert={editing}>
+              {draft && value && (
+                <Button
+                  icon="check"
+                  onClick={() => save(value)}
+                  disabledReason={editSummary.isPending ? "Saving…" : undefined}
+                >
+                  Confirm
+                </Button>
+              )}
+              <Button
+                variant="link"
+                onClick={() => {
+                  setText(value);
+                  setEditing(true);
+                }}
+              >
+                {draft ? "Correct…" : "Edit…"}
+              </Button>
+            </span>
+          )}
+        </div>
+        {/* The text and its editor glide into each other's place. */}
+        <Collapse open={!editing}>
+          <p className={learn.text}>
+            {value || <span className={learn.soft}>Not written yet.</span>}
+          </p>
+        </Collapse>
+        <Collapse open={editing}>
           <form
             onSubmit={submit}
-            className={styles.learnedForm}
-            aria-label={`Edit the ${label.toLowerCase()}`}
+            className={learn.form}
+            aria-label={`Edit the ${info.label.toLowerCase()}`}
           >
             <textarea
               rows={2}
               maxLength={1000}
               value={text}
+              autoFocus
               onChange={(e) => setText(e.target.value)}
             />
-            <div className={styles.formActions}>
+            <div className={learn.formActions}>
               <Button
                 type="submit"
                 variant="primary"
@@ -82,34 +147,14 @@ function SummaryField({
               </Button>
             </div>
           </form>
-        ) : (
-          <>
-            <p>{value || <span className={styles.soft}>Not written yet.</span>}</p>
-            {current && (
-              <small className={styles.soft}>
-                {SOURCES[current.source] ?? current.source}, <Time at={current.created_at} />
-              </small>
-            )}
-            {current?.editable && (
-              <Button
-                variant="link"
-                onClick={() => {
-                  setText(value);
-                  setEditing(true);
-                }}
-              >
-                {current.source === "model" ? "Confirm or correct" : "Edit"}
-              </Button>
-            )}
-          </>
-        )}
+        </Collapse>
         <Result of={editSummary} success="Saved." />
-      </dd>
-    </div>
+      </div>
+    </li>
   );
 }
 
-/** The problem, cause and fix once the operation has finished. */
+/** The problem, cause and fix once the operation has finished, as a short story to confirm. */
 export function SummarySection({
   operationId,
   finished,
@@ -119,12 +164,20 @@ export function SummarySection({
 }) {
   const summary = useSummary(operationId, finished);
   if (!finished) return null;
+  const drafts = summary.data?.fields.filter((f) => f.source === "model" && f.editable).length ?? 0;
   return (
     <section aria-labelledby="learned-title">
-      <SectionHeading id="learned-title" note="history, not authorization">
+      <SectionHeading
+        id="learned-title"
+        note={
+          drafts
+            ? `${drafts} to confirm · history, not authorization`
+            : "history, not authorization"
+        }
+      >
         What it learned
       </SectionHeading>
-      <Panel className={styles.learned}>
+      <Panel className={learn.panel}>
         {summary.isPending ? (
           <Loading label="Reading the summary" />
         ) : summary.isError ? (
@@ -132,17 +185,16 @@ export function SummarySection({
         ) : summary.data.state === "not_ready" ? (
           <EmptyState>The summary is written when the operation finishes.</EmptyState>
         ) : (
-          <dl>
-            {FIELDS.map(({ field, label }) => (
+          <ol className={learn.story}>
+            {FIELDS.map((info) => (
               <SummaryField
-                key={field}
+                key={info.field}
                 operationId={operationId}
-                field={field}
-                label={label}
-                current={summary.data.fields.find((f) => f.field === field)}
+                info={info}
+                current={summary.data.fields.find((f) => f.field === info.field)}
               />
             ))}
-          </dl>
+          </ol>
         )}
       </Panel>
     </section>
