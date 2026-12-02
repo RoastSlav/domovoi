@@ -6,7 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { Collapse } from "../../ui/Collapse";
 import { LoadError, Loading } from "../../ui/states";
-import { ApprovalCard } from "./ApprovalCard";
+import { ApprovalGroup } from "./ApprovalGroup";
 import { DecidedNote, QuestionCard, UnknownCard } from "./DecisionCards";
 import { OperationHeader } from "./OperationHeader";
 import { SimilarSection, SummarySection } from "./OperationLearned";
@@ -96,17 +96,14 @@ export function OperationPage() {
     <article className={styles.page} aria-labelledby="operation-title">
       <div className={styles.main}>
         <OperationHeader detail={detail} hostName={hostName} />
-        {awaiting.map((execution) => (
-          <ApprovalCard
-            key={execution.step}
-            operationId={operation.id}
-            paused={paused}
-            execution={execution}
-            trace={trace}
-            hostName={hostName}
-            onDecided={(step, decision) => setDecided((d) => ({ ...d, [step]: decision }))}
-          />
-        ))}
+        <ApprovalGroup
+          operationId={operation.id}
+          paused={paused}
+          awaiting={awaiting}
+          trace={trace}
+          hostName={hostName}
+          onDecided={(step, decision) => setDecided((d) => ({ ...d, [step]: decision }))}
+        />
         {executions
           .filter((e) => decided[e.step] && e.state !== "awaiting_approval")
           .map((e) => (

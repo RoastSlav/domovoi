@@ -96,7 +96,6 @@ export function OperationControls({ operation, limits }: { operation: Summary; l
           </Button>
         )}
         <Button
-          variant="danger"
           icon="close"
           aria-expanded={open === "cancel"}
           onClick={() => {

@@ -208,7 +208,7 @@
 .field input,
 .field textarea,
 .learnedForm textarea {
-  min-height: 34px;
+  min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -243,10 +243,29 @@
   animation: rise-in var(--duration-enter) var(--ease-out);
 }
 
+.groupHead {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+/* One waiting action inside the panel: its what on top, its decision band below. */
+.approvalItem + .approvalItem {
+  border-top: 1px solid var(--line-strong);
+}
+
 .decisionTop {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+}
+
+.itemNumber {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .window {
@@ -302,6 +321,8 @@
 }
 
 .planNote {
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--line);
   color: var(--text-soft);
   font-size: var(--size-small);
 }
@@ -314,13 +335,14 @@
   gap: var(--space-3) var(--space-4);
   padding: var(--space-4) var(--space-6) var(--space-5);
   border-top: 1px solid var(--line);
-  background: var(--surface-2);
+  /* Recessed under the raised card, so the decision always reads as its own place. */
+  background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
 }
 
 /* A destructive action's decision sits on a red-tinted band that says what that means. */
 .destructive .decisionBand {
   border-top-color: color-mix(in srgb, var(--red) 45%, transparent);
-  background: linear-gradient(var(--red-tint), var(--red-tint)), var(--surface-2);
+  background: var(--red-tint);
 }
 
 .decisionBand > .danger,

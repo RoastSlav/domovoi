@@ -6,8 +6,7 @@
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
-import { HostName, Panel, Tag } from "../../ui/kit";
-import { absolute, relative } from "../incidents/Time";
+import { HostName, Tag } from "../../ui/kit";
 import { Result } from "../incidents/Result";
 import { Button } from "../../ui/kit";
 import { ApproveFields } from "./ApproveFields";
@@ -20,7 +19,7 @@ type Execution = Schemas["ExecutionDto"];
 type Trace = Schemas["OperationTraceDto"];
 
 /** The summaries of the plan that proposed `execution` and the policy decision about it. */
-function context(trace: Trace, execution: Execution) {
+export function context(trace: Trace, execution: Execution) {
   const kindOf = new Map(trace.steps.map((s) => [s.id, s]));
   let plan: string | null = null;
   let policy: string | null = null;
@@ -43,12 +42,18 @@ export function ApprovalCard({
   trace,
   hostName,
   onDecided,
+  number,
+  showWhy,
 }: {
   operationId: string;
   paused: boolean;
   execution: Execution;
   trace: Trace;
   hostName: (id: string) => string;
+  /** Its place among the actions waiting together, such as "1 of 2"; null when it is alone. */
+  number: string | null;
+  /** Whether to show the model's reason here (not when the group shows one shared reason). */
+  showWhy: boolean;
   /** Called once the hub accepted the decision; the card then makes way for its outcome. */
   onDecided: (step: string, decision: "approved" | "denied") => void;
 }) {
@@ -80,24 +85,12 @@ export function ApprovalCard({
 
   const destructive = execution.risk === "destructive";
   return (
-    <Panel
-      level={2}
-      as="section"
-      className={`${styles.decision} ${destructive ? styles.destructive : ""}`}
+    <section
+      className={`${styles.approvalItem} ${destructive ? styles.destructive : ""}`}
       aria-labelledby={`approve-${execution.step}`}
     >
       <div className={styles.decisionTop}>
-        <p className={styles.decisionKind}>
-          <Tag tone="red" icon="approval">
-            Needs your approval
-          </Tag>
-          <span className={styles.window}>
-            <Icon name="clock" size={14} />
-            Window closes{" "}
-            <time dateTime={execution.expires_at}>{relative(execution.expires_at)}</time> (
-            {absolute(execution.expires_at)})
-          </span>
-        </p>
+        {number && <p className={styles.itemNumber}>Action {number}</p>}
         <h2 id={`approve-${execution.step}`} className={styles.decisionTitle}>
           {sentenceCase(name.replaceAll("_", " "))}
           <Tag tone={risk.tone} icon={risk.icon}>
@@ -120,7 +113,7 @@ export function ApprovalCard({
             </span>
           ))}
         </p>
-        {plan && (
+        {plan && showWhy && (
           <blockquote className={styles.modelText}>
             <span className={styles.modelLabel}>Why it asks (the model's words)</span>
             {sentenceCase(plan)}
@@ -148,9 +141,6 @@ export function ApprovalCard({
             <dd>{policy ? sentenceCase(policy) : "No policy decision; a person decides."}</dd>
           </div>
         </dl>
-        <p className={styles.planNote}>
-          The plan binds the skill, its host, target and arguments; any change makes a new plan.
-        </p>
       </div>
       <form
         onSubmit={submit}
@@ -191,6 +181,6 @@ export function ApprovalCard({
           <Result of={deny} success="Denied. The operation goes on without it." />
         </div>
       </form>
-    </Panel>
+    </section>
   );
 }

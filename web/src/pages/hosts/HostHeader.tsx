@@ -120,7 +120,6 @@ export function HostHeader({ host }: { host: Host }) {
             </Button>
             {host.agent_enrolled && (
               <Button
-                variant="danger"
                 icon="close"
                 aria-expanded={open}
                 onClick={() => {

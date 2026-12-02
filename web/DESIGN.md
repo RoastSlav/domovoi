@@ -47,6 +47,10 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
   beside the name in mono.
 - A toolbar gives every control its label above it, so controls share one baseline.
+- Buttons: one primary per area (the decision itself, such as Approve or Save); everything else
+  is plain. A button that only opens a confirm ("Cancel operation…", "Revoke agent…") is plain;
+  the red danger look is for the final destructive button inside that confirm. Fields are 36px
+  tall, like buttons, so a field and its buttons line up.
 - A confirm for a destructive action hangs from the button that opened it (Escape and a click
   outside close it); it never opens somewhere else on the page.
 - No raw `<button>`, no inline `style`, no native `title`, no raw colours or sizes: every value
