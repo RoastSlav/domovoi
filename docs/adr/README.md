@@ -62,3 +62,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0045](0045-container-restart-through-the-helper.md) | A person can approve restarting one container, done by the helper |
 | [0046](0046-web-ui-removed-for-rebuild.md) | The web UI is removed for a rebuild; the API contract moves to `api/` |
 | [0047](0047-web-ui-rebuilt.md) | The rebuilt web UI returns to `web/`, its checks and the release builds |
+| [0048](0048-hand-a-host-chat-to-an-investigation.md) | A person may hand a host chat to an investigation; the Operator itself stays read-only |
