@@ -1,7 +1,9 @@
 /** The side of an operation: how much of each budget it used, and every action and who allowed it. */
 import type { Schemas } from "../../api/client";
-import { Button, HostName, Panel, SectionHeading, StatusText } from "../../ui/kit";
+import { Icon } from "../../ui/icons";
+import { HostName, Panel, RowButton, SectionHeading, StatusText } from "../../ui/kit";
 import { Meter } from "../../ui/Meter";
+import { StitchedTile } from "../../ui/Stitch";
 import { EmptyState } from "../../ui/states";
 import { duration } from "./OperationHeader";
 import { budgetWord, contractName, executionLook, sentenceCase } from "./tone";
@@ -101,24 +103,36 @@ export function ActionsPanel({
             {executions.map((e) => {
               const look = executionLook(e.state);
               return (
-                <li key={e.step} data-tone={look.tone}>
-                  <Button
-                    variant="link"
-                    className={styles.actionLink}
+                <li key={e.step}>
+                  {/* Like the Work rows: a stitched state tile, what and where, and the whole
+                      row opens the step. */}
+                  <RowButton
+                    className={styles.actionRow}
                     onClick={() => onOpen(e.step)}
+                    aria-label={`${sentenceCase(contractName(e.contract).replaceAll("_", " "))}${
+                      e.target ? ` ${e.target}` : ""
+                    }: ${look.label}. Open the step`}
                   >
-                    {sentenceCase(contractName(e.contract).replaceAll("_", " "))}
-                    {e.target && <code>{e.target}</code>}
-                  </Button>
-                  <span className={styles.actionMeta}>
-                    <HostName>{hostName(e.host_id)}</HostName>
-                    <StatusText tone={look.tone} icon={look.icon}>
-                      {look.label}
-                    </StatusText>
-                  </span>
-                  {allowedBy(e) && (
-                    <small className={styles.soft}>Allowed by: {allowedBy(e)}</small>
-                  )}
+                    <StitchedTile tone={look.tone} label={look.label}>
+                      <Icon name={look.icon} size={16} />
+                    </StitchedTile>
+                    <span className={styles.actionBody}>
+                      <span className={styles.actionName}>
+                        {sentenceCase(contractName(e.contract).replaceAll("_", " "))}
+                        {e.target && <span className={styles.actionTarget}>{e.target}</span>}
+                      </span>
+                      <span className={styles.actionMeta}>
+                        <HostName>{hostName(e.host_id)}</HostName>
+                        <StatusText tone={look.tone} icon={look.icon}>
+                          {look.label}
+                        </StatusText>
+                      </span>
+                      {allowedBy(e) && (
+                        <small className={styles.soft}>Allowed by: {allowedBy(e)}</small>
+                      )}
+                    </span>
+                    <Icon name="chevron" size={14} className={styles.actionChevron} />
+                  </RowButton>
                 </li>
               );
             })}

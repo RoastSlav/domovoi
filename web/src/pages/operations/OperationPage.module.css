@@ -246,13 +246,14 @@
 .groupHead {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-6) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-5) var(--space-6) var(--space-2);
 }
 
-/* One waiting action inside the panel: its what on top, its decision band below. */
-.approvalItem + .approvalItem {
-  border-top: 1px solid var(--line-strong);
+/* The actions: each a finished card of its own, spaced apart inside the panel. */
+.actionCards {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-2);
 }
 
 /* An action: its stitched tile on the left, everything about it in one column beside it. */
@@ -275,8 +276,14 @@
 }
 
 /* A cross-stitch edge down the whole action in its risk's thread, as list rows have. */
+/* One action: a raised card with a border, its decision band closing it at the bottom. */
 .approvalItem {
   position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
   --stitch-under: var(--thread-linen-under);
   --stitch-over: var(--thread-linen-over);
 }
@@ -393,8 +400,7 @@
 }
 
 .planNote {
-  padding: var(--space-3) var(--space-6);
-  border-top: 1px solid var(--line);
+  padding: var(--space-2) var(--space-6) var(--space-4);
   color: var(--text-soft);
   font-size: var(--size-small);
 }
@@ -652,66 +658,77 @@
   gap: 2px;
 }
 
-/* An action's state as a short stitched edge in its thread, as list rows have. */
-.actions li {
-  position: relative;
-  padding-left: var(--space-4);
-  --stitch-under: var(--thread-linen-under);
-  --stitch-over: var(--thread-linen-over);
-}
-
-.actions li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 2px;
-  bottom: 2px;
-  width: 8px;
-  background:
-    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
-    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
-  background-size: 8px 8px;
-  background-repeat: repeat-y;
-}
-
-.actions li + li::before {
-  top: calc(var(--space-3) + 2px);
-}
-
-.actions li[data-tone="sage"] {
-  --stitch-under: var(--sage-thread-dark);
-  --stitch-over: var(--sage-thread-light);
-}
-
-.actions li[data-tone="blue"] {
-  --stitch-under: var(--blue-thread-dark);
-  --stitch-over: var(--blue-thread-light);
-}
-
-.actions li[data-tone="ochre"] {
-  --stitch-under: var(--ochre-thread-dark);
-  --stitch-over: var(--ochre-thread-light);
-}
-
-.actions li[data-tone="red"] {
-  --stitch-under: var(--red-thread-dark);
-  --stitch-over: var(--red-thread-light);
-}
-
-.actions li + li,
 .similar li + li {
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
-.actionLink {
-  justify-self: start;
+/*
+ * The actions panel: rows edge to edge, as the Work rows are. Each row is one button: the
+ * state's stitched tile, the action and where it runs, a chevron that says it opens.
+ */
+.actions {
+  gap: 0;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-5));
+}
+
+.actions li + li {
+  border-top: 1px solid var(--line);
+}
+
+.actionRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.actionRow:hover {
+  background: var(--surface-hover);
+}
+
+.actionRow:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
+}
+
+.actionBody {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.actionName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--space-2);
   font-weight: 600;
 }
 
-.actionLink code {
+.actionTarget {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
   font-weight: 400;
+}
+
+.actionChevron {
+  color: var(--text-soft);
+  transition: translate var(--duration-fast) var(--ease-out);
+}
+
+.actionRow:hover .actionChevron {
+  translate: 2px 0;
 }
 
 .actionMeta {

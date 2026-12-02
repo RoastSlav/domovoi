@@ -58,19 +58,22 @@ export function ApprovalGroup({
           </blockquote>
         )}
       </div>
-      {awaiting.map((execution, i) => (
-        <ApprovalCard
-          key={execution.step}
-          operationId={operationId}
-          paused={paused}
-          execution={execution}
-          trace={trace}
-          hostName={hostName}
-          onDecided={onDecided}
-          number={many ? `${i + 1} of ${awaiting.length}` : null}
-          showWhy={!shared}
-        />
-      ))}
+      {/* Each action is its own card inside the panel, set apart from the panel's header. */}
+      <div className={styles.actionCards}>
+        {awaiting.map((execution, i) => (
+          <ApprovalCard
+            key={execution.step}
+            operationId={operationId}
+            paused={paused}
+            execution={execution}
+            trace={trace}
+            hostName={hostName}
+            onDecided={onDecided}
+            number={many ? `${i + 1} of ${awaiting.length}` : null}
+            showWhy={!shared}
+          />
+        ))}
+      </div>
       <p className={styles.planNote}>
         Each plan binds its skill, host, target and arguments; any change makes a new plan.
       </p>
