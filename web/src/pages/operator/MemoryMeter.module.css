@@ -1,56 +1,49 @@
+/* One quiet item in the details line: a label, a short meter and the size, like its neighbours. */
 .wrap {
   position: relative;
-  width: 240px;
-  max-width: 100%;
+  display: inline-flex;
 }
 
 .meter {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-inset);
-  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 26px;
+  padding: 0 var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-soft);
   font: inherit;
-  text-align: left;
+  font-size: var(--size-small);
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .meter:hover,
 .meter[aria-expanded="true"] {
-  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .meter:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
 }
 
-.line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  font-size: var(--size-small);
-}
-
-.line svg {
-  flex: none;
-  color: var(--text-soft);
-}
-
-.line > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.label {
   white-space: nowrap;
 }
 
+.bar {
+  display: block;
+  width: 64px;
+}
+
 .size {
-  margin-left: auto;
-  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -59,7 +52,7 @@
 .card {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
   z-index: var(--layer-overlay);
   display: grid;
   gap: var(--space-2);
@@ -70,7 +63,11 @@
   border-radius: var(--radius-panel);
   background: var(--surface-raised);
   box-shadow: var(--shadow-2);
-  transform-origin: top right;
+  /* It sits in the quiet details line; its own text reads at full strength. */
+  color: var(--text);
+  font-size: var(--size-body);
+  text-align: left;
+  transform-origin: top left;
   animation: grow-from-meter var(--duration-enter) var(--ease-out) both;
 }
 
@@ -99,17 +96,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.compact {
-  width: 100%;
-}
-
-.compact .meter {
-  padding: 6px var(--space-3);
-}
-
-/* In the side panel the meter ends near the panel's right edge, so the card hangs from there. */
+/* In the side panel the meter sits right of the scope chip; the card hangs back from its right end. */
 .compact .card {
+  left: auto;
+  right: 0;
   width: min(340px, calc(var(--operator-panel-width, 420px) - 2 * var(--space-6)));
+  transform-origin: top right;
 }
 
 .note {

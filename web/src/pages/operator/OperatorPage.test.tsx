@@ -251,7 +251,7 @@ describe("OperatorPage", () => {
     });
     DELETE.mockImplementation(() => ok(undefined, 204));
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
-    await userEvent.click(await screen.findByRole("button", { name: "Delete…" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete this conversation…" }));
     expect(DELETE).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Delete for good" }));
     expect(DELETE).toHaveBeenCalledWith("/api/v1/conversations/{id}", {

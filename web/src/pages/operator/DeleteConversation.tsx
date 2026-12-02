@@ -8,7 +8,8 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Schemas } from "../../api/client";
-import { Button } from "../../ui/kit";
+import { Icon } from "../../ui/icons";
+import { Button, RowButton } from "../../ui/kit";
 import { describeError } from "../../ui/states";
 import { FOLD_MS, operatorKeys, useDeleteConversation } from "./data";
 import { setLeaving } from "./leaving";
@@ -69,19 +70,19 @@ export function DeleteConversation({ id, answering, onDeleted }: Props) {
 
   return (
     <div ref={wrap} className={styles.wrap}>
-      <Button
-        icon="close"
+      <RowButton
+        className={styles.trigger}
+        aria-label="Delete this conversation…"
         aria-expanded={open}
         aria-controls={cardId}
-        data-open={open || undefined}
         onClick={() => {
           setFailed(null);
           setOpen(!open);
         }}
         disabledReason={answering ? "An answer is being written; stop it first." : undefined}
       >
-        Delete…
-      </Button>
+        <Icon name="trash" size={16} />
+      </RowButton>
       {open && (
         <div id={cardId} className={styles.card} role="group" aria-label="Confirm delete">
           <p>Delete this conversation for good?</p>

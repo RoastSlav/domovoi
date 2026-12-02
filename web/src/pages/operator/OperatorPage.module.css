@@ -15,11 +15,6 @@
   gap: var(--space-4);
 }
 
-/* The header follows the conversation panel's own width, whatever the window does. */
-.centre {
-  container-type: inline-size;
-}
-
 .side,
 .centre {
   min-height: 0;
@@ -50,12 +45,6 @@
   overflow-y: auto;
 }
 
-.paneSide {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 /* The operation a conversation belongs to, in the header. */
 .attached {
   display: inline-flex;
@@ -77,12 +66,12 @@
   text-underline-offset: 3px;
 }
 
-/* Title on the left, memory and Delete on the right: two columns that do not wrap on a desk. */
+/* The title and its details, with the quiet Delete in the corner beside the title. */
 .paneHeader {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--line);
 }
@@ -105,7 +94,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-4);
   font-size: var(--size-small);
   color: var(--text-soft);
 }
@@ -270,11 +259,4 @@
 
 .paneHeader[data-stale] {
   opacity: 0.55;
-}
-
-/* A narrow conversation panel puts memory and Delete under the title. Last, so it wins. */
-@container (max-width: 720px) {
-  .paneHeader {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

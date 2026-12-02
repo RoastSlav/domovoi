@@ -4,7 +4,6 @@
  * question opens, which earlier messages go with it, and that it reads the host afresh.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { Icon } from "../../ui/icons";
 import { Meter } from "../../ui/Meter";
 import { RowButton } from "../../ui/kit";
 import type { Message } from "./data";
@@ -56,20 +55,20 @@ export function MemoryMeter({
         className={styles.meter}
         aria-expanded={open}
         aria-controls={cardId}
+        aria-label={`${words}; about ${tokens(memory.bytes)} of ${tokens(HISTORY_BYTES)} tokens. What the Operator is given`}
         onClick={() => setOpen(!open)}
       >
-        <span className={styles.line}>
-          <Icon name="note" size={14} />
-          <span>{short}</span>
-          <span className={styles.size}>
-            ~{tokens(memory.bytes)} / {tokens(HISTORY_BYTES)} tokens
-          </span>
+        <span className={styles.label}>{short}</span>
+        <span className={styles.bar}>
+          <Meter
+            fill={memory.bytes / HISTORY_BYTES}
+            tone={forgot > 0 ? "ochre" : "sage"}
+            label={`${words}; about ${tokens(memory.bytes)} of ${tokens(HISTORY_BYTES)} tokens`}
+          />
         </span>
-        <Meter
-          fill={memory.bytes / HISTORY_BYTES}
-          tone={forgot > 0 ? "ochre" : "sage"}
-          label={`${words}; about ${tokens(memory.bytes)} of ${tokens(HISTORY_BYTES)} tokens`}
-        />
+        <span className={styles.size}>
+          ~{tokens(memory.bytes)} / {tokens(HISTORY_BYTES)} tokens
+        </span>
       </RowButton>
       {open && (
         <div

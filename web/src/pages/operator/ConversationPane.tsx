@@ -61,17 +61,15 @@ export function ConversationPane({ id, onDeleted }: { id: string; onDeleted: () 
                 {failedReads > 0 && ` (${failedReads} failed)`}
               </span>
             )}
+            <MemoryMeter messages={conversation.messages} host={scopeHost(conversation.scope)} />
           </span>
         </div>
-        <div className={styles.paneSide}>
-          <MemoryMeter messages={conversation.messages} host={scopeHost(conversation.scope)} />
-          <DeleteConversation
-            key={`delete-${conversation.id}`}
-            id={conversation.id}
-            answering={isAnswering(conversation)}
-            onDeleted={onDeleted}
-          />
-        </div>
+        <DeleteConversation
+          key={`delete-${conversation.id}`}
+          id={conversation.id}
+          answering={isAnswering(conversation)}
+          onDeleted={onDeleted}
+        />
       </header>
       <ConversationView id={id} />
     </>
