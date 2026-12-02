@@ -48,10 +48,15 @@
   max-width: 1100px;
 }
 
+/*
+ * Rows in Packages share the list tables' geometry: content 16px in from the panel's edge, the
+ * stitched thread 4px in (so 12px left of the content), 16px clear on the right.
+ */
 .card {
+  --thread-at: calc(var(--space-1) - var(--space-4));
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
 }
 
 .cardBar {
@@ -236,7 +241,7 @@
 .target,
 .planRow {
   position: relative;
-  padding: var(--space-3) 0 var(--space-3) var(--space-5);
+  padding: var(--space-3) 0 var(--space-3) var(--space-2);
 }
 
 .copies > li + li {
@@ -306,7 +311,7 @@
 .planRow::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: var(--thread-at);
   top: 12px;
   bottom: 12px;
   width: 8px;
@@ -643,6 +648,12 @@ a.copyTitle:hover {
 }
 
 @media (max-width: 640px) {
+  .copy,
+  .planRow,
+  .line {
+    padding-left: var(--space-2);
+  }
+
   .approved > div {
     grid-template-columns: 1fr;
     gap: 2px;
@@ -680,13 +691,18 @@ a.copyTitle:hover {
   border-top: 1px solid var(--line-strong);
 }
 
+.installed {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+}
+
 .hostGroup {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3) var(--space-5) var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 .hostHead {
+  padding-left: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -729,13 +745,13 @@ a.copyTitle:hover {
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-height: 52px;
-  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
 }
 
 .line::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: var(--thread-at);
   top: 10px;
   bottom: 10px;
   width: 8px;
@@ -796,14 +812,14 @@ a.copyTitle:hover {
 }
 
 .emptyHosts {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
   border-top: 1px solid var(--line-strong);
   color: var(--text-soft);
 }
 
 .installed > [role="status"],
 .installed > p:only-child {
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
 }
 
 .more {
@@ -832,10 +848,6 @@ a.copyTitle:hover {
 }
 
 @media (max-width: 640px) {
-  .hostGroup {
-    padding: var(--space-3) var(--space-4) var(--space-2);
-  }
-
   .line {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -844,4 +856,10 @@ a.copyTitle:hover {
     grid-column: 1;
     grid-row: auto;
   }
+}
+
+/* A host's caution and Check result line up with its name and its packages, 24px in. */
+.hostGroup > .caution,
+.hostGroup > [data-collapse] {
+  padding-left: var(--space-2);
 }

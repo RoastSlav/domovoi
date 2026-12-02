@@ -100,6 +100,12 @@
   vertical-align: middle;
 }
 
+/* The first column clears the row's stitched thread (4-12px) by a full 12px, as in every list. */
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-6);
+}
+
 .row {
   position: relative;
   transition: background var(--duration-fast) var(--ease-out);

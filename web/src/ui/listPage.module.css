@@ -101,6 +101,12 @@
   vertical-align: middle;
 }
 
+/* The first column clears the row's stitched thread (4-12px) by a full 12px. */
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-6);
+}
+
 .row {
   position: relative;
   transition: background var(--duration-fast) var(--ease-out);
@@ -299,10 +305,11 @@
     grid-template-columns: 1fr auto;
     /* Each status keeps its reason line close and stands apart from the next status. */
     gap: var(--space-3) var(--space-3);
-    padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
   }
 
-  .table td {
+  .table td,
+  .table td:first-child {
     padding: 0;
   }
 
