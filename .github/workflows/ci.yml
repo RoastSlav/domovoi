@@ -522,9 +522,12 @@ jobs:
           cache-on-failure: true
       - name: Architecture rules
         if: needs.changes.outputs.architecture == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            cargo xtask arch-check --base "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            cargo xtask arch-check --base "origin/$BASE_REF"
           else
             cargo xtask arch-check
           fi
