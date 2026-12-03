@@ -10,7 +10,7 @@ use crate::duration::Duration;
 use crate::secret::Secret;
 
 /// `[llm]`.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LlmSection {
     /// The provider tried first. Required when triage is enabled.
@@ -19,6 +19,26 @@ pub struct LlmSection {
     /// A fallback used when the primary fails. Optional.
     #[serde(default)]
     pub secondary: Option<LlmProvider>,
+    /// Download the public LiteLLM price list from GitHub once a day, to price models whose
+    /// provider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own
+    /// prices and a cost the call reports come first; `price` is the last resort. Default
+    /// `true`.
+    #[serde(default = "default_public_prices")]
+    pub public_prices: bool,
+}
+
+impl Default for LlmSection {
+    fn default() -> Self {
+        Self {
+            primary: None,
+            secondary: None,
+            public_prices: default_public_prices(),
+        }
+    }
+}
+
+fn default_public_prices() -> bool {
+    true
 }
 
 /// `[llm.primary]` or `[llm.secondary]`.
@@ -42,7 +62,8 @@ pub struct LlmProvider {
     /// How to run a local CLI. Required for `cli`.
     #[serde(default)]
     pub cli: Option<CliConfig>,
-    /// Prices used for the monthly budget. Optional.
+    /// The price used when the call reports no cost and no price list knows the model, in
+    /// dollars per million tokens. Optional.
     #[serde(default)]
     pub price: Option<Price>,
     /// The longest the model may stay silent, such as `2m`. Answers are streamed, so the
@@ -50,6 +71,10 @@ pub struct LlmProvider {
     /// `cli` it is the whole run. Default `2m`.
     #[serde(default)]
     pub timeout: Option<Duration>,
+    /// The longest one model call may take in total, such as `5m`, even while it keeps
+    /// streaming. Default `5m`.
+    #[serde(default)]
+    pub call_deadline: Option<Duration>,
 }
 
 /// The kind of language model adapter.
@@ -98,22 +123,34 @@ pub struct Price {
     pub input_per_mtok_usd: f64,
     /// Dollars per million output tokens.
     pub output_per_mtok_usd: f64,
+    /// Dollars per million prompt tokens read from the provider's cache. Optional; the
+    /// input price when unset.
+    #[serde(default)]
+    pub cache_read_per_mtok_usd: Option<f64>,
+    /// Dollars per million prompt tokens written to the provider's cache. Optional; the
+    /// input price when unset.
+    #[serde(default)]
+    pub cache_write_per_mtok_usd: Option<f64>,
 }
 
 /// `[triage]`.
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TriageSection {
-    /// Whether new incidents are triaged automatically. Default `false`.
+    /// Whether new incidents are triaged automatically. Automatic investigation also needs
+    /// `[orchestration] enabled`. Default `false`.
     #[serde(default)]
     pub enabled: bool,
-    /// Triage runs at the same time. Default 2.
+    /// Triage runs at the same time, and questions and chat at the same time. With
+    /// `[orchestration] enabled` investigations are limited by `[orchestration] max_running`
+    /// instead. Default 2.
     #[serde(default = "default_concurrency")]
     pub concurrency: u8,
     /// Limits for a single run.
     #[serde(default)]
     pub per_run: TriageLimits,
-    /// Runs started per hour at most. Default 6.
+    /// Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn
+    /// triage off with `enabled = false` instead of setting 0.
     #[serde(default = "default_per_hour_runs")]
     pub per_hour_runs: u32,
     /// Runs the hour always keeps free for triage: questions and chat may not use these
@@ -161,7 +198,9 @@ pub struct TriageLimits {
     /// Tool calls per run. Default 15.
     #[serde(default = "default_tool_calls")]
     pub tool_calls: u16,
-    /// Wall-clock seconds per run. Default 90.
+    /// Wall-clock seconds per run, covering every model call, tool call and provider
+    /// fallback. Default 600, so a local model that reads a large prompt slowly can finish;
+    /// a run that passes it fails with the limit named.
     #[serde(default = "default_run_seconds")]
     pub seconds: u32,
     /// Output tokens per model turn. Default 2000, clamped to the supported maximum of
@@ -175,6 +214,10 @@ pub struct TriageLimits {
     /// before it is sent, including each retry, so the run cannot exceed it.
     #[serde(default)]
     pub total_tokens: Option<u32>,
+    /// Largest prompt sent in one model call, in bytes. Old tool results are shortened
+    /// first to fit. Default 131072 (128 KiB).
+    #[serde(default = "default_prompt_bytes")]
+    pub prompt_bytes: u32,
 }
 
 impl Default for TriageLimits {
@@ -184,6 +227,7 @@ impl Default for TriageLimits {
             seconds: default_run_seconds(),
             output_tokens: default_output_tokens(),
             total_tokens: None,
+            prompt_bytes: default_prompt_bytes(),
         }
     }
 }
@@ -203,9 +247,15 @@ fn default_cache_days() -> u32 {
 fn default_tool_calls() -> u16 {
     15
 }
+/// The default `[triage] per_run.seconds`.
+pub const DEFAULT_RUN_SECONDS: u32 = 600;
+
 fn default_run_seconds() -> u32 {
-    90
+    DEFAULT_RUN_SECONDS
 }
 fn default_output_tokens() -> u32 {
     2000
+}
+fn default_prompt_bytes() -> u32 {
+    131_072
 }

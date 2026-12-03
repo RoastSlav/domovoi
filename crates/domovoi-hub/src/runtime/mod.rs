@@ -1,54 +1,70 @@
 //! Assembly and lifecycle of a complete hub.
 
 pub(crate) mod adapters;
+pub mod banner;
+pub mod caps;
+mod contain;
+mod conversations_build;
 mod delivery;
 mod dispatcher;
+mod error;
 pub(crate) mod every;
+pub mod first_run;
+mod first_scan;
+mod gateway_check;
+mod helper;
+mod knowledge;
 mod local;
 mod lock;
+mod orchestration;
+mod packages;
+pub mod policy;
+pub mod prices;
 mod schedulers;
 mod serve;
 pub(crate) mod settings;
+pub mod setup_link;
 mod start;
 mod support;
 #[cfg(test)]
 mod tests;
+mod triage_build;
 pub mod updates;
+mod web_serve;
 
 use std::sync::Arc;
 
-use domovoi_config::Secrets;
-use domovoi_config::hub::HubConfig;
+use domovoi_config::{Secrets, hub::HubConfig};
 use domovoi_core::ports::{
-    AgentLink, ChatGateway, Clock, HostRepo, InteractionSink, LogSource, Notifier, ProcessExecutor,
+    AgentLink, ChatGateway, Clock, InteractionSink, LogSource, ProcessExecutor,
 };
-use domovoi_engine::triage::{TriageDeps, TriageHandle, TriageService};
 use domovoi_engine::{
-    ActionDeps, ActionService, DomainEvent, IncidentManager, ManagerDeps, ManagerHandle,
+    DomainEvent, Evidence, HostCatalog, IncidentManager, ManagerDeps, ManagerHandle,
     PatternRedactor,
 };
-use domovoi_llm::LlmBuildError;
-use domovoi_store::{Store, StoreOpenError};
-use tokio::sync::broadcast;
-use tokio::task::JoinHandle;
+use domovoi_store::Store;
+use tokio::{sync::broadcast, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_server::{
-    AgentServer, AgentServerDeps, AgentServerError, PolicyLink, RealNetProbes, ServerSettings,
-    SkillPolicy,
-};
+use crate::agent_server::{AgentServer, AgentServerDeps, RealNetProbes, ServerSettings};
+use caps::{action_caps, evidence_caps, observer_of};
+
 use crate::api::{ApiDeps, ApiState, MetricsRender};
 use crate::auth::{AuthState, WebIdentity};
 use crate::digest::DigestDeps;
-use crate::ingest::{IngestDeps, IngestState};
 use crate::runtime::updates::UpdateChecker;
 
 pub(crate) use dispatcher::Dispatcher;
+pub use error::RuntimeError;
 pub use local::{LocalAgents, LocalEnrollment};
 pub use lock::{HubLock, LockError};
-pub(crate) use schedulers::Schedulers;
-pub(crate) use support::FanOut;
+pub(crate) mod backup_job;
+pub(crate) use schedulers::{RuntimeContext, Schedulers};
 pub(crate) use support::public_url as support_public_url;
+pub(crate) use support::{AdapterOverrides, FanOut};
+
+/// How many of the newest chained audit rows the hub checks at start.
+pub const STARTUP_AUDIT_VERIFY_ROWS: u64 = 10_000;
 
 /// External capabilities supplied by the binary. The hub never creates a process executor.
 pub struct HubDeps {
@@ -65,58 +81,6 @@ pub struct HubDeps {
     /// Recent log lines of this process, kept in memory by the binary that runs the hub.
     /// `None` means nothing was captured, where the API answers 503.
     pub logs: Option<Arc<dyn LogSource>>,
-}
-
-/// Why the hub could not be built, served or stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum RuntimeError {
-    /// Opening or migrating SQLite failed.
-    #[error(transparent)]
-    StoreOpen(#[from] StoreOpenError),
-    /// Persisted runtime state could not be read or written.
-    #[error(transparent)]
-    Store(#[from] domovoi_core::ports::StoreError),
-    /// Agent-server settings or its TLS identity failed.
-    #[error(transparent)]
-    Agent(#[from] AgentServerError),
-    /// A language model adapter could not be built.
-    #[error(transparent)]
-    Llm(#[from] LlmBuildError),
-    /// A chat adapter could not be built.
-    #[error("could not build a chat adapter: {0}")]
-    Chat(String),
-    /// A URL derived from configuration was invalid.
-    #[error("invalid hub URL: {0}")]
-    Url(String),
-    /// A configured listener could not be opened.
-    #[error("could not bind {name}: {source}")]
-    Bind {
-        /// Which listener failed.
-        name: &'static str,
-        /// The operating-system error.
-        source: std::io::Error,
-    },
-    /// A server task stopped unexpectedly.
-    #[error("{0}")]
-    Serve(String),
-    /// Another hub process holds this data directory.
-    #[error(transparent)]
-    Locked(#[from] LockError),
-    /// The settings could not be loaded.
-    #[error(transparent)]
-    Settings(#[from] crate::settings::LoadError),
-    /// The runtime exceeded its shutdown budget.
-    #[error("hub shutdown did not complete within 15 seconds")]
-    ShutdownTimeout,
-}
-
-#[derive(Default)]
-pub(crate) struct AdapterOverrides {
-    pub(crate) primary: Option<Arc<dyn domovoi_core::ports::LlmProvider>>,
-    pub(crate) secondary: Option<Arc<dyn domovoi_core::ports::LlmProvider>>,
-    pub(crate) gateways: Option<Vec<Arc<dyn ChatGateway>>>,
-    pub(crate) notifiers: Option<Vec<Arc<dyn Notifier>>>,
-    pub(crate) bus_capacity: Option<usize>,
 }
 
 /// A fully assembled hub. Build starts engine consumers; [`run`](Self::run) opens intake.
@@ -136,12 +100,21 @@ pub struct HubRuntime {
     pub(crate) gateways: Vec<(Arc<dyn ChatGateway>, Arc<dyn InteractionSink>)>,
     pub(crate) manager_task: JoinHandle<()>,
     pub(crate) triage_task: Option<JoinHandle<()>>,
-    pub(crate) actions_task: JoinHandle<()>,
+    /// The operation service, present only while `[orchestration] enabled` is set.
+    pub(crate) operations_task: Option<JoinHandle<()>>,
+    /// The install service's task.
+    pub(crate) packages_task: JoinHandle<()>,
     pub(crate) profile_task: JoinHandle<()>,
+    pub(crate) knowledge_task: JoinHandle<()>,
+    /// The Operator conversation writer; it also runs the background answer turns.
+    pub(crate) conversation_task: JoinHandle<()>,
+    pub(crate) policy_task: Option<JoinHandle<()>>,
     pub(crate) intake_shutdown: CancellationToken,
     pub(crate) worker_shutdown: CancellationToken,
     pub(crate) manager_shutdown: CancellationToken,
     pub(crate) delivery_shutdown: CancellationToken,
+    /// What the settings load learned, for the start-up banner.
+    pub(crate) startup: banner::StartupFacts,
 }
 
 impl HubRuntime {
@@ -157,10 +130,12 @@ impl HubRuntime {
     ) -> Result<Self, RuntimeError> {
         let lock = HubLock::acquire(&config.hub.data_dir)?;
         let store = Arc::new(adapters::open_store(&config, &*deps.clock).await?);
+        adapters::verify_audit_on_start(&store, &*deps.clock).await;
         let opened = start::Opened {
             lock,
             store,
             settings: None,
+            startup: banner::StartupFacts::default(),
         };
         Self::assemble(opened, config, deps, overrides).await
     }
@@ -175,7 +150,9 @@ impl HubRuntime {
             lock,
             store,
             settings,
+            startup,
         } = opened;
+        crate::packages::keys::PackageKeys::from_config(&config.packages)?;
         let mut secrets = Vec::new();
         config.secrets_mut(&mut |_, secret| secrets.push(secret.value().clone()));
         let redactor = Arc::new(PatternRedactor::new(secrets));
@@ -191,7 +168,8 @@ impl HubRuntime {
         let intake_shutdown = CancellationToken::new();
         let (manager, manager_task) = IncidentManager::spawn(ManagerDeps {
             incidents: store.clone(),
-            signals: store.clone(),
+            uow: store.clone(),
+            versions: store.clone(),
             acks: store.clone(),
             clock: clock.clone(),
             redactor: redactor.clone(),
@@ -199,25 +177,57 @@ impl HubRuntime {
             bus: bus.clone(),
             shutdown: manager_shutdown.clone(),
         });
+        // Verdicts an older build stored on security events are withdrawn before anyone
+        // reads them.
+        if let Err(err) = domovoi_engine::triage::recap_security_verdicts(&*store, &manager).await {
+            tracing::warn!(%err, "could not check stored security verdicts");
+        }
         let server = AgentServer::new(
             ServerSettings::from_config(&config)?,
             AgentServerDeps {
                 clock: clock.clone(),
                 hosts: store.clone(),
                 facts: store.clone(),
-                sink: Arc::new(manager.clone()),
+                sink: Arc::new(first_run::FirstRunSink::new(
+                    Arc::new(manager.clone()),
+                    &store,
+                    &clock,
+                )),
+                audit: store.clone(),
                 probes: Arc::new(RealNetProbes::new(clock.clone())),
                 hub_host,
             },
         )?;
-        let skill_policy = Arc::new(
-            SkillPolicy::load(store.clone(), &HostRepo::list_hosts(&*store).await?).await?,
-        );
-        let policy_link = Arc::new(PolicyLink::wrap(server.link(), skill_policy.clone()));
-        let triage = build_triage(TriageBuild {
+        server.keep_package_reports(store.clone());
+        if let Err(err) = server.restore_network_degraded(&*store).await {
+            tracing::warn!(%err, "could not look for an open network incident");
+        }
+        let link: Arc<dyn AgentLink> = server.link();
+        let helper_hub = helper::hub(&store, caps::helper_relay(link.clone()), &clock);
+        let knowledge = knowledge::build(&store, &clock, helper_hub.clone());
+        let registry = caps::registry(&link, &store, &clock).await?;
+        // Built once, from the one link; each handle gets only its capabilities (ADR 0023).
+        let evidence = Evidence::new(evidence_caps(link.clone()), clock.clone(), registry.clone());
+        let catalog = HostCatalog::new(observer_of(link.clone()));
+        let package_caps = caps::package_caps(link.clone());
+        let unit_caps = caps::unit_caps(link.clone());
+        let containment = contain::build(contain::ContainBuild {
+            store: &store,
+            caps: caps::contain_caps(link.clone()),
+            trust: helper_hub.clone(),
+            knowledge: knowledge.clone(),
+            evidence: &evidence,
+            units: unit_caps.clone(),
+            clock: &clock,
+        });
+        let caps_bundle = action_caps(link);
+        let prices = prices::PriceWatch::load(&config, store.clone()).await;
+        let triage = triage_build::build(triage_build::TriageBuild {
             config: &config,
             store: &store,
-            link: policy_link.clone(),
+            evidence: evidence.clone(),
+            catalog: catalog.clone(),
+            capabilities: registry.clone(),
             manager: &manager,
             bus: &bus,
             clock: &clock,
@@ -225,33 +235,69 @@ impl HubRuntime {
             executor: deps.process_executor,
             shutdown: &worker_shutdown,
             overrides: &overrides,
+            units: unit_caps.clone(),
+            prices: prices.book(),
         })
         .await?;
-        let (actions_service, actions_task) = ActionService::spawn(
-            ActionDeps {
-                actions: store.clone(),
-                incidents: store.clone(),
-                audit: store.clone(),
-                link: policy_link.clone(),
-                redactor: redactor.clone(),
-                clock: clock.clone(),
-                manager: manager.clone(),
-                bus: bus.clone(),
-                shutdown: worker_shutdown.clone(),
-            },
-            settings::actions(),
-        );
+        let (operations, operations_task) =
+            match orchestration::build(orchestration::OperationBuild {
+                config: &config,
+                store: &store,
+                evidence: &evidence,
+                registry: &registry,
+                caps: caps_bundle,
+                triage: triage.0.as_ref(),
+                redactor: &redactor,
+                clock: &clock,
+                shutdown: &worker_shutdown,
+                bus: &bus,
+                units: unit_caps.clone(),
+                containment: containment.clone(),
+            }) {
+                Some((handle, task)) => (Some(handle), Some(task)),
+                None => (None, None),
+            };
+        let packages = packages::build(packages::PackageBuild {
+            config: &config,
+            store: &store,
+            caps: package_caps,
+            units: unit_caps.clone(),
+            registry: &registry,
+            evidence: &evidence,
+            triage: triage.0.as_ref(),
+            clock: &clock,
+            shutdown: &worker_shutdown,
+        })
+        .await?;
+        server.set_reconciler(packages::reconciler(
+            operations.as_ref(),
+            containment.clone(),
+            &packages.handle,
+            helper::on_hello(&helper_hub),
+        ));
+        helper::on_status(&server, &helper_hub, &store, &clock);
         let public_url = support::public_url(&config)?;
         let (gateways, notifiers) = adapters::build_chat(&config, &clock, &public_url, &overrides)?;
+        let identity = WebIdentity {
+            public_url: public_url.clone(),
+            trusted_proxies: config.web.trusted_proxies.clone(),
+        };
         let auth = Arc::new(AuthState::new(
             store.clone(),
             store.clone(),
             clock.clone(),
-            WebIdentity {
-                public_url: public_url.clone(),
-                trusted_proxies: config.web.trusted_proxies.clone(),
-            },
+            identity,
         ));
+        let policy = policy::wire(policy::PolicyWire {
+            store: &store,
+            registry: &registry,
+            evidence: &evidence,
+            config: &config,
+            clock: &clock,
+            auth: &auth,
+            shutdown: &worker_shutdown,
+            units: &unit_caps,
+        });
         let settings = settings.map(|(key, sources)| {
             server.use_check_overrides(store.clone());
             crate::settings::SettingsService::new(crate::settings::SettingsDeps {
@@ -266,57 +312,111 @@ impl HubRuntime {
             })
         });
         let profile_deps = crate::profile::ProfileDeps {
-            link: policy_link.clone(),
+            evidence: evidence.clone(),
+            catalog: catalog.clone(),
+            capabilities: registry.clone(),
             agents: Arc::new(server.clone()),
             hosts: store.clone(),
             notes: store.clone(),
             settings: store.clone(),
             clock: clock.clone(),
             redactor: redactor.clone(),
+            knowledge: Some(knowledge.clone()),
         };
+        crate::profile::backfill::backfill(&profile_deps).await;
         let updates = UpdateChecker::load(store.clone(), clock.clone()).await;
+        let live = crate::api::operator::live::LiveBus::new();
+        let (conversations, conversation_task) = conversations_build::build(
+            &store,
+            triage.0.clone(),
+            &live,
+            &redactor,
+            &clock,
+            &worker_shutdown,
+        )
+        .await?;
+        let services = crate::services::Services::new(crate::services::ServicesDeps {
+            manager: manager.clone(),
+            triage: triage.0.clone(),
+            operations: operations.clone(),
+            operation_repo: store.clone(),
+            incidents: store.clone(),
+            hosts: store.clone(),
+            facts: store.clone(),
+            advisories: store.clone(),
+            agents: Arc::new(server.clone()),
+            profiles: Some(profile_deps.clone()),
+            config: Arc::new(config.clone()),
+            clock: clock.clone(),
+            redactor: redactor.clone(),
+            policy: policy.service,
+            knowledge: crate::services::KnowledgeCommands::new(
+                knowledge.clone(),
+                store.clone(),
+                auth.clone(),
+                store.clone(),
+            ),
+            conversations,
+            settings: store.clone(),
+            helper_trust: helper::service(&helper_hub, &store, &auth, &clock),
+            containment: contain::services(&containment, &store, &auth, &clock),
+            packages: crate::services::PackageCommands::new(crate::services::PackageDeps {
+                handle: packages.handle.clone(),
+                importer: packages.importer.clone(),
+                installs: store.clone(),
+                hosts: store.clone(),
+                auth: auth.clone(),
+                clock: clock.clone(),
+            }),
+        });
         let api = ApiState::new(
             ApiDeps {
                 incidents: store.clone(),
                 signals: store.clone(),
-                actions: store.clone(),
                 hosts: store.clone(),
                 notes: store.clone(),
                 advisories: store.clone(),
                 facts: store.clone(),
                 usage: store.clone(),
                 acks: store.clone(),
+                uow: store.clone(),
                 manager: manager.clone(),
-                actions_service: actions_service.clone(),
+                services: services.clone(),
                 triage: triage.0,
+                operation_repo: store.clone(),
+                conversations: store.clone(),
+                live,
+                experience: store.clone(),
+                policy: store.clone(),
                 agents: Arc::new(server.clone()),
-                skill_policy: skill_policy.clone(),
+                capabilities: registry.clone(),
                 profiles: Some(profile_deps.clone()),
                 clock: clock.clone(),
-                bus: bus.clone(),
+                journal: store.clone(),
                 config: Arc::new(config.clone()),
                 notifier: FanOut::over(&notifiers),
                 metrics: deps.metrics,
+                store_health: store.clone(),
                 settings,
                 audit: store.clone(),
+                audit_inspect: store.clone(),
                 logs: deps.logs,
                 redactor: redactor.clone(),
                 update: updates.clone(),
+                prices: prices.clone(),
             },
             auth.clone(),
         )
         .with_shutdown(intake_shutdown.clone());
-        let ingest = IngestState::new(
-            config.webhooks.clone(),
-            IngestDeps {
-                clock: clock.clone(),
-                hosts: store.clone(),
-                sink: Arc::new(manager.clone()),
-            },
-        );
+        let ingest = first_run::webhook_ingest(config.webhooks.clone(), &manager, &store, &clock);
         let app = crate::router::router(api.clone(), Some(ingest));
         let delivery_gateways = gateways.clone();
-        let gateways = adapters::gateway_sinks(&config, &api, &store, gateways);
+        let gateways = adapters::gateway_sinks(
+            &config,
+            &services,
+            adapters::ChatReads::new(&store, &clock, FanOut::over(&notifiers), &public_url),
+            gateways,
+        );
         let config = Arc::new(config);
         let digest = DigestDeps {
             config: config.clone(),
@@ -337,14 +437,21 @@ impl HubRuntime {
         );
         let schedulers = Schedulers::new(
             config.clone(),
-            clock.clone(),
-            store.clone(),
-            actions_service,
+            RuntimeContext {
+                clock: clock.clone(),
+                store: store.clone(),
+                redactor: redactor.clone(),
+                prices,
+            },
             dispatcher.clone(),
             digest,
+            manager.clone(),
             updates,
         );
+        let knowledge_task =
+            knowledge::spawn_sweeper(knowledge, clock.clone(), intake_shutdown.clone());
         let profile_task = crate::profile::spawn(profile_deps, intake_shutdown.clone());
+        helper::schedule(helper_hub, &store, intake_shutdown.clone());
         Ok(Self {
             lock,
             auth,
@@ -361,12 +468,17 @@ impl HubRuntime {
             gateways,
             manager_task,
             triage_task: triage.1,
-            actions_task,
+            conversation_task,
+            operations_task,
+            packages_task: packages.task,
             profile_task,
+            knowledge_task,
+            policy_task: policy.task,
             intake_shutdown,
             worker_shutdown,
             manager_shutdown,
             delivery_shutdown,
+            startup,
         })
     }
 
@@ -380,104 +492,8 @@ impl HubRuntime {
         )
     }
 
-    /// The first-run setup link while no account exists, issued once; `None` afterwards.
-    pub async fn setup_link(&self) -> Result<Option<String>, RuntimeError> {
-        self.auth
-            .open_setup()
-            .await
-            .map_err(|err| RuntimeError::Serve(format!("could not open setup: {err}")))
-    }
-
     /// Serves until `shutdown` is cancelled, then drains and closes within 15 seconds.
     pub async fn run(self, shutdown: CancellationToken) -> Result<(), RuntimeError> {
         serve::run(self, shutdown).await
     }
-}
-
-struct TriageBuild<'a> {
-    config: &'a HubConfig,
-    store: &'a Arc<Store>,
-    link: Arc<dyn AgentLink>,
-    manager: &'a ManagerHandle,
-    bus: &'a broadcast::Sender<DomainEvent>,
-    clock: &'a Arc<dyn Clock>,
-    redactor: &'a Arc<PatternRedactor>,
-    executor: Option<Arc<dyn ProcessExecutor>>,
-    shutdown: &'a CancellationToken,
-    overrides: &'a AdapterOverrides,
-}
-
-async fn build_triage(
-    input: TriageBuild<'_>,
-) -> Result<(Option<TriageHandle>, Option<JoinHandle<()>>), RuntimeError> {
-    let TriageBuild {
-        config,
-        store,
-        link,
-        manager,
-        bus,
-        clock,
-        redactor,
-        executor,
-        shutdown,
-        overrides,
-    } = input;
-    if !config.triage.enabled {
-        return Ok((None, None));
-    }
-    let (primary, configured_fallbacks) = match (&overrides.primary, &config.llm.primary) {
-        (Some(provider), Some(primary_config)) => (
-            provider.clone(),
-            settings::fallback_models_for(primary_config, executor.clone())?,
-        ),
-        (Some(provider), None) => (provider.clone(), Vec::new()),
-        (None, Some(primary_config)) => {
-            let chain = settings::chain_for(primary_config, executor.clone())?;
-            let head: Arc<dyn domovoi_core::ports::LlmProvider> =
-                chain.iter().map(Arc::clone).next().ok_or_else(|| {
-                    RuntimeError::Chat("triage is enabled without a primary provider".to_owned())
-                })?;
-            (head, chain.iter().skip(1).map(Arc::clone).collect())
-        }
-        (None, None) => {
-            return Err(RuntimeError::Chat(
-                "triage is enabled without a primary provider".to_owned(),
-            ));
-        }
-    };
-    let tail = match (&overrides.secondary, &config.llm.secondary) {
-        (Some(provider), None) => vec![provider.clone()],
-        (Some(provider), Some(secondary)) => std::iter::chain(
-            std::iter::once(provider.clone()),
-            settings::fallback_models_for(secondary, executor.clone())?
-                .iter()
-                .map(Arc::clone),
-        )
-        .collect(),
-        (None, Some(secondary)) => settings::chain_for(secondary, executor.clone())?,
-        (None, None) => Vec::new(),
-    };
-    let fallbacks = std::iter::chain(configured_fallbacks, tail).collect();
-    let (handle, task) = TriageService::spawn(
-        TriageDeps {
-            primary,
-            fallbacks,
-            link,
-            incidents: store.clone(),
-            signals: store.clone(),
-            notes: store.clone(),
-            actions: store.clone(),
-            audit: store.clone(),
-            cache: store.clone(),
-            usage: store.clone(),
-            advisories: store.clone(),
-            redactor: redactor.clone(),
-            clock: clock.clone(),
-            manager: manager.clone(),
-            bus: bus.clone(),
-            shutdown: shutdown.clone(),
-        },
-        settings::triage(config),
-    );
-    Ok((Some(handle), Some(task)))
 }

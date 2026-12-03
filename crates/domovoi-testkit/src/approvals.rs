@@ -3,9 +3,21 @@
 //! Outside tests only the hub's auth layer may construct a `HumanApproval` (INV-1,
 //! ADR 0007); `xtask arch-check` allows testkit as the one other place.
 
-use domovoi_core::{ApprovalChannel, HumanApproval, UserId};
+use domovoi_core::{ApprovalChannel, ApprovalProvenance, Authorization, HumanApproval, UserId};
 
 use crate::build::T0;
+
+/// The provenance a test records: no session reference, the `test` surface.
+#[must_use]
+pub fn provenance() -> ApprovalProvenance {
+    ApprovalProvenance::new(None, "test")
+}
+
+/// Wraps `approval` as a human authorization, a case a test can approve with.
+#[must_use]
+pub fn authorize(approval: HumanApproval) -> Authorization {
+    Authorization::human(approval)
+}
 
 /// An approval from `user` through the web UI without typed confirmation, at [`T0`].
 #[must_use]

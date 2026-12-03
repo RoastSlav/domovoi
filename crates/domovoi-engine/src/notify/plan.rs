@@ -1,8 +1,10 @@
 //! What to say about one domain event. Pure.
 
-use domovoi_core::{ActionStatus, HeldItem, Incident, IncidentId, NotifyState, Severity};
+use domovoi_core::triage::reports_security_events;
+use domovoi_core::{HeldItem, Incident, IncidentId, NotifyState, Severity};
 use jiff::Timestamp;
 
+use super::joining::Joining;
 use super::quiet::in_quiet_hours;
 use super::settings::NotifySettings;
 use super::text::{human, ordinal};
@@ -65,7 +67,7 @@ pub fn card_changed(incident: &Incident, state: &NotifyState) -> Vec<NotifyActio
     let id = incident.id();
     if posted(state) {
         vec![NotifyAction::UpdateCard { incident: id }]
-    } else if state.is_held() {
+    } else if state.is_held() || state.summarized {
         Vec::new()
     } else {
         vec![NotifyAction::PostCard { incident: id }]
@@ -78,14 +80,35 @@ fn opened(
     settings: &NotifySettings,
     now: Timestamp,
     reopened: bool,
+    joining: Option<&Joining>,
 ) -> Vec<NotifyAction> {
     let id = incident.id();
+    if let Some(join) = joining.filter(|j| j.holds(incident.opened_at(), now))
+        && incident.severity() < Severity::Critical
+        && !posted(state)
+    {
+        let item = HeldItem {
+            line: held_line(incident),
+            severity: incident.severity(),
+            held_at: now,
+            resolved: false,
+            release_at: Some(join.release_at(now)),
+            group: Some(join.host.clone()),
+            late: !join.is_open(now),
+        };
+        state.held = Some(item.clone());
+        state.first_alert_at.get_or_insert(now);
+        return vec![NotifyAction::Hold { incident: id, item }];
+    }
     if in_quiet_hours(now, settings) && incident.severity() < Severity::Critical {
         let item = HeldItem {
             line: held_line(incident),
             severity: incident.severity(),
             held_at: now,
             resolved: false,
+            release_at: None,
+            group: None,
+            late: false,
         };
         state.held = Some(item.clone());
         state.first_alert_at.get_or_insert(now);
@@ -114,12 +137,20 @@ fn folded(
     if !posted(state) {
         return Vec::new();
     }
+    // A security event is not in the verdict the card shows: the card is edited to say so,
+    // however recently a reply was posted.
+    let mut actions = Vec::new();
+    if reports_security_events(incident.check()) && !incident.is_monitoring_blind() {
+        actions.push(NotifyAction::UpdateCard {
+            incident: incident.id(),
+        });
+    }
     let due = state
         .last_fold_reply_at
         .is_none_or(|last| now.duration_since(last) >= settings.fold_every);
     if !due {
         state.folds_since_reply = state.folds_since_reply.saturating_add(1);
-        return Vec::new();
+        return actions;
     }
     let since = state.first_alert_at.unwrap_or(incident.opened_at());
     let more = match state.folds_since_reply {
@@ -134,23 +165,11 @@ fn folded(
     );
     state.last_fold_reply_at = Some(now);
     state.folds_since_reply = 0;
-    vec![NotifyAction::ThreadReply {
+    actions.push(NotifyAction::ThreadReply {
         incident: incident.id(),
         text,
-    }]
-}
-
-/// The thread reply for an action status that needs a person's attention.
-fn action_problem(status: &ActionStatus) -> Option<String> {
-    match status {
-        ActionStatus::Rejected { reason } => Some(format!("The action was not run: {reason}.")),
-        ActionStatus::Failed { reason } => Some(format!("The action failed: {reason}.")),
-        ActionStatus::VerifyFailed => Some(
-            "The action ran, but the check still fails. Look at the host before trying again."
-                .to_owned(),
-        ),
-        _ => None,
-    }
+    });
+    actions
 }
 
 /// What to deliver for `event`, given what was said before (`state`).
@@ -160,6 +179,19 @@ pub fn plan(
     state: &NotifyState,
     settings: &NotifySettings,
     now: Timestamp,
+) -> Plan {
+    plan_with(event, state, settings, now, None)
+}
+
+/// [`plan`] for an incident of a host that is still settling in: its non-critical findings
+/// are held for the host's summary instead of getting a card each.
+#[must_use]
+pub fn plan_with(
+    event: &DomainEvent,
+    state: &NotifyState,
+    settings: &NotifySettings,
+    now: Timestamp,
+    joining: Option<&Joining>,
 ) -> Plan {
     let mut state = state.clone();
     if !event.notify {
@@ -171,8 +203,8 @@ pub fn plan(
     let incident = &event.incident;
     let id = incident.id();
     let actions = match &event.kind {
-        EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false),
-        EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true),
+        EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false, joining),
+        EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true, joining),
         EventKind::IncidentFolded { occurrences, .. } => {
             folded(incident, *occurrences, &mut state, settings, now)
         }
@@ -188,6 +220,11 @@ pub fn plan(
                 } else {
                     Vec::new()
                 }
+            } else if state.summarized && *to >= Severity::Critical {
+                // It was only in a summary; a critical finding gets its own card.
+                state.summarized = false;
+                state.first_alert_at = Some(now);
+                vec![NotifyAction::PostCard { incident: id }]
             } else if posted(&state) {
                 let text = format!("Escalated to {to}: {}", incident.title());
                 vec![
@@ -211,6 +248,11 @@ pub fn plan(
                     },
                     NotifyAction::UpdateCard { incident: id },
                 ]
+            } else if state.summarized || state.first_alert_at.is_some() {
+                // It was told only in a summary or a quiet-hours release: the card says
+                // that it is over.
+                state.summarized = false;
+                vec![NotifyAction::PostCard { incident: id }]
             } else {
                 Vec::new()
             }
@@ -225,32 +267,26 @@ pub fn plan(
             }
         }
         EventKind::TriageRequested => Vec::new(),
-        EventKind::TriageCompleted { .. } => card_changed(incident, &state),
-        // The status change that follows updates the card.
-        EventKind::ActionApproved { .. } => Vec::new(),
-        EventKind::ActionChanged { status, .. } => {
-            let mut actions = Vec::new();
-            if let Some(text) = action_problem(status)
-                && posted(&state)
-            {
-                actions.push(NotifyAction::ThreadReply { incident: id, text });
-            }
-            actions.extend(card_changed(incident, &state));
-            actions
-        }
-        EventKind::ActionBlocked { reason, .. } => {
-            let mut actions = Vec::new();
-            if posted(&state) {
-                actions.push(NotifyAction::ThreadReply {
+        EventKind::QuestionAsked { text } => {
+            // A question needs a person, so it is said even when the incident's card was never
+            // posted: the reply posts the card (which links to the incident) and opens the
+            // thread. Only an alert held for quiet hours waits, with the rest of it.
+            if state.is_held() {
+                Vec::new()
+            } else {
+                vec![NotifyAction::ThreadReply {
                     incident: id,
                     text: format!(
-                        "The action was not run: {reason}. Approve it again once the cause is clear."
+                        "Triage is waiting for your answer: {text} Answer it on the incident page \
+                         (the link on the card). If you do not, triage continues without an answer \
+                         when the question expires and the report says it asked and got none."
                     ),
-                });
+                }]
             }
-            actions.extend(card_changed(incident, &state));
-            actions
         }
+        EventKind::TriageCompleted { .. } => card_changed(incident, &state),
+        // A decided step loses its buttons: the card is rebuilt.
+        EventKind::ExecutionChanged { .. } => card_changed(incident, &state),
         EventKind::TriageDegraded { reason } => {
             if posted(&state) {
                 vec![NotifyAction::ThreadReply {

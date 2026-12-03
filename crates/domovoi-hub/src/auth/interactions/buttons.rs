@@ -1,22 +1,26 @@
 //! Card buttons: Ack, Mute 1h, Details, and Approve or Deny with the action's single-use
-//! token. Destructive actions are refused here, before the approval service is asked.
+//! token. Only operation steps can be decided; a press naming a retired action is refused.
 
+use domovoi_core::triage::current_episode;
 use domovoi_core::{
-    ActionError, ActionId, CardButton, IncidentId, Risk, TriageOutcome, TriageReport,
+    CardButton, ExecutionError, ExecutionId, IncidentId, PlanBinding, Risk, TriageOutcome,
+    TriageReport,
 };
-use domovoi_engine::ApprovalError;
+use domovoi_engine::operations::OperationError;
 use jiff::SignedDuration;
 use serde_json::json;
 
 use super::{Accepted, Actor, InteractionAuthorizer};
-use crate::api::incidents::latest_triage;
-use crate::auth::approval::chat_approval;
+use crate::services::{OperationCommandError, StepRef, latest_triage};
 
 /// How long the Mute 1h button mutes.
 pub const MUTE_BUTTON: SignedDuration = SignedDuration::from_hours(1);
 
 /// What a destructive action's Approve says (INV-6).
 pub const WEB_ONLY: &str = "Approve this one in the web UI";
+
+/// What an approval button says when the card is older than the plan binding it needs.
+pub const STALE_CARD: &str = "This card is out of date; open the incident in the web UI to approve";
 
 /// The report as the Details button posts it.
 #[must_use]
@@ -38,23 +42,64 @@ pub fn details_text(report: &TriageReport) -> String {
     text
 }
 
-/// Why a chat Approve or Deny was refused, in one line for the thread. Chat has
-/// nothing to reload, so a row another writer already moved says someone decided
-/// it, and a service that is restarting says to try again.
+/// Why a chat press on a step was refused, in one line for the thread.
 #[must_use]
-pub fn approval_reason(err: &ApprovalError) -> String {
+pub fn step_reason(err: &OperationError) -> String {
     match err {
-        ApprovalError::NotFound(_) => "That action no longer exists".to_owned(),
-        ApprovalError::BadToken => "This button no longer works".to_owned(),
-        ApprovalError::Refused(ActionError::ChangedMeanwhile) => {
-            "Someone already decided this action".to_owned()
+        OperationError::NotFound(_) => "That action no longer exists",
+        OperationError::BadToken => "This button no longer works",
+        OperationError::Execution(ExecutionError::PlanChanged) => {
+            "This card is out of date; open the incident to review it"
         }
-        ApprovalError::Refused(refused) => format!("Not possible: {refused}"),
-        ApprovalError::Store(_) => "Something went wrong; try again".to_owned(),
-        ApprovalError::Unavailable => {
-            "The service that decides actions is restarting; try again".to_owned()
+        OperationError::Execution(ExecutionError::NotYetSupported) => {
+            "Policy approvals are not supported yet; a person must approve"
+        }
+        OperationError::Execution(ExecutionError::PermitNotAllowed) => {
+            "A person must approve this one"
+        }
+        OperationError::Execution(ExecutionError::NeedsTypedConfirmation) => {
+            "Approve this one in the web UI"
+        }
+        OperationError::Execution(ExecutionError::AlreadyAuthorized)
+        | OperationError::Decide(_) => "Someone already decided this action",
+        OperationError::Execution(ExecutionError::Expired) => "The approval window has closed",
+        OperationError::Conflict | OperationError::StaleEffect => {
+            "This step was taken over; try again"
+        }
+        OperationError::HostUnavailable(_) => "The host's agent is not connected; try again later",
+        OperationError::Store(_) => "Something went wrong; try again",
+        OperationError::Unavailable => "The service that decides actions is restarting; try again",
+    }
+    .to_owned()
+}
+
+/// Why a service command on a step was refused, in one line for the thread.
+fn command_reason(err: &OperationCommandError) -> String {
+    match err {
+        OperationCommandError::Operation(err) => step_reason(err),
+        OperationCommandError::WebOnly
+        | OperationCommandError::TypedConfirmationRequired
+        | OperationCommandError::TypedTargetRequired
+        | OperationCommandError::PasswordRequired
+        | OperationCommandError::BadPassword
+        | OperationCommandError::TooMany { .. } => WEB_ONLY.to_owned(),
+        OperationCommandError::NotFound => "That action no longer exists".to_owned(),
+        OperationCommandError::NotEnabled => {
+            "Operations are not running; open the incident in the web UI".to_owned()
+        }
+        OperationCommandError::Conflict(_) | OperationCommandError::Invalid(_) => {
+            "Something went wrong; try again".to_owned()
         }
     }
+}
+
+/// The binding a chat press carries: the first 3 bytes of the plan hash, or a stale card.
+fn prefix_binding(plan_prefix: Option<&str>) -> Result<PlanBinding, String> {
+    plan_prefix
+        .and_then(|text| hex::decode(text).ok())
+        .filter(|bytes| bytes.len() == 3)
+        .map(PlanBinding::Prefix)
+        .ok_or_else(|| STALE_CARD.to_owned())
 }
 
 impl InteractionAuthorizer {
@@ -65,43 +110,60 @@ impl InteractionAuthorizer {
         button: &CardButton,
     ) -> Result<Accepted, String> {
         let subject = format!("incident:{incident}");
-        let deps = self.api.deps();
         match button {
             CardButton::Ack => {
-                deps.manager
-                    .ack(incident, actor.admin.id)
+                self.services
+                    .incidents
+                    .ack(&actor.caller(), incident)
                     .await
-                    .map_err(|e| format!("Not possible: {e}"))?;
+                    .map_err(|e| e.person_text())?;
                 Ok(Accepted::new("ack", subject, "Acknowledged"))
             }
             CardButton::Mute1h => {
-                let now = deps.clock.now();
+                let now = self.chat.clock.now();
                 let until = now.checked_add(MUTE_BUTTON).unwrap_or(now);
-                deps.manager
-                    .mute(incident, until, actor.admin.id)
+                self.services
+                    .incidents
+                    .mute(&actor.caller(), incident, until)
                     .await
-                    .map_err(|e| format!("Not possible: {e}"))?;
+                    .map_err(|e| e.person_text())?;
                 Ok(Accepted::new("mute", subject, "Muted for an hour")
                     .with_detail(json!({ "minutes": 60 })))
             }
-            CardButton::Details => self.details(incident, subject).await,
-            CardButton::Approve { action, token } => {
-                self.approve(actor, incident, *action, token).await
+            CardButton::Unmute => {
+                self.services
+                    .incidents
+                    .unmute(&actor.caller(), incident)
+                    .await
+                    .map_err(|e| e.person_text())?;
+                Ok(Accepted::new("unmute", subject, "Unmuted"))
             }
-            CardButton::Deny { action, .. } => self.deny(actor, incident, *action).await,
+            CardButton::Details => self.details(incident, subject).await,
+            CardButton::Approve {
+                execution,
+                token,
+                plan_prefix,
+            } => {
+                self.approve(actor, incident, *execution, token, plan_prefix.as_deref())
+                    .await
+            }
+            CardButton::Deny { execution, token } => {
+                self.deny(actor, incident, *execution, token).await
+            }
             CardButton::OpenInWeb { .. } => Err(WEB_ONLY.to_owned()),
         }
     }
 
     async fn details(&self, incident: IncidentId, subject: String) -> Result<Accepted, String> {
         let timeline = self
-            .api
-            .deps()
+            .chat
             .incidents
             .timeline(incident)
             .await
             .map_err(|_| "Something went wrong; try again".to_owned())?;
-        let text = match latest_triage(&timeline) {
+        let found = self.chat.incidents.get(incident).await.ok().flatten();
+        let current = found.map_or(&timeline[..], |i| current_episode(i.check(), &timeline));
+        let text = match latest_triage(current) {
             Some(TriageOutcome::Report(r) | TriageOutcome::Cached { report: r, .. }) => {
                 details_text(&r)
             }
@@ -119,72 +181,115 @@ impl InteractionAuthorizer {
         }
     }
 
-    async fn load(
-        &self,
-        incident: IncidentId,
-        action: ActionId,
-    ) -> Result<domovoi_core::ActionRequest, String> {
-        match self.api.deps().actions.get(action).await {
-            Ok(Some(found)) if found.incident() == incident => Ok(found),
-            Ok(_) => Err("That action no longer exists".to_owned()),
-            Err(_) => Err("Something went wrong; try again".to_owned()),
-        }
-    }
-
     async fn approve(
         &self,
         actor: &Actor<'_>,
         incident: IncidentId,
-        action: ActionId,
+        execution: ExecutionId,
         token: &str,
+        plan_prefix: Option<&str>,
     ) -> Result<Accepted, String> {
-        let found = self.load(incident, action).await?;
-        if found.risk() == Risk::Destructive {
-            return Err(WEB_ONLY.to_owned());
+        if let Some(target) = self.step_for(incident, execution).await? {
+            return self
+                .approve_step(actor, incident, target, token, plan_prefix)
+                .await;
         }
-        let deps = self.api.deps();
-        let approval = chat_approval(
-            actor.admin.id,
-            actor.platform,
-            actor.platform_user,
-            deps.clock.now(),
-        );
-        let approved = deps
-            .actions_service
-            .approve(action, approval, Some(token))
-            .await
-            .map_err(|e| approval_reason(&e))?;
-        Ok(Accepted::new(
-            "approve",
-            format!("action:{action}"),
-            format!("Approved {}", approved.skill()),
-        )
-        .with_detail(json!({ "incident": incident.to_string() })))
+        Err(STALE_CARD.to_owned())
     }
 
     async fn deny(
         &self,
         actor: &Actor<'_>,
         incident: IncidentId,
-        action: ActionId,
+        execution: ExecutionId,
+        token: &str,
     ) -> Result<Accepted, String> {
-        let found = self.load(incident, action).await?;
-        let deps = self.api.deps();
-        let approval = chat_approval(
-            actor.admin.id,
-            actor.platform,
-            actor.platform_user,
-            deps.clock.now(),
-        );
-        deps.actions_service
-            .deny(found.id(), approval)
+        if let Some(target) = self.step_for(incident, execution).await? {
+            return self.deny_step(actor, incident, target, token).await;
+        }
+        Err(STALE_CARD.to_owned())
+    }
+
+    /// The Execution step the button's id names, when it names one. `Ok(None)` means the id
+    /// is not a stored execution, so the button is out of date.
+    async fn step_for(
+        &self,
+        incident: IncidentId,
+        execution: ExecutionId,
+    ) -> Result<Option<StepRef>, String> {
+        let Some(target) = self
+            .services
+            .operations
+            .find_by_execution(execution)
             .await
-            .map_err(|e| approval_reason(&e))?;
+            .map_err(|_| "Something went wrong; try again".to_owned())?
+        else {
+            return Ok(None);
+        };
+        if !target.incidents.contains(&incident) {
+            return Err("That action no longer exists".to_owned());
+        }
+        if !self.services.operations.enabled() {
+            return Err("Operations are not running; open the incident in the web UI".to_owned());
+        }
+        Ok(Some(target))
+    }
+
+    async fn approve_step(
+        &self,
+        actor: &Actor<'_>,
+        incident: IncidentId,
+        target: StepRef,
+        token: &str,
+        plan_prefix: Option<&str>,
+    ) -> Result<Accepted, String> {
+        if !matches!(target.risk, Some(Risk::Read | Risk::Write)) {
+            return Err(WEB_ONLY.to_owned());
+        }
+        let binding = prefix_binding(plan_prefix)?;
+        self.services
+            .operations
+            .approve_step(
+                &actor.caller(),
+                target.operation,
+                target.step,
+                binding,
+                None,
+                Some(token),
+            )
+            .await
+            .map_err(|e| command_reason(&e))?;
+        Ok(Accepted::new(
+            "approve",
+            format!("execution:{}", target.step),
+            format!("Approved {}", target.skill),
+        )
+        .with_detail(json!({
+            "incident": incident.to_string(),
+            "operation": target.operation.to_string(),
+        })))
+    }
+
+    async fn deny_step(
+        &self,
+        actor: &Actor<'_>,
+        incident: IncidentId,
+        target: StepRef,
+        token: &str,
+    ) -> Result<Accepted, String> {
+        self.services
+            .operations
+            .deny_step(&actor.caller(), target.operation, target.step, Some(token))
+            .await
+            .map_err(|e| command_reason(&e))?;
         Ok(Accepted::new(
             "deny",
-            format!("action:{action}"),
-            format!("Denied {}", found.skill()),
+            format!("execution:{}", target.step),
+            format!("Denied {}", target.skill),
         )
-        .with_detail(json!({ "incident": incident.to_string() })))
+        .with_detail(json!({
+            "incident": incident.to_string(),
+            "operation": target.operation.to_string(),
+        })))
     }
 }

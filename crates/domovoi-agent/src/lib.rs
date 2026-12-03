@@ -12,30 +12,42 @@
 //!   the runner sees it.
 //! - [`runtime::AgentRuntime`] wires it all together.
 
+pub mod banner;
+pub mod boot;
 pub mod checks;
 pub mod config_file;
+pub mod container;
+pub mod containment;
 pub mod docker;
 pub mod dry_run;
 pub mod enroll;
 pub mod error;
 pub mod facts;
 pub mod fs_atomic;
+pub mod helper_client;
 pub mod identity;
+pub mod journal;
 pub mod link;
 pub mod local;
 pub mod overrides;
+pub mod packages;
 pub mod production;
 pub mod relay;
 pub mod requests;
 pub mod runtime;
 pub mod scheduler;
+pub mod skill_runner;
 pub mod spool;
+pub mod state_owner;
 pub mod store;
 pub mod time;
+pub mod unattended;
 
+pub use boot::{BootSnapshot, BootSnapshotError, boot_snapshot};
 pub use docker::DockerControl;
 pub use domovoi_proto::EnrollToken;
 pub use enroll::{EnrollEnv, enroll};
-pub use error::{AgentError, EnrollError, LinkError, StateError};
+pub use error::{AgentError, EnrollError, JournalError, LinkError, StateError};
 pub use identity::Identity;
+pub use journal::{Journal, Metadata};
 pub use runtime::{AgentDeps, AgentRuntime};

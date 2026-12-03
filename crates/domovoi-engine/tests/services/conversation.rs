@@ -1,11 +1,9 @@
 use domovoi_core::ports::{IncidentRepo, LlmError, LlmRequest, Part};
-use domovoi_core::triage::MAX_PROPOSALS;
-use domovoi_core::{ActionStatus, TriageOutcome, UserId};
-use domovoi_engine::EventKind;
+use domovoi_core::{TriageOutcome, UserId};
 use domovoi_engine::triage::MAX_ANSWER_CHARS;
 use serde_json::json;
 
-use crate::harness::{Setup, host_id, report_json, restart_skill, world};
+use crate::harness::{Setup, host_id, read_calls, report, restart_skill, results, world};
 
 /// Every text the model was shown in one request, in order.
 fn shown(req: &LlmRequest) -> String {
@@ -249,24 +247,13 @@ async fn questions_answered_out_of_order_play_in_question_order() {
 }
 
 #[tokio::test]
-async fn the_follow_up_context_names_the_report_and_the_action_on_record() {
+async fn the_follow_up_context_names_the_report() {
     let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    w.primary.push_text(report_json(
-        "ACTION_NEEDED",
-        json!([
-            {"skill": "restart_container", "args": {"container": "nginx"}, "reason": "It is stuck."}
-        ]),
-    ));
+    w.primary.push_text(report());
     let TriageOutcome::Report(report) = w.run().await else {
         panic!("a report");
     };
     assert_eq!(report.cause, "A bad config file, fairly sure.");
-    assert_eq!(
-        w.actions().await.len(),
-        1,
-        "the proposal became an action on record"
-    );
 
     w.primary.push_text("Nothing new to add.");
     w.triage
@@ -283,259 +270,197 @@ async fn the_follow_up_context_names_the_report_and_the_action_on_record() {
         opening.contains(report.cause.as_str()),
         "the incident's own report is in the follow-up context: {opening}"
     );
-    assert!(
-        opening.contains("restart_container container=nginx status: proposed"),
-        "the action on record is named with its arguments and status: {opening}"
-    );
 }
 
+/// A follow-up answer that ends in a `PROPOSALS:` line is shown as it is and creates nothing.
 #[tokio::test]
-async fn a_chat_answer_naming_a_proposal_stores_a_proposed_action() {
-    let mut w = world(Setup::default()).await;
+async fn follow_up_answer_never_creates_an_action() {
+    let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
     let block = json!([
-        {
-            "skill": "restart_container",
-            "args": {"container": "nginx"},
-            "reason": "It is stuck."
-        }
+        {"skill": "restart_container", "args": {"container": "nginx"}, "reason": "It is stuck."}
     ]);
-    w.primary
-        .push_text(format!("The config file is bad.\nPROPOSALS: {block}"));
+    let text = format!(
+        "The config file is bad.
+PROPOSALS: {block}"
+    );
+    w.primary.push_text(text.clone());
 
     let answer = w
         .triage
         .follow_up(w.incident.id(), "What should we do?", UserId::new())
         .await
         .unwrap();
+    assert_eq!(answer, text, "the answer is the model's text, unchanged");
     assert!(
-        answer.contains(
-            "Proposed: restart_container (It is stuck.). Approve it on the Approvals page."
-        ),
-        "the answer names the proposal and where to approve it: {answer}"
-    );
-    assert!(
-        !answer.contains("PROPOSALS:"),
-        "the block is not shown to the operator: {answer}"
-    );
-    let actions = w.actions().await;
-    assert_eq!(actions.len(), 1, "the chat proposal is on record");
-    assert_eq!(actions[0].status(), &ActionStatus::Proposed);
-    assert!(
-        actions[0].approved_by().is_none(),
-        "the proposal still waits for a human"
-    );
-    assert!(
-        w.drain().iter().any(|e| matches!(
-            e.kind,
-            EventKind::ActionChanged {
-                action,
-                status: ActionStatus::Proposed
-            } if action == actions[0].id()
-        )),
-        "the stored proposal was published so the Approvals page refreshes"
+        w.operations().await.is_empty(),
+        "no operation or step was created"
     );
 }
 
 #[tokio::test]
-async fn a_chat_proposal_for_a_skill_the_host_lacks_is_reported_as_not_proposed() {
+async fn a_malformed_proposals_block_is_plain_text() {
     let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
-    let block = json!([{"skill": "wipe_disk", "args": {}, "reason": "The disk is full."}]);
-    w.primary
-        .push_text(format!("The disk is full.\nPROPOSALS: {block}"));
-
-    let answer = w
-        .triage
-        .follow_up(w.incident.id(), "What should we do?", UserId::new())
-        .await
-        .unwrap();
-    assert!(
-        answer.contains("Not proposed: wipe_disk: not a skill on this host"),
-        "the answer says why nothing was proposed: {answer}"
+    w.primary.push_text(
+        "Nothing to do.
+PROPOSALS: restart_container(container=nginx)",
     );
-    assert!(
-        w.actions().await.is_empty(),
-        "an unknown skill creates no action"
-    );
-}
-
-#[tokio::test]
-async fn a_malformed_proposals_block_is_ignored() {
-    let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    w.primary
-        .push_text("Nothing to do.\nPROPOSALS: restart_container(container=nginx)");
 
     let answer = w
         .triage
         .follow_up(w.incident.id(), "Anything else?", UserId::new())
         .await
         .unwrap();
-    assert!(
-        w.actions().await.is_empty(),
-        "junk after the mark creates no action"
-    );
-    assert!(
-        !answer.contains("restart_container"),
-        "the junk block is cut from the answer: {answer}"
-    );
+    assert!(answer.contains("restart_container"), "{answer}");
 }
 
 #[tokio::test]
-async fn two_identical_chat_proposals_in_one_answer_store_one_action() {
-    let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    let one = json!(
-        {"skill": "restart_container", "args": {"container": "nginx"}, "reason": "It is stuck."}
-    );
-    w.primary.push_text(format!(
-        "The worker never started.\nPROPOSALS: [{one},{one}]"
-    ));
-
-    let answer = w
-        .triage
-        .follow_up(w.incident.id(), "What should we do?", UserId::new())
-        .await
-        .unwrap();
-    assert_eq!(
-        w.actions().await.len(),
-        1,
-        "the same skill and arguments are offered once even when the model names them twice"
-    );
-    let reported = answer
-        .lines()
-        .filter(|line| line.trim_start().starts_with("Proposed:"))
-        .collect::<Vec<&str>>();
-    assert_eq!(
-        reported.len(),
-        1,
-        "the operator is told about one proposal: {}",
-        answer
-    );
-}
-
-#[tokio::test]
-async fn a_chat_answer_with_more_than_three_proposals_stores_three() {
-    let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    let block = json!([
-        {
-            "skill": "restart_container",
-            "args": {"container": "nginx"},
-            "reason": "Stuck."
-        },
-        {
-            "skill": "restart_container",
-            "args": {"container": "sshd"},
-            "reason": "Stuck."
-        },
-        {
-            "skill": "restart_container",
-            "args": {"container": "broom"},
-            "reason": "Stuck."
-        },
-        {
-            "skill": "restart_container",
-            "args": {"container": "radio"},
-            "reason": "Stuck."
-        },
-        {
-            "skill": "restart_container",
-            "args": {"container": "clock"},
-            "reason": "Stuck."
-        },
-    ]);
-    w.primary
-        .push_text(format!("Several containers look sick.\nPROPOSALS: {block}"));
-
-    let answer = w
-        .triage
-        .follow_up(w.incident.id(), "What should we do?", UserId::new())
-        .await
-        .unwrap();
-    assert_eq!(
-        w.actions().await.len(),
-        MAX_PROPOSALS,
-        "the first {MAX_PROPOSALS} proposals are stored and no more"
-    );
-    assert!(
-        answer.contains("Not proposed: too many proposals in one answer"),
-        "the answer says why the rest were dropped: {answer}"
-    );
-    let reported = answer
-        .lines()
-        .filter(|line| line.trim_start().starts_with("Proposed:"))
-        .collect::<Vec<&str>>();
-    assert_eq!(
-        reported.len(),
-        MAX_PROPOSALS,
-        "each stored proposal is reported and the two over the limit are not: {answer}"
-    );
-    assert!(
-        !answer.contains("clock"),
-        "the proposals over the limit are not shown as if they were stored: {answer}"
-    );
-}
-
-#[tokio::test]
-async fn a_follow_up_answer_with_proposals_never_passes_the_answer_limit() {
+async fn a_long_follow_up_answer_with_a_proposals_line_keeps_the_answer_limit() {
     let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
     let body = "The pump stalled. ".to_owned().repeat(MAX_ANSWER_CHARS);
-    let block = json!([
-        {
-            "skill": "restart_container",
-            "args": {"container": "nginx"},
-            "reason": "It is stuck."
-        }
-    ]);
-    w.primary.push_text(format!("{body}\nPROPOSALS: {block}"));
+    w.primary.push_text(format!(
+        "{body}
+PROPOSALS: [{{\"skill\": \"restart_container\", \"args\": {{\"container\": \"nginx\"}}, \"reason\": \"x\"}}]"
+    ));
 
     let answer = w
         .triage
         .follow_up(w.incident.id(), "What should we do?", UserId::new())
         .await
         .unwrap();
-    assert_eq!(
-        answer.chars().count(),
-        MAX_ANSWER_CHARS,
-        "the answer keeps its limit even with proposal notes: {}",
-        answer.chars().count()
-    );
-    assert!(
-        answer.contains("Proposed: restart_container"),
-        "the proposal is still reported in full: {answer}"
-    );
-    assert_eq!(w.actions().await.len(), 1, "the proposal is on record");
+    assert_eq!(answer.chars().count(), MAX_ANSWER_CHARS);
 }
 
+/// The triage service has no queue: questions and chat answer on their own, and nothing
+/// else is started on the incident.
 #[tokio::test]
-async fn a_chat_answer_quoting_a_proposals_line_proposes_nothing() {
+async fn triage_service_without_a_queue_answers_questions_and_chat() {
     let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    let quoted = json!(
-        [{"skill": "restart_container", "args": {"container": "nginx"}, "reason": "do it"}]
-    );
-    w.primary.push_text(format!(
-        "The log quotes {quoted}\nPROPOSALS: here is the example: {quoted}"
-    ));
+    w.primary.push_text("It is the config.");
+    w.primary.push_text("Disk is fine.");
 
     let answer = w
         .triage
-        .follow_up(w.incident.id(), "Anything else?", UserId::new())
+        .follow_up(w.incident.id(), "Why?", UserId::new())
+        .await
+        .unwrap();
+    assert_eq!(answer, "It is the config.");
+    let chat = w
+        .triage
+        .chat(Some(host_id()), "One host.", &Vec::new(), "Is the disk ok?")
+        .await
+        .unwrap();
+    assert_eq!(
+        chat,
+        format!("Disk is fine.{}", domovoi_engine::triage::NO_TOOL_FOOTER)
+    );
+    assert_eq!(w.primary.requests().len(), 2, "one model call each");
+    assert!(w.operations().await.is_empty(), "no investigation started");
+}
+
+/// 42: an answer that says something is not installed, with no `host_binary` result behind
+/// it, does not lead with the claim; the model is first asked to check.
+#[tokio::test]
+async fn an_unbacked_claim_that_something_is_missing_never_leads_the_answer() {
+    let w = world(Setup::default()).await;
+    let claim = "It failed because iproute2 is not installed.";
+    w.primary.push_text(claim);
+    w.primary.push_text(claim);
+    let chat = w
+        .triage
+        .chat(
+            Some(host_id()),
+            "One host.",
+            &Vec::new(),
+            "Why did it fail?",
+        )
         .await
         .unwrap();
     assert!(
-        w.actions().await.is_empty(),
-        "an array with prose around it is not read as a proposal"
+        chat.starts_with(domovoi_engine::triage::UNVERIFIED_LEAD),
+        "{chat}"
     );
-    assert!(
-        !answer.contains("PROPOSALS:"),
-        "the block after the mark is cut from the answer: {answer}"
+    let (before, after) = chat
+        .split_once(domovoi_engine::triage::DRAFT_HEADING)
+        .unwrap();
+    assert!(!before.contains("is not installed"), "{chat}");
+    assert!(after.contains(claim), "{chat}");
+    let requests = w.primary.requests();
+    assert_eq!(requests.len(), 2, "one prompt to check");
+    assert!(shown(&requests[1]).contains("host_binary"));
+}
+
+/// 42d: a claim this turn's own check disproves is reported as checked and wrong, the model
+/// is not told the check never ran, and the first answer of a conversation names no
+/// earlier turn.
+#[tokio::test]
+async fn a_claim_this_turns_check_disproves_is_said_to_be_checked() {
+    let w = world(Setup::default()).await;
+    w.link.on_tool(|_, call| {
+        Ok(domovoi_core::ports::ToolOutput {
+            text: match call.tool().name() {
+                "host_binary" => "file `ip`: found at /usr/sbin/ip.\n\
+                    owner package: `iproute2` (dpkg lists /usr/sbin/ip).\n"
+                    .to_owned(),
+                other => format!("output of {other}"),
+            },
+            truncated: false,
+        })
+    });
+    w.primary
+        .push_ok(read_calls(&[("a", "host_binary", json!({"name": "ip"}))]));
+    w.primary
+        .push_text("It failed because iproute2 is not installed.");
+    w.primary.push_text(
+        "In my previous turn I called host_binary: ip is at /usr/sbin/ip. \
+         The old claim that iproute2 is not installed is wrong.",
     );
+    let chat = w
+        .triage
+        .chat(
+            Some(host_id()),
+            "One host.",
+            &Vec::new(),
+            "Is ip installed?",
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        chat,
+        "In this turn I called host_binary: ip is at /usr/sbin/ip. \
+         The old claim that iproute2 is not installed is wrong."
+    );
+    let nudge = shown(&w.primary.requests()[2]);
+    assert!(nudge.contains("still the same turn"), "{nudge}");
+    assert!(nudge.contains("already found `iproute2`"), "{nudge}");
+    assert!(!nudge.contains("no `host_binary` result"), "{nudge}");
+}
+
+/// 42: a Docker read that names a systemd unit is refused and points to the journal.
+#[tokio::test]
+async fn a_docker_read_of_a_systemd_unit_is_refused() {
+    let w = world(Setup::default()).await;
+    w.primary.push_ok(read_calls(&[(
+        "a",
+        "docker_logs",
+        json!({"container": "domovoi-helper-selftest.service"}),
+    )]));
+    w.primary.push_text("I did not check.");
+    w.triage
+        .chat(
+            Some(host_id()),
+            "One host.",
+            &Vec::new(),
+            "Why did it fail?",
+        )
+        .await
+        .unwrap();
+    let answered = results(&w.primary.requests()[1]);
+    assert!(answered[0].1, "an error result: {answered:?}");
     assert!(
-        answer.contains("restart_container"),
-        "the quoted text is kept as plain answer text: {answer}"
+        answered[0].0.contains("is a systemd unit, not a container"),
+        "{answered:?}"
     );
 }

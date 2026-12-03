@@ -6,12 +6,10 @@ use jiff::SignedDuration;
 
 use super::manifest::{Risk, SkillManifest, SkillSummary};
 use super::params::{ParamKind, ParamSpec};
+use super::pattern::compiled;
 
 /// Entry file names that are shells; skills must be scripts or binaries run directly.
 const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "fish", "ash", "ksh"];
-
-/// Cap on compiled regex size, so a manifest cannot make validation expensive.
-const REGEX_SIZE_LIMIT: usize = 1 << 20;
 
 /// One broken manifest rule.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -54,6 +52,17 @@ pub enum ManifestError {
         field: &'static str,
         /// What is wrong.
         reason: &'static str,
+    },
+    /// `agent_read` is set on a skill that changes the host.
+    #[error("agent_read is only allowed for read skills")]
+    AgentReadNotRead,
+    /// The params do not match what the built-in read takes.
+    #[error("agent_read `{read}` needs exactly these params, in order: [{expected}]")]
+    AgentReadParams {
+        /// The read.
+        read: &'static str,
+        /// The names it takes.
+        expected: String,
     },
 }
 
@@ -163,6 +172,18 @@ impl SkillManifest {
                 });
             }
         }
+        if let Some(read) = self.agent_read {
+            if self.risk != Risk::Read {
+                errors.push(ManifestError::AgentReadNotRead);
+            }
+            let declared: Vec<&str> = self.params.iter().map(|p| p.name.as_str()).collect();
+            if declared != read.params() {
+                errors.push(ManifestError::AgentReadParams {
+                    read: read.name(),
+                    expected: read.params().join(", "),
+                });
+            }
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -200,7 +221,7 @@ fn check_kind(kind: &ParamKind) -> Result<(), String> {
             if !anchored {
                 return Err("pattern must be anchored with ^ and $".to_owned());
             }
-            compile(pattern).map(|_| ())
+            compiled(pattern).map(|_| ())
         }
         ParamKind::Integer { min, max } => {
             if min > max {
@@ -220,13 +241,6 @@ fn check_kind(kind: &ParamKind) -> Result<(), String> {
             Ok(())
         }
     }
-}
-
-fn compile(pattern: &str) -> Result<regex::Regex, String> {
-    regex::RegexBuilder::new(&format!("^(?:{pattern})$"))
-        .size_limit(REGEX_SIZE_LIMIT)
-        .build()
-        .map_err(|e| format!("pattern does not compile: {e}"))
 }
 
 fn check_entry(entry: &str) -> Result<(), ManifestError> {
@@ -292,7 +306,7 @@ fn check_value(kind: &ParamKind, raw: &str) -> Result<String, String> {
             if raw.chars().count() > usize::from(*max_len) {
                 return Err(format!("longer than {max_len} characters"));
             }
-            if !compile(pattern)?.is_match(raw) {
+            if !compiled(pattern)?.is_match(raw) {
                 return Err("does not match the declared pattern".to_owned());
             }
             Ok(raw.to_owned())

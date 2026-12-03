@@ -2,8 +2,10 @@
 //!
 //! - **Source:** `smartctl --scan-open`, then `smartctl --all` per device, as JSON. Disks
 //!   in standby are not woken and report nothing that run.
-//! - **Counters** fire on an **increase** over the baseline kept in state, never on a
-//!   non-zero value alone. The first sight of a counter records it without firing; a drop
+//! - **Counters** fire on an **increase** over the baseline kept in state. The first sight
+//!   of a counter is measured from zero for the critical counters and reallocated sectors,
+//!   so a disk that is already bad when the agent is installed is reported ("already N at
+//!   the first check"); the other counters record the first value without firing. A drop
 //!   (a replaced disk) re-baselines silently. A counter keeps firing until
 //!   [`acknowledge`] moves its baseline.
 //!   - ATA 197 (pending) and 198 (offline uncorrectable): critical.
@@ -24,6 +26,8 @@ mod parse;
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use domovoi_core::helper::read::DeviceRef;
+use domovoi_core::ports::PrivilegedError;
 use domovoi_core::{CheckKey, Severity, SignalClass, ValidationError};
 use jiff::SignedDuration;
 
@@ -56,6 +60,15 @@ pub struct Counter {
     pub severity: Severity,
     /// Advice shown with an increase.
     pub hint: Option<&'static str>,
+}
+
+impl Counter {
+    /// Whether a non-zero value at the first check is itself a finding: the critical
+    /// counters (pending and offline sectors, NVMe media errors) and reallocated sectors.
+    #[must_use]
+    pub fn reports_on_first_sight(&self) -> bool {
+        self.severity == Severity::Critical || self.ata_id == Some(5)
+    }
 }
 
 /// Every counter the check tracks.
@@ -198,20 +211,33 @@ pub fn evaluate(device: &str, report: &Report, baselines: &mut Baselines) -> Vec
         };
         let Some(current) = current else { continue };
         let key = counter_key(device, counter.name);
-        let previous = *baselines.entry(key.clone()).or_insert(current);
+        // The first sight of a counter that matters is measured from zero, so a disk that
+        // already has pending sectors or media errors is a finding at once, and it keeps
+        // firing until a person acknowledges it.
+        let first_sight_base = if counter.reports_on_first_sight() {
+            0
+        } else {
+            current
+        };
+        let first_sight = !baselines.contains_key(&key);
+        let previous = *baselines.entry(key.clone()).or_insert(first_sight_base);
         if current < previous {
             baselines.insert(key.clone(), current);
         }
         let obs = if current > previous {
             let delta = current - previous;
-            let mut obs = Observation::firing(
-                target(&key),
-                counter.severity,
-                format!("{device} {} rose by {delta} to {current}", counter.name),
-            )
-            .with("value", int(current))
-            .with("previous", int(previous))
-            .with("delta", int(delta));
+            let summary = if first_sight {
+                format!(
+                    "{device} {} was already {current} at the first check",
+                    counter.name
+                )
+            } else {
+                format!("{device} {} rose by {delta} to {current}", counter.name)
+            };
+            let mut obs = Observation::firing(target(&key), counter.severity, summary)
+                .with("value", int(current))
+                .with("previous", int(previous))
+                .with("delta", int(delta));
             if let Some(hint) = counter.hint {
                 obs = obs.with_text("hint", hint);
             }
@@ -223,6 +249,46 @@ pub fn evaluate(device: &str, report: &Report, baselines: &mut Baselines) -> Vec
         out.push(with_identity(obs, report));
     }
     out
+}
+
+/// The device names to check: from the helper's allowlisted scan when a privileged port is
+/// present, else from `smartctl --scan-open`.
+async fn scan_devices(ctx: &mut CheckContext<'_>) -> Result<Vec<String>, CheckError> {
+    if let Some(port) = ctx.privileged {
+        // A host with no SMART-capable disk (an SD card, a virtual disk) makes the scan
+        // unparsable: that is "not applicable", not a failed check.
+        let devices = match port.smart_scan().await.map_err(helper_error) {
+            Ok(devices) => devices,
+            Err(CheckError::Helper(why)) if why.contains("output_malformed") => {
+                tracing::debug!("no SMART devices: {why}");
+                return Ok(Vec::new());
+            }
+            Err(err) => return Err(err),
+        };
+        return Ok(devices.iter().map(|d| d.as_str().to_owned()).collect());
+    }
+    let scan_output = run_command(ctx, ctx.commands.smartctl_scan()?).await?;
+    let scan = parse_scan(&scan_output.stdout).ok_or_else(|| CheckError::Parse {
+        what: "smartctl --scan-open",
+        reason: "not the expected JSON".to_owned(),
+    })?;
+    Ok(scan.devices.into_iter().map(|d| d.name).collect())
+}
+
+/// The `smartctl --all` JSON of `path`, through the helper when a privileged port is present.
+async fn report_text(ctx: &mut CheckContext<'_>, path: &DevicePath) -> Result<String, CheckError> {
+    if let Some(port) = ctx.privileged {
+        let device =
+            DeviceRef::parse(path.as_str()).map_err(|err| CheckError::Helper(err.to_string()))?;
+        let output = port.smart_report(&device).await.map_err(helper_error)?;
+        return Ok(output.json);
+    }
+    let output = run_command(ctx, ctx.commands.smartctl_all(path)?).await?;
+    Ok(output.stdout)
+}
+
+fn helper_error(err: PrivilegedError) -> CheckError {
+    CheckError::Helper(err.to_string())
 }
 
 #[async_trait]
@@ -239,22 +305,31 @@ impl Check for SmartHealth {
         SignalClass::Normal
     }
 
+    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
+        domovoi_core::FirstScanClass::Real
+    }
+
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
-        let scan_output = run_command(ctx, ctx.commands.smartctl_scan()?).await?;
-        let scan = parse_scan(&scan_output.stdout).ok_or_else(|| CheckError::Parse {
-            what: "smartctl --scan-open",
-            reason: "not the expected JSON".to_owned(),
-        })?;
+        let names = scan_devices(ctx).await?;
         let now = ctx.clock.now();
         let mut baselines: Baselines = load_json(ctx.state, COUNTERS_STATE);
         let mut out = CheckReport::default();
-        for device in scan.devices.iter().take(MAX_DEVICES) {
-            let Ok(path) = DevicePath::parse(&device.name) else {
-                tracing::warn!(device = device.name, "skipping a device with an odd name");
+        for name in names.iter().take(MAX_DEVICES) {
+            let Ok(path) = DevicePath::parse(name) else {
+                tracing::warn!(device = name, "skipping a device with an odd name");
                 continue;
             };
-            let output = run_command(ctx, ctx.commands.smartctl_all(&path)?).await?;
-            let Some(report) = parse_report(&output.stdout).filter(Report::has_data) else {
+            let text = match report_text(ctx, &path).await {
+                Ok(text) => text,
+                // A disk that has no SMART (an SD card, a virtual disk) makes smartctl print
+                // nothing the helper can parse. That is "not applicable", not a failed check.
+                Err(CheckError::Helper(why)) if why.contains("output_malformed") => {
+                    tracing::debug!(device = path.as_str(), "no SMART data: {why}");
+                    continue;
+                }
+                Err(err) => return Err(err),
+            };
+            let Some(report) = parse_report(&text).filter(Report::has_data) else {
                 tracing::debug!(
                     device = path.as_str(),
                     "no SMART data (standby or unreadable)"

@@ -6,7 +6,11 @@ use std::sync::Arc;
 
 use domovoi_config::hub::HubConfig;
 use domovoi_config::{ConfigIssue, EnvSource, Layered, LayeredError, load_hub_layered};
-use domovoi_core::ports::{AdvisoryRepo, Clock, SettingsRepo, StoreError};
+use domovoi_core::Actor;
+use domovoi_core::ports::{
+    AdminWrite, AdvisoryRepo, AuditDraft, Clock, SettingsRepo, StateWrite, StoreError, Transaction,
+    UnitOfWork,
+};
 use domovoi_core::{Advisory, AdvisoryKind};
 use domovoi_engine::advisories::advisory_id;
 use domovoi_store::Store;
@@ -109,19 +113,54 @@ pub async fn load_effective(
         return Ok((layered.config, layered.issues));
     }
     let key = SecretKey::load_or_create(&data_dir)?;
-    let store = open_store(&data_dir, clock).await?;
+    let options = effective_options(&data_dir, sources, clock.now());
+    let store = open_store(&data_dir, options).await?;
     let loaded = load_layers(&store, &key, sources, clock).await;
     store.close().await;
     let (layered, _) = loaded?;
     Ok((layered.config, layered.issues))
 }
 
-async fn open_store(data_dir: &std::path::Path, clock: &dyn Clock) -> Result<Store, LoadError> {
-    let options = domovoi_store::StoreOptions {
+/// The options for opening the database to read the effective settings. Only `hub.toml`
+/// and the environment can set `backup.keep_pre_migrate` here: the UI layer lives in this
+/// database and is read after the pre-migration backup. Everything else keeps the
+/// documented defaults.
+fn effective_options(
+    data_dir: &std::path::Path,
+    sources: &ConfigSources,
+    now: jiff::Timestamp,
+) -> domovoi_store::StoreOptions {
+    let keep_pre_migrate =
+        domovoi_config::bootstrap_keep_pre_migrate(sources.file.as_deref(), &*sources.env)
+            .map_or(domovoi_config::FALLBACK_KEEP_PRE_MIGRATE as usize, |days| {
+                days as usize
+            });
+    domovoi_store::StoreOptions {
         backup_dir: data_dir.join("backups"),
         keep_backups: 7,
-        now: clock.now(),
-    };
+        keep_pre_migrate,
+        now,
+    }
+}
+
+/// The rollback path has no effective configuration to read, so it keeps the documented
+/// defaults for both backup counts.
+fn rollback_options(
+    data_dir: &std::path::Path,
+    now: jiff::Timestamp,
+) -> domovoi_store::StoreOptions {
+    domovoi_store::StoreOptions {
+        backup_dir: data_dir.join("backups"),
+        keep_backups: 7,
+        keep_pre_migrate: domovoi_config::FALLBACK_KEEP_PRE_MIGRATE as usize,
+        now,
+    }
+}
+
+async fn open_store(
+    data_dir: &std::path::Path,
+    options: domovoi_store::StoreOptions,
+) -> Result<Store, LoadError> {
     Store::open(&data_dir.join("hub.db"), options)
         .await
         .map_err(|err| LoadError::Damaged(err.to_string()))
@@ -134,7 +173,8 @@ pub async fn rollback(
     clock: &dyn Clock,
     why: &str,
 ) -> Result<(), LoadError> {
-    let store = open_store(data_dir, clock).await?;
+    let options = rollback_options(data_dir, clock.now());
+    let store = open_store(data_dir, options).await?;
     let result = restore_previous(&store, clock, why).await;
     store.close().await;
     result
@@ -151,15 +191,38 @@ pub(crate) async fn restore_previous(
         revision: current.revision + 1,
         document: previous.document,
     };
+    // The restored settings and the audit row that says why commit together.
+    let tx = Transaction::new()
+        .write(StateWrite::Admin(AdminWrite::Setting {
+            key: CONFIG.to_owned(),
+            value: Some(restored.to_value()),
+        }))
+        .write(StateWrite::Admin(AdminWrite::Setting {
+            key: LAST_APPLY.to_owned(),
+            value: Some(json!({
+                "state": "rolled_back",
+                "ok": false,
+                "at": clock.now().to_string(),
+                "revision": restored.revision,
+                "undone_revision": current.revision,
+                "message": why,
+            })),
+        }))
+        .audit(AuditDraft::new(
+            Actor::System("settings".to_owned()),
+            clock.now(),
+            "settings.rolled_back".to_owned(),
+            "settings".to_owned(),
+            json!({
+                "revision": restored.revision,
+                "undone_revision": current.revision,
+                "why": why,
+            }),
+        ));
     store
-        .set_many(&[
-            (CONFIG.to_owned(), Some(restored.to_value())),
-            (
-                LAST_APPLY.to_owned(),
-                Some(json!({ "ok": false, "at": clock.now().to_string(), "message": why })),
-            ),
-        ])
-        .await?;
+        .commit(tx)
+        .await
+        .map_err(|err| StoreError::Backend(err.to_string()))?;
     raise(
         store,
         clock,
@@ -171,13 +234,33 @@ pub(crate) async fn restore_previous(
     Ok(())
 }
 
-/// Records a successful apply and clears a previous failure.
+/// Records that revision `revision` passed preflight and the hub is restarting with it.
+/// The outcome replaces this record once the runtime is back ([`applied`]) or the change
+/// is rolled back ([`restore_previous`]).
+pub(crate) async fn restarting(store: &dyn SettingsRepo, clock: &dyn Clock, revision: u64) {
+    let record = json!({
+        "state": "restarting",
+        "at": clock.now().to_string(),
+        "revision": revision,
+    });
+    if let Err(err) = store.set(LAST_APPLY, &record).await {
+        tracing::warn!(%err, "could not record the pending apply");
+    }
+}
+
+/// Records that the runtime is running revision `revision` and clears a previous failure.
 pub(crate) async fn applied(
     store: &dyn SettingsRepo,
     advisories: &dyn AdvisoryRepo,
     clock: &dyn Clock,
+    revision: Option<u64>,
 ) {
-    let record = json!({ "ok": true, "at": clock.now().to_string() });
+    let record = json!({
+        "state": "applied",
+        "ok": true,
+        "at": clock.now().to_string(),
+        "revision": revision,
+    });
     if let Err(err) = store.set(LAST_APPLY, &record).await {
         tracing::warn!(%err, "could not record the apply");
     }
@@ -238,5 +321,128 @@ async fn raise(
     };
     if let Err(err) = store.upsert(&advisory).await {
         tracing::warn!(%err, "could not record a settings advisory");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use domovoi_config::MapEnv;
+
+    use super::{effective_options, rollback_options};
+    use crate::settings::ConfigSources;
+
+    fn sources(file: Option<&Path>, env: MapEnv) -> ConfigSources {
+        ConfigSources {
+            file: file.map(Path::to_path_buf),
+            env: Arc::new(env),
+        }
+    }
+
+    fn file_with(contents: &str) -> tempfile::NamedTempFile {
+        let file = tempfile::NamedTempFile::new().expect("a temp file");
+        std::fs::write(file.path(), contents).expect("write the file");
+        file
+    }
+
+    #[test]
+    fn effective_open_uses_the_file_keep_pre_migrate() {
+        let file = file_with("[backup]\nkeep_pre_migrate = 5\n");
+        let options = effective_options(
+            Path::new("/srv/domovoi"),
+            &sources(Some(file.path()), MapEnv::new()),
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        assert_eq!(options.keep_pre_migrate, 5);
+        assert_eq!(options.keep_backups, 7);
+        assert_eq!(
+            options.backup_dir,
+            Path::new("/srv/domovoi").join("backups")
+        );
+    }
+
+    #[test]
+    fn effective_open_environment_overrides_the_file() {
+        let file = file_with("[backup]\nkeep_pre_migrate = 5\n");
+        let env = MapEnv::new().with("DOMOVOI_BACKUP__KEEP_PRE_MIGRATE", "8");
+        let options = effective_options(
+            Path::new("/srv/domovoi"),
+            &sources(Some(file.path()), env),
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        assert_eq!(options.keep_pre_migrate, 8);
+    }
+
+    #[test]
+    fn effective_open_falls_back_to_three() {
+        let options = effective_options(
+            Path::new("/srv/domovoi"),
+            &sources(None, MapEnv::new()),
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        assert_eq!(
+            options.keep_pre_migrate, 3,
+            "a UI-only value lives in the database being opened"
+        );
+    }
+
+    #[test]
+    fn rollback_keeps_the_documented_backup_defaults() {
+        let options = rollback_options(Path::new("/srv/domovoi"), jiff::Timestamp::UNIX_EPOCH);
+        assert_eq!(
+            options.backup_dir,
+            Path::new("/srv/domovoi").join("backups")
+        );
+        assert_eq!(options.keep_backups, 7);
+        assert_eq!(
+            options.keep_pre_migrate, 3,
+            "a rollback has no effective configuration to read"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rollback_is_audited_with_its_reason() {
+        use domovoi_core::ports::{AuditFilter, AuditLog, Page};
+        let (logs, _guard) = domovoi_testkit::log_capture::LogCapture::start();
+        let dir = tempfile::tempdir().unwrap();
+        let clock = domovoi_testkit::FakeClock::new("2026-11-01T12:00:00Z".parse().unwrap());
+        super::rollback(dir.path(), &clock, "the hub could not start")
+            .await
+            .unwrap();
+        let store = domovoi_store::Store::open(
+            &dir.path().join("hub.db"),
+            super::rollback_options(dir.path(), clock_now(&clock)),
+        )
+        .await
+        .unwrap();
+        let filter = AuditFilter {
+            kind: Some("settings.rolled_back".to_owned()),
+            ..AuditFilter::default()
+        };
+        let rows = AuditLog::list(&store, &filter, &Page::first(5))
+            .await
+            .unwrap()
+            .items;
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].detail.to_string().contains("could not start"));
+        assert_eq!(rows[0].actor, "system:settings");
+        assert_eq!(rows[0].detail["revision"], 1, "the restored revision");
+        assert_eq!(rows[0].detail["undone_revision"], 0);
+        let pointer = logs.lines_with("kind=settings.rolled_back");
+        assert_eq!(pointer.len(), 1, "{}", logs.text());
+        assert!(pointer[0].contains("seq="), "{}", pointer[0]);
+        assert!(
+            pointer[0].contains("actor=system:settings"),
+            "{}",
+            pointer[0]
+        );
+        store.close().await;
+    }
+
+    fn clock_now(clock: &domovoi_testkit::FakeClock) -> jiff::Timestamp {
+        use domovoi_core::ports::Clock;
+        clock.now()
     }
 }

@@ -2,13 +2,14 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use domovoi_core::ports::OutboundMessage;
 
 use super::dto_admin::{AdvisoryDto, DigestHostDto, DigestPreview};
 use super::error::{ApiError, ErrorBody};
 use super::{ApiState, Authed};
+use crate::services::BriefingError;
 
 /// Open advisories, newest first.
 #[utoipa::path(
@@ -42,39 +43,28 @@ pub(super) async fn advisories(
 
 /// Today's digest, built now.
 pub(crate) async fn build(state: &ApiState) -> Result<DigestPreview, ApiError> {
-    let deps = &state.deps;
-    let service = domovoi_engine::digest::DigestService {
-        enabled: deps.config.notify.digest.enabled,
-        time: deps.config.notify.digest.time.time(),
-        tz: deps.config.hub.timezone.zone().clone(),
-    };
-    let rendered = crate::digest::build(&crate::digest::DigestDeps {
-        config: deps.config.clone(),
-        clock: deps.clock.clone(),
-        hosts: deps.hosts.clone(),
-        facts: deps.facts.clone(),
-        incidents: deps.incidents.clone(),
-        advisories: deps.advisories.clone(),
-    })
-    .await
-    .map_err(|err| match err {
-        crate::digest::DigestError::Store(err) => ApiError::from(err),
-        crate::digest::DigestError::DayStart(err) => ApiError::internal("digest day start", err),
-    })?;
-    let hosts = rendered
-        .hosts
-        .iter()
-        .map(|host| DigestHostDto {
-            host: host.host.to_string(),
-            quiet: host.quiet,
-            lines: host.lines.clone(),
-        })
-        .collect();
+    let briefing = state
+        .services()
+        .briefing
+        .digest()
+        .await
+        .map_err(|err| match err {
+            BriefingError::Store(err) => ApiError::from(err),
+            BriefingError::DayStart(err) => ApiError::internal("digest day start", err),
+        })?;
     Ok(DigestPreview {
-        date: rendered.date,
-        markdown: rendered.markdown,
-        next_send_at: service.next_due(deps.clock.now()).map(|at| at.to_string()),
-        hosts,
+        date: briefing.date,
+        markdown: briefing.markdown,
+        next_send_at: briefing.next_send_at.map(|at| at.to_string()),
+        hosts: briefing
+            .hosts
+            .into_iter()
+            .map(|host| DigestHostDto {
+                host: host.host.to_string(),
+                quiet: host.quiet,
+                lines: host.lines,
+            })
+            .collect(),
     })
 }
 
@@ -134,19 +124,39 @@ pub(super) async fn healthz() -> &'static str {
     "ok"
 }
 
-/// Prometheus metrics.
+/// Prometheus metrics: readable by a logged-in session, or by a scraper holding the
+/// configured bearer token. Without either, 401.
 #[utoipa::path(
     get, path = "/metrics", operation_id = "metrics", tag = "system",
-    responses((status = 200, description = "Prometheus text format", body = String, content_type = "text/plain"))
+    responses(
+        (status = 200, description = "Prometheus text format", body = String, content_type = "text/plain"),
+        (status = 401, description = "No session and no valid bearer token", body = ErrorBody),
+    )
 )]
-pub(super) async fn metrics(State(state): State<ApiState>) -> impl IntoResponse {
+pub(super) async fn metrics(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    auth: Result<Authed, ApiError>,
+) -> Result<Response, ApiError> {
+    let token_ok = state
+        .deps
+        .config
+        .metrics
+        .token
+        .as_ref()
+        .is_some_and(|token| {
+            crate::auth::bearer::verify_bearer(token.value(), headers.get(header::AUTHORIZATION))
+        });
+    if !token_ok {
+        auth?;
+    }
     let body = state
         .deps
         .metrics
         .as_ref()
         .map(|render| render())
         .unwrap_or_default();
-    (
+    Ok((
         StatusCode::OK,
         [(
             header::CONTENT_TYPE,
@@ -154,4 +164,5 @@ pub(super) async fn metrics(State(state): State<ApiState>) -> impl IntoResponse 
         )],
         body,
     )
+        .into_response())
 }

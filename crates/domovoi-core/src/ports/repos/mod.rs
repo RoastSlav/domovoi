@@ -12,22 +12,42 @@
 //! - [`StoreError::Backend`] means the store itself failed; nothing was written.
 
 mod accounts;
-mod actions;
+mod admission;
 mod audit;
+mod containment;
+mod conversations;
 mod hosts;
 mod incidents;
+mod install;
 mod knowledge;
 mod notify;
+mod operations;
+mod permit;
+mod policy;
 mod triage;
 
 pub use accounts::{SessionRepo, SettingsRepo, UserRepo};
-pub use actions::{ActionFilter, ActionRepo, RAN_STATUSES};
+pub use admission::{AdmissionOutcome, AdmissionPurpose, AdmissionRepo};
 pub use audit::{AuditEvent, AuditFilter, AuditLog};
-pub use hosts::{EnrollmentToken, HostRepo};
+pub use containment::{
+    BlockPhase, BlockRow, ContainmentRepo, PhaseGuard, PhaseUpdate, phase_journal,
+};
+pub use conversations::{ConversationFilter, ConversationRepo, ConversationRow};
+pub use hosts::{EnrollmentToken, EnrollmentTokenProblem, HostRepo};
 pub use incidents::{IncidentFilter, IncidentRepo, IncidentTimelineEntry, SignalRepo};
-pub use knowledge::{AckRepo, AdvisoryRepo, BaselineRepo, FactRepo, NoteHit, NoteRepo};
+pub use install::{InstallJobFilter, InstallRepo};
+pub use knowledge::{
+    AckRepo, AdvisoryRepo, BaselineRepo, MetricSampleRepo, NoteHit, NoteRepo, retire_via,
+    retired_via,
+};
 pub use notify::NotifyStateRepo;
-pub use triage::{TriageCacheRepo, UsageRepo, UsageTotal};
+pub use operations::{OperationFilter, OperationRepo};
+pub use permit::{AutonomyRow, PermitRepo, RuleFailures, UnresolvedUnknown};
+pub use policy::PolicyRepo;
+pub use triage::{
+    CallOutcome, ModelUsage, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo, UsageSlice,
+    UsageTotal,
+};
 
 /// Why a repository call failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -41,6 +61,10 @@ pub enum StoreError {
     /// The store failed.
     #[error("store error: {0}")]
     Backend(String),
+    /// The database cannot take a write because the disk is full or the file is read-only.
+    /// Reads still work and the cause is the host's, not a bug, so callers say so plainly.
+    #[error("the database cannot be written: {0}")]
+    Unwritable(String),
 }
 
 /// Which page of a listing to read.

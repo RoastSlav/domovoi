@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part, Role, StopReason,
+    AnswerSink, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part, Role, StopReason,
 };
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,8 @@ use url::Url;
 use crate::anthropic_stream;
 use crate::error::LlmBuildError;
 use crate::http::{self, Reply};
-use crate::settings::Price;
+use crate::pricing::{PriceBook, PriceTag, Pricing};
+use crate::settings::{Price, ProviderKind};
 
 /// Where the API lives when no base URL is configured.
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
@@ -27,7 +28,7 @@ pub struct Anthropic {
     url: String,
     model: String,
     api_key: SecretString,
-    price: Option<Price>,
+    pricing: Pricing,
 }
 
 impl Anthropic {
@@ -39,6 +40,12 @@ impl Anthropic {
         price: Option<Price>,
         timeout: jiff::SignedDuration,
     ) -> Result<Self, LlmBuildError> {
+        let pricing = Pricing::new(
+            ProviderKind::Anthropic,
+            base_url.map(ToString::to_string),
+            Some(model.clone()),
+            price,
+        );
         let url = match base_url {
             Some(base) => http::endpoint(base, "v1/messages"),
             None => format!("{DEFAULT_BASE_URL}/v1/messages"),
@@ -48,8 +55,15 @@ impl Anthropic {
             url,
             model,
             api_key,
-            price,
+            pricing,
         })
+    }
+
+    /// The same provider, pricing its turns from `book` before the admin's price.
+    #[must_use]
+    pub fn with_prices(mut self, book: PriceBook) -> Self {
+        self.pricing = self.pricing.with_book(book);
+        self
     }
 }
 
@@ -68,10 +82,29 @@ impl LlmProvider for Anthropic {
     }
 
     fn prices_usage(&self) -> bool {
-        self.price.is_some()
+        self.pricing.current().is_some()
     }
 
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
+        self.turn(req, None).await
+    }
+
+    async fn complete_streaming(
+        &self,
+        req: LlmRequest,
+        sink: &dyn AnswerSink,
+    ) -> Result<LlmResponse, LlmError> {
+        self.turn(req, Some(sink)).await
+    }
+}
+
+impl Anthropic {
+    /// One turn; text is forwarded to `sink` while it streams in.
+    async fn turn(
+        &self,
+        req: LlmRequest,
+        sink: Option<&dyn AnswerSink>,
+    ) -> Result<LlmResponse, LlmError> {
         let mut body = request_body(&self.model, &req);
         body["stream"] = Value::Bool(true);
         tracing::debug!(model = %self.model, messages = req.messages.len(), "anthropic turn");
@@ -82,11 +115,28 @@ impl LlmProvider for Anthropic {
             .header("anthropic-version", API_VERSION)
             .json(&body);
         let secret = Some(&self.api_key);
-        let response = match http::send_streaming::<WireResponse>(request, secret).await? {
-            Reply::Whole(response) => response,
-            Reply::Stream(mut events) => anthropic_stream::assemble(&mut events, secret).await?,
-        };
-        Ok(into_response(response, &req, self.price.as_ref()))
+        let (response, streamed) =
+            match http::send_streaming::<WireResponse>(request, secret).await? {
+                Reply::Whole(response) => (response, false),
+                Reply::Stream(mut events) => (
+                    anthropic_stream::assemble(&mut events, secret, sink).await?,
+                    true,
+                ),
+            };
+        let response = into_response(response, &req, self.pricing.current().as_ref());
+        if let (Some(sink), false) = (sink, streamed) {
+            emit_text(&response, sink);
+        }
+        Ok(response)
+    }
+}
+
+/// Hands the text parts of a response that did not stream to `sink`, once each.
+pub(crate) fn emit_text(response: &LlmResponse, sink: &dyn AnswerSink) {
+    for part in &response.parts {
+        if let Part::Text(text) = part {
+            sink.text(text);
+        }
     }
 }
 
@@ -227,9 +277,19 @@ pub(crate) struct WireUsage {
     /// Present when the provider reported the generated total.
     #[serde(default)]
     pub(crate) output_tokens: Option<u32>,
+    /// Prompt tokens read from the cache, on top of `input_tokens`.
+    #[serde(default)]
+    pub(crate) cache_read_input_tokens: Option<u32>,
+    /// Prompt tokens written to the cache, on top of `input_tokens`.
+    #[serde(default)]
+    pub(crate) cache_creation_input_tokens: Option<u32>,
 }
 
-fn into_response(response: WireResponse, req: &LlmRequest, price: Option<&Price>) -> LlmResponse {
+fn into_response(
+    response: WireResponse,
+    req: &LlmRequest,
+    price: Option<&PriceTag>,
+) -> LlmResponse {
     let mut parts = Vec::new();
     let mut reasoning = String::new();
     let mut redacted_thinking = false;
@@ -264,6 +324,12 @@ fn into_response(response: WireResponse, req: &LlmRequest, price: Option<&Price>
         allowance: req.max_output_tokens,
         redacted_thinking,
     };
+    let cache = response.usage.as_ref().map_or((0, 0), |reported| {
+        (
+            reported.cache_read_input_tokens.unwrap_or(0),
+            reported.cache_creation_input_tokens.unwrap_or(0),
+        )
+    });
     let (input, output) = match response.usage {
         Some(reported) => (
             reported.input_tokens.or(response.input_tokens),
@@ -281,5 +347,7 @@ fn into_response(response: WireResponse, req: &LlmRequest, price: Option<&Price>
             price,
         ),
     };
+    // Anthropic counts cached prompt tokens apart from `input_tokens`.
+    let usage = crate::usage::with_cache(usage, cache.0, cache.1, true, price);
     LlmResponse { parts, stop, usage }
 }

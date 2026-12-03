@@ -4,8 +4,13 @@
 //!   at most [`MAX_CONCURRENT`] run at once, and every wait goes through the `Clock`.
 //! - A firing observation becomes a `firing` signal on every run; the hub folds repeats.
 //! - A target that was firing and is now fine, or no longer reported, gets one `resolved`
-//!   signal. A check that errors changes nothing, so its incidents stay as they were.
-//! - Each run's signals are one spool batch; check state is saved after each run.
+//!   signal, except for an event check (`Check::resolves_itself` is false), whose incidents
+//!   only a person closes. A check that errors changes nothing, so its incidents stay as
+//!   they were.
+//! - A check that cannot read the journal it watches raises its own warning, target
+//!   [`BLIND_TARGET`], and resolves it at its next successful read.
+//! - Each run's signals are one spool batch, and check state is saved only once that batch
+//!   is on disk.
 //! - Digest facts (latest per key) go to the hub once an hour.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,9 +18,10 @@ use std::sync::Arc;
 
 use domovoi_checks::commands::Commands;
 use domovoi_checks::framework::{
-    Check, CheckContext, CheckReport, CheckSettings, number_fact, run_bounded,
+    Check, CheckContext, CheckError, CheckReport, CheckSettings, CheckState, number_fact,
+    run_bounded,
 };
-use domovoi_core::ports::{Clock, HostFs, ProcessExecutor};
+use domovoi_core::ports::{Clock, HostFs, PrivilegedReads, ProcessExecutor};
 use domovoi_core::{CheckKey, DigestFact, HostId, Signal, SourceKind, TargetKey};
 use domovoi_proto::Message;
 use domovoi_proto::messages::DigestFacts;
@@ -23,6 +29,11 @@ use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
+
+mod blind;
+
+pub use blind::blind_signal;
+pub use domovoi_core::BLIND_TARGET;
 
 use crate::checks::CheckSet;
 use crate::link::LinkHandle;
@@ -50,6 +61,9 @@ pub struct CheckEnv {
     /// Per-check settings in effect, which change when the hub sends overrides; a check
     /// without an entry uses the defaults.
     pub settings: crate::overrides::SettingsView,
+    /// Reads served by the helper when the privilege boundary is in effect; `None` runs the
+    /// checks' own commands.
+    pub privileged: Option<Arc<dyn PrivilegedReads>>,
 }
 
 impl CheckEnv {
@@ -59,12 +73,14 @@ impl CheckEnv {
         self.settings.borrow().get(key).cloned().unwrap_or_default()
     }
 
-    /// Runs `check` once on its stored state and stores the state it leaves.
-    pub async fn run(
+    /// Runs `check` on a copy of its stored state and returns the report with the state it
+    /// left, without storing it. The scheduler stores it only once the run's signals are
+    /// spooled.
+    pub async fn run_staged(
         &self,
         check: &dyn Check,
         store: &CheckStore,
-    ) -> Result<CheckReport, domovoi_checks::framework::CheckError> {
+    ) -> (Result<CheckReport, CheckError>, CheckState) {
         let key = check.key();
         let settings = self.settings_for(&key);
         let mut state = store.state(&key);
@@ -75,10 +91,22 @@ impl CheckEnv {
             commands: &self.commands,
             clock: &*self.clock,
             settings: &settings,
+            privileged: self.privileged.as_deref(),
             state: &mut state,
         };
         let report = run_bounded(check, &mut ctx).await;
-        store.put_state(&key, state);
+        (report, state)
+    }
+
+    /// Runs `check` once on its stored state and stores the state it leaves, for on-demand
+    /// runs that have no spool batch of their own.
+    pub async fn run(
+        &self,
+        check: &dyn Check,
+        store: &CheckStore,
+    ) -> Result<CheckReport, CheckError> {
+        let (report, state) = self.run_staged(check, store).await;
+        store.put_state(&check.key(), state);
         report
     }
 }
@@ -117,7 +145,7 @@ pub fn signals_for(
                 now,
             );
             signals.push(signal.with_class(class).with_evidence(obs.evidence.clone()));
-        } else if previous.contains(&name) {
+        } else if previous.contains(&name) && check.resolves_itself() {
             let signal = Signal::resolved(
                 SourceKind::Agent,
                 host,
@@ -129,7 +157,18 @@ pub fn signals_for(
             signals.push(signal.with_class(class).with_evidence(obs.evidence.clone()));
         }
     }
-    for gone in previous.difference(&seen) {
+    // An event check never reports a recovery; only a person closes its incident.
+    signals.extend(blind::ended(host, check, previous, now));
+    let gone_targets = if check.resolves_itself() {
+        previous
+            .difference(&seen)
+            .filter(|gone| *gone != BLIND_TARGET)
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for gone in &gone_targets {
         let target = (gone != NO_TARGET)
             .then(|| TargetKey::parse(gone).ok())
             .flatten();
@@ -150,11 +189,20 @@ async fn run_one<'a>(
     env: &'a CheckEnv,
     store: &'a CheckStore,
     check: &'a dyn Check,
-) -> (
-    &'a dyn Check,
-    Result<CheckReport, domovoi_checks::framework::CheckError>,
-) {
-    (check, env.run(check, store).await)
+) -> (&'a dyn Check, (Result<CheckReport, CheckError>, CheckState)) {
+    (check, env.run_staged(check, store).await)
+}
+
+/// One run's result, held until its signals are on disk in the spool.
+struct Staged {
+    /// Which check ran.
+    key: CheckKey,
+    /// The state it left behind.
+    state: CheckState,
+    /// The targets firing now, when the run changed what is firing.
+    firing: Option<BTreeSet<String>>,
+    /// The digest facts of a run that produced a report.
+    facts: Option<Vec<DigestFact>>,
 }
 
 /// Runs checks until shutdown.
@@ -164,7 +212,11 @@ pub struct Scheduler {
     store: Arc<CheckStore>,
     spool: Arc<SharedSpool>,
     link: LinkHandle,
-    facts: BTreeMap<String, DigestFact>,
+    /// The facts each check's last successful run reported, by check key. A run replaces its
+    /// check's set, so a target a check stops reporting leaves the map.
+    facts: BTreeMap<String, BTreeMap<String, DigestFact>>,
+    /// Fact keys a successful run dropped and the hub has not been told about yet.
+    retired: BTreeSet<String>,
 }
 
 impl Scheduler {
@@ -184,6 +236,7 @@ impl Scheduler {
             spool,
             link,
             facts: BTreeMap::new(),
+            retired: BTreeSet::new(),
         }
     }
 
@@ -314,40 +367,103 @@ impl Scheduler {
         }
         drop(running);
         let now = self.env.clock.now();
+        let mut staged: Vec<Staged> = Vec::new();
         let mut batch = Vec::new();
-        for (check, report) in reports {
+        for (check, (report, state)) in reports {
             let key = check.key();
             let report = match report {
                 Ok(report) => report,
                 Err(err) if err.is_unavailable() => {
                     tracing::debug!(check = %key, %err, "check unavailable on this host");
+                    staged.push(Staged {
+                        key,
+                        state,
+                        firing: None,
+                        facts: None,
+                    });
                     continue;
                 }
                 Err(err) => {
                     tracing::warn!(check = %key, %err, "check failed");
+                    let firing = if let CheckError::JournalUnreadable(why) = &err {
+                        batch.push(blind_signal(self.env.host, check, why, now));
+                        let mut firing = self.store.firing(&key);
+                        firing.insert(BLIND_TARGET.to_owned());
+                        Some(firing)
+                    } else {
+                        None
+                    };
+                    staged.push(Staged {
+                        key,
+                        state,
+                        firing,
+                        facts: None,
+                    });
                     continue;
                 }
             };
             let previous = self.store.firing(&key);
             let (signals, firing) = signals_for(self.env.host, check, &report, &previous, now);
-            self.store.set_firing(&key, firing);
             batch.extend(signals);
-            for fact in report.facts {
-                self.facts.insert(fact.key.clone(), fact);
-            }
+            staged.push(Staged {
+                key,
+                state,
+                firing: Some(firing),
+                facts: Some(report.facts),
+            });
         }
+        // Nothing is remembered from a run whose signals could not be spooled: the next run
+        // repeats them instead of losing a firing or resolved signal.
         if !batch.is_empty()
             && let Err(err) = self.spool.push(batch).await
         {
-            tracing::error!(%err, "could not spool signals");
+            tracing::error!(
+                %err,
+                "could not spool signals; this run's state is discarded and the run repeats"
+            );
+            return;
         }
-        if let Err(err) = self.store.save() {
+        for staged in staged {
+            self.store.put_state(&staged.key, staged.state);
+            // A failed or unavailable run keeps the previous facts: they are stale, not retired.
+            if let Some(firing) = staged.firing {
+                self.store.set_firing(&staged.key, firing);
+            }
+            if let Some(facts) = staged.facts {
+                self.replace_facts(&staged.key, facts);
+            }
+        }
+        if let Err(err) = self.store.save_off_worker() {
             tracing::error!(%err, "could not save check state");
         }
     }
 
+    /// Replaces the facts of `check` with those of its latest successful run and remembers the
+    /// keys it no longer reports, so the hub can mark them "no longer reported".
+    fn replace_facts(&mut self, check: &CheckKey, facts: Vec<DigestFact>) {
+        let fresh: BTreeMap<String, DigestFact> =
+            facts.into_iter().map(|f| (f.key.clone(), f)).collect();
+        let old = self.facts.insert(check.to_string(), fresh);
+        let Some(old) = old else { return };
+        let now = self.facts.get(&check.to_string());
+        for key in old.keys() {
+            if now.is_none_or(|set| !set.contains_key(key)) {
+                self.retired.insert(key.clone());
+            }
+        }
+    }
+
     async fn publish_facts(&mut self) {
-        let mut facts: Vec<DigestFact> = self.facts.values().cloned().collect();
+        let mut current: BTreeMap<String, DigestFact> = BTreeMap::new();
+        for set in self.facts.values() {
+            for (key, fact) in set {
+                current.insert(key.clone(), fact.clone());
+            }
+        }
+        // Another check may still report a key this one dropped.
+        self.retired.retain(|key| !current.contains_key(key));
+        let retired: Vec<String> = self.retired.iter().cloned().collect();
+        let mut facts: Vec<DigestFact> = current.into_values().collect();
         let now = self.env.clock.now();
         let dropped = self.spool.lock().await.dropped();
         if dropped > 0 {
@@ -360,13 +476,15 @@ impl Scheduler {
                 now,
             ));
         }
-        if facts.is_empty() {
+        if facts.is_empty() && retired.is_empty() {
             return;
         }
-        if !self
+        if self
             .link
-            .send(Message::DigestFacts(DigestFacts { facts }), None)
+            .send(Message::DigestFacts(DigestFacts { facts, retired }), None)
         {
+            self.retired.clear();
+        } else {
             tracing::debug!("digest facts were not sent; the outbox is full");
         }
     }

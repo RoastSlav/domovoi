@@ -35,7 +35,7 @@ curl -fsS -X POST http://127.0.0.1:7422/hooks/generic \
     --data "{\"check\":\"backup.nightly\",\"target\":\"photos\",\"status\":\"$status\",\"severity\":\"warning\",\"summary\":\"Nightly backup of /srv/photos\"}"
 ```
 
-This posts to the agent's [local relay](webhooks.md#agent-relay), so the script needs no route or credentials for the hub. Sending `resolved` closes the incident. The same payload can go straight to a [hub webhook](webhooks.md#generic-json) instead.
+This posts to the agent's [local relay](webhooks.md#agent-relay), which is on only when `[local_webhooks]` is set in `agent.toml`. The script needs no route or credentials for the hub. Sending `resolved` closes the incident. The same payload can go straight to a [hub webhook](webhooks.md#generic-json) instead.
 
 Use a stable `check` and `target`: together they decide which incident a signal belongs to. Put changing values, such as an exit code or a size, in `evidence`.
 
@@ -47,7 +47,7 @@ Fixes that delete data are `destructive`: they can only be approved in the web U
 
 ## 4. Bring your notes
 
-Runbooks help the triage agent: it searches your notes while it investigates. On **Notes**, choose **Import** and select a folder of Markdown files, optionally for one host. Each file's first `# ` heading becomes its title. Importing the same folder again adds nothing. The API equivalent is `POST /api/v1/notes/import`; see [HTTP API](../reference/api.md#importing-notes).
+Runbooks help the triage agent: it searches your notes while it investigates. On **Knowledge**, open the **Notes** tab, choose **Import .md files...** and select your Markdown files (up to 200 at once), for every host or one. Each file's first `# ` heading becomes its title. Importing the same files again adds nothing, because a title that already exists is skipped. The API equivalent is `POST /api/v1/notes/import`; see [HTTP API](../reference/api.md#importing-notes).
 
 ## 5. Run both side by side
 

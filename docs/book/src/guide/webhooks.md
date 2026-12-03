@@ -6,7 +6,7 @@ Every request must authenticate. Bodies are limited to 1 MiB and 100 signals; ev
 
 ## Hub configuration
 
-Each `[webhooks.<name>]` table creates `POST /hooks/<name>` on the hub's web listener. Names use lowercase letters, digits, `-` and `_`.
+Each `[webhooks.<name>]` table creates `POST /hooks/<name>` on the hub's web listener. Names use lowercase letters, digits, `-` and `_`. You can also add and edit webhooks in the web UI, under **Settings**, **Alert sources**, **Webhooks**.
 
 ```toml
 [webhooks.alerts]
@@ -23,11 +23,16 @@ Keep the secret in an environment variable or a file, not in `hub.toml`. Check t
 
 ## HMAC or bearer
 
-With `auth = "hmac"`, sign the exact request body using HMAC-SHA256 and send the lowercase hexadecimal digest in this header:
+With `auth = "hmac"`, put the current Unix time in seconds in one header, sign `<timestamp>.<body>` (the timestamp, a dot, then the exact request body) using HMAC-SHA256, and send the lowercase hexadecimal digest in another:
 
 ```text
+X-Domovoi-Timestamp: 1793448000
 X-Domovoi-Signature: sha256=<hex digest>
 ```
+
+The hub accepts a timestamp up to five minutes either side of its own clock, and accepts each signed request once: the same request sent again is answered `409`, and after five minutes it is too old. So a request someone captured cannot be sent again later. Send a fresh timestamp with each request, including retries after a failure.
+
+Older senders sign the body alone and send no timestamp. The hub still accepts that, but such a request can be replayed. Once every sender signs the timestamp, set `require_timestamp = true` on the webhook so the hub refuses requests without one.
 
 With `auth = "bearer"`, send:
 
@@ -35,7 +40,7 @@ With `auth = "bearer"`, send:
 Authorization: Bearer <token>
 ```
 
-HMAC works well for scripts that can compute a signature. Bearer mode suits senders such as Alertmanager that support authorization headers but not request signing. Use HTTPS or a trusted reverse proxy when webhooks cross a network.
+HMAC works well for scripts that can compute a signature. Bearer mode suits senders such as Alertmanager that support authorization headers but not request signing. A bearer token is the same on every request, so it is only as private as the connection: use HTTPS or a trusted reverse proxy when webhooks cross a network.
 
 ## Alertmanager
 
@@ -93,8 +98,10 @@ For HMAC, sign the exact bytes that curl sends:
 ```sh
 SECRET='your-secret'
 BODY='{"host":"nas","check":"backup.nightly","summary":"Backup failed"}'
-SIGNATURE=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | cut -d' ' -f2)
+TIMESTAMP=$(date +%s)
+SIGNATURE=$(printf '%s.%s' "$TIMESTAMP" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | cut -d' ' -f2)
 curl -i -X POST 'http://127.0.0.1:7420/hooks/alerts' \
+  -H "X-Domovoi-Timestamp: $TIMESTAMP" \
   -H "X-Domovoi-Signature: sha256=$SIGNATURE" \
   -H 'Content-Type: application/json' \
   --data-binary "$BODY"

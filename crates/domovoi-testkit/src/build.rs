@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 
 use domovoi_core::{
-    ActionRequest, ArgError, CheckKey, Host, HostId, HostKind, HostName, Incident, IncidentEvent,
-    IncidentId, IncidentPolicy, Principal, Risk, Severity, Signal, SignalClass, SkillManifest,
-    SkillName, SourceKind, TargetKey, TransitionError, ValidationError, apply,
+    ArgError, CheckKey, Host, HostId, HostKind, HostName, Incident, IncidentEvent, IncidentPolicy,
+    KeyFingerprint, PlanError, Risk, Severity, Signal, SignalClass, SkillManifest, SkillName,
+    SourceKind, TargetKey, TransitionError, ValidationError, apply,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -27,6 +27,9 @@ pub enum BuildError {
     /// An incident event could not be applied.
     #[error(transparent)]
     Transition(#[from] TransitionError),
+    /// A v2 plan could not be built.
+    #[error(transparent)]
+    Plan(#[from] PlanError),
 }
 
 /// [`T0`] plus `secs` seconds (negative goes back). Returns [`T0`] if the result would be
@@ -121,23 +124,15 @@ pub fn manifest(name: &str, risk: Risk) -> Result<SkillManifest, BuildError> {
         verify: None,
         revert: None,
         max_output_bytes: 64 * 1024,
+        needs: Vec::new(),
+        agent_read: None,
     })
 }
 
-/// An action proposed by triage at [`T0`] for the [`manifest`] `restart_container` with
-/// `risk`, with a one-hour approval window.
-pub fn action(incident: IncidentId, host: HostId, risk: Risk) -> Result<ActionRequest, BuildError> {
-    let summary = manifest("restart_container", risk)?.summary();
-    let args = summary.validate_args(&BTreeMap::new())?;
-    Ok(ActionRequest::propose(
-        incident,
-        host,
-        &summary,
-        &args,
-        Principal::System("triage".into()),
-        SignedDuration::from_hours(1),
-        T0,
-    ))
+/// The enrolled key every builder uses: a fixed 32-byte public key.
+#[must_use]
+pub fn key_fingerprint() -> KeyFingerprint {
+    KeyFingerprint::of_public_key(&[7u8; 32])
 }
 
 #[cfg(test)]
@@ -162,7 +157,5 @@ mod tests {
         assert_eq!(resolved.status(), IncidentStatus::Resolved);
         assert_eq!(resolved.resolved_at(), Some(at(60)));
         assert!(signal(host.id, "Bad Key", None).is_err());
-        let action = action(open.id(), host.id, Risk::Write).unwrap();
-        assert_eq!(action.created_at(), T0);
     }
 }

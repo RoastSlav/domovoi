@@ -7,6 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use domovoi_agent::requests::RequestCtx;
 use domovoi_agent::scheduler::CheckEnv;
+use domovoi_agent::skill_runner::SkillRoute;
 use domovoi_agent::store::CheckStore;
 use domovoi_checks::commands::Commands;
 use domovoi_checks::containers::ContainerSource;
@@ -91,12 +92,14 @@ impl Fixture {
             commands: commands.clone(),
             clock: self.clock.clone(),
             settings: domovoi_agent::overrides::fixed(BTreeMap::new()),
+            privileged: None,
         };
         RequestCtx {
             host_id: self.host_id,
             catalog: Arc::new(catalog),
             allow_risk,
             exec: self.exec.clone(),
+            skills: SkillRoute::Legacy(self.exec.clone()),
             redactor: Arc::new(ListRedactor::new(vec![SECRET.to_owned()])),
             clock: self.clock.clone(),
             fs,
@@ -107,6 +110,13 @@ impl Fixture {
             check_env,
             store: Arc::new(CheckStore::open(self.dir.path()).unwrap()),
             logs: None,
+            journal: None,
+            packages: None,
+            helper: domovoi_agent::helper_client::HelperRelay::new(
+                self.dir.path().join("no-helper.sock"),
+            ),
+            privileged: None,
+            ceiling: None,
         }
     }
 }

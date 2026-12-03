@@ -1,14 +1,14 @@
 //! A throwaway hub for working on the web UI: the real router over a temporary SQLite store,
-//! a running incident manager and action service, and fake agents for two hosts.
+//! a running incident manager, and fake agents for two hosts.
 //!
 //! ```sh
-//! cargo run -p domovoi-hub --example dev_hub --features embed-ui
+//! cargo run -p domovoi-hub --example dev_hub
 //! ```
 //!
-//! It serves on 127.0.0.1:7420, prints the setup link, and seeds an incident with a
-//! proposed write action and a destructive one, plus a host profile for `nas`. Press Enter
+//! It serves on 127.0.0.1:7420, prints the setup link, and seeds an incident
+//! and a host profile for `nas`. Press Enter
 //! to fire another incident and
-//! watch it arrive live. Without `embed-ui`, run `npm run dev` in `web/` against it.
+//! watch it arrive live over the API.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -17,31 +17,30 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use domovoi_config::{HubConfig, MapEnv};
-use domovoi_core::ports::{
-    ActionRepo, Clock, HostRepo, IncidentFilter, IncidentRepo, LinkError, LogLine, Page, Presence,
-    SkillOutput, ToolOutput,
-};
+use domovoi_core::capability::{ContractIndex, builtin_contracts};
+use domovoi_core::ports::{Clock, HostRepo, LinkError, LogLine, Presence, SkillOutput, ToolOutput};
 use domovoi_core::{
-    ActionRequest, CheckKey, HostId, HostName, Principal, ReadToolCall, Risk, Severity, Signal,
-    SignalClass, SkillSummary, SourceKind, TargetKey,
+    CheckKey, HostId, HostName, ReadToolCall, Risk, Severity, Signal, SignalClass, SkillSummary,
+    SourceKind, TargetKey,
 };
-use domovoi_engine::{
-    ActionDeps, ActionService, ActionSettings, EnginePolicy, IncidentManager, ManagerDeps,
-    ManagerHandle, PatternRedactor,
-};
+use domovoi_engine::{EnginePolicy, IncidentManager, ManagerDeps, ManagerHandle, PatternRedactor};
 use domovoi_hub::agent_server::{
-    AgentServer, AgentServerDeps, AgentServerError, EnrollmentInvite, RealNetProbes, Refusal,
-    ServerSettings, SkillPolicy,
+    AgentServer, AgentServerDeps, AgentServerError, EnrollmentInvite, RealNetProbes, ServerSettings,
 };
 use domovoi_hub::api::{AgentAdmin, ApiDeps, ApiState};
 use domovoi_hub::auth::{AuthState, WebIdentity};
+use domovoi_hub::capability::{HubRegistry, RegistryDeps, RegistryError};
 use domovoi_hub::profile::ProfileDeps;
 use domovoi_hub::router::router;
+use domovoi_hub::runtime::caps::LinkCapabilities;
+use domovoi_hub::runtime::policy::HubShadowEnvironment;
 use domovoi_hub::runtime::updates::UpdateChecker;
+use domovoi_hub::services::{PolicyDeps, PolicyService, Services, ServicesDeps};
 use domovoi_proto::messages::{CheckInfo, HostFacts};
 use domovoi_store::{Store, StoreOptions};
 use domovoi_testkit::build::{host, manifest};
-use domovoi_testkit::{CannedLogSource, FakeAgentLink};
+use domovoi_testkit::link::{evidence_caps, observer_of};
+use domovoi_testkit::{CannedLogSource, FakeAgentLink, FakeTargetResolver};
 use jiff::{SignedDuration, Timestamp};
 use tokio::io::AsyncBufReadExt;
 
@@ -132,10 +131,6 @@ impl AgentAdmin for DevAgents {
         }
     }
 
-    fn refusal(&self, host: HostId) -> Option<Refusal> {
-        AgentAdmin::refusal(&self.server, host)
-    }
-
     async fn logs(
         &self,
         host: HostId,
@@ -165,8 +160,9 @@ fn agent_server(
     let deps = AgentServerDeps {
         clock: clock.clone(),
         hosts: store.clone(),
-        facts: store,
+        facts: store.clone(),
         sink: Arc::new(sink),
+        audit: store,
         probes: Arc::new(RealNetProbes::new(clock)),
         hub_host: HostId::new(),
     };
@@ -180,6 +176,8 @@ fn config() -> Result<HubConfig> {
         "DISCORD_WEBHOOK_URL",
         "DOMOVOI_ALERTS_TOKEN",
         "DOMOVOI_HEARTBEAT_URL",
+        "DOMOVOI_METRICS_TOKEN",
+        "OLLAMA_API_KEY",
     ]
     .into_iter()
     .fold(MapEnv::new(), |env, name| {
@@ -208,47 +206,6 @@ fn firing(
         Timestamp::now(),
     )
     .with_class(SignalClass::Immediate))
-}
-
-async fn seed_actions(store: &Store, nas: HostId) -> Result<()> {
-    let mut found = None;
-    for _ in 0..50 {
-        let page = IncidentRepo::list(
-            store,
-            &IncidentFilter::default(),
-            &Page {
-                cursor: None,
-                limit: 1,
-            },
-        )
-        .await?;
-        if let Some(incident) = page.items.into_iter().next() {
-            found = Some(incident);
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let Some(incident) = found else {
-        return Err("the seeded incident never opened".into());
-    };
-    for (skill, risk) in [
-        ("restart_container", Risk::Write),
-        ("delete_volume", Risk::Destructive),
-    ] {
-        let summary = manifest(skill, risk)?.summary();
-        let args = summary.validate_args(&BTreeMap::new())?;
-        let action = ActionRequest::propose(
-            incident.id(),
-            nas,
-            &summary,
-            &args,
-            Principal::System("triage".into()),
-            SignedDuration::from_hours(4),
-            Timestamp::now(),
-        );
-        ActionRepo::insert(store, &action).await?;
-    }
-    Ok(())
 }
 
 /// What each press of Enter fires, in turn: different hosts, checks and severities, and one
@@ -391,7 +348,10 @@ async fn main() -> Result<()> {
         ("delete_volume", Risk::Destructive),
     ]
     .into_iter()
-    .map(|(skill, risk)| manifest(skill, risk).map(|m| m.summary()))
+    .map(|(skill, risk)| {
+        manifest(skill, risk)
+            .map(|m| m.summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry")))
+    })
     .collect::<std::result::Result<Vec<_>, _>>()?;
     link.set_skills(nas, skills);
     link.set_presence(
@@ -437,7 +397,8 @@ async fn main() -> Result<()> {
     let shutdown = CancellationToken::new();
     let (manager, _manager_task) = IncidentManager::spawn(ManagerDeps {
         incidents: store.clone(),
-        signals: store.clone(),
+        uow: store.clone(),
+        versions: store.clone(),
         acks: store.clone(),
         clock: clock.clone(),
         redactor: Arc::new(PatternRedactor::default()),
@@ -445,25 +406,20 @@ async fn main() -> Result<()> {
         bus: bus.clone(),
         shutdown: shutdown.clone(),
     });
-    let (actions_service, _actions_task) = ActionService::spawn(
-        ActionDeps {
-            actions: store.clone(),
-            incidents: store.clone(),
-            audit: store.clone(),
-            link: link.clone(),
-            redactor: Arc::new(PatternRedactor::default()),
-            clock: clock.clone(),
-            manager: manager.clone(),
-            bus: bus.clone(),
-            shutdown: shutdown.clone(),
-        },
-        ActionSettings::default(),
-    );
-
     let config = config()?;
     let server = agent_server(dir.path(), clock.clone(), store.clone(), manager.clone())?;
     let profile_deps = ProfileDeps {
-        link: link.clone(),
+        evidence: domovoi_engine::Evidence::new(
+            evidence_caps(link.clone()),
+            clock.clone(),
+            Arc::new(domovoi_testkit::FakeCapabilityRegistry::following(
+                link.clone(),
+            )),
+        ),
+        catalog: domovoi_engine::HostCatalog::new(observer_of(link.clone())),
+        capabilities: Arc::new(domovoi_testkit::FakeCapabilityRegistry::following(
+            link.clone(),
+        )),
         agents: Arc::new(DevAgents {
             server: server.clone(),
             link: link.clone(),
@@ -473,6 +429,7 @@ async fn main() -> Result<()> {
         settings: store.clone(),
         clock: clock.clone(),
         redactor: Arc::new(PatternRedactor::default()),
+        knowledge: None,
     };
     let web = WebIdentity {
         public_url: Url::parse(&format!("http://{ADDR}"))?,
@@ -485,37 +442,174 @@ async fn main() -> Result<()> {
         web,
     ));
     let update = UpdateChecker::load(store.clone(), clock.clone()).await;
+    let agents: Arc<dyn AgentAdmin> = Arc::new(DevAgents {
+        server: server.clone(),
+        link: link.clone(),
+    });
+    let config = Arc::new(config);
+    let registry = Arc::new(
+        HubRegistry::new(RegistryDeps {
+            contracts: Arc::new(
+                ContractIndex::new(builtin_contracts()).map_err(RegistryError::Index)?,
+            ),
+            agent: Arc::new(LinkCapabilities::new(link.clone())),
+            hosts: store.clone(),
+            store: store.clone(),
+            clock: clock.clone(),
+        })
+        .await?,
+    );
+    let policy = PolicyService::new(PolicyDeps {
+        repo: store.clone(),
+        uow: store.clone(),
+        env: Arc::new(HubShadowEnvironment::new(
+            registry.clone(),
+            Arc::new(FakeTargetResolver::new()),
+            store.clone(),
+        )),
+        auth: auth.clone(),
+        clock: clock.clone(),
+        shadow_enabled: false,
+    });
+    let helper_hub = Arc::new(domovoi_hub::helper_trust::HelperTrustHub::new(
+        store.clone(),
+        store.clone(),
+        link.clone(),
+        clock.clone(),
+    ));
+    let knowledge = Arc::new(domovoi_engine::knowledge::KnowledgeService::new(
+        domovoi_engine::knowledge::KnowledgeDeps {
+            uow: store.clone(),
+            read: store.clone(),
+            coverage: Arc::new(domovoi_engine::knowledge::AttestedCoverage::new(
+                helper_hub.clone(),
+                clock.clone(),
+            )),
+            clock: clock.clone(),
+        },
+    ));
+    let live = domovoi_hub::api::operator::live::LiveBus::new();
+    let (conversation_handle, _conversation_task) =
+        domovoi_engine::conversations::ConversationService::spawn(
+            domovoi_engine::conversations::ConversationDeps {
+                conversations: store.clone(),
+                uow: store.clone(),
+                model: Arc::new(domovoi_engine::conversations::DisabledModel),
+                live: live.clone(),
+                redactor: Arc::new(PatternRedactor::default()),
+                clock: clock.clone(),
+                shutdown: shutdown.clone(),
+            },
+        )
+        .await?;
+    let package_files = domovoi_hub::packages::PackageStore::open(dir.path()).await?;
+    let package_importer = Arc::new(domovoi_hub::packages::PackageImporter::new(
+        config.packages.clone(),
+        Arc::new(domovoi_hub::packages::PackageKeys::from_config(
+            &config.packages,
+        )?),
+        package_files.clone(),
+        store.clone(),
+        store.clone(),
+        clock.clone(),
+    ));
+    let (package_handle, _package_task) = domovoi_engine::packages::InstallService::spawn(
+        domovoi_engine::packages::PackageDeps {
+            installs: store.clone(),
+            uow: store.clone(),
+            hosts: store.clone(),
+            resolver: Arc::new(FakeTargetResolver::new()),
+            registry: Arc::new(domovoi_testkit::FakeCapabilityRegistry::new(Arc::new(
+                ContractIndex::new(domovoi_core::capability::known_contracts())?,
+            ))),
+            caps: domovoi_hub::runtime::caps::package_caps(link.clone()),
+            files: Arc::new(package_files),
+            clock: clock.clone(),
+            shutdown: shutdown.clone(),
+        },
+        domovoi_engine::packages::PackageSettings::default(),
+    );
+    let services = Services::new(ServicesDeps {
+        manager: manager.clone(),
+        triage: None,
+        operations: None,
+        operation_repo: store.clone(),
+        incidents: store.clone(),
+        hosts: store.clone(),
+        facts: store.clone(),
+        advisories: store.clone(),
+        agents: agents.clone(),
+        profiles: Some(profile_deps.clone()),
+        config: config.clone(),
+        clock: clock.clone(),
+        redactor: Arc::new(PatternRedactor::default()),
+        policy,
+        knowledge: domovoi_hub::services::KnowledgeCommands::new(
+            knowledge,
+            store.clone(),
+            auth.clone(),
+            store.clone(),
+        ),
+        conversations: domovoi_hub::services::ConversationCommands::new(conversation_handle),
+        settings: store.clone(),
+        helper_trust: domovoi_hub::services::HelperTrust::new(
+            domovoi_hub::services::HelperTrustDeps {
+                hub: helper_hub,
+                hosts: store.clone(),
+                auth: auth.clone(),
+                clock: clock.clone(),
+            },
+        ),
+        containment: domovoi_hub::services::ContainmentDeps {
+            driver: None,
+            repo: store.clone(),
+            hosts: store.clone(),
+            auth: auth.clone(),
+            clock: clock.clone(),
+        },
+        packages: domovoi_hub::services::PackageCommands::new(domovoi_hub::services::PackageDeps {
+            handle: package_handle,
+            importer: package_importer,
+            installs: store.clone(),
+            hosts: store.clone(),
+            auth: auth.clone(),
+            clock: clock.clone(),
+        }),
+    });
     let deps = ApiDeps {
         incidents: store.clone(),
         signals: store.clone(),
-        actions: store.clone(),
         hosts: store.clone(),
         notes: store.clone(),
         advisories: store.clone(),
         facts: store.clone(),
         usage: store.clone(),
         acks: store.clone(),
+        uow: store.clone(),
         manager: manager.clone(),
-        actions_service,
+        services,
         triage: None,
-        agents: Arc::new(DevAgents {
-            server: server.clone(),
-            link: link.clone(),
-        }),
-        skill_policy: Arc::new(
-            SkillPolicy::load(store.clone(), &HostRepo::list_hosts(&*store).await?).await?,
-        ),
+        operation_repo: store.clone(),
+        conversations: store.clone(),
+        live,
+        experience: store.clone(),
+        agents,
+        capabilities: registry,
+        policy: store.clone(),
         profiles: Some(profile_deps.clone()),
         clock: clock.clone(),
-        bus,
-        config: Arc::new(config),
+        journal: store.clone(),
+        config: config.clone(),
         notifier: None,
         metrics: None,
+        store_health: store.clone(),
         settings: None,
         audit: store.clone(),
+        audit_inspect: store.clone(),
         logs: Some(Arc::new(CannedLogSource::new(dev_logs()))),
         redactor: Arc::new(PatternRedactor::default()),
         update,
+        prices: domovoi_hub::runtime::prices::PriceWatch::new(&config, store.clone()),
     };
     let state = ApiState::new(deps, auth.clone());
     let app = router(state, None).into_make_service_with_connect_info::<SocketAddr>();
@@ -529,7 +623,6 @@ async fn main() -> Result<()> {
             "Disk /srv is 93% full",
         )?])
         .await?;
-    seed_actions(&store, nas).await?;
     let found = HostRepo::get_host(&*store, nas).await?;
     let Some(seeded) = found else {
         return Err("the nas host is missing".into());

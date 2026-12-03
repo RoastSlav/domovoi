@@ -4,9 +4,11 @@ use std::sync::Arc;
 
 use domovoi_config::hub::{HubConfig, LlmKind, LlmProvider};
 use domovoi_core::IncidentPolicy;
+use domovoi_core::ports::Clock;
+use domovoi_engine::EnginePolicy;
 use domovoi_engine::notify::{NotifySettings, QuietHours};
+use domovoi_engine::operations::OperationSettings;
 use domovoi_engine::triage::TriageSettings;
-use domovoi_engine::{ActionSettings, EnginePolicy};
 use domovoi_llm::{Price, ProviderKind, ProviderSettings};
 use jiff::SignedDuration;
 
@@ -19,6 +21,32 @@ pub(super) fn engine(config: &HubConfig) -> EnginePolicy {
         },
         grouping_window: config.incidents.grouping_window.as_signed(),
         tick_every: SignedDuration::from_secs(30),
+    }
+}
+
+/// The operation service's limits from `[orchestration]`; the other waits keep the engine's
+/// defaults.
+pub(super) fn operations(config: &HubConfig) -> OperationSettings {
+    let section = &config.orchestration;
+    let budgets = &section.budgets;
+    OperationSettings {
+        max_running: section.max_running,
+        approval_ttl: section.approval_ttl.as_signed(),
+        question_timeout: section.question_timeout.as_signed(),
+        agent_wait_limit: section.agent_wait_limit.as_signed(),
+        loop_guard_per_hour: section.loop_guard_per_hour,
+        budgets: domovoi_core::BudgetLimits {
+            model_turns: budgets.model_turns,
+            evidence_requests: budgets.evidence_requests,
+            executions: budgets.executions,
+            cycles: budgets.cycles,
+            wall_seconds: budgets
+                .wall_time
+                .map(|time| u64::try_from(time.as_signed().as_secs()).unwrap_or(0)),
+            tokens: budgets.tokens,
+            cost_micros: budgets.cost_micros,
+        },
+        ..OperationSettings::default()
     }
 }
 
@@ -36,13 +64,13 @@ pub(super) fn notify(config: &HubConfig) -> NotifySettings {
 pub(super) fn triage(config: &HubConfig) -> TriageSettings {
     TriageSettings {
         concurrency: config.triage.concurrency,
-        queue: domovoi_engine::triage::DEFAULT_QUEUE,
         per_hour_runs: config.triage.per_hour_runs,
         reserved_for_incidents: config.triage.runs_reserved_for_incidents(),
         monthly_budget_micros: config.triage.monthly_budget_usd.and_then(|budget| {
             (budget.is_finite() && budget >= 0.0).then_some((budget * 1_000_000.0).round() as u64)
         }),
         cache_days: config.triage.cache_days,
+        max_prompt_bytes: config.triage.per_run.prompt_bytes as usize,
         budget: triage_budget(config),
     }
 }
@@ -96,24 +124,51 @@ pub(crate) fn provider(config: &LlmProvider) -> ProviderSettings {
         price: config.price.map(|price| Price {
             input_per_mtok_usd: price.input_per_mtok_usd,
             output_per_mtok_usd: price.output_per_mtok_usd,
+            cache_read_per_mtok_usd: price.cache_read_per_mtok_usd,
+            cache_write_per_mtok_usd: price.cache_write_per_mtok_usd,
         }),
+        prices: domovoi_llm::PriceBook::default(),
         timeout: config
             .timeout
             .map_or(domovoi_llm::DEFAULT_TIMEOUT, |timeout| timeout.as_signed()),
     }
 }
 
-pub(super) fn actions() -> ActionSettings {
-    ActionSettings::default()
+/// The purge policy from `[retention]`. The two keys that cover data not built yet are not
+/// read.
+pub(super) fn retention(config: &HubConfig) -> domovoi_store::RetentionPolicy {
+    let days = |n: u32| SignedDuration::from_hours(24 * i64::from(n));
+    domovoi_store::RetentionPolicy {
+        signals: days(config.retention.signals_days),
+        timeline: days(config.retention.incident_timeline_days),
+        conversations: days(config.retention.conversations_days),
+        notifications: days(config.retention.notifications_days),
+        triage: days(config.retention.triage_cache_days),
+        resolved_advisories: days(config.retention.resolved_advisories_days),
+        retracted_facts: days(config.retention.retracted_facts_days),
+    }
+}
+
+/// The hard per-call deadline for a configured provider.
+fn call_deadline(config: &LlmProvider) -> SignedDuration {
+    config
+        .call_deadline
+        .map_or(domovoi_llm::DEFAULT_CALL_DEADLINE, |deadline| {
+            deadline.as_signed()
+        })
 }
 
 /// The provider chain for one configured slot: the slot's own provider first, then one
-/// per fallback model. Built eagerly so a bad fallback model is a start-up error.
+/// per fallback model. Built eagerly so a bad fallback model is a start-up error, and every
+/// built provider carries the configured hard per-call deadline.
 pub(crate) fn chain_for(
     config: &LlmProvider,
     executor: Option<Arc<dyn domovoi_core::ports::ProcessExecutor>>,
+    clock: &Arc<dyn Clock>,
+    prices: &domovoi_llm::PriceBook,
 ) -> Result<Vec<Arc<dyn domovoi_core::ports::LlmProvider>>, super::RuntimeError> {
-    let base = provider(config);
+    let mut base = provider(config);
+    base.prices = prices.clone();
     let all: Vec<ProviderSettings> = std::iter::chain(
         std::iter::once(base.clone()),
         config.fallback_models.iter().map(|model| {
@@ -126,7 +181,11 @@ pub(crate) fn chain_for(
     let mut chain: Vec<Arc<dyn domovoi_core::ports::LlmProvider>> = Vec::new();
     for settings in all.iter() {
         match domovoi_llm::build(settings, executor.clone()) {
-            Ok(provider) => chain.push(provider),
+            Ok(provider) => chain.push(domovoi_llm::with_deadline(
+                provider,
+                call_deadline(config),
+                clock.clone(),
+            )),
             Err(err) => return Err(super::RuntimeError::Llm(err)),
         }
     }
@@ -138,14 +197,21 @@ pub(crate) fn chain_for(
 pub(crate) fn fallback_models_for(
     config: &LlmProvider,
     executor: Option<Arc<dyn domovoi_core::ports::ProcessExecutor>>,
+    clock: &Arc<dyn Clock>,
+    prices: &domovoi_llm::PriceBook,
 ) -> Result<Vec<Arc<dyn domovoi_core::ports::LlmProvider>>, super::RuntimeError> {
-    let base = provider(config);
+    let mut base = provider(config);
+    base.prices = prices.clone();
     let mut chain: Vec<Arc<dyn domovoi_core::ports::LlmProvider>> = Vec::new();
     for model in config.fallback_models.iter() {
         let mut settings = base.clone();
         settings.model = Some(model.clone());
         match domovoi_llm::build(&settings, executor.clone()) {
-            Ok(provider) => chain.push(provider),
+            Ok(provider) => chain.push(domovoi_llm::with_deadline(
+                provider,
+                call_deadline(config),
+                clock.clone(),
+            )),
             Err(err) => return Err(super::RuntimeError::Llm(err)),
         }
     }
@@ -154,11 +220,54 @@ pub(crate) fn fallback_models_for(
 
 #[cfg(test)]
 mod tests {
-    use super::triage_budget;
+    use domovoi_config::{HubConfig, MapEnv};
+    use jiff::SignedDuration;
+
+    use super::{retention, triage_budget};
+
+    fn config(text: &str) -> HubConfig {
+        domovoi_config::parse::<HubConfig>(text, &MapEnv::new())
+            .expect("valid test config")
+            .0
+    }
 
     fn budget(toml: &str) -> domovoi_core::TriageBudget {
-        let config: domovoi_config::hub::HubConfig = toml::from_str(toml).expect("a config");
+        let config: HubConfig = toml::from_str(toml).expect("a config");
         triage_budget(&config)
+    }
+
+    #[test]
+    fn retention_policy_comes_from_the_config() {
+        let policy = retention(&config(
+            "[triage]\nenabled = false\n[retention]\nsignals_days = 14\nconversations_days = 365\n",
+        ));
+        assert_eq!(policy.signals, SignedDuration::from_hours(24 * 14));
+        assert_eq!(policy.conversations, SignedDuration::from_hours(24 * 365));
+        assert_eq!(policy.timeline, SignedDuration::from_hours(24 * 90));
+        assert_eq!(policy.notifications, SignedDuration::from_hours(24 * 30));
+        assert_eq!(policy.triage, SignedDuration::from_hours(24 * 90));
+        assert_eq!(
+            policy.resolved_advisories,
+            SignedDuration::from_hours(24 * 30)
+        );
+    }
+
+    #[test]
+    fn declared_retention_keys_are_applied_to_nothing() {
+        let base = config("[triage]\nenabled = false\n");
+        let declared = config(
+            "[triage]\nenabled = false\n[retention]\noperation_journal_days = 1\n\
+             execution_outputs_days = 2\n",
+        );
+        assert_eq!(retention(&base), retention(&declared));
+    }
+
+    #[test]
+    fn retracted_facts_days_reaches_the_purge_policy() {
+        let policy = retention(&config(
+            "[triage]\nenabled = false\n[retention]\nretracted_facts_days = 3\n",
+        ));
+        assert_eq!(policy.retracted_facts, SignedDuration::from_hours(24 * 3));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use domovoi_config::{Duration, LocalTime, MapEnv, TimeZone};
+use domovoi_config::{AgentConfig, Duration, LocalTime, MapEnv, TimeZone, parse};
 use jiff::SignedDuration;
 
 use crate::helpers::{AGENT, agent, assert_issue, hub, hub_errors, hub_with};
@@ -28,6 +28,25 @@ fn empty_hub_config_uses_defaults() {
         agent.containers.baseline_expiry.as_signed(),
         SignedDuration::from_hours(7 * 24)
     );
+}
+
+#[test]
+fn retention_keys_load_from_file_and_environment() {
+    let (config, _) = hub_with(
+        "[retention]\nsignals_days = 30\nconversations_days = 200\n",
+        &MapEnv::new().with("DOMOVOI_RETENTION__SIGNALS_DAYS", "14"),
+    )
+    .unwrap();
+    assert_eq!(config.retention.signals_days, 14, "environment over file");
+    assert_eq!(config.retention.conversations_days, 200);
+    assert_eq!(config.retention.notifications_days, 30, "default");
+    assert_eq!(config.backup.keep_pre_migrate, 3, "default");
+}
+
+#[test]
+fn unknown_retention_key_is_an_error() {
+    let errors = hub_errors("[retention]\nsignal_days = 3\n");
+    assert_issue(&errors, "retention.signal_days", "unknown key");
 }
 
 #[test]
@@ -145,4 +164,98 @@ fn discord_ids_load_from_numbers_or_strings() {
         bad.iter().any(|i| i.path == "discord.channel_id"),
         "{bad:#?}"
     );
+}
+
+#[test]
+fn orchestration_is_enabled_by_default() {
+    let (config, warnings) = hub("").unwrap();
+    assert!(warnings.is_empty());
+    let section = &config.orchestration;
+    assert!(section.enabled);
+    assert!(domovoi_config::hub::OrchestrationSection::default().enabled);
+    assert_eq!(section.max_running, 4);
+    assert_eq!(section.loop_guard_per_hour, 3);
+    assert_eq!(
+        section.approval_ttl.as_signed(),
+        SignedDuration::from_hours(24)
+    );
+    assert_eq!(
+        section.agent_wait_limit.as_signed(),
+        SignedDuration::from_mins(30)
+    );
+    let budgets = &section.budgets;
+    assert_eq!(budgets.model_turns, Some(20));
+    assert_eq!(budgets.evidence_requests, Some(40));
+    assert_eq!(budgets.executions, Some(5));
+    assert_eq!(budgets.cycles, Some(3));
+    assert_eq!(budgets.tokens, Some(200_000));
+    assert_eq!(budgets.cost_micros, None);
+    assert_eq!(
+        budgets.wall_time.map(Duration::as_signed),
+        Some(SignedDuration::from_hours(72))
+    );
+    let (config, _) = hub_with(
+        "",
+        &MapEnv::new().with("DOMOVOI_ORCHESTRATION__ENABLED", "false"),
+    )
+    .unwrap();
+    assert!(!config.orchestration.enabled);
+    let (config, _) = hub("[orchestration]
+enabled = false
+")
+    .unwrap();
+    assert!(!config.orchestration.enabled);
+}
+
+#[test]
+fn hub_reads_policy_shadow_from_the_environment() {
+    let (config, _) = hub_with("", &MapEnv::new().with("DOMOVOI_POLICY__SHADOW", "true")).unwrap();
+    assert!(config.policy.shadow);
+    assert!(!hub("").unwrap().0.policy.shadow);
+}
+
+#[test]
+fn hub_ignores_the_agents_policy_allow_risk_variable() {
+    let env = MapEnv::new().with("DOMOVOI_POLICY__ALLOW_RISK", "read");
+    let (config, warnings) = hub_with("", &env).unwrap();
+    assert!(warnings.is_empty());
+    assert!(!config.policy.shadow);
+}
+
+#[test]
+fn agent_ignores_the_hubs_policy_shadow_variable() {
+    let env = MapEnv::new().with("DOMOVOI_POLICY__SHADOW", "true");
+    let (config, warnings) = parse::<AgentConfig>(AGENT, &env).unwrap();
+    assert!(warnings.is_empty());
+    let (plain, _) = parse::<AgentConfig>(AGENT, &MapEnv::new()).unwrap();
+    assert_eq!(config.policy, plain.policy);
+}
+
+#[test]
+fn agent_still_reads_policy_allow_risk_from_the_environment() {
+    // A list cannot be set from the environment, so the variable is read and rejected at
+    // its path instead of being skipped as the hub's (which would load cleanly).
+    let env = MapEnv::new().with("DOMOVOI_POLICY__ALLOW_RISK", "read");
+    let errors = parse::<AgentConfig>(AGENT, &env).unwrap_err();
+    assert_issue(&errors, "policy.allow_risk", "expected a sequence");
+}
+
+/// `DOMOVOI_AGENT__IN_CONTAINER` is documented (container-agent.md, reference/agent.md) and the
+/// agent reads it itself; the config loader must not reject it as an unknown key.
+#[test]
+fn the_documented_in_container_variable_is_accepted_by_the_agent_loader() {
+    use domovoi_config::{AgentConfig, MapEnv, parse};
+    let text = "[agent]\nhost_name = \"kuker\"\nhub_url = \"wss://hub.example.net:7421\"\n";
+    for value in ["true", "false"] {
+        let env = MapEnv::new().with("DOMOVOI_AGENT__IN_CONTAINER", value);
+        let (parsed, _): (AgentConfig, _) = parse(text, &env).unwrap_or_else(|issues| {
+            panic!("{value}: {issues:?}");
+        });
+        assert_eq!(parsed.agent.in_container, Some(value == "true"));
+    }
+    let (none, _): (AgentConfig, _) = parse(text, &MapEnv::new()).unwrap();
+    assert_eq!(none.agent.in_container, None);
+    let (in_file, _): (AgentConfig, _) =
+        parse(&format!("{text}in_container = true\n"), &MapEnv::new()).unwrap();
+    assert_eq!(in_file.agent.in_container, Some(true));
 }

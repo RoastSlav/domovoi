@@ -1,57 +1,54 @@
-/// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { createHash } from "node:crypto";
 import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
 
-const hub = process.env.DOMOVOI_HUB_URL ?? "http://127.0.0.1:7420";
+// The dev server proxies the API and webhooks to a hub on 127.0.0.1:7420
+// (`cargo run -p domovoi-hub --example dev_hub`). The hub refuses writes whose Origin is not its
+// own address, so the proxy presents the hub's origin; the embedded build needs no such step.
+const HUB = "http://127.0.0.1:7420";
+
+const toHub = {
+  target: HUB,
+  changeOrigin: true,
+  configure(proxy: {
+    on: (
+      event: "proxyReq",
+      fn: (req: {
+        getHeader: (n: string) => unknown;
+        setHeader: (n: string, v: string) => void;
+      }) => void,
+    ) => void;
+  }) {
+    proxy.on("proxyReq", (req) => {
+      if (req.getHeader("origin")) {
+        req.setHeader("origin", HUB);
+      }
+    });
+  },
+};
+
+// The shared keyframes live once in `src/styles/base.css`. CSS Modules would rename them inside
+// each module (`fade-in` → `_fade-in_x1y2z`), pointing at keyframes that do not exist, so every
+// `animation: fade-in …` in a module silently did nothing. These names stay as written.
+const SHARED_KEYFRAMES = new Set(["rise-in", "fade-in", "draw-in", "shake", "pop"]);
+
+function scopedName(name: string, filename: string): string {
+  if (SHARED_KEYFRAMES.has(name)) return name;
+  const file = createHash("sha256").update(filename).digest("base64url").slice(0, 5);
+  return `_${name}_${file}`;
+}
 
 export default defineConfig({
   plugins: [react()],
+  css: { modules: { generateScopedName: scopedName } },
   server: {
-    proxy: {
-      "/api": { target: hub, changeOrigin: false, headers: { origin: hub } },
-      "/hooks": { target: hub, changeOrigin: false },
-      "/healthz": { target: hub, changeOrigin: false },
-    },
+    port: 5173,
+    proxy: { "/api": toHub, "/hooks": toHub, "/readyz": toHub },
   },
-  build: {
-    outDir: "dist",
-    sourcemap: false,
-    assetsDir: "assets",
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            // The libraries change far less often than the app: their own file stays cached
-            // across hub upgrades.
-            {
-              name: "vendor",
-              test: /node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack|openapi-fetch)[\\/]/,
-              priority: 20,
-            },
-            // The graph library is only fetched when a graph is first shown
-            // (src/components/graph/StepGraph.tsx). It must not join the Markdown chunk, or the
-            // two would be downloaded and budgeted together.
-            {
-              name: "graph",
-              test: /node_modules[\\/](@dagrejs)[\\/]/,
-              priority: 15,
-            },
-            // The Markdown stack is only fetched when Markdown is first shown
-            // (src/components/Markdown.tsx); everything it pulls in travels together.
-            {
-              name: "markdown",
-              test: /node_modules[\\/](?!(react|react-dom|react-router|scheduler|@tanstack|openapi-fetch|lucide-react)[\\/])/,
-              priority: 10,
-            },
-          ],
-        },
-      },
-    },
-  },
+  build: { outDir: "dist", sourcemap: false, assetsInlineLimit: 0 },
   test: {
     environment: "jsdom",
-    globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    css: true,
+    css: false,
   },
 });

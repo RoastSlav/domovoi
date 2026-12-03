@@ -14,6 +14,9 @@ fn held(line: &str) -> NotifyState {
             severity: Severity::Warning,
             held_at: at(1),
             resolved: false,
+            release_at: None,
+            group: None,
+            late: false,
         }),
         ..NotifyState::default()
     }

@@ -1,16 +1,18 @@
-//! The bounded conversation with one provider: turns until the model stops calling tools
-//! or the tool-call or time budget runs out.
+//! One model request that must end in a complete answer, the run's budget, and the
+//! read-only conversation that follow-up questions and chat hold with one provider.
 
 use std::sync::Arc;
 
+use domovoi_core::SkillSummary;
 use domovoi_core::ports::{
-    LlmCapability, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part, Role,
-    StopReason, ToolSpec,
+    AnswerSink, LlmCapability, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part,
+    StopReason, ToolSpec, Usage,
 };
-use domovoi_core::{ReadTool, SkillSummary};
 use jiff::{SignedDuration, Timestamp};
 
-use super::{Shared, tools};
+use super::{Shared, meta, tools};
+
+pub(crate) use super::complete::complete;
 
 /// Sent once the budget is spent, with the last tool results.
 pub const BUDGET_EXHAUSTED: &str = "Budget exhausted. Reply now with the JSON report.";
@@ -90,11 +92,54 @@ pub(crate) struct Brief<'a> {
 ///
 /// Every request is charged here before it is sent, so neither a long tool loop nor a
 /// growing allowance can run past the run's budget.
-#[derive(Debug)]
 pub(crate) struct RunBudget {
     per_turn: u32,
     remaining: u32,
     deadline: Timestamp,
+    /// The run's wall-clock limit in seconds, named in the failure when it passes.
+    seconds: u32,
+    usage: RunUsage,
+    /// Told what each request writes, when the caller streams the answer.
+    sink: Option<Arc<dyn AnswerSink>>,
+}
+
+impl std::fmt::Debug for RunBudget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RunBudget")
+            .field("per_turn", &self.per_turn)
+            .field("remaining", &self.remaining)
+            .field("deadline", &self.deadline)
+            .field("usage", &self.usage)
+            .field("streaming", &self.sink.is_some())
+            .finish()
+    }
+}
+
+/// What the successful model responses of one run reported, summed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct RunUsage {
+    /// Input tokens over every response.
+    pub(crate) input_tokens: u64,
+    /// Output tokens over every response.
+    pub(crate) output_tokens: u64,
+    /// The summed price of the priced responses, or `None` when none was priced.
+    pub(crate) cost_micros: Option<u64>,
+    /// Whether some response had no known price, so the sum is not the whole cost.
+    pub(crate) any_unpriced: bool,
+}
+
+impl RunUsage {
+    /// Adds one response's usage.
+    pub(crate) fn add(&mut self, usage: Usage) {
+        self.input_tokens += u64::from(usage.input_tokens);
+        self.output_tokens += u64::from(usage.output_tokens);
+        match usage.cost_micros {
+            Some(cost) => {
+                self.cost_micros = Some(self.cost_micros.unwrap_or(0).saturating_add(cost));
+            }
+            None => self.any_unpriced = true,
+        }
+    }
 }
 
 impl RunBudget {
@@ -115,12 +160,36 @@ impl RunBudget {
                 .min(MAX_OUTPUT_ALLOWANCE),
             remaining: shared.settings.budget.max_total_output_tokens,
             deadline,
+            seconds: shared.settings.budget.max_seconds,
+            usage: RunUsage::default(),
+            sink: None,
         }
+    }
+
+    /// Streams what every request of this run writes to `sink`.
+    pub(crate) fn with_sink(mut self, sink: Arc<dyn AnswerSink>) -> Self {
+        self.sink = Some(sink);
+        self
+    }
+
+    /// The sink the run streams to, if any.
+    pub(crate) fn sink(&self) -> Option<&Arc<dyn AnswerSink>> {
+        self.sink.as_ref()
+    }
+
+    /// What the run's successful responses used so far.
+    pub(crate) fn usage(&self) -> RunUsage {
+        self.usage
     }
 
     /// When the run must be finished.
     pub(crate) fn deadline(&self) -> Timestamp {
         self.deadline
+    }
+
+    /// The failure for a run whose time is gone, naming the limit that passed.
+    pub(crate) fn deadline_error(&self) -> LlmError {
+        deadline_error(self.seconds)
     }
 
     /// What a turn asks for before any retry.
@@ -147,20 +216,25 @@ impl RunBudget {
     /// [`grant`](Self::grant), with the failure a model run ends with when the budget is
     /// spent.
     pub(crate) fn grant_or_fail(&mut self, wanted: u32) -> Result<u32, LlmError> {
-        self.grant(wanted).ok_or_else(|| {
-            LlmError::Unavailable(
-                "the run spent its whole output token budget before the model finished; \
-                 raise [triage] per_run.total_tokens"
-                    .to_owned(),
-            )
-        })
+        self.grant(wanted)
+            .ok_or_else(|| LlmError::Unavailable(TOKEN_BUDGET_SPENT.to_owned()))
     }
+}
+
+/// The failure a run ends with when its output token budget is spent.
+const TOKEN_BUDGET_SPENT: &str = "the run spent its whole output token budget before the model finished; \
+     raise 'Total tokens per run' under Settings, Models and triage (triage.per_run.total_tokens)";
+
+/// Whether `err` is the spent output token budget, as opposed to a provider failure.
+pub(crate) fn is_token_budget(err: &LlmError) -> bool {
+    matches!(err, LlmError::Unavailable(text) if text == TOKEN_BUDGET_SPENT)
 }
 
 /// One tool call the model made.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ToolUse {
-    /// The tool name, validated against [`ReadTool::ALL`], or `unknown tool`.
+    /// A read tool (what a `request_evidence` call named), or a meta-tool name, validated
+    /// against the closed sets; anything else is `unknown tool`.
     pub tool: String,
     /// For `run_read_skill`, the skill, only when the host catalogues it.
     pub skill: Option<String>,
@@ -168,55 +242,12 @@ pub struct ToolUse {
     pub failed: bool,
     /// The call was not run because the tool-call budget was spent.
     pub refused: bool,
-    /// The model-supplied target, cut short, that matched neither.
+    /// The model-supplied name or target, cut short, that matched nothing.
     pub raw: Option<String>,
-}
-
-/// The tools offered to a provider that supports them: every read tool and nothing else.
-#[must_use]
-pub fn read_tools() -> Vec<ToolSpec> {
-    ReadTool::ALL.into_iter().map(ToolSpec::from).collect()
-}
-
-/// The skill for a `run_read_skill` call's input, `None` for the other tools. Read from
-/// the raw input so a call that fails to parse still names the skill it targeted.
-fn read_skill_of(name: &str, input: &serde_json::Value) -> Option<String> {
-    if name != "run_read_skill" {
-        return None;
-    }
-    input.get("skill")?.as_str().map(str::to_owned)
-}
-
-/// Longest model-supplied target stored in a timeline entry: the names are untrusted
-/// text, so only a short piece of an unknown one is worth keeping.
-const MAX_RAW_TOOL_USE: usize = 96;
-
-/// Recorded shape `(tool, skill, raw)` of a model call. A name outside the closed
-/// [`ReadTool::ALL`] collapses into one `unknown tool` row; a skill counts only when
-/// the host catalogues it. The rejected target is kept cut short for the audit.
-fn target_of(
-    name: &str,
-    skill: Option<String>,
-    skills: &[SkillSummary],
-) -> (String, Option<String>, Option<String>) {
-    if !ReadTool::ALL.iter().any(|tool| tool.name() == name) {
-        return (
-            "unknown tool".to_owned(),
-            None,
-            Some(name.chars().take(MAX_RAW_TOOL_USE).collect()),
-        );
-    }
-    match skill {
-        None => (name.to_owned(), None, None),
-        Some(candidate) if skills.iter().any(|s| s.name.as_str() == candidate) => {
-            (name.to_owned(), Some(candidate), None)
-        }
-        Some(candidate) => (
-            name.to_owned(),
-            None,
-            Some(candidate.chars().take(MAX_RAW_TOOL_USE).collect()),
-        ),
-    }
+    /// What the call asked for (its arguments), redacted and cut short.
+    pub detail: Option<String>,
+    /// Why a failed or refused call gave nothing, redacted and cut short.
+    pub reason: Option<String>,
 }
 
 /// The text parts of `parts`, joined.
@@ -231,83 +262,15 @@ pub(crate) fn text_of(parts: &[Part]) -> String {
         .join("\n")
 }
 
-/// Runs one model turn, bounded by `deadline`, and records its usage.
-///
-/// The deadline covers the whole request, streamed or not: a provider that never answers,
-/// or keeps streaming, is dropped when the run's time is up. Every attempt, including a
-/// retry, records its usage, so retries count towards the monthly budget.
-pub(crate) async fn complete(
-    shared: &Shared,
-    provider: &Arc<dyn LlmProvider>,
-    req: LlmRequest,
-    deadline: Timestamp,
-) -> Result<LlmResponse, LlmError> {
-    let left = deadline.duration_since(shared.deps.clock.now());
-    if left <= SignedDuration::ZERO {
-        return Err(LlmError::Unavailable(
-            "the run deadline passed before the model was asked; raise [triage] per_run.seconds"
-                .to_owned(),
-        ));
-    }
-    let response = tokio::time::timeout(left.unsigned_abs(), provider.complete(req))
-        .await
-        .map_err(|_| {
-            LlmError::Unavailable(
-                "the run deadline passed while the model was answering; \
-                 raise [triage] per_run.seconds"
-                    .to_owned(),
-            )
-        })??;
-    let usage = response.usage;
-    crate::telemetry::record_llm(
-        provider.id(),
-        usage.input_tokens,
-        usage.output_tokens,
-        usage.cost_micros,
-    );
-    // A monthly budget in dollars cannot count a turn whose price is unknown, and an
-    // unpriced turn must never be written down as free. Admission stops an unpriced
-    // provider before its request; reaching this is an adapter that contradicted itself.
-    match usage.cost_micros {
-        Some(cost) => {
-            if let Err(err) = shared
-                .deps
-                .usage
-                .record(
-                    provider.id(),
-                    u64::from(usage.input_tokens),
-                    u64::from(usage.output_tokens),
-                    cost,
-                    shared.deps.clock.now(),
-                )
-                .await
-            {
-                tracing::warn!(%err, "could not record model usage");
-            }
-        }
-        None if shared.settings.monthly_budget_micros.is_some() => {
-            return Err(LlmError::Unavailable(format!(
-                "{} did not price this turn, so the monthly model budget cannot count it; \
-                 set a price for it (0 for a free model) or remove the monthly budget",
-                super::run::provider_name(provider),
-            )));
-        }
-        None => {
-            tracing::debug!(
-                provider = provider.id(),
-                "usage without a price is not recorded",
-            );
-        }
-    }
-    Ok(response)
+/// The failure a run ends with when its `seconds` of time are gone. It names the limit,
+/// so a slow local model is not mistaken for a broken one.
+pub(crate) fn deadline_error(seconds: u32) -> LlmError {
+    LlmError::Unavailable(deadline_text(seconds))
 }
 
-/// The failure a run ends with when its time is gone.
-pub(crate) fn deadline_error() -> LlmError {
-    LlmError::Unavailable(
-        "the run deadline passed before the model finished; raise [triage] per_run.seconds"
-            .to_owned(),
-    )
+/// The text of a run-deadline failure: the limit that passed and the setting that raises it.
+pub(crate) fn deadline_text(seconds: u32) -> String {
+    format!("the run deadline ({seconds} s) passed; raise triage.per_run.seconds")
 }
 
 /// The failure for a turn that ran out of output room. Reaching this always means the
@@ -345,7 +308,16 @@ pub(crate) async fn ask(
             tools: tools.clone(),
             max_output_tokens: allowance,
         };
-        match complete(shared, provider, req, run.deadline()).await {
+        // Each request is a new attempt: whatever was streamed before it was discarded.
+        let sink = run.sink.clone();
+        if let Some(sink) = &sink {
+            sink.attempt_started();
+        }
+        let answered = complete(shared, provider, req, run.deadline(), sink.as_deref()).await;
+        if let Ok(response) = &answered {
+            run.usage.add(response.usage);
+        }
+        match answered {
             Ok(response) if response.stop == StopReason::MaxTokens => {
                 match grown_allowance(allowance) {
                     Some(larger) => {
@@ -389,10 +361,11 @@ pub(crate) async fn ask(
 }
 
 /// Continues `messages` with `provider` until the model answers without tool calls, and
-/// returns that answer's text. Tool calls are answered through [`tools::call`] within the
-/// run budget; once it is spent the model is told to answer and further calls are not
-/// run. Every call the model makes while it may still call tools is pushed onto `used`;
-/// calls in the response after it was told to answer are ignored.
+/// returns that answer's text. The model is offered the read-only meta-tools
+/// (`list_capabilities`, `describe_capability`, `request_evidence`), answered through
+/// [`super::meta`] within the run budget; once it is spent the model is told to answer and
+/// further calls are not run. Every call the model makes while it may still call tools is
+/// pushed onto `used`, and what each host read came to onto `reads`; calls in the response after it was told to answer are ignored.
 ///
 /// Answers come from [`ask`], so an incomplete turn is never accepted, kept or acted on.
 pub(crate) async fn converse(
@@ -401,85 +374,49 @@ pub(crate) async fn converse(
     brief: Brief<'_>,
     messages: &mut Vec<LlmMessage>,
     used: &mut Vec<ToolUse>,
+    reads: &mut Vec<meta::EvidenceRecord>,
     run: &mut RunBudget,
 ) -> Result<String, LlmError> {
-    let budget = shared.settings.budget;
-    let specs = if provider.supports_tools() {
-        read_tools()
-    } else {
-        Vec::new()
+    let ctx = meta::Ctx {
+        shared,
+        provider,
+        system: brief.system,
+        scope: brief.scope,
+        skills: brief.skills,
     };
-    let mut calls_used: u16 = 0;
-    let mut told_to_answer = false;
-    loop {
-        let response = ask(shared, provider, brief.system, messages, specs.clone(), run).await?;
-        messages.push(LlmMessage {
-            role: Role::Assistant,
-            parts: response.parts.clone(),
-        });
-        let calls: Vec<(String, String, serde_json::Value)> = response
-            .parts
-            .iter()
-            .filter_map(|p| match p {
-                Part::ToolCall { id, name, input } => {
-                    Some((id.clone(), name.clone(), input.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        if calls.is_empty() || told_to_answer || specs.is_empty() {
-            return Ok(text_of(&response.parts));
+    meta::converse_read(&ctx, messages, used, reads, run).await
+}
+
+#[cfg(test)]
+mod tests {
+    use domovoi_core::ports::{Usage, UsageSource};
+
+    use super::RunUsage;
+
+    fn usage(input: u32, output: u32, cost: Option<u64>) -> Usage {
+        Usage {
+            input_tokens: input,
+            output_tokens: output,
+            cost_micros: cost,
+            source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         }
-        let mut results = Vec::with_capacity(calls.len() + 1);
-        for (id, name, input) in calls {
-            // Tools stop at the run deadline, not only at their own timeout: a batch of
-            // individually quick calls must not run past the run's time.
-            if shared.deps.clock.now() >= run.deadline() {
-                return Err(deadline_error());
-            }
-            let skill = read_skill_of(&name, &input);
-            let refused = calls_used >= budget.max_tool_calls;
-            let result = if refused {
-                tools::ToolResult {
-                    content: NO_CALLS_LEFT.to_owned(),
-                    is_error: true,
-                }
-            } else {
-                calls_used += 1;
-                tools::call(
-                    shared,
-                    brief.scope,
-                    brief.skills,
-                    &name,
-                    input,
-                    run.deadline(),
-                )
-                .await
-            };
-            let (tool, used_skill, raw) = target_of(&name, skill, brief.skills);
-            used.push(ToolUse {
-                tool,
-                skill: used_skill,
-                failed: !refused && result.is_error,
-                refused,
-                raw,
-            });
-            results.push(Part::ToolResult {
-                id,
-                content: result.content,
-                is_error: result.is_error,
-            });
-        }
-        if shared.deps.clock.now() >= run.deadline() {
-            return Err(deadline_error());
-        }
-        if calls_used >= budget.max_tool_calls {
-            results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
-            told_to_answer = true;
-        }
-        messages.push(LlmMessage {
-            role: Role::User,
-            parts: results,
-        });
+    }
+
+    #[test]
+    fn run_usage_sums_every_call_and_marks_an_unpriced_one() {
+        let mut total = RunUsage::default();
+        total.add(usage(100, 10, Some(5)));
+        total.add(usage(50, 20, Some(7)));
+        assert_eq!(
+            (total.input_tokens, total.output_tokens, total.cost_micros),
+            (150, 30, Some(12))
+        );
+        assert!(!total.any_unpriced);
+        total.add(usage(1, 1, None));
+        assert!(total.any_unpriced);
+        assert_eq!(total.input_tokens, 151);
     }
 }

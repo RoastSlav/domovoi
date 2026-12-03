@@ -4,23 +4,21 @@
 //! carry `{ keep }`, `{ set }` or `{ clear }`, and no response contains a secret value.
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::Json;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use domovoi_core::CheckKey;
-use domovoi_core::ports::AuditEvent;
-use domovoi_core::skill::SkillName;
 use domovoi_proto::messages::CheckOverride;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ErrorBody, IssueDto};
 use super::{ApiState, Authed, host_named};
 use crate::auth::proxy;
-use crate::settings::{SettingsError, SettingsService, Target};
+use crate::settings::{Saved, SettingsError, SettingsService, Target};
 
 /// A change to the settings.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -37,13 +35,23 @@ pub struct SettingsPatch {
     pub password: Option<String>,
 }
 
+/// What a person who just saved a change is told about the restart that follows.
+const APPLY_PENDING_NOTE: &str = "Saved. The hub is restarting to apply the change and has not finished: last_apply in the settings names this revision with state applied once the hub is back, or rolled_back with the reason (such as a chat token it cannot use).";
+
 /// A saved change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SavedDto {
     /// The new revision.
     pub revision: u64,
-    /// Whether the hub restarted with the change.
-    pub applied: bool,
+    /// Whether the hub is restarting to apply the change. The change is saved either way,
+    /// but it is only in use once the restart finishes; the result is `last_apply` in the
+    /// settings and Advisories.
+    pub restarting: bool,
+    /// Set when the hub is restarting with the change: the restart can still report a
+    /// problem (a chat token it cannot use), which shows under `last_apply` in the
+    /// settings and in Advisories, not in this answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Candidate values for a connection test; nothing is saved.
@@ -57,6 +65,10 @@ pub struct TestRequest {
     /// `"secondary"`. Other tests ignore it.
     #[serde(default)]
     pub slot: Option<String>,
+    /// The admin's password. Required when the candidate changes a CLI model provider
+    /// (`llm.*.cli`), because testing runs that program; saving it asks for the same.
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 /// The result of a connection test.
@@ -110,6 +122,9 @@ pub struct HostChecksDto {
     pub connected: bool,
     /// Every check the agent reported or the hub overrides, by key.
     pub checks: Vec<HostCheckDto>,
+    /// What the agent refused of the saved overrides, each with the reason; empty when it
+    /// took them all.
+    pub refused: Vec<String>,
 }
 
 /// New overrides for a host's checks, replacing the previous ones.
@@ -146,7 +161,11 @@ pub(crate) fn api_error(err: SettingsError) -> ApiError {
         SettingsError::Invalid(issues) => {
             ApiError::Invalid(issues.iter().map(IssueDto::from).collect())
         }
-        SettingsError::ApplyFailed(_) => ApiError::BadRequest(err.to_string()),
+        SettingsError::ApplyFailed(_) => ApiError::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "apply_failed",
+            message: err.to_string(),
+        },
         SettingsError::Unavailable(m) => ApiError::Unavailable(m),
         SettingsError::Store(e) => ApiError::from(e),
         SettingsError::Crypto(e) => ApiError::internal("settings crypto failed", e),
@@ -158,8 +177,8 @@ pub(crate) fn api_error(err: SettingsError) -> ApiError {
     patch, path = "/api/v1/settings", operation_id = "update_settings", tag = "system",
     request_body = SettingsPatch,
     responses(
-        (status = 200, description = "Saved and applied", body = SavedDto),
-        (status = 400, description = "Invalid; `issues` lists each problem with its path", body = ErrorBody),
+        (status = 200, description = "Saved; when restarting is true the change is not applied yet", body = SavedDto),
+        (status = 400, description = "Invalid (`invalid`; `issues` lists each problem with its path), or saved but not applied (`apply_failed`; the previous settings are back)", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Password missing or wrong for a sensitive change", body = ErrorBody),
         (status = 409, description = "Stale revision, or a field set in hub.toml or the environment", body = ErrorBody),
@@ -184,10 +203,37 @@ pub(super) async fn update(
         )
         .await
         .map_err(api_error)?;
-    Ok(Json(SavedDto {
+    Ok(Json(saved_dto(&saved)))
+}
+
+/// The reply for a save: a restart in progress is reported as such, never as applied.
+fn saved_dto(saved: &Saved) -> SavedDto {
+    SavedDto {
         revision: saved.revision,
-        applied: saved.applied,
-    }))
+        restarting: saved.restarting,
+        note: saved.restarting.then(|| APPLY_PENDING_NOTE.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_that_restarts_the_hub_does_not_claim_it_is_applied() {
+        let body = serde_json::to_value(saved_dto(&Saved {
+            revision: 3,
+            restarting: true,
+        }))
+        .expect("the reply serializes");
+        assert_eq!(body["restarting"], true);
+        assert!(body.get("applied").is_none(), "{body}");
+        assert!(
+            body["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("last_apply"))
+        );
+    }
 }
 
 /// The JSON schema of `hub.toml`, for field help and defaults.
@@ -205,12 +251,17 @@ pub(super) async fn schema(_auth: Authed) -> Json<Value> {
 async fn run_test(
     state: &ApiState,
     current: &crate::auth::Current,
+    ip: IpAddr,
     target: Target,
     req: &TestRequest,
 ) -> Result<Json<TestResultDto>, ApiError> {
     let settings = service(state)?;
     settings
         .admit_test(current.session_hash)
+        .map_err(api_error)?;
+    settings
+        .require_test_step_up(&current.user, ip, &req.changes, req.password.as_deref())
+        .await
         .map_err(api_error)?;
     let result = settings
         .test(target, &req.changes)
@@ -231,15 +282,19 @@ async fn run_test(
         (status = 200, description = "Tried", body = TestResultDto),
         (status = 400, description = "Invalid candidate", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A CLI candidate needs the password", body = ErrorBody),
         (status = 429, description = "More than 10 tests a minute", body = ErrorBody),
     )
 )]
 pub(super) async fn test_discord(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Json(req): Json<TestRequest>,
 ) -> Result<Json<TestResultDto>, ApiError> {
-    run_test(&state, &current, Target::Discord, &req).await
+    let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+    run_test(&state, &current, ip, Target::Discord, &req).await
 }
 
 /// One minimal call to the candidate model provider of the requested slot.
@@ -250,18 +305,22 @@ pub(super) async fn test_discord(
         (status = 200, description = "Tried", body = TestResultDto),
         (status = 400, description = "Invalid candidate", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A CLI candidate needs the password", body = ErrorBody),
         (status = 429, description = "More than 10 tests a minute", body = ErrorBody),
     )
 )]
 pub(super) async fn test_llm(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Json(req): Json<TestRequest>,
 ) -> Result<Json<TestResultDto>, ApiError> {
+    let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
     let target = Target::Llm {
         secondary: req.slot.as_deref() == Some("secondary"),
     };
-    run_test(&state, &current, target, &req).await
+    run_test(&state, &current, ip, target, &req).await
 }
 
 /// Lists models available to the candidate provider of the requested slot.
@@ -272,18 +331,26 @@ pub(super) async fn test_llm(
         (status = 200, description = "Available models", body = ModelsDto),
         (status = 400, description = "Invalid candidate", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A CLI candidate needs the password", body = ErrorBody),
         (status = 429, description = "More than 10 tests a minute", body = ErrorBody),
         (status = 503, description = "Provider unavailable", body = ErrorBody),
     )
 )]
 pub(super) async fn list_models(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Json(req): Json<TestRequest>,
 ) -> Result<Json<ModelsDto>, ApiError> {
+    let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
     let settings = service(&state)?;
     settings
         .admit_test(current.session_hash)
+        .map_err(api_error)?;
+    settings
+        .require_test_step_up(&current.user, ip, &req.changes, req.password.as_deref())
+        .await
         .map_err(api_error)?;
     let secondary = req.slot.as_deref() == Some("secondary");
     let models = settings
@@ -301,15 +368,19 @@ pub(super) async fn list_models(
         (status = 200, description = "Tried", body = TestResultDto),
         (status = 400, description = "Invalid candidate", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A CLI candidate needs the password", body = ErrorBody),
         (status = 429, description = "More than 10 tests a minute", body = ErrorBody),
     )
 )]
 pub(super) async fn test_heartbeat(
     State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Authed(current): Authed,
     Json(req): Json<TestRequest>,
 ) -> Result<Json<TestResultDto>, ApiError> {
-    run_test(&state, &current, Target::Heartbeat, &req).await
+    let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+    run_test(&state, &current, ip, Target::Heartbeat, &req).await
 }
 
 fn dto(item: &CheckOverride) -> CheckSettingsDto {
@@ -367,6 +438,7 @@ pub(super) async fn host_checks(
     Ok(Json(HostChecksDto {
         connected: checks.connected,
         checks: rows.into_values().collect(),
+        refused: checks.refused,
     }))
 }
 
@@ -418,69 +490,4 @@ pub(super) async fn set_host_checks(
         .await
         .map_err(api_error)?;
     Ok(Json(HostChecksSaved { delivered }))
-}
-
-/// Turning one host skill on or off.
-#[derive(Debug, Clone, PartialEq, Deserialize, ToSchema)]
-pub struct SkillEnabledUpdate {
-    /// Whether the hub may run and suggest the skill on this host.
-    pub enabled: bool,
-}
-
-/// Turns one of a host's skills on or off. The switch is saved in the settings table and
-/// takes effect immediately: a disabled skill stays on the host, but the hub never runs it
-/// and never offers it to triage.
-#[utoipa::path(
-    put, path = "/api/v1/hosts/{name}/skills/{skill}", operation_id = "set_skill_enabled", tag = "hosts",
-    params(
-        ("name" = String, Path, description = "Host name"),
-        ("skill" = String, Path, description = "Skill name"),
-    ),
-    request_body = SkillEnabledUpdate,
-    responses(
-        (status = 204, description = "Saved"),
-        (status = 400, description = "Invalid skill name", body = ErrorBody),
-        (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 404, description = "No such host, or the agent does not report that skill", body = ErrorBody),
-    )
-)]
-pub(super) async fn set_skill_enabled(
-    State(state): State<ApiState>,
-    Authed(current): Authed,
-    Path((host_name, skill_name)): Path<(String, String)>,
-    Json(req): Json<SkillEnabledUpdate>,
-) -> Result<StatusCode, ApiError> {
-    let host = host_named(&state, &host_name).await?;
-    let skill = SkillName::parse(&skill_name).map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    let announced = state
-        .deps
-        .agents
-        .skills(host.id)
-        .iter()
-        .any(|s| s.name == skill);
-    if !announced {
-        return Err(ApiError::NotFound);
-    }
-    state
-        .deps
-        .skill_policy
-        .set(&host, skill, req.enabled)
-        .await?;
-    let kind = if req.enabled {
-        "skill.enabled".to_owned()
-    } else {
-        "skill.disabled".to_owned()
-    };
-    state
-        .deps
-        .audit
-        .append(&AuditEvent {
-            at: state.deps.clock.now(),
-            actor: format!("user:{}", current.user.id),
-            kind,
-            subject: format!("host:{host_name}/skill:{skill_name}"),
-            detail: json!({ "enabled": req.enabled }),
-        })
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
 }

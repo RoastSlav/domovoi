@@ -29,6 +29,7 @@ domovoi-core = { workspace = true }
 domovoi-config = { workspace = true }
 domovoi-hub = { workspace = true }
 domovoi-agent = { workspace = true }
+domovoi-helper = { workspace = true }
 domovoi-runner = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -55,12 +56,20 @@ jiff = { workspace = true }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
+# The binary's integration tests drive an agent's wire through the hub's test-only
+# raw-link accessor; a normal build of this package gets the hub without it.
+domovoi-hub = { workspace = true, features = ["test-support"] }
 domovoi-checks = { workspace = true, features = ["host"] }
 domovoi-proto = { workspace = true }
+domovoi-store = { workspace = true }
 domovoi-testkit = { workspace = true }
 predicates = { workspace = true }
 secrecy = { workspace = true }
 tempfile = { workspace = true }
+
+# musl's allocator is slow under contention; the static release builds use mimalloc.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { workspace = true }
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { workspace = true }

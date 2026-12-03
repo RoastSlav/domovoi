@@ -335,3 +335,101 @@ fn illegal_ack_is_an_error_without_writes() {
     let unmuted = sim.run(Command::Unmute { incident: id }, 40);
     assert_eq!(kinds(&unmuted), [EventKind::IncidentUnmuted]);
 }
+
+fn rule_for(host: HostId, check: &str, target: Option<&str>) -> AckRule {
+    AckRule {
+        id: AckRuleId::new(),
+        host: Some(host),
+        check: CheckKey::parse(check).unwrap(),
+        target_pattern: target.map(|t| domovoi_core::TargetPattern::parse(t).unwrap()),
+        predicates: Vec::new(),
+        note: "expected".to_owned(),
+        expires_at: None,
+        created_at: None,
+        created_by: None,
+    }
+}
+
+#[test]
+fn an_expected_listener_is_stored_with_its_rule_and_opens_no_incident() {
+    let mut sim = Sim::new(EnginePolicy::default());
+    let host = HostId::new();
+    let rule = rule_for(host, "security.new_port", Some("tcp:0.0.0.0:22"));
+    sim.state.acks.push(rule.clone());
+    let listener = Sig::new(host, "security.new_port", Some("tcp:0.0.0.0:22")).immediate();
+
+    for secs in [0, 60, 120] {
+        let decision = sim.ingest(listener.firing(secs), secs);
+        assert!(decision.events.is_empty(), "no event, so no triage");
+        assert_eq!(decision.writes.len(), 1, "{:?}", decision.writes);
+        let Write::InsertSignal(stored, None) = &decision.writes[0] else {
+            panic!(
+                "expected one signal without an incident: {:?}",
+                decision.writes
+            );
+        };
+        assert_eq!(
+            stored.evidence().get("matched_rule"),
+            Some(&EvidenceValue::Text(rule.id.to_string()))
+        );
+    }
+    assert!(sim.state.active.is_empty(), "nothing became an incident");
+
+    // A listener no rule names is still an incident.
+    let other = Sig::new(host, "security.new_port", Some("tcp:0.0.0.0:4444")).immediate();
+    sim.ingest(other.firing(180), 180);
+    assert_eq!(sim.state.active.len(), 1);
+}
+
+#[test]
+fn a_rule_does_not_close_or_hide_an_incident_that_already_exists() {
+    let mut sim = Sim::new(EnginePolicy::default());
+    let host = HostId::new();
+    let listener = Sig::new(host, "security.new_port", Some("tcp:0.0.0.0:22")).immediate();
+    sim.ingest(listener.firing(0), 0);
+    assert_eq!(sim.state.active.len(), 1);
+    sim.state
+        .acks
+        .push(rule_for(host, "security.new_port", Some("tcp:0.0.0.0:22")));
+    sim.ingest(listener.firing(60), 60);
+    assert_eq!(
+        sim.only_active().status(),
+        IncidentStatus::Open,
+        "a person closes it"
+    );
+}
+
+#[test]
+fn a_listener_nobody_expected_going_away_is_stored_with_why_and_opens_nothing() {
+    let mut sim = Sim::new(EnginePolicy::default());
+    let host = HostId::new();
+    let gone = Sig::new(host, "security.listener_gone", Some("0.0.0.0:8080/tcp")).immediate();
+    let decision = sim.ingest(gone.firing(0), 0);
+    assert!(decision.events.is_empty(), "nobody is told");
+    let Write::InsertSignal(stored, None) = &decision.writes[0] else {
+        panic!("expected one stored signal: {:?}", decision.writes);
+    };
+    assert!(
+        stored.evidence().get("not_raised").is_some(),
+        "the reason is stored"
+    );
+    assert!(sim.state.active.is_empty());
+}
+
+#[test]
+fn an_expected_listener_going_away_opens_an_incident_that_later_runs_do_not_close() {
+    let mut sim = Sim::new(EnginePolicy::default());
+    let host = HostId::new();
+    let entry = rule_for(host, "security.new_port", Some("0.0.0.0:22/tcp"));
+    sim.state.acks.push(entry.clone());
+    let gone = Sig::new(host, "security.listener_gone", Some("0.0.0.0:22/tcp")).immediate();
+    sim.ingest(gone.firing(0), 0);
+    assert_eq!(sim.state.active.len(), 1, "a warning incident");
+    let incident = sim.only_active();
+    assert_eq!(incident.status(), IncidentStatus::Open);
+
+    // Quiet time proves nothing: no resolved signal comes for an event check, and the
+    // incident stays until a person closes it.
+    sim.ingest(gone.firing(60), 60);
+    assert_eq!(sim.only_active().status(), IncidentStatus::Open);
+}

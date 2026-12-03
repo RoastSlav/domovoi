@@ -1,6 +1,0 @@
-.mark {
-  padding: 0 1px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
-  color: inherit;
-}

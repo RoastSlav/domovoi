@@ -1,60 +1,112 @@
 //! The JSON API under `/api/v1`, plus `/healthz` and `/metrics` (ARCHITECTURE.md §10).
 //!
 //! Handlers are annotated for OpenAPI and registered through [`utoipa_axum`], so the
-//! document in `web/src/api/openapi.json` comes from the same route table the hub serves.
+//! document in `api/openapi.json` comes from the same route table the hub serves.
 //! Every endpoint except login, setup, health and metrics needs a session; unsafe methods
 //! also pass the CSRF guard in [`crate::auth::csrf`].
 
+mod dismissal;
+mod doc;
 pub mod dto;
 pub mod dto_admin;
+pub mod dto_audit;
+pub mod dto_containment;
+pub mod dto_experience;
+pub mod dto_helper;
+pub mod dto_knowledge;
+pub mod dto_operations;
+pub mod dto_packages;
+pub mod dto_packages_jobs;
+pub mod dto_policy;
+pub mod dto_policy_query;
+pub mod dto_policy_rule;
+pub mod dto_policy_trace;
 pub mod dto_query;
+pub mod dto_search;
+pub mod dto_trace;
 pub mod error;
 pub mod notes_import;
+pub mod packages;
 
-mod actions;
+mod audit;
+mod audit_note;
 mod auth;
-mod chat;
+mod autonomy;
+mod capability;
+mod capability_ceiling;
+mod containment;
 mod events;
+mod expected;
+mod experience;
+mod first_scan;
 mod followups;
+mod helper;
 mod host_docker;
+mod host_selftest;
 pub(crate) mod hosts;
+mod hosts_icon;
+mod hosts_skills;
 pub(crate) mod incidents;
+mod knowledge;
+mod knowledge_graph;
 mod logs;
+mod more_routes;
 mod notes;
+mod operation_controls;
+pub(crate) mod operation_errors;
+pub(crate) mod operation_history;
+pub(crate) mod operations;
+pub mod operator;
 mod overview;
+mod packages_error;
+mod packages_hosts;
+mod packages_jobs;
+mod policy;
+mod policy_shadow;
+mod preferences;
 pub(crate) mod profile;
+pub mod readiness;
 mod rules;
+mod rules_patch;
+mod rules_scope;
+mod search;
+mod search_rank;
+mod search_rule_words;
+mod search_sources;
+mod search_sources_more;
+mod search_text;
+mod search_words;
 pub(crate) mod settings;
+mod settings_skill;
 mod settings_write;
+mod snapshot;
 pub(crate) mod system;
 mod tool_usage;
 mod updates;
-mod version;
+mod usage;
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use axum::extract::{DefaultBodyLimit, FromRef, FromRequestParts};
 use axum::http::request::Parts;
 use domovoi_config::HubConfig;
+use domovoi_core::HostName;
 use domovoi_core::ports::{
-    AckRepo, ActionRepo, AdvisoryRepo, Clock, FactRepo, HostRepo, IncidentRepo, LinkError, LogLine,
-    LogSource, NoteRepo, Notifier, Page, Presence, Redactor, SignalRepo, UsageRepo,
+    AckRepo, AdvisoryRepo, Clock, HostRepo, IncidentRepo, LogSource, MetricSampleRepo, NoteRepo,
+    Notifier, Page, PolicyRepo, Redactor, SignalRepo, UsageRepo,
 };
-use domovoi_core::{HostId, HostName, SkillSummary};
+use domovoi_engine::ManagerHandle;
 use domovoi_engine::triage::TriageHandle;
-use domovoi_engine::{ActionHandle, DomainEvent, ManagerHandle};
-use domovoi_proto::messages::{CheckInfo, HostFacts};
-use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use utoipa::OpenApi;
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+pub use crate::agent_server::AgentAdmin;
+
 use self::error::ApiError;
-use crate::agent_server::{AgentServer, AgentServerError, EnrollmentInvite, Refusal, SkillPolicy};
 use crate::auth::{AuthState, Current, csrf};
+use crate::services::{Caller, Services};
 
 /// The default page size of list endpoints.
 pub const DEFAULT_PAGE: u16 = 50;
@@ -62,87 +114,16 @@ pub const DEFAULT_PAGE: u16 = 50;
 /// The largest page size of list endpoints.
 pub const MAX_PAGE: u16 = 200;
 
-/// Agent administration the API needs: enrollment, revocation, presence and catalogues.
-#[async_trait]
-pub trait AgentAdmin: Send + Sync {
-    /// A one-time enrollment invite for host `name`, creating the host if needed.
-    async fn create_invite(&self, name: &HostName) -> Result<EnrollmentInvite, AgentServerError>;
-    /// Revokes the live agent of `host`; `false` when it had none.
-    async fn revoke(&self, host: HostId) -> Result<bool, AgentServerError>;
-    /// Whether `host`'s agent is connected.
-    fn presence(&self, host: HostId) -> Presence;
-    /// What `host`'s agent said about its machine when it connected; `None` when it never
-    /// completed a handshake.
-    fn facts(&self, host: HostId) -> Option<HostFacts>;
-    /// The checks `host`'s agent left on, as its own config set them.
-    fn checks(&self, host: HostId) -> Vec<CheckInfo>;
-    /// The skills `host`'s agent reported.
-    fn skills(&self, host: HostId) -> Vec<SkillSummary>;
-    /// Why `host`'s agent was refused at its last handshake: it runs a release older than
-    /// this hub accepts. `None` while it connects, or when it was never refused.
-    fn refusal(&self, host: HostId) -> Option<Refusal>;
-    /// The recent log lines `host`'s agent keeps, oldest first. Fails with a
-    /// [`domovoi_core::ports::LinkError`] when it is not connected, did not answer,
-    /// or is too old to send logs.
-    async fn logs(
-        &self,
-        host: HostId,
-        lines: u16,
-        min_level: String,
-    ) -> Result<Vec<LogLine>, LinkError>;
-}
-
-#[async_trait]
-impl AgentAdmin for AgentServer {
-    async fn create_invite(&self, name: &HostName) -> Result<EnrollmentInvite, AgentServerError> {
-        self.create_token(name).await
-    }
-
-    async fn revoke(&self, host: HostId) -> Result<bool, AgentServerError> {
-        self.revoke_agent(host).await
-    }
-
-    fn presence(&self, host: HostId) -> Presence {
-        domovoi_core::ports::AgentLink::presence(&*self.link(), host)
-    }
-
-    fn facts(&self, host: HostId) -> Option<HostFacts> {
-        self.host_facts(host)
-    }
-
-    fn checks(&self, host: HostId) -> Vec<CheckInfo> {
-        self.host_checks(host)
-    }
-
-    fn skills(&self, host: HostId) -> Vec<SkillSummary> {
-        domovoi_core::ports::AgentLink::skills(&*self.link(), host)
-    }
-
-    fn refusal(&self, host: HostId) -> Option<Refusal> {
-        self.host_refusal(host)
-    }
-
-    async fn logs(
-        &self,
-        host: HostId,
-        lines: u16,
-        min_level: String,
-    ) -> Result<Vec<LogLine>, LinkError> {
-        self.link().logs(host, lines, min_level).await
-    }
-}
-
 /// A callback rendering Prometheus text for `/metrics`.
 pub type MetricsRender = Arc<dyn Fn() -> String + Send + Sync>;
 
 /// Everything the API reads and drives.
+#[derive(Clone)]
 pub struct ApiDeps {
     /// Incidents and timelines, read only; changes go through `manager`.
     pub incidents: Arc<dyn IncidentRepo>,
     /// Recent signals, for cards.
     pub signals: Arc<dyn SignalRepo>,
-    /// Actions, read only; changes go through `actions_service`.
-    pub actions: Arc<dyn ActionRepo>,
     /// Hosts.
     pub hosts: Arc<dyn HostRepo>,
     /// Notes.
@@ -150,45 +131,66 @@ pub struct ApiDeps {
     /// Advisories.
     pub advisories: Arc<dyn AdvisoryRepo>,
     /// Digest facts.
-    pub facts: Arc<dyn FactRepo>,
+    pub facts: Arc<dyn MetricSampleRepo>,
     /// Model usage for the settings page.
     pub usage: Arc<dyn UsageRepo>,
     /// Ack rules ("known conditions"), read for the list and written by the UI.
     pub acks: Arc<dyn AckRepo>,
+    /// The unit of work that commits an owner decision with its audit row.
+    pub uow: Arc<dyn domovoi_core::ports::UnitOfWork>,
     /// The incident manager.
     pub manager: ManagerHandle,
-    /// Approvals.
-    pub actions_service: ActionHandle,
+    /// The use-case layer every command goes through.
+    pub services: Services,
     /// Follow-up questions; `None` when triage is off.
     pub triage: Option<TriageHandle>,
+    /// Stored operations, read only; changes go through `services.operations`.
+    pub operation_repo: Arc<dyn domovoi_core::ports::OperationRepo>,
+    /// Resolution summaries of finished operations, read only; edits go through
+    /// `services.operations`.
+    pub experience: Arc<dyn domovoi_core::ports::ExperienceRead>,
+    /// Policy versions and recorded shadow decisions, read only; changes go through
+    /// `services.policy`.
+    pub policy: Arc<dyn PolicyRepo>,
     /// Enrollment, revocation, presence and catalogues.
     pub agents: Arc<dyn AgentAdmin>,
-    /// The per-host skill switches the UI reads and writes.
-    pub skill_policy: Arc<SkillPolicy>,
+    /// The capability registry: the per-host skill switches the UI reads and writes.
+    pub capabilities: Arc<crate::capability::HubRegistry>,
     /// The profile task's handles; `None` when the hub runs without one, where the
     /// profile endpoints answer 503.
     pub profiles: Option<crate::profile::ProfileDeps>,
+    /// Operator conversations and their messages, read only; changes go through
+    /// `services.conversations`.
+    pub conversations: Arc<dyn domovoi_core::ports::ConversationRepo>,
+    /// Where live events of answers being written are published and read by event streams.
+    pub live: Arc<operator::live::LiveBus>,
     /// Time.
     pub clock: Arc<dyn Clock>,
-    /// Events for the SSE stream.
-    pub bus: broadcast::Sender<DomainEvent>,
+    /// The journal the event stream and the snapshot positions read.
+    pub journal: Arc<dyn domovoi_core::ports::JournalFeed>,
     /// The loaded configuration, for the settings page and the digest.
     pub config: Arc<HubConfig>,
     /// Where `POST /digest/send` sends; `None` answers 503.
     pub notifier: Option<Arc<dyn Notifier>>,
     /// Renders `/metrics`; `None` serves an empty page.
     pub metrics: Option<MetricsRender>,
+    /// What `/readyz` asks the store.
+    pub store_health: Arc<dyn domovoi_core::ports::StoreHealth>,
     /// Settings managed from the UI; `None` when the hub was built from a fixed
     /// configuration, where the settings page is read-only.
     pub settings: Option<crate::settings::SettingsService>,
     /// The audit log.
     pub audit: Arc<dyn domovoi_core::ports::AuditLog>,
+    /// Read-only access to the audit log with its hash-chain fields.
+    pub audit_inspect: Arc<dyn domovoi_core::ports::AuditInspect>,
     /// Recent log lines of this process; `None` answers 503 where logs were not captured.
     pub logs: Option<Arc<dyn LogSource>>,
     /// Removes secrets from log text before it is served.
     pub redactor: Arc<dyn Redactor>,
     /// The last release check, and the button that runs one now.
     pub update: crate::runtime::updates::UpdateChecker,
+    /// What the configured models cost, from the price lists and the admin's prices.
+    pub prices: crate::runtime::prices::PriceWatch,
 }
 
 /// The state every handler gets.
@@ -198,6 +200,8 @@ pub struct ApiState {
     pub(crate) auth: Arc<AuthState>,
     /// Ends long-lived responses (the event stream) when the server shuts down.
     pub(crate) shutdown: CancellationToken,
+    /// How many event streams are open, against the cap.
+    pub(crate) event_streams: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl std::fmt::Debug for ApiState {
@@ -214,6 +218,7 @@ impl ApiState {
             deps: Arc::new(deps),
             auth,
             shutdown: CancellationToken::new(),
+            event_streams: Arc::default(),
         }
     }
 
@@ -229,6 +234,12 @@ impl ApiState {
     #[must_use]
     pub fn deps(&self) -> &Arc<ApiDeps> {
         &self.deps
+    }
+
+    /// The use-case layer.
+    #[must_use]
+    pub fn services(&self) -> &Services {
+        &self.deps.services
     }
 
     /// The auth state, for the CSRF guard and the setup link.
@@ -249,6 +260,15 @@ impl FromRef<ApiState> for Arc<AuthState> {
 #[derive(Debug, Clone)]
 pub struct Authed(pub Current);
 
+impl Authed {
+    /// The caller services act for: the logged-in person on the web surface. The only place
+    /// a web [`Caller`] is built.
+    #[must_use]
+    pub fn caller(&self) -> Caller {
+        Caller::web(self.0.user.id, self.0.session_hash)
+    }
+}
+
 impl FromRequestParts<ApiState> for Authed {
     type Rejection = ApiError;
 
@@ -256,6 +276,7 @@ impl FromRequestParts<ApiState> for Authed {
         if let Some(id) = csrf::session_id(&parts.headers)
             && let Some(current) = state.auth.current(id).await?
         {
+            crate::middleware::request_log::note_user(&parts.extensions, &current.user.username);
             return Ok(Self(current));
         }
         if state.auth.setup_required().await? {
@@ -287,42 +308,17 @@ pub(crate) async fn host_named(
         .ok_or(ApiError::NotFound)
 }
 
-#[derive(OpenApi)]
-#[openapi(
-    info(
-        title = "Domovoi hub API",
-        description = "The hub's JSON API. Log in with `POST /api/v1/auth/login`; the session is a cookie. Send the session's `csrf_token` as `X-CSRF-Token` on every unsafe request."
-    ),
-    modifiers(&SessionCookie),
-    tags(
-        (name = "auth", description = "Setup, login and sessions"),
-        (name = "incidents", description = "Incidents and their triage"),
-        (name = "actions", description = "Proposed actions and approvals"),
-        (name = "hosts", description = "Hosts, enrollment and skills"),
-        (name = "notes", description = "Host and global notes"),
-        (name = "system", description = "Settings, advisories, digest, events and health")
-    )
-)]
-struct ApiDoc;
-
-struct SessionCookie;
-
-impl utoipa::Modify for SessionCookie {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        let components = openapi.components.get_or_insert_with(Default::default);
-        components.add_security_scheme(
-            "session",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(
-                crate::auth::session::COOKIE,
-            ))),
-        );
-    }
-}
-
-/// Every route with its OpenAPI description.
+/// Every route with its OpenAPI description, with the package upload limit of the largest
+/// archive any configuration allows.
 #[must_use]
 pub fn routes() -> OpenApiRouter<ApiState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    routes_with(packages::UPLOAD_CEILING_BYTES)
+}
+
+/// Every route, with the package upload limited to `upload_limit` bytes of request body.
+#[must_use]
+pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
+    let router = OpenApiRouter::with_openapi(doc::ApiDoc::openapi())
         .routes(routes!(auth::session))
         .routes(routes!(auth::login))
         .routes(routes!(auth::logout))
@@ -334,26 +330,77 @@ pub fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(incidents::unmute))
         .routes(routes!(incidents::dismiss))
         .routes(routes!(incidents::ask))
-        .routes(routes!(chat::chat))
+        .routes(routes!(
+            operator::list_conversations,
+            operator::create_conversation
+        ))
+        .routes(routes!(
+            operator::get_conversation,
+            operator::delete_conversation
+        ))
+        .routes(routes!(operator::send_message))
+        .routes(routes!(operator::cancel_turn))
+        .routes(routes!(operator::retry_message))
+        .routes(routes!(operator::set_conversation_operation))
+        .routes(routes!(operator::move_conversation_to_host))
         .routes(routes!(followups::history, followups::clear))
         .routes(routes!(incidents::retry_triage))
-        .routes(routes!(actions::list))
-        .routes(routes!(actions::approve))
-        .routes(routes!(actions::deny))
+        .routes(routes!(operations::list))
+        .routes(routes!(operations::detail))
+        .routes(routes!(operations::trace))
+        .routes(routes!(operation_history::get_operation_history))
+        .routes(routes!(operations::step))
+        .routes(routes!(operations::approve_step))
+        .routes(routes!(operations::deny_step))
+        .routes(routes!(operation_controls::cancel))
+        .routes(routes!(operation_controls::pause))
+        .routes(routes!(operation_controls::resume))
+        .routes(routes!(operation_controls::answer))
+        .routes(routes!(experience::get_operation_summary))
+        .routes(routes!(experience::edit_operation_summary_field))
+        .routes(routes!(experience::get_similar_operations))
+        .routes(routes!(experience::get_similar_operations_for_incident))
+        .routes(routes!(experience::search_experience_owner))
+        .routes(routes!(policy::overview))
+        .routes(routes!(policy::versions))
+        .routes(routes!(policy::version))
+        .routes(routes!(
+            policy::draft,
+            policy::save_draft,
+            policy::discard_draft
+        ))
+        .routes(routes!(policy::preview))
+        .routes(routes!(policy::publish))
+        .routes(routes!(autonomy::state))
+        .routes(routes!(autonomy::pause))
+        .routes(routes!(autonomy::resume))
+        .routes(routes!(autonomy::reset_rule))
+        .routes(routes!(autonomy::resolve_unknown))
+        .routes(routes!(policy_shadow::simulate))
+        .routes(routes!(policy_shadow::list))
+        .routes(routes!(policy_shadow::detail));
+    let router = more_routes::knowledge_and_first_scan(router);
+    router
         .routes(routes!(hosts::list))
         .routes(routes!(hosts::detail))
         .routes(routes!(hosts::enrollment))
         .routes(routes!(hosts::revoke))
-        .routes(routes!(hosts::skills))
+        .routes(routes!(hosts_icon::set_icon))
+        .routes(routes!(hosts_skills::skills))
+        .routes(routes!(capability::list_capabilities))
+        .routes(routes!(capability_ceiling::get_ceiling))
         .routes(routes!(hosts::logs))
         .routes(routes!(profile::get, profile::refresh))
         .routes(routes!(notes::list, notes::create))
         .routes(routes!(notes::search))
         .routes(routes!(notes::get, notes::replace, notes::delete))
+        .routes(routes!(preferences::get, preferences::put))
+        .routes(routes!(expected::list))
         .routes(routes!(rules::list, rules::create))
-        .routes(routes!(rules::delete))
+        .routes(routes!(rules::delete, rules_patch::update))
         .routes(routes!(settings::show, settings_write::update))
         .routes(routes!(settings_write::schema))
+        .routes(routes!(usage::show))
         .routes(routes!(settings_write::test_discord))
         .routes(routes!(settings_write::test_llm))
         .routes(routes!(settings_write::list_models))
@@ -366,22 +413,61 @@ pub fn routes() -> OpenApiRouter<ApiState> {
             host_docker::host_docker,
             host_docker::set_host_docker
         ))
-        .routes(routes!(settings_write::set_skill_enabled))
+        .routes(routes!(host_selftest::show))
+        .routes(routes!(settings_skill::set_skill_enabled))
         .routes(routes!(system::advisories))
         .routes(routes!(system::digest_preview))
         .routes(routes!(system::digest_send))
         .routes(routes!(updates::show, updates::check))
         .routes(routes!(overview::show))
+        .routes(routes!(search::search))
         .routes(routes!(events::stream))
         .routes(routes!(system::healthz))
+        .routes(routes!(readiness::readyz))
         .routes(routes!(system::metrics))
         .routes(routes!(logs::list))
+        .routes(routes!(audit::list))
+        .routes(routes!(audit::verification))
+        .routes(routes!(packages::status))
+        .routes(routes!(packages::list))
+        .routes(routes!(packages::detail, packages::delete))
+        .routes(routes!(packages_jobs::plan))
+        .routes(routes!(packages_jobs::list, packages_jobs::create))
+        .routes(routes!(packages_jobs::get))
+        .routes(routes!(packages_jobs::retry))
+        .routes(routes!(packages_jobs::cancel))
+        .routes(routes!(packages_hosts::list))
+        .routes(routes!(packages_hosts::refresh))
+        .routes(routes!(packages_hosts::set_skills))
+        .routes(routes!(containment::status))
+        .routes(routes!(containment::refresh))
+        .routes(routes!(containment::release))
+        .routes(routes!(helper::show))
+        .routes(routes!(helper::recheck))
+        .routes(routes!(helper::pin, helper::unpin))
         .merge(
             // Inside the router's 1 MiB default, so this route alone takes a folder of notes.
             OpenApiRouter::new()
                 .routes(routes!(notes_import::import))
                 .layer(DefaultBodyLimit::max(notes_import::MAX_REQUEST_BYTES)),
         )
+        .merge(
+            // The same for a package upload: the archive's limit plus the form around it.
+            OpenApiRouter::new()
+                .routes(routes!(packages::import))
+                .layer(DefaultBodyLimit::max(upload_limit)),
+        )
+        .layer(axum::middleware::map_response(error::json_rejections))
+        .layer(axum::middleware::map_response(no_store))
+}
+
+/// API answers hold sessions, secrets and live state: no cache keeps a copy.
+async fn no_store(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
 }
 
 /// The OpenAPI document of [`routes()`].

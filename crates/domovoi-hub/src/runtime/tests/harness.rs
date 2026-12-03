@@ -38,7 +38,7 @@ pub struct Harness {
     pub runtime: Option<HubRuntime>,
     config: HubConfig,
     primary: Arc<dyn LlmProvider>,
-    gateways: Vec<Arc<RecordingGateway>>,
+    gateways: Vec<Arc<dyn ChatGateway>>,
     bus_capacity: usize,
     /// Whether the webhook notifier is configured; without it, only chat cards go out.
     notifier_on: bool,
@@ -90,8 +90,30 @@ impl Harness {
             extra,
             start,
             primary,
-            gateways,
+            gateways
+                .into_iter()
+                .map(|gateway| gateway as Arc<dyn ChatGateway>)
+                .collect(),
             bus_capacity,
+            MapEnv::new(),
+            Some(RecordingNotifier::new("webhook")),
+        )
+        .await
+    }
+
+    /// A hub whose chat gateways are `gateways`, whatever their type.
+    pub async fn with_gateways(
+        extra: &str,
+        start: Timestamp,
+        gateways: Vec<Arc<dyn ChatGateway>>,
+    ) -> Self {
+        let llm = Arc::new(ScriptedLlm::new());
+        Self::with_all(
+            extra,
+            start,
+            llm,
+            gateways,
+            4096,
             MapEnv::new(),
             Some(RecordingNotifier::new("webhook")),
         )
@@ -102,7 +124,7 @@ impl Harness {
         extra: &str,
         start: Timestamp,
         primary: Arc<dyn LlmProvider>,
-        gateways: Vec<Arc<RecordingGateway>>,
+        gateways: Vec<Arc<dyn ChatGateway>>,
         bus_capacity: usize,
         env: MapEnv,
         notifier: Option<RecordingNotifier>,
@@ -111,13 +133,12 @@ impl Harness {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let dir = tempfile::tempdir().unwrap();
-        let gateway = gateways
-            .first()
-            .cloned()
-            .unwrap_or_else(|| Arc::new(RecordingGateway::new("discord")));
+        // The gateway a test reaches for directly. It is the hub's only one unless the test
+        // passed its own, in which case callers use those.
+        let gateway = Arc::new(RecordingGateway::new("discord"));
         let mut gateways = gateways;
         if gateways.is_empty() {
-            gateways.push(gateway.clone());
+            gateways.push(gateway.clone() as Arc<dyn ChatGateway>);
         }
         let config_text = format!(
             r#"
@@ -135,7 +156,7 @@ bind = "127.0.0.1:0"
 public_url = "wss://testhub:7421"
 
 [incidents]
-confirm_runs = 1
+confirm_runs = {confirm_runs}
 
 [llm.primary]
 kind = "cli"
@@ -148,7 +169,11 @@ secret = {{ env = "TEST_SECRET" }}
 
 {extra}
 "#,
-            dir.path().display()
+            dir.path().display(),
+            confirm_runs = extra
+                .lines()
+                .find_map(|line| line.strip_prefix("#confirm_runs="))
+                .unwrap_or("1"),
         );
         let env = env.with("TEST_SECRET", SECRET);
         let (config, _) = domovoi_config::parse(&config_text, &env).unwrap();
@@ -172,11 +197,7 @@ secret = {{ env = "TEST_SECRET" }}
     }
 
     async fn assemble(&mut self) {
-        let gateways = self
-            .gateways
-            .iter()
-            .map(|gateway| gateway.clone() as Arc<dyn ChatGateway>)
-            .collect();
+        let gateways = self.gateways.clone();
         let runtime = HubRuntime::build_with(
             self.config.clone(),
             HubDeps {
@@ -229,12 +250,17 @@ secret = {{ env = "TEST_SECRET" }}
         let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(SECRET.as_bytes()).unwrap();
         mac.update(body.as_bytes());
         let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+        self.webhook_signed(body, &signature).await
+    }
+
+    /// Sends `body` to the alerts hook with `signature` as given, right or not.
+    pub async fn webhook_signed(&self, body: &str, signature: &str) -> StatusCode {
         let mut request = Request::post("/hooks/alerts")
             .body(Body::from(body.to_owned()))
             .unwrap();
         request.headers_mut().insert(
             "x-domovoi-signature",
-            HeaderValue::from_str(&signature).unwrap(),
+            HeaderValue::from_str(signature).unwrap(),
         );
         self.runtime
             .as_ref()
@@ -290,6 +316,12 @@ secret = {{ env = "TEST_SECRET" }}
         .unwrap();
     }
 
+    /// The same hub with its web address unset, as on a fresh install.
+    pub async fn without_public_url(mut self) -> Self {
+        self.config.web.public_url = None;
+        self.restart().await
+    }
+
     pub async fn restart(mut self) -> Self {
         self.stop_inner().await;
         self.assemble().await;
@@ -317,7 +349,10 @@ secret = {{ env = "TEST_SECRET" }}
             if let Some(task) = runtime.triage_task {
                 let _ = task.await;
             }
-            let _ = runtime.actions_task.await;
+            let _ = runtime.conversation_task.await;
+            if let Some(task) = runtime.operations_task {
+                let _ = task.await;
+            }
             runtime.store.close().await;
         })
         .await;

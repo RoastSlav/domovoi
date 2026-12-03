@@ -1,0 +1,145 @@
+.actions {
+  display: grid;
+}
+
+.actions > * + * {
+  margin-top: var(--space-3);
+}
+
+/* The collapse carries no outer spacing; its content brings its own, so it animates too. */
+.actions > [data-collapse] {
+  margin-top: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A command's form opens inside the header, under a hairline, as part of it. */
+.form {
+  display: grid;
+  max-width: 620px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+/* Spacing lives on the items so a closed collapse takes no room at all. */
+.form > * + * {
+  margin-top: var(--space-4);
+}
+
+.form > [data-collapse] {
+  margin-top: 0;
+}
+
+.form > [data-collapse] > * > * {
+  margin-top: var(--space-4);
+}
+
+.ruleFields {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 0 30px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  border: 0;
+}
+
+.choices legend {
+  width: 100%;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.choice,
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.check {
+  align-items: flex-start;
+}
+
+.check input,
+.choice input {
+  accent-color: var(--text);
+}
+
+.check input {
+  margin-top: 3px;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field small,
+.hint {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field input,
+.field select,
+.field textarea {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.result {
+  display: flex;
+  padding-top: var(--space-1);
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.result svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.good {
+  color: var(--sage);
+}
+
+.bad {
+  color: var(--red-ink);
+  animation: shake 300ms var(--ease-in-out) var(--duration-slow);
+}

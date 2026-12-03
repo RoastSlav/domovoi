@@ -1,0 +1,321 @@
+/* The Overview: a main column (what is open, health) and a side column (the machine, changes). */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.main,
+.side {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.block {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pad {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+/* Incidents and notices: a tile, the title, then the verdict and when. */
+.listPanel {
+  padding: var(--space-2) 0;
+}
+
+.listPanel > :not(ul) {
+  margin: var(--space-2) var(--space-5);
+}
+
+.rows {
+  list-style: none;
+}
+
+.rows li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-6);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.rows li:hover,
+.rows li:focus-within {
+  background: var(--surface-hover);
+}
+
+/* The cross-stitch edge in the row's thread, as in every list. */
+.rows li::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.rows li {
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.rows li[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.rows li[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.rows li[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.rows li[data-tone="soft"]::before {
+  opacity: 0.7;
+}
+
+.rowBody {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+a.rowTitle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+a.rowTitle:focus-visible {
+  outline: none;
+}
+
+a.rowTitle:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-soft);
+}
+
+/* Health now: one card per check. */
+.healthGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+/* A check with many readings (every disk) takes the whole row, its readings side by side. */
+.healthWide {
+  grid-column: 1 / -1;
+}
+
+.healthWide .readings {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+
+.healthCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.healthHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.healthHead h3 {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.healthHead small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.levelsLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--text-soft);
+  font-weight: 500;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.levelsLink:hover,
+.levelsLink:focus-visible {
+  color: var(--text);
+}
+
+.readings {
+  display: grid;
+  gap: var(--space-4);
+  list-style: none;
+}
+
+.readings li {
+  display: grid;
+  gap: 6px;
+}
+
+.readingLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.readingName {
+  min-width: 0;
+  color: var(--text-soft);
+}
+
+.readingLine b {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.readings small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.reading_red .readingLine b {
+  color: var(--red-ink);
+}
+
+.reading_ochre .readingLine b {
+  color: var(--ochre);
+}
+
+/* The machine */
+.machine {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.machine > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.machine dt {
+  color: var(--text-soft);
+}
+
+.machine dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.moreLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: start;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  width: 100%;
+  font-weight: 600;
+}
+
+.moreLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* What changed: a running-stitch thread with a knot per change. */
+.thread {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.thread::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  bottom: 6px;
+  width: 1.5px;
+  background: repeating-linear-gradient(to bottom, var(--thread) 0 4px, transparent 4px 7px);
+}
+
+.thread li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.thread small {
+  grid-column: 2;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.knot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border: 1.5px solid var(--thread-linen-over);
+  border-radius: 50%;
+  background: var(--surface-1);
+}
+
+@media (max-width: 1100px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .rows li {
+    padding-inline: var(--space-5) var(--space-4);
+  }
+}

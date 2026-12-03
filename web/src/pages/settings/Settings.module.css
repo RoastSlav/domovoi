@@ -1,0 +1,1292 @@
+/* Settings: a strip, then the group list beside the open group's sections, and the save bar. */
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.problem {
+  color: var(--red-ink);
+}
+
+.warn {
+  color: var(--ochre);
+}
+
+.textLink {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.textLink:hover {
+  text-decoration-color: var(--text-soft);
+}
+
+/* ---- The strip: how the hub is ---- */
+.strip {
+  display: grid;
+  min-height: 60px;
+  padding: var(--space-1) var(--space-4);
+}
+
+.stripLine {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.stripLine[data-tone]::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--space-1) - var(--space-4));
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+.stripText {
+  min-width: 0;
+}
+
+.stripAction {
+  display: flex;
+  justify-content: flex-end;
+}
+
+[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+/* ---- Layout: the list beside the pane ---- */
+.layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.nav {
+  position: sticky;
+  top: calc(var(--topbar) + var(--space-4));
+  padding: var(--space-2);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-1);
+}
+
+.navTrack {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navTrack[data-indicator]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  translate: var(--indicator-x) var(--indicator-y);
+  border-radius: var(--radius);
+  background: var(--surface-current);
+  box-shadow: var(--shadow-button);
+}
+
+/* A short red thread rides the open group's highlight, fading at both ends. */
+.navTrack[data-indicator]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 2px;
+  top: 8px;
+  width: 6px;
+  height: calc(var(--indicator-h) - 16px);
+  translate: var(--indicator-x) var(--indicator-y);
+  background:
+    linear-gradient(45deg, transparent 42%, var(--thread-red-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--thread-red-over) 42% 58%, transparent 58%);
+  background-size: 6px 6px;
+  background-repeat: repeat-y;
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  pointer-events: none;
+}
+
+.navTrack[data-indicator="ready"]::before,
+.navTrack[data-indicator="ready"]::after {
+  transition:
+    translate var(--duration-slow) var(--ease-in-out),
+    height var(--duration-slow) var(--ease-in-out);
+}
+
+.navItem {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.navItem:not([aria-current]):hover {
+  background: var(--surface-hover);
+}
+
+.navItem:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: -2px;
+}
+
+.navText {
+  display: grid;
+  min-width: 0;
+}
+
+.navTitle {
+  font-weight: 600;
+}
+
+.navText small {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The unsaved count sits on the tile's corner, like the rail's badges, so it takes no room from
+   the words; it grows in and shrinks away. */
+.navMark {
+  position: absolute;
+  top: 2px;
+  left: calc(var(--space-4) + 24px);
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--surface-1);
+  pointer-events: none;
+  background: var(--ochre-tint);
+  color: var(--ochre);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    scale var(--duration-exit) var(--ease-in);
+}
+
+.navMark[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity var(--duration) var(--ease-out),
+    scale var(--duration-enter) cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pane {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.back {
+  display: none;
+}
+
+/* A group swapped in place fades in; it does not rise again. */
+/* A group swapped in arrives with a short, quick rise; the list and strip beside it stay still. */
+.sections {
+  display: grid;
+  gap: var(--space-4);
+  animation: pane-in var(--duration-enter) var(--ease-out);
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* No gap of its own: the body carries its top space, so a folded body leaves none behind. */
+.section {
+  display: grid;
+  container-type: inline-size;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.sectionBody {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+/* The heading: title, what it is for and its status on the left; its switch, if any, right. */
+.sectionHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+}
+
+.sectionTitle {
+  display: grid;
+  min-width: 0;
+}
+
+.sectionTitle .intro {
+  margin-top: var(--space-1);
+}
+
+.sectionTitle h2 {
+  margin: 0;
+}
+
+.intro {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+/* What off means, or what on still needs; it changes in place with a fade. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 70ch;
+  margin: 0;
+  padding-top: var(--space-1);
+  color: var(--text-soft);
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.status[data-tone="needs"] {
+  color: var(--ochre);
+}
+
+/* The section's switch: its words, the On/Off box, and the Undo slot every row has. */
+.master {
+  display: grid;
+  grid-template-columns: auto 152px 36px;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: 2px;
+}
+
+.masterLabel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  font-weight: 600;
+  text-align: right;
+}
+
+.masterSwitch {
+  display: grid;
+}
+
+.master[data-changed] [class*="switchBox"] {
+  border-color: var(--ochre);
+}
+
+/* In a narrow card the switch moves under the words, its label on the left. */
+@container (max-width: 640px) {
+  .sectionHead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Stacked like every row: its words, then the box full width beside the Undo slot. */
+  .master {
+    grid-template-columns: minmax(0, 1fr) 36px;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .masterLabel {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
+/* ---- Settings: one row each, every control the same box in the same column ---- */
+.fields {
+  display: grid;
+  container-type: inline-size;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px) 36px;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px dashed var(--line);
+}
+
+.setting:first-child {
+  border-top: 0;
+  padding-top: var(--space-1);
+}
+
+.settingText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* In a narrow pane the name and its line sit above the control. */
+@container (max-width: 620px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+
+  .settingText {
+    grid-column: 1 / -1;
+  }
+}
+
+.settingName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.settingText small {
+  max-width: 60ch;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 1.45;
+}
+
+.settingText small.problem {
+  color: var(--red-ink);
+}
+
+.settingControl {
+  display: grid;
+  min-width: 0;
+}
+
+/* A select fills the column like every other control. */
+.settingControl select {
+  width: 100%;
+  font-weight: 400;
+}
+
+.settingSlot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+
+/* Undo and Clear: square buttons the height of the control beside them. */
+.slotButton {
+  width: 36px;
+  padding: 0;
+}
+
+/* Both share the slot's one cell and cross-fade: in with a small grow, out quicker. */
+.slotItem {
+  grid-area: 1 / 1;
+  opacity: 0;
+  scale: 0.8;
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    scale var(--duration-exit) var(--ease-in);
+}
+
+.slotItem[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity var(--duration) var(--ease-out),
+    scale var(--duration) var(--ease-out);
+}
+
+/* The one box every control is drawn in: text, number, list, switch, secret. */
+.box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.box:focus-within,
+.box:hover:not([data-static]) {
+  border-color: var(--text-soft);
+}
+
+.box[data-static] {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.settingControl .box input,
+.box input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.box input::placeholder {
+  color: var(--text-soft);
+  opacity: 0.7;
+}
+
+.box:has(input:disabled) {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+.box:has(input[aria-invalid]) {
+  border-color: var(--red);
+}
+
+.box .unit {
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+/* A secret: what is saved on the left, what pressing it does on the right. */
+.secretButton {
+  justify-content: space-between;
+  width: 100%;
+  cursor: pointer;
+}
+
+.secretButton:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.secretState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.secretState[data-state="set"] {
+  color: var(--text);
+}
+
+.secretState[data-state="set"] svg {
+  color: var(--sage);
+}
+
+.secretState[data-state="clear"] {
+  color: var(--ochre);
+}
+
+.secretVerb {
+  font-weight: 600;
+}
+
+/* The secret box turning into its password field, and back, fades its contents. */
+.secretState,
+.secretVerb,
+.box input[type="password"] {
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+/* A changed setting turns ochre, the colour of "not saved yet". */
+.setting[data-changed] .box,
+.setting[data-changed] .tokens,
+.setting[data-changed] select,
+.setting[data-changed] [class*="switchBox"] {
+  border-color: var(--ochre);
+}
+
+.addForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-6);
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+/* Where a locked field is set, quiet beside its label. */
+.lockTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: var(--space-1);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  font-weight: 400;
+}
+
+/* A long value (a URL, a list) takes the row, but not past a readable measure. */
+.fields > .wide {
+  max-width: 760px;
+}
+
+.hintRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 1.4em;
+}
+
+.hintRow small,
+.field > small,
+.passwordRow small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.hintRow small.problem,
+.field > small.problem {
+  color: var(--red-ink);
+}
+
+.field input,
+.addForm input,
+.passwordRow input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.field input::placeholder,
+.addForm input::placeholder {
+  color: var(--text-soft);
+  opacity: 0.7;
+}
+
+.field input:focus-visible,
+.addForm input:focus-visible,
+.passwordRow input:focus-visible {
+  border-color: var(--text-soft);
+  outline: none;
+}
+
+.field input[aria-invalid],
+.addForm input[aria-invalid] {
+  border-color: var(--red);
+}
+
+.field input:disabled {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+/* A changed field reads stronger than a saved one, in the ochre of "not saved yet". */
+.field[data-changed] input,
+.field[data-changed] .tokens {
+  border-color: var(--ochre);
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.inputRow input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.unit {
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.secretRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+}
+
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.tokens[data-disabled] {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tokens input {
+  flex: 1 1 120px;
+  min-width: 120px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.token {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 2px 2px var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  animation: pop var(--duration-enter) var(--ease-out);
+}
+
+/* A chip taken away fades, shrinks and gives up its width, quicker than it came. */
+.token[data-leaving] {
+  /* Lets the width shrink from the chip's own size where the browser can; the cap is a fallback. */
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: token-out var(--duration-exit) var(--ease-in) forwards;
+}
+
+@keyframes token-out {
+  from {
+    max-width: 240px;
+  }
+  to {
+    width: 0;
+    max-width: 0;
+    padding-inline: 0;
+    margin-inline-end: calc(var(--space-1) * -1);
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+.token code {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+}
+
+.tokenRemove {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.tokenRemove:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* ---- What a section offers besides its fields ---- */
+.testRow {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--line);
+}
+
+.testActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.testResult {
+  min-width: 0;
+}
+
+.riseIn {
+  display: inline-flex;
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.shake {
+  display: inline-flex;
+  animation: shake 300ms var(--ease-in-out);
+}
+
+.fadeIn {
+  animation: fade-in var(--duration) var(--ease-out) both;
+}
+
+/* The provider's models: an inset well like the digest preview, one row per model. */
+.modelsSlot {
+  padding-top: var(--space-1);
+}
+
+.models {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.modelsHead {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.modelRows {
+  display: grid;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.modelRows > li {
+  animation: rise-in var(--duration-enter) var(--ease-out) backwards;
+}
+
+.modelRows > li + li {
+  border-top: 1px dashed var(--line);
+}
+
+.modelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.modelRow:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.modelRow:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.modelRow:disabled {
+  cursor: default;
+}
+
+.modelName {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelVerb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.modelRow:hover .modelVerb,
+.modelRow:focus-visible .modelVerb,
+.modelRow[data-current] .modelVerb {
+  opacity: 1;
+}
+
+.modelRow[data-current] {
+  background: var(--surface-current);
+}
+
+.modelRow[data-current] .modelVerb {
+  color: var(--sage);
+}
+
+@media (hover: none) {
+  .modelVerb {
+    opacity: 1;
+  }
+}
+
+.preview {
+  max-height: 420px;
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.preview > p {
+  margin-top: 0;
+}
+
+.extraBlock {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+/* Lists, forms and panels still take the whole width. */
+.extraBlock > ul,
+.extraBlock > div,
+.extraBlock > form,
+.extraBlock > dl {
+  justify-self: stretch;
+}
+
+.extraBlock p {
+  margin: 0;
+}
+
+.extraBlock code,
+.address code,
+.commands code {
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.plainList {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plainList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.versionLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.version {
+  font-size: var(--size-heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.commands {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commands li {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ---- Rows with a stitched edge: webhooks, probes ---- */
+.rows {
+  display: grid;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+  border-top: 1px solid var(--line);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.row[data-tone="soft"]::before {
+  opacity: 0.7;
+}
+
+.hookRow {
+  grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr) minmax(0, 1.3fr) 7.5rem;
+}
+
+.probeRow {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7.5rem;
+}
+
+.rowName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rowName code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.addForm {
+  padding-top: var(--space-4);
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* ---- The save bar: sticky at the foot of the pane ---- */
+.saveDock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  /* Closed, the dock takes back the pane's gap, so it adds no space. */
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.barSpace {
+  padding: var(--space-4) 0;
+}
+
+.saveBar {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+}
+
+.barLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 36px;
+}
+
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.phase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.turning {
+  animation: turn 1.2s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.drawnCheck {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.drawnCheck svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--sage);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.review {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--line);
+}
+
+.review p {
+  margin: 0;
+}
+
+.reviewList {
+  display: grid;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.reviewRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.reviewRow:first-child {
+  border-top: 0;
+}
+
+.reviewWhat {
+  display: grid;
+  font-weight: 600;
+}
+
+.reviewWhat small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 400;
+}
+
+.reviewChange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.was {
+  color: var(--text-soft);
+}
+
+.passwordRow {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 360px;
+}
+
+/* ---- Phone: the list and a group are two views ---- */
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav {
+    position: static;
+  }
+
+  .page[data-view="list"] .pane,
+  .page[data-view="group"] .nav {
+    display: none;
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-soft);
+    text-decoration: none;
+  }
+
+  .section {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .hookRow,
+  .probeRow,
+  .commands li,
+  .reviewRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    animation: none;
+  }
+}

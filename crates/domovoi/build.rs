@@ -7,13 +7,15 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod build_commit;
+
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
-    let commit = std::env::var("DOMOVOI_GIT_COMMIT")
-        .ok()
-        .filter(|c| !c.is_empty())
-        .or_else(|| git_commit(&manifest))
-        .unwrap_or_else(|| "unknown".to_owned());
+    let commit = build_commit::choose(
+        std::env::var("DOMOVOI_GIT_COMMIT").ok(),
+        git_commit(&manifest),
+        archive_commit(&manifest),
+    );
     emit(&format!("cargo:rustc-env=DOMOVOI_GIT_COMMIT={commit}"));
     emit(&format!(
         "cargo:rustc-env=DOMOVOI_BUILD_DATE={}",
@@ -31,6 +33,17 @@ fn main() {
             git.join("HEAD").display()
         ));
     }
+}
+
+/// The commit in the `COMMIT` file at the top of a source archive made by `git archive`,
+/// which is how a build without a `.git` directory (a Docker build from an archive) learns it.
+fn archive_commit(manifest: &Path) -> Option<String> {
+    let file = manifest
+        .ancestors()
+        .map(|dir| dir.join("COMMIT"))
+        .find(|file| file.is_file())?;
+    emit(&format!("cargo:rerun-if-changed={}", file.display()));
+    build_commit::from_archive_file(&fs::read_to_string(file).ok()?)
 }
 
 /// `SOURCE_DATE_EPOCH` for reproducible builds, otherwise today (UTC).

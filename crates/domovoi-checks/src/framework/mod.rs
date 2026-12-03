@@ -1,5 +1,6 @@
 //! What a check is, what it may touch and what it reports.
 
+mod limits;
 mod report;
 mod settings;
 
@@ -7,12 +8,13 @@ mod settings;
 mod registry;
 
 use async_trait::async_trait;
-use domovoi_core::ports::{Clock, FsError, HostFs, ProcessError, ProcessExecutor};
-use domovoi_core::{CheckKey, HostId, SignalClass};
+use domovoi_core::ports::{Clock, FsError, HostFs, PrivilegedReads, ProcessError, ProcessExecutor};
+use domovoi_core::{CheckKey, FirstScanClass, HostId, SignalClass};
 use jiff::SignedDuration;
 
 use crate::commands::{CommandError, Commands};
 
+pub use limits::{MAX_INTERVAL_SECONDS, min_interval_seconds, validate_override};
 pub use report::{CheckReport, Observation, number_fact, round2, text_fact};
 pub use settings::{CheckSettings, CheckState};
 
@@ -44,6 +46,13 @@ pub enum CheckError {
         /// What went wrong.
         source: ProcessError,
     },
+    /// The journal this check watches could not be read, so nothing it looks for is being
+    /// seen; the text says why. Never treated as a quiet journal.
+    #[error("the journal could not be read: {0}")]
+    JournalUnreadable(String),
+    /// A privileged read through the helper failed; the text says why.
+    #[error("reading through the helper: {0}")]
+    Helper(String),
     /// The container runtime could not be read.
     #[error("reading containers: {0}")]
     Container(String),
@@ -95,6 +104,8 @@ pub struct CheckContext<'a> {
     pub clock: &'a dyn Clock,
     /// This check's `[checks.<key>]` settings.
     pub settings: &'a CheckSettings,
+    /// Reads that need the helper (SMART). `None` runs the check's own commands.
+    pub privileged: Option<&'a dyn PrivilegedReads>,
     /// This check's persistent state (cursors, previous boot id, ...), saved by the agent.
     pub state: &'a mut CheckState,
 }
@@ -112,6 +123,18 @@ pub trait Check: Send + Sync {
     fn default_cadence(&self) -> SignedDuration;
     /// The class of its observations unless an observation overrides it.
     fn class(&self) -> SignalClass;
+    /// How its findings are treated when a host is scanned for the first time: a known
+    /// condition of the machine, history, or a real finding a person reviews. Every check
+    /// states this, so a new check cannot be added without deciding.
+    fn first_scan_class(&self) -> FirstScanClass;
+    /// Whether the incident this check opens closes by itself when a later run no longer
+    /// reports the target. A state check (a disk that is full, a unit that failed) does. An
+    /// event check (a new listener, a login, a kernel error, a reboot) reports a thing that
+    /// happened once, so a quiet run is no recovery: it returns `false` and the incident
+    /// stays open until a person acknowledges, dismisses or resolves it.
+    fn resolves_itself(&self) -> bool {
+        true
+    }
     /// Runs once. The scheduler calls this through [`run_bounded`].
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError>;
 }

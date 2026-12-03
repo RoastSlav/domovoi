@@ -5,6 +5,7 @@
 //! [`HumanApproval`](domovoi_core::HumanApproval); `xtask arch-check` enforces it.
 
 pub mod approval;
+pub(crate) mod bearer;
 pub mod csrf;
 pub mod interactions;
 pub mod limit;
@@ -28,6 +29,18 @@ pub const SETUP_TTL: SignedDuration = SignedDuration::from_hours(24);
 
 /// The longest username.
 pub const MAX_USERNAME_CHARS: usize = 64;
+
+/// Counts a refused login or password check by `kind` (`login`, `password_confirm`, or
+/// `locked_out` for an attempt refused during a lockout), so guessing can be alerted on
+/// from `/metrics`. The name and address stay in the log, never in a label.
+fn count_auth_failure(kind: &'static str) {
+    metrics::counter!("domovoi_auth_failures_total", "kind" => kind).increment(1);
+}
+
+/// Counts a lockout that a failure started.
+fn count_lockout() {
+    metrics::counter!("domovoi_auth_lockouts_total").increment(1);
+}
 
 /// Why authentication failed. Messages are deliberately generic.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -59,6 +72,9 @@ pub enum AuthError {
     /// The store failed.
     #[error("store error: {0}")]
     Store(String),
+    /// The database cannot take a write: the disk is full or read-only. Not the caller's fault.
+    #[error("the database cannot be written: {0}")]
+    Unwritable(String),
     /// Hashing failed.
     #[error("could not hash the password")]
     Hash,
@@ -66,7 +82,10 @@ pub enum AuthError {
 
 impl From<StoreError> for AuthError {
     fn from(err: StoreError) -> Self {
-        Self::Store(err.to_string())
+        match err {
+            StoreError::Unwritable(cause) => Self::Unwritable(cause),
+            other => Self::Store(other.to_string()),
+        }
     }
 }
 
@@ -127,7 +146,11 @@ pub struct AuthState {
     clock: Arc<dyn Clock>,
     web: WebIdentity,
     setup: Mutex<Option<SetupToken>>,
+    /// A file that holds the setup link, removed when the account is created.
+    setup_file: Mutex<Option<std::path::PathBuf>>,
     limiter: Mutex<LoginLimiter>,
+    /// The same limit per username, so a spread of addresses cannot guess one account.
+    name_limiter: Mutex<LoginLimiter<String>>,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -165,7 +188,9 @@ impl AuthState {
             clock,
             web,
             setup: Mutex::new(None),
+            setup_file: Mutex::new(None),
             limiter: Mutex::new(LoginLimiter::default()),
+            name_limiter: Mutex::new(LoginLimiter::default()),
         }
     }
 
@@ -202,6 +227,12 @@ impl AuthState {
         link.set_path("/setup");
         link.set_query(Some(&format!("token={token}")));
         Ok(Some(link.to_string()))
+    }
+
+    /// Names the file that holds the setup link, so the link is removed the moment the
+    /// account is created and does not outlive its use.
+    pub fn remove_setup_file_when_used(&self, path: std::path::PathBuf) {
+        *lock(&self.setup_file) = Some(path);
     }
 
     /// Creates the admin account with the setup token and logs them in.
@@ -243,6 +274,12 @@ impl AuthState {
         };
         self.users.create(&user).await?;
         tracing::info!(username = %user.username, "admin account created");
+        if let Some(path) = lock(&self.setup_file).take()
+            && let Err(err) = std::fs::remove_file(&path)
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(path = %path.display(), %err, "could not remove the used setup link file");
+        }
         self.start(user).await
     }
 
@@ -254,7 +291,16 @@ impl AuthState {
         password: &str,
     ) -> Result<NewSession, AuthError> {
         let now = self.clock.now();
-        if let Some(wait) = lock(&self.limiter).locked(ip, now) {
+        let name = username.trim().to_lowercase();
+        let wait = [
+            lock(&self.limiter).locked(ip, now),
+            lock(&self.name_limiter).locked(name.clone(), now),
+        ]
+        .into_iter()
+        .flatten()
+        .max();
+        if let Some(wait) = wait {
+            count_auth_failure("locked_out");
             return Err(AuthError::LockedOut {
                 retry_after_secs: wait.as_secs().max(1),
             });
@@ -267,11 +313,35 @@ impl AuthState {
         match user {
             Some(user) if matches => {
                 lock(&self.limiter).succeeded(ip);
+                lock(&self.name_limiter).succeeded(name);
                 self.start(user).await
             }
-            _ => {
-                lock(&self.limiter).failed(ip, now);
-                tracing::info!(%ip, "failed login");
+            other => {
+                let reason = if other.is_some() {
+                    "wrong password"
+                } else {
+                    "unknown user"
+                };
+                let lockout = [
+                    lock(&self.limiter).failed(ip, now),
+                    lock(&self.name_limiter).failed(name.clone(), now),
+                ]
+                .into_iter()
+                .flatten()
+                .max();
+                // The name is what the caller typed: quoted and cut so it cannot forge a line.
+                let shown: String = name.chars().take(64).collect();
+                tracing::warn!(%ip, username = ?shown, reason, "failed login");
+                count_auth_failure("login");
+                if let Some(lockout) = lockout {
+                    count_lockout();
+                    tracing::warn!(
+                        %ip,
+                        username = ?shown,
+                        lockout_secs = lockout.as_secs(),
+                        "too many failed logins; this address and username are locked out until the lockout ends"
+                    );
+                }
                 Err(AuthError::InvalidCredentials)
             }
         }
@@ -287,11 +357,15 @@ impl AuthState {
     ) -> Result<(), AuthError> {
         let now = self.clock.now();
         if let Some(wait) = lock(&self.limiter).locked(ip, now) {
+            count_auth_failure("locked_out");
             return Err(AuthError::LockedOut {
                 retry_after_secs: wait.as_secs().max(1),
             });
         }
         let stored = self.users.get(user).await?;
+        let username = stored
+            .as_ref()
+            .map_or_else(|| "unknown".to_owned(), |u| u.username.clone());
         let hash = stored
             .as_ref()
             .map_or(password::dummy_hash(), |u| u.password_hash.as_str());
@@ -299,8 +373,18 @@ impl AuthState {
             lock(&self.limiter).succeeded(ip);
             Ok(())
         } else {
-            lock(&self.limiter).failed(ip, now);
-            tracing::info!(%ip, "failed password confirmation");
+            let lockout = lock(&self.limiter).failed(ip, now);
+            // The route and request id come from the request span around this line.
+            tracing::warn!(%ip, %username, "failed password confirmation");
+            count_auth_failure("password_confirm");
+            if let Some(lockout) = lockout {
+                count_lockout();
+                tracing::warn!(
+                    %ip,
+                    lockout_secs = lockout.as_secs(),
+                    "too many failed password checks; this address is locked out until the lockout ends"
+                );
+            }
             Err(AuthError::InvalidCredentials)
         }
     }

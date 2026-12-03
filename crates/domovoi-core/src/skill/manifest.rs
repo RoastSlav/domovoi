@@ -4,8 +4,9 @@ use jiff::SignedDuration;
 
 use super::ident_newtype;
 use super::params::ParamSpec;
+use super::view::{AgentRead, HostNeed};
 use crate::host::HostName;
-use crate::sha256::sha256_newtype;
+use crate::sha256::{ScriptDigest, sha256_newtype};
 use crate::signal::CheckKey;
 
 ident_newtype!(
@@ -35,6 +36,29 @@ pub enum Risk {
     Write,
     /// Changes state irreversibly; needs typed confirmation in the web UI.
     Destructive,
+}
+
+impl Risk {
+    /// The snake_case name the risk is stored and serialised under.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Destructive => "destructive",
+        }
+    }
+
+    /// The risk stored under `name`, or `None` for an unknown name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "read" => Some(Self::Read),
+            "write" => Some(Self::Write),
+            "destructive" => Some(Self::Destructive),
+            _ => None,
+        }
+    }
 }
 
 /// How to check that a write skill worked.
@@ -76,7 +100,7 @@ pub struct RevertSpec {
 /// risk = "write"
 /// entry = "restart.sh"
 /// timeout = "90s"
-/// run_as = "domovoi-skills"
+/// run_as = "domovoi-skill"
 /// hosts = ["nas"]
 /// applies_to = ["container.restart_loop"]
 /// max_output_bytes = 65536
@@ -138,6 +162,14 @@ pub struct SkillManifest {
     pub revert: Option<RevertSpec>,
     /// Cap on captured stdout and stderr, 1 KiB to 1 MiB.
     pub max_output_bytes: u32,
+    /// What of the host the entry script must see. A skill whose need the host hides, with
+    /// no `agent_read` to answer it, is shown unavailable instead of returning nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<HostNeed>,
+    /// A built-in read the agent runs instead of the entry script behind the skill runner.
+    /// Only for `read` skills.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_read: Option<AgentRead>,
 }
 
 impl SkillManifest {
@@ -151,8 +183,11 @@ impl SkillManifest {
     }
 
     /// What the hub may know about this manifest.
+    ///
+    /// The manifest does not contain the entry file, so the caller supplies its digest: only
+    /// the catalogue that resolved and read the entry can compute it.
     #[must_use]
-    pub fn summary(&self) -> SkillSummary {
+    pub fn summary(&self, entry_script_digest: ScriptDigest) -> SkillSummary {
         SkillSummary {
             name: self.name.clone(),
             description: self.description.clone(),
@@ -163,8 +198,42 @@ impl SkillManifest {
             timeout: self.timeout,
             verify: self.verify.clone(),
             readme: None,
+            entry_script_digest,
+            hidden_needs: Vec::new(),
+            agent_journal_unreadable: false,
         }
     }
+
+    /// The needs the entry script has that no `agent_read` answers.
+    #[must_use]
+    pub fn unanswered_needs(&self) -> Vec<HostNeed> {
+        self.needs
+            .iter()
+            .copied()
+            .filter(|need| self.agent_read.is_none_or(|read| read.covers() != *need))
+            .collect()
+    }
+}
+
+/// Decodes the canonical wire form only: exactly 64 ASCII characters, each `0-9` or `a-f`.
+///
+/// Uppercase, mixed case, a `0x` prefix, whitespace, padding, an empty string and every
+/// other length are refused with a serde error. [`ScriptDigest`]'s generated `FromStr` uses
+/// `hex::decode_to_slice`, which accepts uppercase, so the wire path cannot reach it without
+/// this check.
+pub(crate) fn strict_script_digest<'de, D>(deserializer: D) -> Result<ScriptDigest, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error as _;
+
+    let text = <String as serde::Deserialize>::deserialize(deserializer)?;
+    if text.len() != 64 || !text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Err(D::Error::custom(
+            "expected 64 lowercase hexadecimal characters",
+        ));
+    }
+    text.parse().map_err(D::Error::custom)
 }
 
 /// The parts of a manifest an agent reports to the hub: no entry, user or output limit.
@@ -182,6 +251,11 @@ pub struct SkillSummary {
     pub applies_to: Vec<CheckKey>,
     /// Hash of the full manifest on the agent.
     pub manifest_hash: ManifestHash,
+    /// SHA-256 of the raw bytes of the agent's canonical resolved entry executable.
+    ///
+    /// Decoded only from exactly 64 ASCII lowercase hexadecimal characters.
+    #[serde(deserialize_with = "strict_script_digest")]
+    pub entry_script_digest: ScriptDigest,
     /// How long one run may take; the agent kills it after this.
     #[serde(
         default = "default_summary_timeout",
@@ -194,6 +268,14 @@ pub struct SkillSummary {
     /// The skill folder's README.md, at most 8 KiB; absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readme: Option<String>,
+    /// The manifest's `needs` that this host's skill runner cannot show and the agent does
+    /// not answer itself; empty when the skill can run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_needs: Vec<HostNeed>,
+    /// The agent would answer this skill with its built-in journal read, but the agent's own
+    /// account cannot read the journal either.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_journal_unreadable: bool,
 }
 
 fn default_summary_timeout() -> SignedDuration {

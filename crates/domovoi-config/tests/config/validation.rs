@@ -2,6 +2,20 @@ use crate::helpers::{AGENT, agent, agent_errors, assert_issue, hub, hub_errors, 
 use domovoi_config::MapEnv;
 
 #[test]
+fn retention_values_outside_one_to_3650_are_rejected_with_their_path() {
+    let errors = hub_errors("[retention]\nsignals_days = 0\n");
+    assert_issue(&errors, "retention.signals_days", "must be 1 to 3650 days");
+    let errors = hub_errors("[retention]\nsignals_days = 3651\n");
+    assert_issue(&errors, "retention.signals_days", "must be 1 to 3650 days");
+}
+
+#[test]
+fn backup_keep_pre_migrate_must_be_at_least_one() {
+    let errors = hub_errors("[backup]\nkeep_pre_migrate = 0\n");
+    assert_issue(&errors, "backup.keep_pre_migrate", "must be at least 1");
+}
+
+#[test]
 fn hub_url_must_use_wss() {
     let errors = agent_errors("[agent]\nhost_name = \"nas\"\nhub_url = \"ws://hub.lan:7421\"\n");
     assert_issue(&errors, "agent.hub_url", "must use wss://");
@@ -19,6 +33,25 @@ fn urls_must_parse() {
     assert_issue(&errors, "web.public_url", "relative URL");
     let errors = hub_errors("[web]\npublic_url = \"ftp://files.lan\"\n");
     assert_issue(&errors, "web.public_url", "http or https");
+}
+
+#[test]
+fn llm_base_url_must_be_http_or_https() {
+    let api = "[llm.primary]\nkind = \"openai_compatible\"\nmodel = \"m\"\n";
+    let errors = hub_errors(&format!("{api}base_url = \"ftp://x/v1\"\n"));
+    assert_issue(&errors, "llm.primary.base_url", "http or https");
+    assert!(hub(&format!("{api}base_url = \"http://localhost:8080/v1\"\n")).is_ok());
+    assert!(hub(&format!("{api}base_url = \"https://api.example/v1\"\n")).is_ok());
+}
+
+#[test]
+fn zero_triage_runs_per_hour_with_triage_on_is_an_error() {
+    let text = "[llm.primary]\nkind = \"openai_compatible\"\nmodel = \"m\"\nbase_url = \"http://localhost:8080/v1\"\n[triage]\nenabled = true\nper_hour_runs = 0\n";
+    let errors = hub_errors(text);
+    assert_issue(&errors, "triage.per_hour_runs", "skip every triage run");
+    let off = text.replace("enabled = true", "enabled = false");
+    let (_, issues) = hub(&off).expect("valid");
+    assert!(issues.iter().all(|i| i.path != "triage.per_hour_runs"));
 }
 
 #[test]
@@ -136,9 +169,8 @@ fn reserved_runs_must_leave_room_in_the_hour() {
 }
 
 #[test]
-fn a_legacy_short_hour_loads_with_the_runs_it_can_keep() {
-    let (one, issues) =
-        hub("[triage]\nper_hour_runs = 1\n").expect("a legacy hour of one run still loads");
+fn a_short_hour_loads_with_the_runs_it_can_keep() {
+    let (one, issues) = hub("[triage]\nper_hour_runs = 1\n").expect("an hour of one run loads");
     assert!(
         issues
             .iter()
@@ -232,6 +264,23 @@ fn webhook_default_host_must_parse() {
 }
 
 #[test]
+fn require_timestamp_needs_hmac() {
+    let hook = |auth: &str| {
+        format!(
+            "[webhooks.alerts]\nkind = \"generic\"\nauth = \"{auth}\"\nsecret = {{ env = \"S\" }}\nrequire_timestamp = true\n"
+        )
+    };
+    let errors = hub_errors(&hook("bearer"));
+    assert_issue(&errors, "webhooks.alerts.require_timestamp", "hmac");
+    let errors = hub_errors(&hook("hmac"));
+    assert!(
+        errors
+            .iter()
+            .all(|e| e.path != "webhooks.alerts.require_timestamp")
+    );
+}
+
+#[test]
 fn webhook_host_label_parses() {
     let text =
         "[webhooks.alerts]\nkind = \"alertmanager\"\nauth = \"hmac\"\nsecret = { env = \"S\" }\n";
@@ -253,4 +302,103 @@ fn local_webhooks_non_loopback_needs_flag() {
     let allowed = format!("{open}allow_non_loopback = true\n");
     assert!(agent(&allowed).is_ok());
     assert!(agent(&format!("{AGENT}[local_webhooks]\nbind = \"[::1]:7422\"\n")).is_ok());
+}
+
+#[test]
+fn call_deadline_parses_defaults_and_rejects_below_ten_seconds() {
+    let (config, issues) = hub("").expect("the default config loads");
+    assert!(issues.is_empty());
+    assert!(
+        config.llm.primary.is_none(),
+        "no provider, so no deadline is set"
+    );
+
+    let ok =
+        "[llm.primary]\nkind = \"cli\"\ncli = { preset = \"codex\" }\ncall_deadline = \"5m\"\n";
+    let (config, issues) = hub(ok).expect("a five minute deadline loads");
+    assert!(issues.is_empty());
+    assert_eq!(
+        config
+            .llm
+            .primary
+            .and_then(|provider| provider.call_deadline)
+            .map(domovoi_config::Duration::as_signed),
+        Some(jiff::SignedDuration::from_mins(5)),
+    );
+
+    let errors = hub_errors(
+        "[llm.primary]\nkind = \"cli\"\ncli = { preset = \"codex\" }\ncall_deadline = \"5s\"\n",
+    );
+    assert_issue(&errors, "llm.primary.call_deadline", "at least 10s");
+}
+
+#[test]
+fn prompt_bytes_defaults_to_128_kib_and_rejects_below_32_kib() {
+    let (config, _) = hub("").expect("the default config loads");
+    assert_eq!(config.triage.per_run.prompt_bytes, 131_072);
+
+    let (config, _) = hub("[triage.per_run]\nprompt_bytes = 32768\n").expect("the minimum loads");
+    assert_eq!(config.triage.per_run.prompt_bytes, 32_768);
+
+    let errors = hub_errors("[triage.per_run]\nprompt_bytes = 1024\n");
+    assert_issue(&errors, "triage.per_run.prompt_bytes", "at least 32768");
+}
+
+#[test]
+fn triage_run_deadline_defaults_to_ten_minutes_for_local_models() {
+    let (config, _) = hub("").expect("the default config loads");
+    assert_eq!(config.triage.per_run.seconds, 600);
+
+    let (config, _) = hub("[triage.per_run]\nseconds = 90\n").expect("an explicit value loads");
+    assert_eq!(config.triage.per_run.seconds, 90);
+}
+
+#[test]
+fn orchestration_rejects_zero_limits() {
+    let errors = hub_errors("[orchestration]\nmax_running = 0\nloop_guard_per_hour = 0\n");
+    assert_issue(&errors, "orchestration.max_running", "at least 1");
+    assert_issue(&errors, "orchestration.loop_guard_per_hour", "at least 1");
+    let errors = hub_errors("[orchestration.budgets]\nexecutions = 0\ncost_micros = 0\n");
+    assert_issue(&errors, "orchestration.budgets.executions", "at least 1");
+    assert_issue(&errors, "orchestration.budgets.cost_micros", "at least 1");
+    let errors = hub_errors("[orchestration]\napproval_ttl = \"8d\"\n");
+    assert_issue(&errors, "orchestration.approval_ttl", "at most 7d");
+    let errors = hub_errors("[orchestration]\nquestion_timeout = \"0s\"\n");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.path == "orchestration.question_timeout")
+    );
+}
+
+#[test]
+fn every_error_of_a_file_is_reported_in_one_run() {
+    let text = "[hub]
+name = \"box\"
+nmae = \"typo\"
+        [web]
+bind = \"nope\"
+        [retention]
+signals_days = 0
+        [notify.digest]
+time = \"25:61\"
+        [llm.primary]
+kind = \"openai_compatible\"
+model = \"m\"
+base_url = \"http://localhost:8080/v1\"
+        [triage]
+enabled = true
+per_hour_runs = 0
+";
+    let errors = hub_errors(text);
+    assert_issue(&errors, "hub.nmae", "unknown key");
+    assert_issue(&errors, "web.bind", "invalid socket address");
+    assert_issue(&errors, "notify.digest.time", "");
+    assert_issue(&errors, "retention.signals_days", "must be 1 to 3650 days");
+    assert_issue(
+        &errors,
+        "triage.per_hour_runs",
+        "would skip every triage run",
+    );
+    assert_eq!(errors.len(), 5, "{errors:?}");
 }

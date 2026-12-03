@@ -5,23 +5,19 @@ use std::sync::Arc;
 
 use domovoi_core::notify::{ChatRefs, NotifyState};
 use domovoi_core::ports::{
-    ActionRepo, AuditFilter, AuditLog, IncidentRepo, InteractionSink, MessageRef, NotifyStateRepo,
-    Page, ThreadRef,
+    AuditFilter, AuditLog, IncidentRepo, InteractionSink, MessageRef, NotifyStateRepo, Page,
+    ThreadRef,
 };
 use domovoi_core::{
-    ActionError, ActionRequest, ActionStatus, CardButton, IncidentStatus, Interaction,
-    InteractionKind, InteractionReply, Principal, Risk,
+    CardButton, ExecutionId, IncidentStatus, Interaction, InteractionKind, InteractionReply,
+    OperationId, Risk, StepId,
 };
-use domovoi_engine::ApprovalError;
-use domovoi_engine::triage::{mint_token, token_hash};
-use domovoi_hub::auth::interactions::{
-    ChatDeps, InteractionAuthorizer, NOT_ALLOWED, SETUP_FIRST, approval_reason,
-};
-use domovoi_testkit::build::manifest;
+use domovoi_engine::chat_token::{mint_token, token_hash};
+use domovoi_hub::auth::interactions::{ChatDeps, InteractionAuthorizer, NOT_ALLOWED, SETUP_FIRST};
 use domovoi_testkit::{GatewayCall, RecordingGateway};
 use jiff::SignedDuration;
 
-use crate::api_harness::{Api, api, api_with_triage, api_without_profiles};
+use crate::api_harness::{Api, api, api_with_operations, api_with_triage, api_without_profiles};
 
 /// The allowlisted Discord user.
 pub const ALLOWED: &str = "234567890123456789";
@@ -60,13 +56,18 @@ pub async fn chat(a: &Api) -> Chat {
         .await
         .unwrap();
     let authorizer = InteractionAuthorizer::new(
-        &a.state,
+        &a.services,
         ChatDeps {
             users: a.store.clone(),
             notify: a.store.clone(),
             audit: a.store.clone(),
             gateway: gateway.clone(),
             allowed: BTreeSet::from([ALLOWED.to_owned()]),
+            incidents: a.store.clone(),
+            hosts: a.store.clone(),
+            notifier: a.state.deps().notifier.clone(),
+            clock: a.clock.clone(),
+            public_url: a.state.auth().web().public_url.clone(),
         },
     );
     Chat {
@@ -96,45 +97,82 @@ pub fn press(a: &Api, user: &str, button: CardButton) -> Interaction {
     )
 }
 
-/// A proposed `restart_container` (or `prune_snapshots` when destructive) with a chat
-/// token, as triage would leave it.
-pub async fn proposed(a: &Api, risk: Risk) -> (ActionRequest, String) {
-    let name = if risk == Risk::Destructive {
-        "prune_snapshots"
+pub struct Waiting {
+    pub operation: OperationId,
+    pub step: StepId,
+    pub token: String,
+    pub prefix: String,
+}
+
+impl Waiting {
+    pub fn execution_id(&self) -> ExecutionId {
+        ExecutionId::from_step(self.step)
+    }
+
+    pub fn approve(&self) -> CardButton {
+        CardButton::Approve {
+            execution: self.execution_id(),
+            token: self.token.clone(),
+            plan_prefix: Some(self.prefix.clone()),
+        }
+    }
+}
+
+/// A proposed step of `skill` linked to the incident, holding a freshly rotated token.
+pub async fn proposed_step(a: &Api, skill: &str, linked: bool) -> Waiting {
+    let operation = a.create_operation("restart plex", linked).await;
+    let args: &[(&str, &str)] = if skill == "restart_container" {
+        &[("container", "plex")]
+    } else {
+        &[]
+    };
+    let step = a.propose_run(operation, skill, args).await;
+    let token = mint_token();
+    a.ops()
+        .rotate_chat_token(operation, step, token_hash(&token))
+        .await
+        .unwrap();
+    let snapshot = a.state.deps().operation_repo.load(operation).await.unwrap();
+    let hash = snapshot
+        .unwrap()
+        .execution_of(step)
+        .unwrap()
+        .value
+        .plan_hash;
+    Waiting {
+        operation,
+        step,
+        token,
+        prefix: hex::encode(&hash.as_bytes()[..3]),
+    }
+}
+
+pub async fn execution(a: &Api, w: &Waiting) -> domovoi_core::ExecutionRecord {
+    let snapshot = a
+        .state
+        .deps()
+        .operation_repo
+        .load(w.operation)
+        .await
+        .unwrap()
+        .unwrap();
+    snapshot.execution_of(w.step).unwrap().value.clone()
+}
+
+/// A waiting `restart_container` (or `prune_images` when destructive) step linked to the
+/// incident, with a chat token, as triage would leave it. Needs the operations harness.
+pub async fn proposed(a: &Api, risk: Risk) -> Waiting {
+    let skill = if risk == Risk::Destructive {
+        "prune_images"
     } else {
         "restart_container"
     };
-    let summary = manifest(name, risk).unwrap().summary();
-    let args = summary.validate_args(&BTreeMap::new()).unwrap();
-    let token = mint_token();
-    let action = ActionRequest::propose(
-        a.incident.id(),
-        a.nas.id,
-        &summary,
-        &args,
-        Principal::System("triage".into()),
-        SignedDuration::from_hours(1),
-        a.now(),
-    )
-    .with_chat_token_hash(token_hash(&token));
-    ActionRepo::insert(&*a.store, &action).await.unwrap();
-    (action, token)
+    proposed_step(a, skill, true).await
 }
 
-pub async fn status_of(a: &Api, action: &ActionRequest) -> ActionStatus {
-    ActionRepo::get(&*a.store, action.id())
-        .await
-        .unwrap()
-        .unwrap()
-        .status()
-        .clone()
-}
-
-pub fn approve(action: &ActionRequest, token: &str) -> CardButton {
-    CardButton::Approve {
-        action: action.id(),
-        token: token.to_owned(),
-    }
+/// Whether the step has been approved.
+pub async fn is_approved(a: &Api, w: &Waiting) -> bool {
+    execution(a, w).await.approval().is_some()
 }
 
 fn accepted(reply: &InteractionReply) -> Option<&str> {
@@ -164,17 +202,17 @@ async fn audit_kinds(a: &Api) -> Vec<(String, String)> {
 
 #[tokio::test]
 async fn non_allowlisted_user_is_rejected() {
-    let a = api().await;
+    let a = api_with_operations().await;
     a.admin().await;
     let c = chat(&a).await;
-    let (action, token) = proposed(&a, Risk::Write).await;
+    let w = proposed(&a, Risk::Write).await;
     for kind in [
         InteractionKind::Button {
             button: CardButton::Ack,
             incident: a.incident.id(),
         },
         InteractionKind::Button {
-            button: approve(&action, &token),
+            button: w.approve(),
             incident: a.incident.id(),
         },
         InteractionKind::ThreadMessage {
@@ -189,7 +227,7 @@ async fn non_allowlisted_user_is_rejected() {
         let reply = c.authorizer.deliver(interaction(&a, STRANGER, kind)).await;
         assert_eq!(rejected(&reply), NOT_ALLOWED);
     }
-    assert_eq!(status_of(&a, &action).await, ActionStatus::Proposed);
+    assert!(!is_approved(&a, &w).await);
     assert_eq!(
         IncidentRepo::get(&*a.store, a.incident.id())
             .await
@@ -261,95 +299,53 @@ async fn ack_and_mute_reach_incident_manager() {
 }
 
 #[tokio::test]
-async fn approve_with_valid_token_approves_once() {
+async fn refused_presses_say_why_in_plain_words() {
     let a = api().await;
     a.admin().await;
     let c = chat(&a).await;
-    let (action, token) = proposed(&a, Risk::Write).await;
+    let say = |button: CardButton| {
+        let c = &c;
+        let a = &a;
+        async move {
+            let reply = c.authorizer.deliver(press(a, ALLOWED, button)).await;
+            match reply {
+                InteractionReply::Rejected { reason } => reason,
+                InteractionReply::Accepted { message } => message.unwrap_or_default(),
+            }
+        }
+    };
+    let plain = |text: &str| {
+        for bad in [
+            "Debug", "UserId", "Ack {", "Mute {", "Muted {", "{", "}", "event ", "01",
+        ] {
+            assert!(!text.contains(bad), "{text:?} leaks {bad:?}");
+        }
+    };
 
-    let reply = c
-        .authorizer
-        .deliver(press(&a, ALLOWED, approve(&action, &token)))
-        .await;
-    assert_eq!(accepted(&reply), Some("Approved restart_container"));
-    let stored = ActionRepo::get(&*a.store, action.id())
+    assert_eq!(say(CardButton::Unmute).await, "This incident is not muted.");
+    assert_eq!(say(CardButton::Ack).await, "Acknowledged");
+    let again = say(CardButton::Ack).await;
+    assert_eq!(again, "This incident is already acknowledged.");
+    plain(&again);
+
+    assert_eq!(say(CardButton::Mute1h).await, "Muted for an hour");
+    let again = say(CardButton::Mute1h).await;
+    assert!(again.starts_with("Already muted until "), "{again}");
+    plain(&again);
+
+    assert_eq!(say(CardButton::Unmute).await, "Unmuted");
+    let incident = IncidentRepo::get(&*a.store, a.incident.id())
         .await
         .unwrap()
         .unwrap();
-    assert_ne!(stored.status(), &ActionStatus::Proposed);
-    let approval = serde_json::to_value(stored.approved_by().unwrap()).unwrap();
-    assert_eq!(approval["channel"]["type"], "chat");
-    assert_eq!(approval["channel"]["platform_user"], ALLOWED);
-    assert!(
-        audit_kinds(&a)
-            .await
-            .contains(&("chat.approve".to_owned(), format!("chat:discord:{ALLOWED}")))
-    );
+    assert_eq!(incident.status(), IncidentStatus::Open);
 }
 
 #[tokio::test]
-async fn reused_token_is_rejected() {
+async fn details_posts_in_the_thread() {
     let a = api().await;
     a.admin().await;
     let c = chat(&a).await;
-    let (action, token) = proposed(&a, Risk::Write).await;
-    let (other, _) = proposed(&a, Risk::Write).await;
-
-    let wrong = c
-        .authorizer
-        .deliver(press(&a, ALLOWED, approve(&other, &token)))
-        .await;
-    assert_eq!(
-        rejected(&wrong),
-        "This button no longer works",
-        "another action's token"
-    );
-    assert_eq!(status_of(&a, &other).await, ActionStatus::Proposed);
-
-    let first = c
-        .authorizer
-        .deliver(press(&a, ALLOWED, approve(&action, &token)))
-        .await;
-    assert!(accepted(&first).is_some());
-    let again = c
-        .authorizer
-        .deliver(press(&a, ALLOWED, approve(&action, &token)))
-        .await;
-    assert!(
-        accepted(&again).is_none(),
-        "the token works once: {again:?}"
-    );
-}
-
-/// A decision another writer already made, and a service mid-restart, are both
-/// answered in chat with something a person can act on.
-#[test]
-fn refused_chat_approval_explains_a_decision_already_made() {
-    assert_eq!(
-        approval_reason(&ApprovalError::Refused(ActionError::ChangedMeanwhile)),
-        "Someone already decided this action",
-        "a thread has nothing to reload, so it says the action has an outcome",
-    );
-    assert_eq!(
-        approval_reason(&ApprovalError::Unavailable),
-        "The service that decides actions is restarting; try again",
-        "a restart in progress reads as a restart, not a failure",
-    );
-}
-
-#[tokio::test]
-async fn deny_and_details() {
-    let a = api().await;
-    a.admin().await;
-    let c = chat(&a).await;
-    let (action, token) = proposed(&a, Risk::Write).await;
-    let deny = CardButton::Deny {
-        action: action.id(),
-        token,
-    };
-    let reply = c.authorizer.deliver(press(&a, ALLOWED, deny)).await;
-    assert_eq!(accepted(&reply), Some("Denied restart_container"));
-    assert_eq!(status_of(&a, &action).await, ActionStatus::Denied);
 
     let reply = c
         .authorizer

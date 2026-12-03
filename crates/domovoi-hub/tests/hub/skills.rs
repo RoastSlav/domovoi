@@ -2,16 +2,17 @@
 //! catalogue, is saved under the host's settings key, and is re-read when the hub
 //! builds a new policy, so a restart keeps the switch.
 
-use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
 
-use domovoi_core::ports::{ActionRepo, AuditFilter, AuditLog, HostRepo, Page, SettingsRepo};
-use domovoi_core::{ActionRequest, Principal, Risk, SkillName, SkillSummary};
-use domovoi_hub::agent_server::{SkillPolicy, host_skills_key};
-use domovoi_testkit::approvals::human;
+use domovoi_core::capability::{ContractIndex, builtin_contracts};
+use domovoi_core::ports::{AuditFilter, AuditLog, CapabilityRegistry, Page, SettingsRepo};
+use domovoi_core::{Risk, SkillName, SkillSummary};
+use domovoi_hub::agent_server::PackageReport;
+use domovoi_hub::capability::{HubRegistry, RegistryDeps, host_skills_key};
+use domovoi_proto::messages::PackageSkillState;
 use domovoi_testkit::build::manifest;
-use jiff::SignedDuration;
 use serde_json::json;
 
 use crate::api_harness::{Api, Login, api};
@@ -28,8 +29,12 @@ const UNANNOUNCED: &str = "prune_logs";
 
 /// The skills the fake agent announces for `nas`.
 fn announced() -> Vec<SkillSummary> {
-    let hidden = manifest(HIDDEN, Risk::Read).unwrap().summary();
-    let shown = manifest(SHOWN, Risk::Read).unwrap().summary();
+    let hidden = manifest(HIDDEN, Risk::Read)
+        .unwrap()
+        .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"));
+    let shown = manifest(SHOWN, Risk::Read)
+        .unwrap()
+        .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"));
     [hidden, shown].to_vec()
 }
 
@@ -64,9 +69,20 @@ async fn switch(a: &Api, login: &Login, skill: &str, enabled: bool) -> StatusCod
 }
 
 /// The policy the hub would have after starting again.
-async fn reloaded(a: &Api) -> SkillPolicy {
-    let hosts = HostRepo::list_hosts(&*a.store).await.unwrap();
-    SkillPolicy::load(a.store.clone(), &hosts).await.unwrap()
+async fn reloaded(a: &Api) -> Arc<HubRegistry> {
+    Arc::new(
+        HubRegistry::new(RegistryDeps {
+            contracts: Arc::new(ContractIndex::new(builtin_contracts()).unwrap()),
+            agent: Arc::new(domovoi_hub::runtime::caps::LinkCapabilities::new(
+                a.link.clone(),
+            )),
+            hosts: a.store.clone(),
+            store: a.store.clone(),
+            clock: a.clock.clone(),
+        })
+        .await
+        .unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -111,11 +127,11 @@ async fn disabled_skill_stays_listed_and_survives_a_restart() {
 
     let policy = reloaded(&a).await;
     assert!(
-        policy.is_disabled(a.nas.id, &named(HIDDEN)),
+        !policy.enabled(a.nas.id, &domovoi_core::ContractId::skill(&named(HIDDEN))),
         "a new policy keeps the skill off",
     );
     assert!(
-        !policy.is_disabled(a.nas.id, &named(SHOWN)),
+        policy.enabled(a.nas.id, &domovoi_core::ContractId::skill(&named(SHOWN))),
         "a new policy leaves the other skill alone",
     );
 }
@@ -147,7 +163,9 @@ async fn enabling_a_skill_again_leaves_the_host_key_empty() {
         "the key is left empty, not dropped",
     );
     assert!(
-        !reloaded(&a).await.is_disabled(a.nas.id, &named(HIDDEN)),
+        reloaded(&a)
+            .await
+            .enabled(a.nas.id, &domovoi_core::ContractId::skill(&named(HIDDEN))),
         "a new policy runs it again",
     );
 }
@@ -220,70 +238,36 @@ async fn a_skill_name_the_agent_could_not_have_is_refused() {
     );
 }
 
-/// Stores a request for `skill` on `nas` that the hub sent to the agent `after` the
-/// current instant, and answers with that instant.
-async fn sent(a: &Api, skill: &str, after: SignedDuration) -> jiff::Timestamp {
-    let summary = manifest(skill, Risk::Read).unwrap().summary();
-    let args = summary.validate_args(&BTreeMap::new()).unwrap();
-    let mut request = ActionRequest::propose(
-        a.incident.id(),
-        a.nas.id,
-        &summary,
-        &args,
-        Principal::System("triage".into()),
-        SignedDuration::from_hours(1),
-        a.now(),
-    );
-    request
-        .approve(human(domovoi_core::UserId::new()), a.now())
-        .unwrap();
-    let at = a.now().checked_add(after).unwrap();
-    request.dispatch(request.plan_hash(), at).unwrap();
-    ActionRepo::insert(&*a.store, &request).await.unwrap();
-    at
-}
-
+/// 48c: while the agent is away, the stored package skills stay listed, say that a person had
+/// enabled them, and are not available.
 #[tokio::test]
-async fn skill_list_reports_when_each_skill_last_ran() {
+async fn an_absent_agents_package_skills_are_listed_but_never_available() {
     let a = api().await;
     let login = a.admin().await;
-    a.link.set_skills(a.nas.id, announced());
-
-    let before = a.get("/api/v1/hosts/nas/skills", &login).await;
-    assert!(
-        before
-            .body
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|item| item["last_used"].is_null()),
-        "nothing ran yet: {}",
-        before.text,
-    );
-
-    sent(&a, SHOWN, SignedDuration::from_secs(5)).await;
-    let latest = sent(&a, SHOWN, SignedDuration::from_secs(90)).await;
-
-    let reply = a.get("/api/v1/hosts/nas/skills", &login).await;
-    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
-    let last_used = |skill: &str| {
-        let item = reply
-            .body
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["name"] == skill)
-            .unwrap();
-        item["last_used"].clone()
+    *a.packages.lock().unwrap() = PackageReport {
+        skills: vec![PackageSkillState {
+            package: "web-tools".to_owned(),
+            version: "1.0.0".to_owned(),
+            skill: "hello_disk".to_owned(),
+            enabled: true,
+            reason: None,
+        }],
+        live: false,
     };
-    assert_eq!(
-        last_used(SHOWN),
-        json!(latest.to_string()),
-        "the latest run wins"
-    );
-    assert_eq!(
-        last_used(HIDDEN),
-        json!(null),
-        "a skill that never ran has no time"
+    let reply = a.get("/api/v1/hosts/nas/skills", &login).await;
+    let listed = reply
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "hello_disk")
+        .expect("the stored skill is listed");
+    assert_eq!(listed["package_enabled"], true);
+    assert_eq!(listed["available"], false);
+    assert_eq!(listed["enabled"], false);
+    assert!(
+        listed["unavailable_reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("not connected"))
     );
 }

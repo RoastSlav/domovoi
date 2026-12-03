@@ -78,7 +78,24 @@ mod tests {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         if local_agent {
-            std::fs::create_dir_all(dir.join("root/proc")).unwrap();
+            let proc = dir.join("root/proc");
+            std::fs::create_dir_all(proc.join("sys/kernel/random")).unwrap();
+            std::fs::write(
+                proc.join("sys/kernel/random/boot_id"),
+                "018f0000-0000-7000-8000-000000000001\n",
+            )
+            .unwrap();
+            std::fs::write(proc.join("uptime"), "1.00 1.00\n").unwrap();
+            let state = dir.join("agent-state");
+            if !state.join("action-journal.json").exists() {
+                domovoi_agent::Journal::init(
+                    &state,
+                    jiff::Timestamp::UNIX_EPOCH,
+                    "018f0000-0000-7000-8000-000000000001",
+                    1,
+                )
+                .unwrap();
+            }
             let agent = dir.join("agent.toml");
             std::fs::write(
                 &agent,
@@ -109,7 +126,14 @@ mod tests {
             let Ok(line) = lines.recv_timeout(left) else {
                 break;
             };
-            if let Some((_, token)) = line.split_once("/setup?token=") {
+            assert!(
+                !line.contains("/setup?token="),
+                "the setup link must not go to a pipe, which is a log: {line}"
+            );
+            // The hub names the private file that holds the link.
+            if let Some((_, path)) = line.split_once("written to: ") {
+                let text = std::fs::read_to_string(path.trim()).unwrap();
+                let (_, token) = text.split_once("/setup?token=").unwrap();
                 return Some(token.trim().to_owned());
             }
         }
@@ -298,9 +322,15 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn hub_starts_without_config_file_and_prints_setup_url() {
+    async fn hub_starts_without_config_file_and_writes_the_setup_link_to_a_private_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut hub = Hub::start(dir.path(), false).await;
+        // The link went to the data directory, not the output (`setup_token` read it there),
+        // and the account `start` created used it up, so the file is gone.
+        assert!(
+            !dir.path().join("data/setup-link.txt").exists(),
+            "the used setup link must not stay on disk"
+        );
         let settings = hub.get("/api/v1/settings").await;
         assert_eq!(settings["editable"]["revision"], 0);
         assert_eq!(settings["hub"]["name"], "domovoi", "the default");
@@ -319,8 +349,27 @@ mod tests {
         }}});
         let (status, body) = hub.save(webhook, true).await;
         assert_eq!(status, 200, "{body}");
-        assert_eq!(body["applied"], true);
+        assert_eq!(body["restarting"], true);
+        assert!(
+            body["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("last_apply")),
+            "the answer says the restart has not reported yet: {body}"
+        );
+        let saved = body["revision"].clone();
         wait_restarted(&hub.client, &hub.base).await;
+        let last = eventually("the apply result", || async {
+            let settings = hub.get("/api/v1/settings").await;
+            let last = settings["editable"]["last_apply"].clone();
+            (last["state"] != "restarting").then_some(last)
+        })
+        .await;
+        assert_eq!(last["state"], "applied", "{last}");
+        assert_eq!(last["ok"], true, "{last}");
+        assert_eq!(
+            last["revision"], saved,
+            "the record names the saved revision"
+        );
 
         let hook = hub
             .client
@@ -374,13 +423,20 @@ mod tests {
         wait_restarted(&hub.client, &hub.base).await;
 
         // Valid as settings, but the CLI model cannot be built: the preset's default
-        // program is not an absolute path.
+        // program is not an absolute path. The CLI settings need the password again, so
+        // this is a step-up save; what it tests is what happens to a config that cannot
+        // start, which comes after the password check.
         let broken = json!({
             "llm": { "primary": { "kind": "cli", "cli": { "preset": "claude" } } },
             "triage": { "enabled": true }
         });
-        let (status, body) = hub.save(broken, false).await;
+        let before = hub.revision().await;
+        let (status, body) = hub.save(broken, true).await;
         assert_eq!(status, 400, "{body}");
+        assert_eq!(
+            body["error"], "apply_failed",
+            "its own code, not bad_request"
+        );
         assert!(
             body["message"]
                 .as_str()
@@ -397,7 +453,15 @@ mod tests {
             settings["editable"]["values"]["notify"]["digest"]["time"],
             "07:00"
         );
-        assert_eq!(settings["editable"]["last_apply"]["ok"], false);
+        let last = &settings["editable"]["last_apply"];
+        assert_eq!(last["ok"], false, "{last}");
+        assert_eq!(last["state"], "rolled_back", "{last}");
+        assert_eq!(last["undone_revision"], before + 1, "{last}");
+        assert_eq!(last["revision"], before + 2, "{last}");
+        assert!(
+            last["message"].as_str().is_some_and(|m| !m.is_empty()),
+            "{last}"
+        );
         let advisories = hub.get("/api/v1/advisories").await;
         assert!(
             advisories

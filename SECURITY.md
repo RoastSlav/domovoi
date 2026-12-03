@@ -10,7 +10,14 @@ You will get an acknowledgement within 72 hours and a first assessment within 7 
 
 ## Supported versions
 
-Before 1.0, only the latest release receives security fixes.
+Domovoi is in beta. Only the latest release line receives security fixes.
+
+| Version | Supported |
+| --- | --- |
+| 0.1.x | Yes |
+| Older than 0.1.0 | No |
+
+Until 1.0, upgrade to the newest 0.1.x release to get a fix.
 
 ## Scope
 

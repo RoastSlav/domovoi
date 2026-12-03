@@ -14,7 +14,7 @@ name: domovoi-agent
 
 services:
   agent:
-    image: ghcr.io/roastslav/domovoi-agent:latest
+    image: ghcr.io/roastslav/domovoi-agent:${DOMOVOI_IMAGE_TAG:-latest}
     restart: always
     pid: host # process checks see the host's processes
     depends_on:

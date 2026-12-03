@@ -9,6 +9,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use url::Url;
 
+mod unattended;
+
 use crate::duration::Duration;
 use crate::secret::{Secret, Secrets};
 
@@ -24,7 +26,7 @@ pub struct AgentConfig {
     /// The Docker integration.
     #[serde(default)]
     pub docker: DockerSection,
-    /// Per-check settings, keyed by check key such as `disk.usage`.
+    /// Per-check settings, keyed by check key such as `disk.free`.
     #[serde(default)]
     #[schemars(schema_with = "crate::schema::checks")]
     pub checks: BTreeMap<CheckKey, CheckConfig>,
@@ -34,7 +36,15 @@ pub struct AgentConfig {
     /// A local listener for webhooks from services on this host. Omit to disable.
     #[serde(default)]
     pub local_webhooks: Option<LocalWebhooks>,
+    /// Package installation. Omit to disable: nothing is installed or advertised.
+    #[serde(default)]
+    pub packages: Option<crate::packages::PackagesSection>,
+    /// The ceiling on what a policy-labelled request may do. Omit to accept none.
+    #[serde(default)]
+    pub unattended: Option<UnattendedSection>,
 }
+
+pub use unattended::{UnattendedAllow, UnattendedSection};
 
 /// `[agent]`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -55,6 +65,40 @@ pub struct AgentSection {
     /// Default `/`.
     #[serde(default = "default_host_root")]
     pub host_root: PathBuf,
+    /// Says whether the agent runs in a container, instead of letting it guess. It wins over
+    /// the detection (`/.dockerenv`, cgroup names, `host_root`). Also set with
+    /// `DOMOVOI_AGENT__IN_CONTAINER=true` or `false`. Unset: detect.
+    #[serde(default)]
+    pub in_container: Option<bool>,
+    /// Where installed packages live. Must be absolute. Default `/var/lib/domovoi-packages`.
+    #[serde(default = "default_packages_dir")]
+    pub packages_dir: PathBuf,
+    /// How many mutating capability executions this agent accepts. Local and root-owned;
+    /// the hub cannot send, widen or override it.
+    #[serde(default)]
+    pub mutation_limits: MutationLimits,
+}
+
+/// `[mutation_limits]`: the agent-side cap on mutating capability executions.
+///
+/// Separate from the unattended ceiling and from `[policy] allow_risk`: it limits how often a
+/// mutation may run, not what may run or who may approve it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct MutationLimits {
+    /// Mutating executions per rolling hour. Default 30; `0` blocks every mutation.
+    pub per_hour: u32,
+    /// Per-contract per-hour limits, keyed by contract id; `0` blocks that contract.
+    pub per_capability: BTreeMap<String, u32>,
+}
+
+impl Default for MutationLimits {
+    fn default() -> Self {
+        Self {
+            per_hour: default_mutations_per_hour(),
+            per_capability: BTreeMap::new(),
+        }
+    }
 }
 
 /// `[policy]`.
@@ -243,6 +287,8 @@ pub struct AgentDirs {
     pub skills_dir: PathBuf,
     /// `host_root`.
     pub host_root: PathBuf,
+    /// `packages_dir`.
+    pub packages_dir: PathBuf,
 }
 
 impl AgentSection {
@@ -253,6 +299,7 @@ impl AgentSection {
             state_dir: default_state_dir(),
             skills_dir: default_skills_dir(),
             host_root: default_host_root(),
+            packages_dir: default_packages_dir(),
         }
     }
 }
@@ -262,6 +309,9 @@ fn default_state_dir() -> PathBuf {
 }
 fn default_skills_dir() -> PathBuf {
     PathBuf::from("/etc/domovoi/skills")
+}
+fn default_packages_dir() -> PathBuf {
+    PathBuf::from("/var/lib/domovoi-packages")
 }
 fn default_host_root() -> PathBuf {
     PathBuf::from("/")
@@ -277,6 +327,9 @@ fn default_local_bind() -> SocketAddr {
 }
 fn default_true() -> bool {
     true
+}
+fn default_mutations_per_hour() -> u32 {
+    30
 }
 
 impl crate::env::OverrideScope for AgentConfig {

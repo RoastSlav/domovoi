@@ -4,14 +4,13 @@
 use std::collections::BTreeMap;
 
 use domovoi_core::ports::IncidentTimelineEntry;
-use domovoi_core::{
-    ActionRequest, ActionStatus, Card, CardBadge, Incident, Principal, TriageReport, Verdict,
-};
+use domovoi_core::{Card, CardBadge, Incident, TriageReport, Verdict};
 use domovoi_engine::triage::Turn;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use super::dto_query::{ActionQuery, IncidentQuery, LogsQuery, RetryQuery};
+pub use super::dto_query::{IncidentQuery, LogsQuery, RetryQuery};
 
 /// The wire name of `verdict`, for example `ACTION_NEEDED`.
 fn verdict_name(verdict: Verdict) -> String {
@@ -50,6 +49,34 @@ pub struct IncidentSummary {
     pub resolved_at: Option<String>,
     /// Firing signals folded into it.
     pub occurrences: u32,
+    /// True when it was found on its host's first scan, so it is listed on the host's review
+    /// page until a person decides whether it is a problem.
+    pub first_scan: bool,
+    /// While `pending`: how many failing runs in a row it has seen. Zero otherwise.
+    pub confirm_runs_seen: u8,
+    /// How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
+    /// `pending` incident is still waiting for them.
+    pub confirm_runs_needed: u8,
+}
+
+impl IncidentSummary {
+    /// The summaries of `incidents`, in order, as [`Self::of`] gives them.
+    #[must_use]
+    pub fn list(incidents: &[Incident], confirm_runs: u8) -> Vec<Self> {
+        incidents
+            .iter()
+            .map(|i| Self::of(i, confirm_runs))
+            .collect()
+    }
+
+    /// The summary of `incident`, naming the configured number of runs that confirm one.
+    #[must_use]
+    pub fn of(incident: &Incident, confirm_runs: u8) -> Self {
+        Self {
+            confirm_runs_needed: confirm_runs,
+            ..Self::from(incident)
+        }
+    }
 }
 
 impl From<&Incident> for IncidentSummary {
@@ -72,6 +99,13 @@ impl From<&Incident> for IncidentSummary {
             last_firing_at: i.last_firing_at().to_string(),
             resolved_at: i.resolved_at().map(|t| t.to_string()),
             occurrences: i.occurrences(),
+            first_scan: i.first_scan(),
+            confirm_runs_seen: if i.status() == domovoi_core::IncidentStatus::Pending {
+                i.firing_streak()
+            } else {
+                0
+            },
+            confirm_runs_needed: domovoi_core::IncidentPolicy::default().confirm_runs,
         }
     }
 }
@@ -83,6 +117,8 @@ pub struct IncidentPage {
     pub items: Vec<IncidentSummary>,
     /// Pass as `cursor` for the next page; absent on the last.
     pub next_cursor: Option<String>,
+    /// The journal position this snapshot was read at; apply only events with a greater `seq`.
+    pub as_of_seq: u64,
 }
 
 /// One captured log line.
@@ -141,6 +177,9 @@ pub struct ReportDto {
     pub proposals: Vec<ProposalDto>,
     /// Anything else.
     pub details: String,
+    /// Fields that repeat an earlier one or break their job (a command in the next step),
+    /// found when the report was accepted. The page shows a repeated field once.
+    pub field_problems: Vec<String>,
 }
 
 impl From<&TriageReport> for ReportDto {
@@ -171,6 +210,7 @@ impl From<&TriageReport> for ReportDto {
                 })
                 .collect(),
             details: r.details.clone(),
+            field_problems: r.field_problems().into_iter().map(str::to_owned).collect(),
         }
     }
 }
@@ -182,6 +222,23 @@ pub struct TriageStateDto {
     pub kind: String,
     /// Why it was skipped or failed.
     pub reason: Option<String>,
+}
+
+impl From<&domovoi_core::TriageOutcome> for TriageStateDto {
+    /// How a triage run went, as the API shows it.
+    fn from(outcome: &domovoi_core::TriageOutcome) -> Self {
+        use domovoi_core::TriageOutcome;
+        let (kind, reason) = match outcome {
+            TriageOutcome::Report(_) => ("report", None),
+            TriageOutcome::Cached { .. } => ("cached", None),
+            TriageOutcome::Skipped { reason } => ("skipped", Some(reason.clone())),
+            TriageOutcome::Failed { reason } => ("failed", Some(reason.clone())),
+        };
+        Self {
+            kind: kind.to_owned(),
+            reason,
+        }
+    }
 }
 
 /// The incident's chat card, as it would be posted.
@@ -255,10 +312,38 @@ pub struct IncidentDetail {
     pub card: CardDto,
     /// The timeline, oldest first.
     pub timeline: Vec<TimelineEntryDto>,
-    /// Actions for this incident, newest first.
-    pub actions: Vec<ActionDto>,
+    /// Operations about this incident, newest first.
+    pub operations: Vec<super::dto_operations::OperationSummaryDto>,
     /// Skills and tools used while triaging or answering, in first-call order.
     pub tools_used: Vec<ToolUsageDto>,
+    /// The journal position this snapshot was read at; apply only events with a greater `seq`.
+    pub as_of_seq: u64,
+    /// The id of the known condition made when this incident was dismissed with a period, so
+    /// the page can link to it; null when it was not dismissed or no rule was made.
+    pub known_condition: Option<String>,
+    /// Set when the incident says a check cannot read what it watches: why, and the fix.
+    pub blind: Option<BlindDto>,
+    /// Set when security events came after the latest report: its verdict does not cover
+    /// them. They are on the timeline.
+    pub uncovered: Option<UncoveredDto>,
+}
+
+/// Why a check is blind and how to make it see again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct BlindDto {
+    /// Why the check cannot read, in the check's own words.
+    pub why: String,
+    /// What to do on the host.
+    pub fix: String,
+}
+
+/// Security events the latest report has not seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct UncoveredDto {
+    /// How many.
+    pub events: u32,
+    /// The newest one, as its timeline line says it.
+    pub latest: String,
 }
 
 /// One skill or tool used while triaging or answering a follow-up.
@@ -278,86 +363,6 @@ pub struct ToolUsageDto {
     pub last_used: String,
 }
 
-/// An action.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct ActionDto {
-    /// Action id.
-    pub id: String,
-    /// The incident it is for.
-    pub incident_id: String,
-    /// The host it runs on.
-    pub host_id: String,
-    /// Skill name.
-    pub skill: String,
-    /// `read`, `write` or `destructive`.
-    pub risk: String,
-    /// Arguments by parameter name.
-    pub args: BTreeMap<String, String>,
-    /// The status name, for example `proposed` or `verified`.
-    pub status: String,
-    /// Why it was rejected or failed.
-    pub reason: Option<String>,
-    /// Who proposed it, for example `system:triage`.
-    pub proposed_by: String,
-    /// Who approved it, if anyone.
-    pub approved_by: Option<String>,
-    /// When the approval window closes.
-    pub expires_at: String,
-    /// When it was proposed.
-    pub created_at: String,
-    /// When it last changed.
-    pub updated_at: String,
-}
-
-impl From<&ActionRequest> for ActionDto {
-    fn from(a: &ActionRequest) -> Self {
-        let reason = match a.status() {
-            ActionStatus::Rejected { reason } | ActionStatus::Failed { reason } => {
-                Some(reason.clone())
-            }
-            _ => None,
-        };
-        let risk = serde_json::to_value(a.risk())
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_default();
-        Self {
-            id: a.id().to_string(),
-            incident_id: a.incident().to_string(),
-            host_id: a.host().to_string(),
-            skill: a.skill().to_string(),
-            risk,
-            args: a.args().clone(),
-            status: a.status().name().to_owned(),
-            reason,
-            proposed_by: match a.proposed_by() {
-                Principal::Human(user) => format!("user:{user}"),
-                Principal::System(component) => format!("system:{component}"),
-            },
-            approved_by: a.approved_by().map(|h| format!("user:{}", h.user())),
-            expires_at: a.expires_at().to_string(),
-            created_at: a.created_at().to_string(),
-            updated_at: a.updated_at().to_string(),
-        }
-    }
-}
-
-/// One page of actions, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct ActionPage {
-    /// The actions.
-    pub items: Vec<ActionDto>,
-    /// Pass as `cursor` for the next page; absent on the last.
-    pub next_cursor: Option<String>,
-}
-
-/// Approving an action.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, ToSchema)]
-pub struct ApproveRequest {
-    /// For destructive skills: the skill's name typed exactly, as confirmation.
-    pub confirm_text: Option<String>,
-}
-
 /// Muting an incident.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct MuteRequest {
@@ -373,6 +378,10 @@ pub struct DismissRequest {
     /// Minutes to keep the check quiet, 1 to 525600; 0 means always; null dismisses
     /// without creating a rule, so the check alerts again.
     pub ignore_for_minutes: Option<u32>,
+    /// The admin's password, typed again. Needed when `ignore_for_minutes` is given and the
+    /// check is a security check or `kernel.errors`, as when creating such a rule.
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 /// A follow-up question.
@@ -421,26 +430,5 @@ impl From<&Turn> for TurnDto {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn badges_and_verdicts_use_wire_names() {
-        assert_eq!(verdict_name(Verdict::ActionNeeded), "ACTION_NEEDED");
-        let card = |badge| Card {
-            incident: domovoi_core::IncidentId::new(),
-            host: domovoi_core::HostName::parse("nas").unwrap(),
-            badge,
-            headline: String::new(),
-            bullets: Vec::new(),
-            next_step: None,
-            details: None,
-            buttons: Vec::new(),
-            resolved: false,
-        };
-        let verdict = CardDto::from(&card(CardBadge::Verdict(Verdict::Monitor)));
-        assert_eq!(verdict.badge, "MONITOR");
-        let severity = CardDto::from(&card(CardBadge::Severity(domovoi_core::Severity::Critical)));
-        assert_eq!(severity.badge, "critical");
-    }
-}
+#[path = "dto_tests.rs"]
+mod tests;

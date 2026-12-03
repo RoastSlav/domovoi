@@ -1,4 +1,11 @@
+mod delivery_state;
+mod gateway_login;
 mod harness;
+mod joining;
+mod logging;
+mod orchestration;
+mod packages;
+mod public_url;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -84,7 +91,11 @@ async fn end_to_end_signal_to_card_to_triage_update() {
             if updated {
                 break;
             }
-            tokio::task::yield_now().await;
+            // The investigation's effects run against the fake clock.
+            harness.clock.advance(SignedDuration::from_secs(1));
+            for _ in 0..20 {
+                tokio::task::yield_now().await;
+            }
         }
     })
     .await;
@@ -356,6 +367,53 @@ impl Recorder for LagRecorder {
     fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
         Histogram::noop()
     }
+}
+
+/// Counts `domovoi_webhook_rejections_total` with `status = 401`.
+#[derive(Default)]
+struct RejectRecorder {
+    unauthorized: Arc<AtomicU64>,
+}
+
+impl Recorder for RejectRecorder {
+    fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+    fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
+        let unauthorized = key.name() == "domovoi_webhook_rejections_total"
+            && key
+                .labels()
+                .any(|l| l.key() == "status" && l.value() == "401");
+        if unauthorized {
+            Counter::from_arc(Arc::new(LagCounter(self.unauthorized.clone())))
+        } else {
+            Counter::noop()
+        }
+    }
+
+    fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+        Gauge::noop()
+    }
+
+    fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+        Histogram::noop()
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_with_a_bad_signature_is_counted_by_status() {
+    let harness = Harness::new("", at("2026-10-31T12:00:00Z")).await;
+    let recorder = RejectRecorder::default();
+    let _metrics = metrics::set_default_local_recorder(&recorder);
+
+    let status = harness
+        .webhook_signed(&firing("web-1", "disk.full"), "sha256=00")
+        .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(recorder.unauthorized.load(Ordering::SeqCst), 1);
+    harness.stop().await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -720,7 +778,25 @@ async fn shutdown_completes_within_15_seconds_with_inflight_triage() {
             .status(),
         StatusCode::ACCEPTED
     );
-    guard(started.notified()).await;
+    // The investigation's effects run against the fake clock, so it moves while the model
+    // call is awaited.
+    let begun = started.notified();
+    tokio::pin!(begun);
+    guard(async {
+        loop {
+            tokio::select! {
+                () = &mut begun => break,
+                () = async {
+                    harness.clock.advance(SignedDuration::from_secs(1));
+                    for _ in 0..20 {
+                        tokio::task::yield_now().await;
+                    }
+                } => {}
+            }
+        }
+    })
+    .await;
+    let began_at = harness.clock.now();
 
     shutdown.cancel();
     guard(workers.cancelled_owned()).await;
@@ -734,7 +810,83 @@ async fn shutdown_completes_within_15_seconds_with_inflight_triage() {
     let result = guard(running).await.unwrap();
     assert!(result.is_ok(), "shutdown failed: {result:?}");
     assert!(provider.completed());
-    assert!(harness.clock.now() < at("2026-10-31T12:00:15Z"));
+    assert!(harness.clock.now() < began_at + SignedDuration::from_secs(15));
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn a_restart_cuts_off_a_stuck_investigation_without_an_unclean_stop() {
+    let provider = Arc::new(BlockingLlm::new());
+    let started = provider.started.clone();
+    let release = provider.releaser();
+    let mut harness = Harness::with_adapters(
+        "[triage]\nenabled = true\nconcurrency = 1",
+        at("2026-10-31T12:00:00Z"),
+        provider.clone(),
+        Vec::new(),
+        4096,
+    )
+    .await;
+    let shutdown = CancellationToken::new();
+    let runtime = harness.runtime.take().unwrap();
+    let workers = runtime.worker_shutdown.clone();
+    let mut app = runtime.app.clone();
+    let running = tokio::spawn(runtime.run(shutdown.clone()));
+    let body = firing("web-1", "disk.full");
+    let mut mac =
+        <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(harness::SECRET.as_bytes())
+            .unwrap();
+    hmac::Mac::update(&mut mac, body.as_bytes());
+    let signature = format!(
+        "sha256={}",
+        hex::encode(hmac::Mac::finalize(mac).into_bytes())
+    );
+    let request = axum::http::Request::post("/hooks/alerts")
+        .header("x-domovoi-signature", signature)
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    assert_eq!(
+        tower::ServiceExt::oneshot(&mut app, request)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::ACCEPTED
+    );
+    // The investigation's effects run against the fake clock, so it moves while the model
+    // call is awaited.
+    let begun = started.notified();
+    tokio::pin!(begun);
+    guard(async {
+        loop {
+            tokio::select! {
+                () = &mut begun => break,
+                () = async {
+                    harness.clock.advance(SignedDuration::from_secs(1));
+                    for _ in 0..20 {
+                        tokio::task::yield_now().await;
+                    }
+                } => {}
+            }
+        }
+    })
+    .await;
+    let began_at = harness.clock.now();
+
+    shutdown.cancel();
+    guard(workers.cancelled_owned()).await;
+    // The model never answers. Past the short grace the run is cut off, and that alone must
+    // not make the stop unclean or leave the later phases without time.
+    for _ in 0..9 {
+        harness.clock.advance(SignedDuration::from_secs(1));
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+    }
+    let result = guard(running).await.unwrap();
+    assert!(result.is_ok(), "shutdown was unclean: {result:?}");
+    assert!(!provider.completed(), "the call was cut off, not finished");
+    assert!(harness.clock.now() < began_at + SignedDuration::from_secs(15));
+    drop(release);
     harness.stop().await;
 }
 
@@ -752,8 +904,11 @@ fn chain_for_builds_one_provider_per_fallback_model() {
         cli: None,
         price: None,
         timeout: None,
+        call_deadline: None,
     };
-    let chain = super::settings::chain_for(&config, None).unwrap();
+    let clock: Arc<dyn Clock> =
+        Arc::new(domovoi_testkit::FakeClock::new(at("2026-01-01T00:00:00Z")));
+    let chain = super::settings::chain_for(&config, None, &clock, &Default::default()).unwrap();
     assert_eq!(
         chain.len(),
         3,
@@ -764,5 +919,123 @@ fn chain_for_builds_one_provider_per_fallback_model() {
         models,
         [Some("model-one"), Some("model-two"), Some("model-three")].to_vec(),
         "the chain keeps the slot's model and each fallback model in order",
+    );
+}
+
+#[tokio::test]
+async fn nightly_backup_failure_raises_and_success_clears_the_advisory() {
+    use domovoi_core::ports::AdvisoryRepo;
+    use domovoi_engine::PatternRedactor;
+    use domovoi_engine::advisories::advisory_id;
+    use domovoi_store::StoreOpenError;
+    use domovoi_testkit::InMemoryStore;
+
+    let store = Arc::new(InMemoryStore::new());
+    let now = at("2026-10-31T04:00:00Z");
+    let id = advisory_id(AdvisoryKind::BackupFailed, None, "nightly");
+    let redactor = PatternRedactor::default();
+
+    super::backup_job::record_backup_result(
+        &*store,
+        &redactor,
+        now,
+        Err(StoreOpenError::Io {
+            path: "/srv/backups/domovoi-20261031T040000Z.db".into(),
+            reason: "no space left on device".to_owned(),
+        }),
+    )
+    .await;
+    let open = store.list_open().await.unwrap();
+    let advisory = open
+        .iter()
+        .find(|advisory| advisory.id == id)
+        .expect("the failure is recorded");
+    assert_eq!(advisory.kind, AdvisoryKind::BackupFailed);
+    assert_eq!(advisory.title, "The nightly backup failed");
+    assert!(
+        advisory.detail.contains("no space left on device"),
+        "{}",
+        advisory.detail
+    );
+    assert!(
+        advisory
+            .detail
+            .contains("The newest earlier backup is still in the backups folder."),
+        "{}",
+        advisory.detail
+    );
+
+    let later = at("2026-11-01T04:00:00Z");
+    super::backup_job::record_backup_result(
+        &*store,
+        &redactor,
+        later,
+        Ok("/srv/backups/domovoi.db".into()),
+    )
+    .await;
+    let open = store.list_open().await.unwrap();
+    assert!(
+        !open.iter().any(|advisory| advisory.id == id),
+        "the next good backup clears it"
+    );
+
+    // Clearing again is harmless: there is nothing open to resolve.
+    super::backup_job::record_backup_result(
+        &*store,
+        &redactor,
+        later,
+        Ok("/srv/backups/domovoi.db".into()),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_backup_failure_advisory_never_shows_a_configured_secret() {
+    use domovoi_core::ports::AdvisoryRepo;
+    use domovoi_engine::PatternRedactor;
+    use domovoi_engine::advisories::advisory_id;
+    use domovoi_store::StoreOpenError;
+    use domovoi_testkit::InMemoryStore;
+    use secrecy::SecretString;
+
+    // A secret that a file system or backend error could quote back at us.
+    const SECRET: &str = "discord-bot-token-not-for-eyes";
+    let store = Arc::new(InMemoryStore::new());
+    let redactor = PatternRedactor::new([SecretString::from(SECRET.to_owned())]);
+    let now = at("2026-10-31T04:00:00Z");
+    let id = advisory_id(AdvisoryKind::BackupFailed, None, "nightly");
+
+    super::backup_job::record_backup_result(
+        &*store,
+        &redactor,
+        now,
+        Err(StoreOpenError::Io {
+            path: format!("/srv/backups/{SECRET}.db").into(),
+            reason: format!("permission denied while writing {SECRET}"),
+        }),
+    )
+    .await;
+
+    let open = store.list_open().await.unwrap();
+    let advisory = open
+        .iter()
+        .find(|advisory| advisory.id == id)
+        .expect("the failure is recorded");
+    assert!(
+        !advisory.detail.contains(SECRET),
+        "the secret is not stored: {}",
+        advisory.detail
+    );
+    assert!(
+        advisory.detail.contains("permission denied"),
+        "the failure category survives: {}",
+        advisory.detail
+    );
+    assert!(
+        advisory
+            .detail
+            .contains("The newest earlier backup is still in the backups folder."),
+        "the operator message survives: {}",
+        advisory.detail
     );
 }

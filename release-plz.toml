@@ -38,6 +38,7 @@ changelog_include = [
     "domovoi-runner",
     "domovoi-agent",
     "domovoi-hub",
+    "domovoi-helper",
     "domovoi-testkit",
 ]
 git_tag_enable = true
@@ -97,6 +98,11 @@ git_tag_name = "v{{ version }}"
 
 [[package]]
 name = "domovoi-hub"
+version_group = "domovoi"
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "domovoi-helper"
 version_group = "domovoi"
 git_tag_name = "v{{ version }}"
 

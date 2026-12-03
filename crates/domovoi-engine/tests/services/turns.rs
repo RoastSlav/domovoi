@@ -14,7 +14,9 @@ use jiff::SignedDuration;
 use jiff::tz::TimeZone;
 use serde_json::json;
 
-use crate::harness::{SECRET, Setup, calls, host_id, report, restart_skill, results, world};
+use crate::harness::{
+    SECRET, Setup, calls, host_id, read_calls, report, restart_skill, results, world,
+};
 
 /// A response that ended at the output limit without saying anything, as a reasoning model
 /// that spent the whole allowance thinking does.
@@ -35,7 +37,7 @@ fn truncated(parts: Vec<Part>) -> LlmResponse {
 async fn tool_use_is_recorded_on_the_timeline() {
     let w = world(Setup::default()).await;
     w.primary
-        .push_ok(calls(&[("c1", "journal", json!({"unit": "nginx"}))]));
+        .push_ok(read_calls(&[("c1", "journal", json!({"unit": "nginx"}))]));
     w.primary.push_text(report());
 
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
@@ -55,7 +57,7 @@ async fn tool_use_is_recorded_on_the_timeline() {
 async fn failed_skill_call_keeps_the_skill_name() {
     let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
-    w.primary.push_ok(calls(&[(
+    w.primary.push_ok(read_calls(&[(
         "c1",
         "run_read_skill",
         json!({"skill": "restart_container", "bogus": 1}),
@@ -146,7 +148,7 @@ async fn budget_refused_calls_are_recorded_as_not_run() {
         ..Setup::default()
     })
     .await;
-    w.primary.push_ok(calls(&[
+    w.primary.push_ok(read_calls(&[
         ("c1", "journal", json!({"unit": "nginx"})),
         (
             "c2",
@@ -177,12 +179,12 @@ async fn tool_calls_are_routed_to_agent_and_store() {
     let w = world(Setup::default()).await;
     w.note("nginx config", "nginx reads /etc/nginx/conf.d on start")
         .await;
-    w.primary.push_ok(calls(&[(
+    w.primary.push_ok(read_calls(&[(
         "c1",
         "docker_logs",
         json!({"container": "nginx"}),
     )]));
-    w.primary.push_ok(calls(&[
+    w.primary.push_ok(read_calls(&[
         ("c2", "notes_search", json!({"query": "nginx"})),
         ("c3", "incident_history", json!({})),
     ]));
@@ -244,7 +246,7 @@ async fn tool_results_are_truncated_and_redacted() {
         })
     });
     w.primary
-        .push_ok(calls(&[("c1", "journal", json!({"unit": "nginx"}))]));
+        .push_ok(read_calls(&[("c1", "journal", json!({"unit": "nginx"}))]));
     w.primary.push_text(report());
     w.run().await;
 
@@ -277,6 +279,42 @@ async fn invalid_json_gets_one_repair_turn_then_fails() {
     w.primary
         .push_text(format!("Here you go:\n```json\n{}\n```", report()));
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+}
+
+/// A report whose cause only repeats its summary.
+fn repeating_report() -> String {
+    let mut value: serde_json::Value = serde_json::from_str(&report()).unwrap();
+    value["cause"] = value["summary"].clone();
+    value.to_string()
+}
+
+#[tokio::test]
+async fn a_report_whose_cause_repeats_the_summary_is_repaired_once() {
+    let w = world(Setup::default()).await;
+    w.primary.push_text(repeating_report());
+    w.primary.push_text(report());
+    let outcome = w.run().await;
+    let TriageOutcome::Report(kept) = outcome else {
+        panic!("expected a report");
+    };
+    assert_ne!(kept.cause, kept.summary, "the repaired report says why");
+    let requests = w.primary.requests();
+    assert_eq!(requests.len(), 2, "exactly one repair turn");
+    let repair = requests[1].messages.last().unwrap();
+    assert!(
+        matches!(&repair.parts[0], Part::Text(t) if t.contains("cause repeats summary")),
+        "{repair:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_report_that_still_repeats_after_the_repair_is_kept() {
+    let w = world(Setup::default()).await;
+    w.primary.push_text(repeating_report());
+    w.primary.push_text(repeating_report());
+    let outcome = w.run().await;
+    assert!(matches!(outcome, TriageOutcome::Report(_)), "{outcome:?}");
+    assert_eq!(w.primary.requests().len(), 2, "one repair, no more");
 }
 
 #[tokio::test]
@@ -326,8 +364,8 @@ async fn a_truncated_tool_call_is_never_run() {
     let w = world(Setup::default()).await;
     w.primary.push_ok(truncated(vec![Part::ToolCall {
         id: "call_cut".to_owned(),
-        name: "journal".to_owned(),
-        input: json!({"unit": "nginx"}),
+        name: "request_evidence".to_owned(),
+        input: json!({"tool": "journal", "args": {"unit": "nginx"}}),
     }]));
     w.primary.push_text(report());
 
@@ -355,8 +393,8 @@ async fn a_truncated_text_and_tool_call_is_never_run() {
         Part::Text("I will check the journal.".to_owned()),
         Part::ToolCall {
             id: "call_cut".to_owned(),
-            name: "journal".to_owned(),
-            input: json!({"unit": "nginx"}),
+            name: "request_evidence".to_owned(),
+            input: json!({"tool": "journal", "args": {"unit": "nginx"}}),
         },
     ]));
     w.primary.push_text(report());
@@ -446,6 +484,9 @@ async fn every_retry_is_recorded_as_usage() {
             output_tokens: 30,
             cost_micros: Some(0),
             source: domovoi_core::ports::UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
     w.primary.push_ok(LlmResponse {
@@ -456,6 +497,9 @@ async fn every_retry_is_recorded_as_usage() {
             output_tokens: 70,
             cost_micros: Some(0),
             source: domovoi_core::ports::UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
 
@@ -510,12 +554,29 @@ async fn a_slow_model_is_cut_off_at_the_run_deadline() {
     let w = world(Setup::default()).await;
     // The provider never answers: the request must still end when the run's time is up.
     w.primary.hold();
-    let advance = async {
-        tokio::time::advance(Duration::from_secs(91)).await;
-    };
-    let (outcome, ()) = tokio::join!(w.run(), advance);
+    let outcome = w.run_paused().await;
     assert!(
         matches!(&outcome, TriageOutcome::Failed { reason } if reason.contains("run deadline")),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_default_run_deadline_is_ten_minutes_and_the_failure_names_it() {
+    assert_eq!(TriageSettings::default().budget.max_seconds, 600);
+    let w = world(Setup {
+        settings: TriageSettings::default(),
+        ..Setup::default()
+    })
+    .await;
+    w.primary.hold();
+    let outcome = w.run_paused().await;
+    assert!(
+        matches!(
+            &outcome,
+            TriageOutcome::Failed { reason }
+                if reason.contains("the run deadline (600 s) passed; raise triage.per_run.seconds")
+        ),
         "{outcome:?}"
     );
 }
@@ -562,8 +623,8 @@ async fn budget_exhaustion_forces_final_answer() {
     })
     .await;
     w.primary
-        .push_ok(calls(&[("c1", "host_overview", json!({}))]));
-    w.primary.push_ok(calls(&[
+        .push_ok(read_calls(&[("c1", "host_overview", json!({}))]));
+    w.primary.push_ok(read_calls(&[
         ("c2", "docker_ps", json!({})),
         ("c3", "listening_ports", json!({})),
     ]));
@@ -599,7 +660,7 @@ async fn a_slow_tool_does_not_outlive_the_run() {
         })
     });
     w.primary
-        .push_ok(calls(&[("c1", "host_overview", json!({}))]));
+        .push_ok(read_calls(&[("c1", "host_overview", json!({}))]));
 
     let outcome = w.run().await;
     assert!(
@@ -624,7 +685,7 @@ async fn a_batch_of_tools_cannot_outlive_the_run() {
             truncated: false,
         })
     });
-    w.primary.push_ok(calls(&[
+    w.primary.push_ok(read_calls(&[
         ("c1", "host_overview", json!({})),
         ("c2", "docker_ps", json!({})),
     ]));
@@ -759,6 +820,9 @@ async fn an_unpriced_provider_without_a_budget_runs_and_records_no_cost() {
             output_tokens: 5,
             cost_micros: None,
             source: domovoi_core::ports::UsageSource::Estimated,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
     let w = world(Setup {
@@ -771,8 +835,13 @@ async fn an_unpriced_provider_without_a_budget_runs_and_records_no_cost() {
     let month = w.now().to_zoned(TimeZone::UTC).date();
     let total = w.store.month_total(month).await.expect("usage");
     assert_eq!(
-        total.tokens_out, 0,
-        "an unknown cost is not recorded as a free turn"
+        total.tokens_out, 5,
+        "a response with an unknown price is still recorded"
+    );
+    assert_eq!(total.cost_micros, 0, "an unknown cost is not a free cost");
+    assert_eq!(
+        total.unpriced_responses, 1,
+        "the unknown price is counted apart, so a monthly budget could refuse later"
     );
 }
 
@@ -869,9 +938,9 @@ async fn tool_work_past_the_deadline_ends_the_run() {
         })
     });
     w.primary
-        .push_ok(calls(&[("c1", "host_overview", json!({}))]));
+        .push_ok(read_calls(&[("c1", "host_overview", json!({}))]));
     w.primary
-        .push_ok(calls(&[("c2", "host_overview", json!({}))]));
+        .push_ok(read_calls(&[("c2", "host_overview", json!({}))]));
 
     let outcome = w.run().await;
     assert!(
@@ -913,7 +982,7 @@ async fn the_default_budget_grants_the_whole_ladder_and_the_repair() {
     // Every tool call the run may make, one per turn.
     for _ in 0..15 {
         w.primary
-            .push_ok(calls(&[("c1", "host_overview", json!({}))]));
+            .push_ok(read_calls(&[("c1", "host_overview", json!({}))]));
     }
     // A complete ladder: truncated at 2000 and 8000, answered at 16000.
     w.primary.push_ok(reasoning_only());
@@ -982,14 +1051,9 @@ async fn a_slow_incident_history_ends_the_run() {
     })
     .await;
     w.primary
-        .push_ok(calls(&[("c1", "incident_history", json!({}))]));
+        .push_ok(read_calls(&[("c1", "incident_history", json!({}))]));
 
-    let advance = async {
-        w.primary.wait_for_request().await;
-        w.clock.advance(SignedDuration::from_secs(91));
-        tokio::time::advance(Duration::from_secs(91)).await;
-    };
-    let (outcome, ()) = tokio::join!(w.run(), advance);
+    let outcome = w.run_paused().await;
     assert!(
         matches!(&outcome, TriageOutcome::Failed { reason } if reason.contains("run deadline")),
         "{outcome:?}"
@@ -1004,15 +1068,13 @@ async fn a_slow_notes_search_ends_the_run() {
         ..Setup::default()
     })
     .await;
-    w.primary
-        .push_ok(calls(&[("c1", "notes_search", json!({"query": "disk"}))]));
+    w.primary.push_ok(read_calls(&[(
+        "c1",
+        "notes_search",
+        json!({"query": "disk"}),
+    )]));
 
-    let advance = async {
-        w.primary.wait_for_request().await;
-        w.clock.advance(SignedDuration::from_secs(91));
-        tokio::time::advance(Duration::from_secs(91)).await;
-    };
-    let (outcome, ()) = tokio::join!(w.run(), advance);
+    let outcome = w.run_paused().await;
     assert!(
         matches!(&outcome, TriageOutcome::Failed { reason } if reason.contains("run deadline")),
         "{outcome:?}"
@@ -1028,14 +1090,53 @@ async fn a_store_tool_that_finishes_in_time_is_used() {
     })
     .await;
     w.primary
-        .push_ok(calls(&[("c1", "incident_history", json!({}))]));
+        .push_ok(read_calls(&[("c1", "incident_history", json!({}))]));
     w.primary.push_text(report());
 
-    let advance = async {
-        w.primary.wait_for_request().await;
-        tokio::time::advance(Duration::from_secs(11)).await;
-    };
-    let (outcome, ()) = tokio::join!(w.run(), advance);
+    let outcome = w.run_paused().await;
     assert!(matches!(outcome, TriageOutcome::Report(_)), "{outcome:?}");
     assert_eq!(w.primary.requests().len(), 2);
+}
+
+/// Every text the model was shown, in order.
+fn asked_text(w: &crate::harness::World) -> String {
+    let mut out = String::new();
+    for request in w.primary.requests() {
+        out.push_str(&request.system);
+        for message in request.messages {
+            for part in message.parts {
+                if let Part::Text(text) = part {
+                    out.push_str(&text);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_disabled_skill_is_never_offered_to_triage() {
+    let w = world(Setup::default()).await;
+    let shown = restart_skill();
+    let hidden = domovoi_testkit::build::manifest("reboot_host", domovoi_core::Risk::Write)
+        .unwrap()
+        .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"));
+    w.link.set_skills(host_id(), vec![shown, hidden]);
+    w.capabilities.disable(
+        host_id(),
+        domovoi_core::SkillName::parse("reboot_host").unwrap(),
+    );
+    w.primary.push_text(report());
+
+    assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+
+    let asked = asked_text(&w);
+    assert!(
+        asked.contains("restart_container"),
+        "the enabled skill was not offered to triage",
+    );
+    assert!(
+        !asked.contains("reboot_host"),
+        "a disabled skill was offered to triage and could only be refused at dispatch",
+    );
 }

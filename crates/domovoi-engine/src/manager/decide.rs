@@ -2,8 +2,9 @@
 //! what to publish. No I/O, no clock, no async (ADR 0011).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use domovoi_core::ports::IncidentTimelineEntry;
+use domovoi_core::ports::{IncidentTimelineEntry, JournalDraft};
 use domovoi_core::{
     AckRule, Fingerprint, Incident, IncidentChange, IncidentEvent, IncidentId, IncidentStatus,
     MaintenanceWindow, Signal, SignalStatus, TransitionError, apply,
@@ -12,16 +13,15 @@ use jiff::Timestamp;
 use serde_json::json;
 
 use super::command::{Command, CommandError};
-use crate::correlate::{Candidates, Target, correlate};
+use crate::correlate::{Candidates, Target, correlate_with};
 use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
-use crate::suppress::{in_maintenance, suppression};
 
 /// What the manager knows when it decides.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct State {
     /// Every active incident.
-    pub active: Vec<Incident>,
+    pub active: Vec<Arc<Incident>>,
     /// The most recently resolved incident per fingerprint, for reopening.
     pub resolved: BTreeMap<Fingerprint, Incident>,
     /// Every ack rule.
@@ -35,6 +35,10 @@ pub struct State {
     /// follow-up answer whose request started before a clear is recognized as stale
     /// and dropped.
     pub timeline: Vec<IncidentTimelineEntry>,
+    /// For [`Command::Ingest`]: each signal's fingerprint, in order, when the caller already
+    /// computed them. Empty, or of another length than the batch, means deciding computes
+    /// them itself.
+    pub fingerprints: Vec<Fingerprint>,
 }
 
 /// One store write, applied in order.
@@ -50,6 +54,8 @@ pub enum Write {
     Timeline(IncidentTimelineEntry),
     /// Delete a pending incident that resolved before confirmation.
     DiscardPending(IncidentId),
+    /// Append a journal row that has no `incident_events` twin, in the same commit.
+    Journal(JournalDraft),
 }
 
 /// The outcome of one command.
@@ -63,30 +69,16 @@ pub struct Decision {
     pub flaps: u32,
 }
 
-pub(super) fn status_name(status: IncidentStatus) -> &'static str {
-    match status {
-        IncidentStatus::Pending => "pending",
-        IncidentStatus::Open => "open",
-        IncidentStatus::Acked => "acked",
-        IncidentStatus::Muted { .. } => "muted",
-        IncidentStatus::Resolved => "resolved",
-    }
-}
-
-fn not_allowed(err: TransitionError) -> CommandError {
-    CommandError::NotAllowed(err.to_string())
-}
-
 /// Accumulates writes and events while one command is decided.
-struct Builder<'a> {
-    state: State,
-    policy: &'a EnginePolicy,
-    now: Timestamp,
-    out: Decision,
+pub(super) struct Builder<'a> {
+    pub(super) state: State,
+    pub(super) policy: &'a EnginePolicy,
+    pub(super) now: Timestamp,
+    pub(super) out: Decision,
 }
 
 impl Builder<'_> {
-    fn timeline(
+    pub(super) fn timeline(
         &mut self,
         incident: &Incident,
         kind: &str,
@@ -102,89 +94,10 @@ impl Builder<'_> {
         }));
     }
 
-    fn event(&mut self, kind: EventKind, incident: &Incident, notify: bool) {
+    pub(super) fn event(&mut self, kind: EventKind, incident: &Incident, notify: bool) {
         self.out
             .events
             .push(DomainEvent::new(kind, incident, notify));
-    }
-
-    /// Turns the state machine's changes into timeline entries and events.
-    fn record(
-        &mut self,
-        incident: &Incident,
-        changes: &[IncidentChange],
-        signal: Option<&Signal>,
-        notify: bool,
-    ) {
-        let confirmed = changes.contains(&IncidentChange::Confirmed);
-        let reopened = changes.contains(&IncidentChange::Reopened);
-        for change in changes {
-            match change {
-                IncidentChange::Confirmed => {
-                    self.event(EventKind::IncidentOpened, incident, notify);
-                    self.event(EventKind::TriageRequested, incident, notify);
-                }
-                IncidentChange::Reopened => {
-                    self.event(EventKind::IncidentReopened, incident, notify);
-                    self.event(EventKind::TriageRequested, incident, notify);
-                }
-                IncidentChange::Folded { occurrences } => {
-                    if let Some(signal) = signal {
-                        let kind = EventKind::IncidentFolded {
-                            signal: signal.id(),
-                            occurrences: *occurrences,
-                        };
-                        self.event(kind, incident, notify);
-                    }
-                }
-                IncidentChange::SeverityChanged { from, to } => {
-                    let still_pending = incident.status() == IncidentStatus::Pending;
-                    if !still_pending && !confirmed && !reopened {
-                        let kind = EventKind::IncidentEscalated {
-                            from: *from,
-                            to: *to,
-                        };
-                        self.event(kind, incident, notify);
-                        self.event(EventKind::TriageRequested, incident, notify);
-                    }
-                    self.timeline(
-                        incident,
-                        "severity.changed",
-                        format!("{from:?} → {to:?}").to_lowercase(),
-                        json!({ "from": from, "to": to }),
-                    );
-                }
-                IncidentChange::StatusChanged { from, to } => {
-                    self.timeline(
-                        incident,
-                        "status.changed",
-                        format!("{} → {}", status_name(*from), status_name(*to)),
-                        json!({ "from": from, "to": to }),
-                    );
-                    match (from, to) {
-                        (_, IncidentStatus::Resolved) => {
-                            self.event(EventKind::IncidentResolved, incident, notify);
-                        }
-                        (IncidentStatus::Muted { .. }, IncidentStatus::Open) => {
-                            self.event(EventKind::IncidentUnmuted, incident, notify);
-                        }
-                        _ => {}
-                    }
-                }
-                IncidentChange::Dropped | IncidentChange::ValueRecorded { .. } => {}
-            }
-        }
-    }
-
-    fn notify_for(&self, signal: &Signal, incident: &Incident) -> bool {
-        suppression(
-            signal,
-            incident,
-            &self.state.acks,
-            &self.state.windows,
-            self.now,
-        )
-        .is_none()
     }
 
     fn firing_event(signal: &Signal) -> IncidentEvent {
@@ -196,15 +109,32 @@ impl Builder<'_> {
         }
     }
 
-    fn ingest(&mut self, signal: &Signal) {
-        let fingerprint = signal.fingerprint();
+    fn ingest(&mut self, signal: &Signal, fingerprint: Fingerprint) {
         let target = {
             let candidates = Candidates {
                 active: &self.state.active,
                 recent_resolved: self.state.resolved.get(&fingerprint),
             };
-            correlate(signal, &candidates, self.policy, self.now)
+            correlate_with(signal, &fingerprint, &candidates, self.policy, self.now)
         };
+        if matches!(target, Target::New | Target::Reopen(_))
+            && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
+        {
+            return self.out.writes.push(Write::InsertSignal(kept, None));
+        }
+        // A vanished listener opens an incident only when a person said it was expected.
+        let expected_gone = if matches!(target, Target::New | Target::Reopen(_)) {
+            match super::expected::gone_listener(&self.state.acks, signal, self.now) {
+                super::expected::Gone::Unexpected(kept) => {
+                    return self.out.writes.push(Write::InsertSignal(kept, None));
+                }
+                super::expected::Gone::Expected(kept) => Some(kept),
+                super::expected::Gone::NotApplicable => None,
+            }
+        } else {
+            None
+        };
+        let signal = expected_gone.as_ref().unwrap_or(signal);
         match target {
             Target::Ignore => {
                 self.out
@@ -212,8 +142,8 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) => self.fold_into(signal, id),
-            Target::Reopen(id) => self.reopen(signal, id),
+            Target::Existing(id) => self.fold_into(signal, fingerprint, id),
+            Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
 
@@ -234,7 +164,7 @@ impl Builder<'_> {
                 return;
             }
         };
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for(signal, &incident, true);
         self.out
             .writes
             .push(Write::InsertIncident(incident.clone()));
@@ -248,18 +178,17 @@ impl Builder<'_> {
             json!({ "signal": signal.id() }),
         );
         self.record(&incident, &changes, Some(signal), notify);
-        self.state.active.push(incident);
+        self.state.active.push(Arc::new(incident));
     }
 
-    fn fold_into(&mut self, signal: &Signal, id: IncidentId) {
+    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(pos) = self.state.active.iter().position(|i| i.id() == id) else {
             self.out
                 .writes
                 .push(Write::InsertSignal(signal.clone(), None));
             return;
         };
-        let mut incident = self.state.active[pos].clone();
-        let fingerprint = signal.fingerprint();
+        let mut incident = Incident::clone(&self.state.active[pos]);
         let firing = signal.status() == SignalStatus::Firing;
         if !incident.is_member(&fingerprint) {
             incident.relate(fingerprint, firing);
@@ -281,7 +210,7 @@ impl Builder<'_> {
             self.out
                 .writes
                 .push(Write::InsertSignal(signal.clone(), Some(id)));
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
             return;
         } else {
             IncidentEvent::Resolved {
@@ -307,7 +236,7 @@ impl Builder<'_> {
             self.state.active.remove(pos);
             return;
         }
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for_fold(signal, &incident, &changes);
         self.out
             .writes
             .push(Write::UpdateIncident(incident.clone()));
@@ -315,16 +244,21 @@ impl Builder<'_> {
             .writes
             .push(Write::InsertSignal(signal.clone(), Some(id)));
         self.record(&incident, &changes, Some(signal), notify);
+        if changes
+            .iter()
+            .any(|c| matches!(c, IncidentChange::Folded { .. }))
+        {
+            self.security_event(&incident, signal);
+        }
         if incident.status() == IncidentStatus::Resolved {
             self.state.active.remove(pos);
             self.state.resolved.insert(incident.fingerprint(), incident);
         } else {
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
         }
     }
 
-    fn reopen(&mut self, signal: &Signal, id: IncidentId) {
-        let fingerprint = signal.fingerprint();
+    fn reopen(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(mut incident) = self.state.resolved.get(&fingerprint).cloned() else {
             self.open_new(signal);
             return;
@@ -351,7 +285,7 @@ impl Builder<'_> {
             }
         };
         incident.mark_member(fingerprint, true);
-        let notify = self.notify_for(signal, &incident);
+        let notify = self.notify_for(signal, &incident, true);
         self.out
             .writes
             .push(Write::UpdateIncident(incident.clone()));
@@ -359,74 +293,10 @@ impl Builder<'_> {
             .writes
             .push(Write::InsertSignal(signal.clone(), Some(id)));
         self.record(&incident, &changes, Some(signal), notify);
+        // After the status change, so the event belongs to the new episode.
+        self.security_event(&incident, signal);
         self.state.resolved.remove(&fingerprint);
-        self.state.active.push(incident);
-    }
-
-    /// Applies a human command to one active incident.
-    fn human(
-        &mut self,
-        id: IncidentId,
-        event: IncidentEvent,
-        kind: EventKind,
-        by: &str,
-    ) -> Result<(), CommandError> {
-        let pos = self
-            .state
-            .active
-            .iter()
-            .position(|i| i.id() == id)
-            .ok_or(CommandError::UnknownIncident(id))?;
-        let mut incident = self.state.active[pos].clone();
-        let changes =
-            apply(&mut incident, event, &self.policy.incident, self.now).map_err(not_allowed)?;
-        self.out
-            .writes
-            .push(Write::UpdateIncident(incident.clone()));
-        self.timeline(
-            &incident,
-            "human.action",
-            by.to_owned(),
-            serde_json::Value::Null,
-        );
-        self.record(&incident, &changes, None, true);
-        if !matches!(kind, EventKind::IncidentUnmuted) {
-            self.event(kind, &incident, true);
-        }
-        self.state.active[pos] = incident;
-        Ok(())
-    }
-
-    fn tick(&mut self) {
-        let mut still_active = Vec::with_capacity(self.state.active.len());
-        for mut incident in std::mem::take(&mut self.state.active) {
-            let changes = match apply(
-                &mut incident,
-                IncidentEvent::Tick,
-                &self.policy.incident,
-                self.now,
-            ) {
-                Ok(changes) => changes,
-                Err(err) => {
-                    tracing::warn!(%err, incident = %incident.id(), "tick did not apply");
-                    still_active.push(incident);
-                    continue;
-                }
-            };
-            if !changes.is_empty() {
-                let notify = !in_maintenance(incident.host(), &self.state.windows, self.now);
-                self.out
-                    .writes
-                    .push(Write::UpdateIncident(incident.clone()));
-                self.record(&incident, &changes, None, notify);
-            }
-            if incident.status() == IncidentStatus::Resolved {
-                self.state.resolved.insert(incident.fingerprint(), incident);
-            } else {
-                still_active.push(incident);
-            }
-        }
-        self.state.active = still_active;
+        self.state.active.push(Arc::new(incident));
     }
 }
 
@@ -446,8 +316,13 @@ pub fn decide(
     };
     match command {
         Command::Ingest(signals) => {
-            for signal in signals {
-                builder.ingest(signal);
+            let known = state.fingerprints.len() == signals.len();
+            for (at, signal) in signals.iter().enumerate() {
+                let fingerprint = match state.fingerprints.get(at) {
+                    Some(fingerprint) if known => *fingerprint,
+                    _ => signal.fingerprint(),
+                };
+                builder.ingest(signal, fingerprint);
             }
         }
         Command::Ack { incident, by } => builder.human(
@@ -482,7 +357,14 @@ pub fn decide(
             incident,
             outcome,
             tokens,
-        } => return super::annotate::attach(state, *incident, outcome, tokens, now),
+            seen_until,
+        } => {
+            let mut out = super::annotate::attach(state, *incident, outcome, tokens, now)?;
+            if let Some(seen) = seen_until {
+                super::events::mark_seen(&mut out, *seen);
+            }
+            return Ok(out);
+        }
         Command::RecordFollowUp { .. } => {
             return Ok(super::annotate::record_follow_up(command, state, now));
         }
@@ -492,8 +374,14 @@ pub fn decide(
         Command::ClearFollowUps { incident, by } => {
             return Ok(super::annotate::clear_follow_ups(*incident, *by, now));
         }
+        Command::RecapSecurityVerdict { incident } => {
+            return super::annotate::recap_security(state, *incident, now);
+        }
         Command::SetVerdict { incident, verdict } => {
             return super::annotate::set_verdict(state, *incident, *verdict, now);
+        }
+        Command::ReviewFirstScan { incident, by } => {
+            return super::annotate::review_first_scan(state, *incident, *by, now);
         }
     }
     Ok(builder.out)

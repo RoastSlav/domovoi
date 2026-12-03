@@ -1,0 +1,865 @@
+/* Packages: the list page's sections, a package's page, a job's page and the install flow. */
+
+.soft {
+  color: var(--text-soft);
+}
+
+.mono,
+.pre,
+.skillNames,
+.expect {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.inlineLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Section headings bring their own space above, so the page's own gap stays small. */
+.packagesPage {
+  gap: var(--space-2);
+}
+
+/* The import form and the running jobs: closed, they take no room and add no gap. */
+.openings {
+  display: grid;
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.opening {
+  padding-bottom: var(--space-4);
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 1100px;
+}
+
+/*
+ * Rows in Packages share the list tables' geometry: content 16px in from the panel's edge, the
+ * stitched thread 4px in (so 12px left of the content), 16px clear on the right.
+ */
+.card {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.cardBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.offNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-soft);
+}
+
+.offNotice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* The store's room above the package list. */
+.store {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.storeMeter {
+  display: grid;
+  gap: var(--space-1);
+  width: min(320px, 100%);
+}
+
+.storeFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.storeFacts dt,
+.facts dt,
+.approved dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.storeFacts dd,
+.facts dd {
+  font-weight: 600;
+}
+
+.signer {
+  color: var(--text-soft);
+}
+
+.sizeCol {
+  width: 96px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Labels a cell only on a phone, where the table's headers are hidden. */
+.phoneLabel {
+  display: none;
+}
+
+.table th.sizeCol {
+  text-align: right;
+}
+
+.jobProgress {
+  display: block;
+  max-width: 160px;
+  margin-top: var(--space-2);
+}
+
+/* Import */
+.importForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.importFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field > label {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.field input {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+}
+
+.field input:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.field input.file {
+  padding: 4px 6px;
+  color: var(--text-soft);
+}
+
+.file::file-selector-button {
+  height: 26px;
+  margin-right: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.good,
+.bad {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.good {
+  color: var(--sage);
+}
+
+.bad {
+  color: var(--red-ink);
+}
+
+.good svg,
+.bad svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Rows of installed copies, plan lines and job hosts, each with a stitched edge in its tone. */
+.copies {
+  display: grid;
+  list-style: none;
+}
+
+.copy,
+.target,
+.planRow {
+  position: relative;
+  padding: var(--space-3) 0 var(--space-3) var(--space-2);
+}
+
+.copies > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.copy,
+.target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+/*
+ * A job's host: its stitched tile carries the state (no edge as well), lined up with the host's
+ * name, then what happened, with Retry and Cancel at the right end.
+ */
+.target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-4);
+  padding-left: 0;
+}
+
+.copies > .target::before {
+  content: none;
+}
+
+.target .copyText {
+  padding-top: 2px;
+}
+
+.target .copyText {
+  min-width: 0;
+}
+
+/* A caution that matters but is not the result: a quiet line behind an ochre sign. */
+.caution {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.caution svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}
+
+/* A header whose facts close it has no rule under them. */
+.header > .facts:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.planRow {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.copy::before,
+.target::before,
+.planRow::before {
+  content: "";
+  position: absolute;
+  left: var(--thread-at);
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+[data-tone="sage"]::before {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+[data-tone="ochre"]::before {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+[data-tone="blue"]::before {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+[data-tone="red"]::before {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.copyText {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: min(100%, 280px);
+}
+
+.copyTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.copyTitle a:hover,
+a.copyTitle:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+/* "on" between a package and its host, quieter than both. */
+.on {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.warnLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--ochre);
+}
+
+.warnLine svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* The hub's words for what went wrong, in red only when the host failed (not when it did not run). */
+.failure {
+  color: var(--text);
+}
+
+.target[data-tone="red"] .failure {
+  color: var(--red-ink);
+}
+
+.attempts {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--space-1);
+  padding-left: var(--space-4);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.targetActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.skillNames {
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Header of a package or a job */
+.header {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.identityText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.version {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.hashLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 22px;
+}
+
+.hashLine code {
+  font-family: var(--font-mono);
+}
+
+/* A job's progress in its header: closed, it takes no room and leaves no gap. */
+.progressFold {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.progressInner {
+  padding-bottom: var(--space-3);
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A confirm hanging from its button */
+.hangForm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.hangTitle {
+  font-weight: 600;
+}
+
+.hangActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.expect {
+  padding: 1px 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+}
+
+/* The install flow: the package's header with the steps, then the current step. */
+.flowSteps {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+/* Each step pads itself, so a band can run to the panel's edges without negative margins. */
+.flowPanel {
+  overflow: hidden;
+}
+
+.swap {
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.step {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.approveStep {
+  padding-bottom: 0;
+}
+
+.stepTitle {
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+/* Hosts to choose: one card each, the chosen ones lit like the current place. */
+.hostPicks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.hostPicks > li {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.hostPicks > li:hover {
+  background: var(--surface-hover);
+}
+
+.hostPicks > li.picked {
+  border-color: var(--text-soft);
+  background: var(--surface-current);
+}
+
+.approved {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.approved > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+/* The decision band: what to type on the left, Approve at the right end. */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-2) calc(-1 * var(--space-6)) 0;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
+}
+
+/* The outcome and what to do next sit on the band too, under the fields and Approve. */
+.band > [data-collapse],
+.band > .formActions {
+  grid-column: 1 / -1;
+}
+
+.band .confirm {
+  max-width: 420px;
+}
+
+.bandActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .copy,
+  .planRow,
+  .line {
+    padding-left: var(--space-2);
+  }
+
+  .approved > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .band {
+    grid-template-columns: 1fr;
+  }
+
+  .target {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .targetActions {
+    grid-column: 2;
+    margin-left: 0;
+  }
+
+  .sizeCol {
+    text-align: left;
+  }
+
+  .phoneLabel {
+    display: inline;
+    color: var(--text-soft);
+  }
+}
+
+/* Installed: one group per host, each package a single line where there is room. */
+.installed {
+  display: grid;
+}
+
+.hostGroup + .hostGroup {
+  border-top: 1px solid var(--line-strong);
+}
+
+.installed {
+  --thread-at: calc(var(--space-1) - var(--space-4));
+}
+
+.hostGroup {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.hostHead {
+  padding-left: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 36px;
+}
+
+.hostHead > button {
+  margin-left: auto;
+}
+
+.hostName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.hostName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.lines {
+  display: grid;
+  list-style: none;
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Name, states, skills, switch: columns shared by every line of every host. */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(200px, 300px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+}
+
+.line::before {
+  content: "";
+  position: absolute;
+  left: var(--thread-at);
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+/* The line's thread follows its state; the quiet linen is only the default. */
+.line {
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.line[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.line[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.line[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.line[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.lineName {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lineName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.lineSkills {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emptyHosts {
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  border-top: 1px solid var(--line-strong);
+  color: var(--text-soft);
+}
+
+.installed > [role="status"],
+.installed > p:only-child {
+  padding: var(--space-4);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-3);
+}
+
+@media (max-width: 960px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .line > .tags {
+    grid-column: 1;
+  }
+
+  .line > .lineSkills {
+    display: none;
+  }
+
+  .line > :last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .line > :last-child {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* A host's caution and Check result line up with its name and its packages, 24px in. */
+.hostGroup > .caution,
+.hostGroup > [data-collapse] {
+  padding-left: var(--space-2);
+}

@@ -53,6 +53,8 @@ fn provider(
 const PRICE: Price = Price {
     input_per_mtok_usd: 2.0,
     output_per_mtok_usd: 10.0,
+    cache_read_per_mtok_usd: None,
+    cache_write_per_mtok_usd: None,
 };
 
 fn priced_provider(
@@ -158,7 +160,14 @@ async fn cli_json_output_extracts_result_field() {
     assert_eq!(response.stop, StopReason::EndTurn);
     assert_eq!(response.usage.input_tokens, 812);
     assert_eq!(response.usage.output_tokens, 64);
-    assert_eq!(response.usage.cost_micros, None);
+    assert_eq!(
+        (response.usage.cost_micros, response.usage.cost_source),
+        (
+            Some(10_000),
+            Some(domovoi_core::ports::CostSource::Reported)
+        ),
+        "the CLI's own total_cost_usd is what the turn cost, with no price set"
+    );
 
     for (stdout, expected) in [
         (r#"{"type":"result"}"#, "no text field `result`"),

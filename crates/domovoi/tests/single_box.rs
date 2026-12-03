@@ -52,7 +52,13 @@ mod tests {
                 .stderr(Stdio::null());
             if local_agent {
                 let root = dir.join("root");
-                std::fs::create_dir_all(root.join("proc")).unwrap();
+                std::fs::create_dir_all(root.join("proc/sys/kernel/random")).unwrap();
+                std::fs::write(
+                    root.join("proc/sys/kernel/random/boot_id"),
+                    "018f0000-0000-7000-8000-000000000001\n",
+                )
+                .unwrap();
+                std::fs::write(root.join("proc/uptime"), "1.00 1.00\n").unwrap();
                 let agent = dir.join("agent.toml");
                 std::fs::write(
                     &agent,
@@ -83,7 +89,32 @@ mod tests {
                 let Ok(line) = self.lines.recv_timeout(left) else {
                     break;
                 };
-                if let Some((_, token)) = line.split_once("/setup?token=") {
+                assert!(
+                    !line.contains("/setup?token="),
+                    "the setup link must not go to a pipe, which is a log: {line}"
+                );
+                // The hub names the private file that holds the link.
+                if let Some((_, path)) = line.split_once("written to: ") {
+                    let text = std::fs::read_to_string(path.trim()).unwrap();
+                    let (_, token) = text.split_once("/setup?token=").unwrap();
+                    assert_eq!(
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            std::fs::metadata(path.trim()).unwrap().permissions().mode() & 0o777
+                        },
+                        0o600,
+                        "the file holding the link is private"
+                    );
+                    // The link names the listener, not the address the owner reaches the hub on.
+                    let hint = (0..3)
+                        .filter_map(|_| self.lines.recv_timeout(Duration::from_secs(5)).ok())
+                        .find(|line| line.contains("replace 127.0.0.1:"));
+                    assert!(
+                        hint.is_some_and(
+                            |line| line.contains("with the address you reach the hub on")
+                        ),
+                        "the output must tell the owner to replace the address"
+                    );
                     return token.trim().to_owned();
                 }
             }
@@ -182,6 +213,10 @@ mod tests {
             .await
             .unwrap();
         assert!(reply.status().is_success(), "setup: {}", reply.status());
+        assert!(
+            !dir.path().join("data").join("setup-link.txt").exists(),
+            "the setup link file must be gone the moment the account exists"
+        );
         let cookie = reply
             .headers()
             .get(reqwest::header::SET_COOKIE)
@@ -220,6 +255,7 @@ mod tests {
 
         let metrics = client
             .get(format!("{base}/metrics"))
+            .header(reqwest::header::COOKIE, cookie)
             .send()
             .await
             .unwrap()

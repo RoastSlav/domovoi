@@ -38,6 +38,7 @@ Local database backups.
 | --- | --- | --- |
 | `dir` | string | Where backups are written. Default `<data_dir>/backups`. |
 | `keep` | integer | Backups kept. Default 7. |
+| `keep_pre_migrate` | integer | Pre-migration backups kept. Default 3. |
 
 ### `[discord]`
 
@@ -85,6 +86,10 @@ How signals become incidents.
 
 Language model providers used by triage.
 
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `public_prices` | boolean | Download the public LiteLLM price list from GitHub once a day, to price models whose provider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own prices and a cost the call reports come first; `price` is the last resort. Default `true`. |
+
 #### `[llm.primary]`
 
 The provider tried first. Required when triage is enabled.
@@ -93,6 +98,7 @@ The provider tried first. Required when triage is enabled.
 | --- | --- | --- |
 | `api_key` | secret | API key. Required for `anthropic`. |
 | `base_url` | URL | API base URL. Required for `openai_compatible`; optional for `anthropic`. |
+| `call_deadline` | duration | The longest one model call may take in total, such as `5m`, even while it keeps streaming. Default `5m`. |
 | `fallback_models` | list of string | Models of the same provider tried in order when `model` fails. Optional. |
 | `kind` | `"anthropic"` or `"openai_compatible"` or `"cli"` | Which adapter talks to the model. |
 | `model` | string | Model name. Required for `anthropic` and `openai_compatible`. |
@@ -110,10 +116,12 @@ How to run a local CLI. Required for `cli`.
 
 ##### `[llm.primary.price]`
 
-Prices used for the monthly budget. Optional.
+The price used when the call reports no cost and no price list knows the model, in dollars per million tokens. Optional.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `cache_read_per_mtok_usd` | number | Dollars per million prompt tokens read from the provider's cache. Optional; the input price when unset. |
+| `cache_write_per_mtok_usd` | number | Dollars per million prompt tokens written to the provider's cache. Optional; the input price when unset. |
 | `input_per_mtok_usd` | number | Dollars per million input tokens. |
 | `output_per_mtok_usd` | number | Dollars per million output tokens. |
 
@@ -125,6 +133,7 @@ A fallback used when the primary fails. Optional.
 | --- | --- | --- |
 | `api_key` | secret | API key. Required for `anthropic`. |
 | `base_url` | URL | API base URL. Required for `openai_compatible`; optional for `anthropic`. |
+| `call_deadline` | duration | The longest one model call may take in total, such as `5m`, even while it keeps streaming. Default `5m`. |
 | `fallback_models` | list of string | Models of the same provider tried in order when `model` fails. Optional. |
 | `kind` | `"anthropic"` or `"openai_compatible"` or `"cli"` | Which adapter talks to the model. |
 | `model` | string | Model name. Required for `anthropic` and `openai_compatible`. |
@@ -142,12 +151,22 @@ How to run a local CLI. Required for `cli`.
 
 ##### `[llm.secondary.price]`
 
-Prices used for the monthly budget. Optional.
+The price used when the call reports no cost and no price list knows the model, in dollars per million tokens. Optional.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `cache_read_per_mtok_usd` | number | Dollars per million prompt tokens read from the provider's cache. Optional; the input price when unset. |
+| `cache_write_per_mtok_usd` | number | Dollars per million prompt tokens written to the provider's cache. Optional; the input price when unset. |
 | `input_per_mtok_usd` | number | Dollars per million input tokens. |
 | `output_per_mtok_usd` | number | Dollars per million output tokens. |
+
+### `[metrics]`
+
+Who may read `/metrics`.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `token` | secret | Bearer token a Prometheus scraper sends as `Authorization: Bearer <token>`. Without it, only a logged-in web session can read `/metrics`. |
 
 ### `[notify]`
 
@@ -180,6 +199,69 @@ How often an unacknowledged incident is announced again.
 | `critical` | duration | Interval for critical incidents. Default `"4h"`. |
 | `warning` | duration | Interval for warnings. Default `"24h"`. |
 
+### `[orchestration]`
+
+The operation service: durable multi-step work with approvals. On by default; `enabled = false` switches it off.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `agent_wait_limit` | duration | How long an approved action waits for its host's agent to come back. Default `"30m"`. |
+| `approval_ttl` | duration | How long a proposed action waits for a person to approve it. At most `"7d"`. Default `"24h"`. |
+| `enabled` | boolean | Investigate new incidents as operations and approve proposed actions per step on the Operations page. Default true. Set to false to switch off automatic investigation (alert cards still go out) and the operation service; follow-up questions, chat and any old pending actions keep working. Read once at start; changing it needs a restart. |
+| `loop_guard_per_hour` | integer | Runs of one skill on one host allowed per hour before the loop guard refuses the next. Default 3. |
+| `max_running` | integer | Operations that may be working (or paused by a person) at once; the rest queue. An operation that waits for an approval, an answer, an agent or a retry timer holds no slot. Default 4. |
+| `question_timeout` | duration | How long a question waits for an answer. Default `"24h"`. |
+
+#### `[orchestration.budgets]`
+
+Limits an operation starts with.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `cost_micros` | integer | Model cost in millionths of a currency unit. No limit by default. |
+| `cycles` | integer | Repair cycles. Default 3. |
+| `evidence_requests` | integer | Evidence requests. Default 40. |
+| `executions` | integer | Executions. Default 5. |
+| `model_turns` | integer | Model turns. Default 20. |
+| `tokens` | integer | Model tokens, input and output together. Default 200000. |
+| `wall_time` | duration | Wall-clock time from admission. Default `"72h"`. |
+
+### `[packages]`
+
+The package store and the keys that sign packages. Off by default.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `approval_window` | duration | How long a person's approval to install stays valid. 1 minute to 1 hour; default `"10m"`. |
+| `enabled` | boolean | Whether packages can be imported and installed from this hub. Default `false`. |
+| `job_history_days` | integer | Days finished install jobs are kept. 7 to 3650; default 180. |
+| `max_artifact_bytes` | integer | Largest archive accepted on import, in bytes. 1 KiB to 256 MiB; default 20 MiB. |
+| `max_artifacts` | integer | Most archives the hub keeps. 1 to 1000; default 64. |
+| `max_store_bytes` | integer | Most bytes of archives the hub keeps. 1 MiB to 16 GiB; default 512 MiB. |
+| `revoked` | list of string | Key ids (16 lowercase hex characters) whose packages are never accepted, even when also listed in `owner_keys`. Read from the file only; the web UI cannot change it. |
+
+#### `[[packages.owner_keys]]`
+
+Keys whose signatures the hub accepts on import. Read from the file only; the web UI cannot change them.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | The key id: the first 16 hex characters of the SHA-256 of the raw public key. |
+| `label` | string | A note for people, at most 64 characters. |
+| `public_key` | string | The Ed25519 public key, 32 bytes in standard padded base64. |
+
+### `[policy]`
+
+Policy rules the hub evaluates without enforcing them.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `circuit_failures` | integer | How many `Failed` or `OutcomeUnknown` results of permit-authorized steps suspend a rule within `circuit_window`. 1 to 20. Default 2. |
+| `circuit_window` | duration | The window the circuit breaker counts failures in. 1 hour to 30 days. Default `24h`. |
+| `max_permits_per_hour` | integer | How many permits the hub issues per rolling hour, all rules together. 0 to 120; `0` means no permit is ever issued. Default 12. |
+| `permit_ttl` | duration | How long a policy permit stays valid, capped by the step's own approval window. 30 seconds to 1 hour. Default `5m`. |
+| `shadow` | boolean | Record, for every Execution step, what the active policy and its shadow rules would decide. Nothing is enforced by this switch. Default `false`. |
+
 ### `[[probes]]`
 
 Network probes run from the hub.
@@ -191,6 +273,22 @@ Network probes run from the hub.
 | `interval` | duration | How often it runs. Default `"1m"`. |
 | `kind` | `"tcp"` or `"http"` | What the probe does. |
 | `target` | string | `host:port` for `tcp`; an `http` or `https` URL for `http`. |
+
+### `[retention]`
+
+How long each kind of raw data is kept.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `conversations_days` | integer | Days follow-up questions on an incident and Operator conversation messages are kept. Default 180. |
+| `execution_outputs_days` | integer | Days raw execution output is kept. Not applied yet: applies once execution outputs are stored apart from the audit log. Default 30. |
+| `incident_timeline_days` | integer | Days an incident timeline entry other than a follow-up conversation is kept. Default 90. |
+| `notifications_days` | integer | Days the notification state of a resolved incident is kept. Default 30. |
+| `operation_journal_days` | integer | Days the operation journal is kept. Not applied yet: applies once operations exist. Default 180. |
+| `resolved_advisories_days` | integer | Days a resolved advisory is kept. Default 30. |
+| `retracted_facts_days` | integer | Days the content of a retracted fact or relation is kept; its tombstone stays. Default 30. |
+| `signals_days` | integer | Days a signal is kept. Default 30. |
+| `triage_cache_days` | integer | Days a cached triage report is kept. Default 90. |
 
 ### `[secrets]`
 
@@ -207,10 +305,10 @@ Automatic triage of new incidents.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `cache_days` | integer | Days a triage report is reused for the same evidence. Default 7. |
-| `concurrency` | integer | Triage runs at the same time. Default 2. |
-| `enabled` | boolean | Whether new incidents are triaged automatically. Default `false`. |
+| `concurrency` | integer | Triage runs at the same time, and questions and chat at the same time. With `[orchestration] enabled` investigations are limited by `[orchestration] max_running` instead. Default 2. |
+| `enabled` | boolean | Whether new incidents are triaged automatically. Automatic investigation also needs `[orchestration] enabled`. Default `false`. |
 | `monthly_budget_usd` | number | Spending cap per calendar month, in US dollars. Optional. |
-| `per_hour_runs` | integer | Runs started per hour at most. Default 6. |
+| `per_hour_runs` | integer | Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn triage off with `enabled = false` instead of setting 0. |
 | `reserved_for_incidents` | integer | Runs the hour always keeps free for triage: questions and chat may not use these last runs of the hour. When set it must be less than `per_hour_runs`. When omitted it is 2, or one fewer than `per_hour_runs` when that is smaller. Ignored when `per_hour_runs` is 0. |
 
 #### `[triage.per_run]`
@@ -220,7 +318,8 @@ Limits for a single run.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `output_tokens` | integer | Output tokens per model turn. Default 2000, clamped to the supported maximum of 16000. It also caps a reasoning model's reasoning, so a turn that runs out of room before finishing its answer is retried with four times as much, up to the maximum. |
-| `seconds` | integer | Wall-clock seconds per run. Default 90. |
+| `prompt_bytes` | integer | Largest prompt sent in one model call, in bytes. Old tool results are shortened first to fit. Default 131072 (128 KiB). |
+| `seconds` | integer | Wall-clock seconds per run, covering every model call, tool call and provider fallback. Default 600, so a local model that reads a large prompt slowly can finish; a run that passes it fails with the limit named. |
 | `tool_calls` | integer | Tool calls per run. Default 15. |
 | `total_tokens` | integer | Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`), one turn retried all the way to the supported maximum, and the report repair retried the same way. Optional; that sum is the default. Every request is charged before it is sent, including each retry, so the run cannot exceed it. |
 
@@ -252,6 +351,7 @@ Inbound webhooks, keyed by the name used in their URL.
 | `default_host` | string | Host used when the payload names none. Optional. |
 | `host_label` | string | For Alertmanager, the label that names the host. Default: `host`, then `instance` without its port. |
 | `kind` | `"generic"` or `"alertmanager"` or `"uptime_kuma"` | The payload format. |
+| `require_timestamp` | boolean | For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a captured request cannot be sent again later. Default `false`, which still accepts the older body-only signature; turn it on once every sender signs the timestamp. |
 | `secret` | secret | The HMAC key or bearer token. |
 
 ## `agent.toml`
@@ -267,12 +367,23 @@ Identity of this agent and where it connects.
 | `host_name` | string | This host's name as shown in Domovoi. |
 | `host_root` | string | Where the host filesystem is mounted; `/host` when running in a container. Default `/`. |
 | `hub_url` | URL | The hub's agent server, such as `wss://hub.example.net:7421`. Must use `wss`. |
+| `in_container` | boolean | Says whether the agent runs in a container, instead of letting it guess. It wins over the detection (`/.dockerenv`, cgroup names, `host_root`). Also set with `DOMOVOI_AGENT__IN_CONTAINER=true` or `false`. Unset: detect. |
+| `packages_dir` | string | Where installed packages live. Must be absolute. Default `/var/lib/domovoi-packages`. |
 | `skills_dir` | string | Where skill manifests are read from. Default `/etc/domovoi/skills`. |
 | `state_dir` | string | Where the agent keeps its key and spool. Default `/var/lib/domovoi-agent`. |
 
+#### `[agent.mutation_limits]`
+
+How many mutating capability executions this agent accepts. Local and root-owned; the hub cannot send, widen or override it.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `per_capability` | map of integer | Per-contract per-hour limits, keyed by contract id; `0` blocks that contract. |
+| `per_hour` | integer | Mutating executions per rolling hour. Default 30; `0` blocks every mutation. |
+
 ### `[checks.<name>]`
 
-Per-check settings, keyed by check key such as `disk.usage`.
+Per-check settings, keyed by check key such as `disk.free`.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -310,6 +421,39 @@ A local listener for webhooks from services on this host. Omit to disable.
 | `bind` | string | Listen address. Default `127.0.0.1:7422`. |
 | `token` | secret | A bearer token callers must send. Optional. |
 
+### `[packages]`
+
+Package installation. Omit to disable: nothing is installed or advertised.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `allow_install` | boolean | Whether the hub may ask this agent to install or remove packages. Default false; listing installed packages is allowed either way. |
+| `revoked` | list of string | Key ids (16 lowercase hex characters) that are never trusted, even when also listed in `trusted_keys`. |
+
+#### `[packages.limits]`
+
+Size and time caps applied while receiving and unpacking a package.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `compressed_bytes` | integer | Largest archive received, in bytes. 1 KiB to 256 MiB; default 20 MiB. |
+| `entries` | integer | Most entries in an archive. 1 to 20000; default 2000. |
+| `extraction_time` | duration | Longest time unpacking may take. 1 second to 15 minutes; default 60 seconds. |
+| `file_bytes` | integer | Largest single file, in bytes. At least 1, at most `uncompressed_bytes`; default 20 MiB. |
+| `path_bytes` | integer | Longest path, in bytes. 16 to 1024; default 255. |
+| `path_depth` | integer | Deepest path, counting the package directory. 2 to 32; default 8. |
+| `uncompressed_bytes` | integer | Most bytes of file content in an archive. 1 KiB to 1 GiB; default 100 MiB. |
+
+#### `[[packages.trusted_keys]]`
+
+Keys whose signatures this agent accepts. Read at start; the hub cannot change them.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | The key id: the first 16 hex characters of the SHA-256 of the raw public key. |
+| `label` | string | A note for people, at most 64 characters. |
+| `public_key` | string | The Ed25519 public key, 32 bytes in standard padded base64. |
+
 ### `[policy]`
 
 What skills this agent is willing to run.
@@ -317,3 +461,24 @@ What skills this agent is willing to run.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `allow_risk` | list of `"read"` or `"write"` or `"destructive"` | Risk classes of skills this agent runs. Default `["read", "write"]`; add `"destructive"` to opt in. |
+
+### `[unattended]`
+
+The ceiling on what a policy-labelled request may do. Omit to accept none.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `enabled` | boolean | Master switch. When `false` every policy-labelled request is refused. |
+
+#### `[[unattended.allow]]`
+
+What may run unattended, one entry per contract.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `args` | map of list of string | Constrained argument values (`firewall.block_source`: `prefix_len_v4` and `prefix_len_v6`, one shortest allowed prefix length each). Not accepted for `unit.restart`. |
+| `capability` | string | The exact contract id, such as `unit.restart`. No wildcard. |
+| `max_active` | integer | For contracts that bound concurrent runs (`firewall.block_source`: blocks held at once, 1 to 10000). Not accepted for `unit.restart`. |
+| `max_per_hour` | integer | How many policy-labelled executions of this contract per rolling hour. At least 1. |
+| `max_ttl` | duration | For contracts that bound a lifetime (`firewall.block_source`: above 30 seconds, at most 365 days). Not accepted for `unit.restart`. |
+| `targets` | list of string | Canonical targets: unit ids for `unit.restart`, `ipnet:<canonical network>` for `firewall.block_source`. `"*"` must be written explicitly. |

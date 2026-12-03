@@ -11,6 +11,11 @@ mod init;
 mod local_link;
 mod log_ring;
 
+/// musl's allocator is slow under contention, so the static builds use mimalloc.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use clap::Parser;
 
 use crate::cmd::Command;

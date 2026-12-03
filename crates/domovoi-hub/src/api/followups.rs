@@ -21,9 +21,7 @@ fn command(err: CommandError) -> ApiError {
     match err {
         CommandError::UnknownIncident(_) => ApiError::NotFound,
         CommandError::NotAllowed(why) => ApiError::Conflict(why),
-        CommandError::Unavailable => {
-            ApiError::Unavailable("the incident manager is not running".to_owned())
-        }
+        CommandError::Unavailable => ApiError::Unavailable(CommandError::Unavailable.person_text()),
         CommandError::Store(e) => ApiError::internal("incident command failed", e),
     }
 }
@@ -65,6 +63,9 @@ pub(super) async fn history(
                 TriageError::Provider(err) => ApiError::Unavailable(err),
                 TriageError::BudgetSpent => ApiError::BudgetSpent,
                 TriageError::Busy { retry_at } => busy(state.deps.clock.now(), retry_at),
+                TriageError::AdmissionUnavailable => ApiError::Unavailable(
+                    "the model limits could not be checked; try again shortly".to_owned(),
+                ),
                 TriageError::Store(err) => ApiError::internal("follow-up history failed", err),
             });
         }

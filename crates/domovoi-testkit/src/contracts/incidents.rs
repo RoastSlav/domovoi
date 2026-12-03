@@ -321,27 +321,86 @@ async fn timeline(repo: &dyn IncidentRepo) -> ContractResult {
         .collect();
     assert_eq!(kinds, ["signal.folded", "status.changed"], "append order");
     assert!(repo.timeline(IncidentId::new()).await?.is_empty());
+    security_timeline(repo).await
+}
+
+/// A security event stored as expected, or answered with another event's report, is never
+/// read back as that.
+async fn security_timeline(repo: &dyn IncidentRepo) -> ContractResult {
+    let incident = incident(HostId::new(), "security.sudo_failure", None)?;
+    repo.insert(&incident).await?;
+    let stored = json!({
+        "type": "cached",
+        "data": {
+            "from": IncidentId::new(),
+            "report": {
+                "headline": "Expected sudo failure", "summary": "No action required.",
+                "cause": "c", "verdict": "EXPECTED", "next_step": "No action required.",
+            },
+        },
+    });
+    repo.append_event(&IncidentTimelineEntry {
+        incident: incident.id(),
+        at: at(1),
+        kind: "triage.cached".to_owned(),
+        summary: "Expected sudo failure".to_owned(),
+        detail: stored,
+    })
+    .await?;
+    let shown = repo.timeline(incident.id()).await?;
+    let entry = &shown[0];
+    assert!(entry.summary.starts_with("Needs a person"), "{entry:?}");
+    assert_eq!(entry.detail["data"]["report"]["verdict"], "ACTION_NEEDED");
+    assert_eq!(
+        entry.detail["data"]["report"]["next_step"]
+            .as_str()
+            .map(|text| text.contains("No action required")),
+        Some(false)
+    );
     Ok(())
 }
 
 async fn search(repo: &dyn IncidentRepo) -> ContractResult {
     let host = HostId::new();
+    let other = HostId::new();
     let older = Incident::new_pending(&signal(host, "zfs.pool_degraded", None)?, T0);
     let newer = Incident::new_pending(&signal(host, "zfs.scrub_errors", None)?, at(10));
+    let elsewhere = Incident::new_pending(&signal(other, "zfs.scrub_errors", None)?, at(20));
     repo.insert(&older).await?;
     repo.insert(&newer).await?;
+    repo.insert(&elsewhere).await?;
     // Builder titles read "<check> firing", for example "zfs.scrub_errors firing".
 
     let ids = |hits: Vec<Incident>| hits.into_iter().map(|i| i.id()).collect::<Vec<_>>();
-    assert_eq!(ids(repo.search("ZFS", 10).await?), [newer.id(), older.id()]);
-    assert_eq!(ids(repo.search("zfs FIRING", 1).await?), [newer.id()]);
     assert_eq!(
-        ids(repo.search("pool_degraded zfs", 10).await?),
+        ids(repo.search("ZFS", None, 10).await?),
+        [elsewhere.id(), newer.id(), older.id()]
+    );
+    assert_eq!(
+        ids(repo.search("ZFS", Some(host), 10).await?),
+        [newer.id(), older.id()],
+        "only the asked host's incidents match"
+    );
+    assert_eq!(
+        ids(repo.search("ZFS", Some(other), 10).await?),
+        [elsewhere.id()]
+    );
+    assert_eq!(
+        ids(repo.search("ZFS", Some(host), 1).await?),
+        [newer.id()],
+        "the limit applies after the host filter"
+    );
+    assert_eq!(
+        ids(repo.search("zfs FIRING", None, 1).await?),
+        [elsewhere.id()]
+    );
+    assert_eq!(
+        ids(repo.search("pool_degraded zfs", None, 10).await?),
         [older.id()]
     );
     for query in ["zf", "zfs missing", "", "  "] {
         assert!(
-            repo.search(query, 10).await?.is_empty(),
+            repo.search(query, None, 10).await?.is_empty(),
             "`{query}` matched"
         );
     }

@@ -19,6 +19,10 @@ use std::path::Path;
 use domovoi_core::ports::{HostFs, ProcessSpec};
 use jiff::SignedDuration;
 
+mod host_view;
+
+pub use host_view::{DayPriority, SUMMARY_LINES, ServiceState};
+
 /// Largest output any template captures, per stream.
 pub const MAX_OUTPUT_BYTES: u32 = 2 * 1024 * 1024;
 /// How long any template may run.
@@ -30,6 +34,7 @@ pub const MAX_JOURNAL_MINUTES: u32 = 1440;
 /// How far back [`Commands::journal_since_cursor`] looks when there is no cursor yet.
 pub const FIRST_RUN_MINUTES: u32 = 15;
 
+const PS: &[&str] = &["/usr/bin/ps", "/bin/ps"];
 const JOURNALCTL: &[&str] = &["/usr/bin/journalctl", "/bin/journalctl"];
 const SMARTCTL: &[&str] = &["/usr/sbin/smartctl", "/usr/bin/smartctl", "/sbin/smartctl"];
 const SYSTEMCTL: &[&str] = &["/usr/bin/systemctl", "/bin/systemctl"];
@@ -225,6 +230,14 @@ impl DevicePath {
     }
 }
 
+/// Whether journalctl says on its error output that this account may not read the system
+/// journal. It exits 0 and prints only its own account's lines then, and says nothing at all
+/// with `--quiet`, so no template passes that.
+#[must_use]
+pub fn journal_access_refused(stderr: &str) -> bool {
+    stderr.contains("not seeing messages") || stderr.contains("insufficient permissions")
+}
+
 /// One tool's lookup result.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 enum Tool {
@@ -244,6 +257,7 @@ pub struct Commands {
     smartctl: Tool,
     systemctl: Tool,
     fail2ban_client: Tool,
+    ps: Tool,
 }
 
 async fn first_existing(fs: &dyn HostFs, candidates: &[&str]) -> Tool {
@@ -295,7 +309,19 @@ impl Commands {
             smartctl: first_existing(tools, SMARTCTL).await,
             systemctl,
             fail2ban_client: first_existing(tools, FAIL2BAN).await,
+            ps: first_existing(tools, PS).await,
         }
+    }
+
+    /// The tools some read needs that were looked for and not found, by program name. The
+    /// agent announces them so the hub does not offer a read that cannot run here.
+    #[must_use]
+    pub fn missing_tools(&self) -> Vec<String> {
+        let mut missing = Vec::new();
+        if self.smartctl == Tool::Missing {
+            missing.push("smartctl".to_owned());
+        }
+        missing
     }
 
     fn tool<'a>(tool: &'a Tool, name: &'static str) -> Result<&'a str, CommandError> {
@@ -314,6 +340,7 @@ impl Commands {
         since_minutes: u32,
         lines: u16,
         kernel: bool,
+        priority: Option<&str>,
     ) -> Result<ProcessSpec, CommandError> {
         let program = Self::tool(&self.journalctl, "journalctl")?;
         if !(1..=MAX_JOURNAL_MINUTES).contains(&since_minutes) {
@@ -328,11 +355,26 @@ impl Commands {
                 format!("must be 1 to {MAX_JOURNAL_LINES}"),
             ));
         }
-        let mut args = owned(&["--no-pager", "--quiet", "--output=short-iso"]);
+        // No `--quiet`: it also hides the warning that this account cannot read the system
+        // journal, which would make an unreadable journal look like an empty one.
+        let mut args = owned(&["--no-pager", "--output=short-iso"]);
         args.push(format!("--since=-{since_minutes}min"));
         args.push(format!("--lines={lines}"));
         if kernel {
             args.push("--dmesg".to_owned());
+        }
+        if let Some(priority) = priority {
+            if ![
+                "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug",
+            ]
+            .contains(&priority)
+            {
+                return Err(invalid(
+                    "priority",
+                    "must be a journal priority name".to_owned(),
+                ));
+            }
+            args.push(format!("--priority={priority}"));
         }
         if let Some(unit) = unit {
             args.push("--unit".to_owned());
@@ -349,7 +391,8 @@ impl Commands {
         scope: JournalScope<'_>,
     ) -> Result<ProcessSpec, CommandError> {
         let program = Self::tool(&self.journalctl, "journalctl")?;
-        let mut args = owned(&["--no-pager", "--quiet", "--output=cat", "--show-cursor"]);
+        // No `--quiet`, as in [`Commands::journal`]: a check must see the refusal warning.
+        let mut args = owned(&["--no-pager", "--output=cat", "--show-cursor"]);
         match cursor {
             Some(cursor) => args.push(format!("--after-cursor={cursor}")),
             None => args.push(format!("--since=-{FIRST_RUN_MINUTES}min")),

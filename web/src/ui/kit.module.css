@@ -1,0 +1,219 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-button);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* A small button, for an action repeated on every row of a dense list. */
+.small {
+  height: 28px;
+  gap: 5px;
+  padding: 0 var(--space-3);
+  font-size: var(--size-small);
+}
+
+/* Press: the button gives a little, the way a key does. */
+.button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--text-soft);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--text-on-light);
+  box-shadow: var(--shadow-button-primary);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--text-bright);
+  border-color: var(--text-bright);
+}
+
+.danger {
+  background: var(--red-tint);
+  border-color: color-mix(in srgb, var(--red-ink) 45%, transparent);
+  color: var(--red-ink);
+}
+
+.danger:hover:not(:disabled) {
+  border-color: var(--red-ink);
+}
+
+.link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-color: var(--text-soft);
+  text-underline-offset: 3px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-small);
+  font-size: var(--size-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.outline {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  background: none !important;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.t_red {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+.t_blue {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
+.t_sage {
+  background: var(--sage-tint);
+  color: var(--sage);
+}
+.t_ochre {
+  background: var(--ochre-tint);
+  color: var(--ochre);
+}
+.t_soft {
+  background: var(--soft-tint);
+  color: var(--text-soft);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.s_sage {
+  color: var(--sage);
+}
+.s_red {
+  color: var(--red-ink);
+}
+.s_blue {
+  color: var(--blue);
+}
+.s_ochre {
+  color: var(--ochre);
+}
+.s_soft {
+  color: var(--text-soft);
+}
+
+.heading {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 24px;
+  margin: 26px 0 10px;
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.heading::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 24px;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--red) 0 4px, transparent 4px 7px);
+}
+
+.heading small {
+  font-size: var(--size-body);
+  font-weight: 400;
+  color: var(--text-soft);
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-1);
+  /* A panel that stops needing the owner settles to level 1 instead of jumping. */
+  transition:
+    background var(--duration-slow) var(--ease-in-out),
+    border-color var(--duration-slow) var(--ease-in-out),
+    box-shadow var(--duration-slow) var(--ease-in-out);
+}
+
+.level2 {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-2);
+}
+
+.kbd {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 17px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-small);
+  padding: 0 5px;
+  background: var(--surface-raised);
+  color: var(--text-soft);
+}
+
+.chip {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  color: var(--text-soft);
+  background: var(--surface-raised);
+}
+
+.hostName {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  margin-right: 7px;
+  border-radius: var(--radius-small);
+  background: rgb(236 229 218 / 8%);
+  font-size: 12.5px;
+  font-weight: 700;
+}

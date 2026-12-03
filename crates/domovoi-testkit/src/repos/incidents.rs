@@ -1,13 +1,20 @@
+//! In-memory incidents, their timelines and signals.
+
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    IncidentFilter, IncidentRepo, IncidentTimelineEntry, Page, Paged, SignalRepo, StoreError,
+    AggregateRef, IncidentFilter, IncidentRepo, IncidentTimelineEntry, Page, Paged, SignalRepo,
+    StoreError,
 };
-use domovoi_core::{Fingerprint, Incident, IncidentId, IncidentStatus, Signal};
+use domovoi_core::triage::show_timeline;
+use domovoi_core::{Fingerprint, HostId, Incident, IncidentId, IncidentStatus, Signal};
 use jiff::Timestamp;
 
-use super::{InMemoryStore, State, conflict, limit, paginate, word_score, words};
+use super::{
+    InMemoryStore, State, bump_version, conflict, limit, paginate, set_version, word_score, words,
+};
 
-fn is_active(incident: &Incident) -> bool {
+/// Whether the incident is not resolved, so still counted as active.
+pub(super) fn is_active(incident: &Incident) -> bool {
     !matches!(incident.status(), IncidentStatus::Resolved)
 }
 
@@ -21,7 +28,7 @@ fn mentions(incident: &Incident, text: &str) -> bool {
 }
 
 /// Whether storing `incident` would leave two active incidents with one fingerprint.
-fn second_active(state: &State, incident: &Incident) -> bool {
+pub(super) fn second_active(state: &State, incident: &Incident) -> bool {
     is_active(incident)
         && state.incidents.values().any(|other| {
             other.id() != incident.id()
@@ -68,6 +75,34 @@ impl SignalRepo for InMemoryStore {
         Ok(signals)
     }
 
+    async fn list_matched(
+        &self,
+        host: Option<domovoi_core::HostId>,
+        max: u16,
+    ) -> Result<Vec<Signal>, StoreError> {
+        let state = self.begin()?;
+        let mut signals: Vec<Signal> = state
+            .signals
+            .values()
+            .filter(|(signal, linked)| {
+                linked.is_none()
+                    && host.is_none_or(|h| h == signal.host())
+                    && signal
+                        .evidence()
+                        .get(domovoi_core::MATCHED_RULE_KEY)
+                        .is_some()
+            })
+            .map(|(signal, _)| signal.clone())
+            .collect();
+        signals.sort_by(|a, b| {
+            b.observed_at()
+                .cmp(&a.observed_at())
+                .then_with(|| b.id().cmp(&a.id()))
+        });
+        signals.truncate(limit(max));
+        Ok(signals)
+    }
+
     async fn purge_older_than(&self, before: Timestamp) -> Result<u64, StoreError> {
         let mut state = self.begin()?;
         let count = state.signals.len();
@@ -89,6 +124,7 @@ impl IncidentRepo for InMemoryStore {
             return Err(conflict("active incident with this fingerprint exists"));
         }
         state.incidents.insert(incident.id(), incident.clone());
+        set_version(&mut state, AggregateRef::incident(incident.id()), 1);
         Ok(())
     }
 
@@ -101,6 +137,7 @@ impl IncidentRepo for InMemoryStore {
             return Err(conflict("active incident with this fingerprint exists"));
         }
         state.incidents.insert(incident.id(), incident.clone());
+        bump_version(&mut state, AggregateRef::incident(incident.id()));
         Ok(())
     }
 
@@ -177,6 +214,7 @@ impl IncidentRepo for InMemoryStore {
             Some(_) => {}
         }
         state.incidents.remove(&id);
+        state.versions.remove(&AggregateRef::incident(id));
         state.timeline.remove(&id);
         for (_, link) in state.signals.values_mut() {
             if *link == Some(id) {
@@ -200,15 +238,26 @@ impl IncidentRepo for InMemoryStore {
     }
 
     async fn timeline(&self, id: IncidentId) -> Result<Vec<IncidentTimelineEntry>, StoreError> {
-        Ok(self.begin()?.timeline.get(&id).cloned().unwrap_or_default())
+        let state = self.begin()?;
+        let mut entries = state.timeline.get(&id).cloned().unwrap_or_default();
+        if let Some(incident) = state.incidents.get(&id) {
+            show_timeline(incident.check(), incident.title(), &mut entries);
+        }
+        Ok(entries)
     }
 
-    async fn search(&self, text: &str, max: u16) -> Result<Vec<Incident>, StoreError> {
+    async fn search(
+        &self,
+        text: &str,
+        host: Option<HostId>,
+        max: u16,
+    ) -> Result<Vec<Incident>, StoreError> {
         let query = words(text);
         let state = self.begin()?;
         let mut hits: Vec<Incident> = state
             .incidents
             .values()
+            .filter(|i| host.is_none_or(|h| i.host() == h))
             .filter(|i| word_score(&query, &words(i.title())).is_some())
             .cloned()
             .collect();

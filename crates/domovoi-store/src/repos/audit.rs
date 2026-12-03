@@ -4,9 +4,11 @@
 use async_trait::async_trait;
 use domovoi_core::ports::{AuditEvent, AuditFilter, AuditLog, Page, Paged, StoreError};
 
-use crate::codec::{Cursor, fetch_limit, from_json, from_ms, json, ms, paginate, uint};
+use crate::audit_chain::insert_audit;
+use crate::codec::{Cursor, fetch_limit, from_json, from_ms, ms, paginate};
 use crate::db::Store;
 use crate::error::db;
+use crate::filters::Filtered;
 
 #[derive(sqlx::FromRow)]
 struct AuditRow {
@@ -21,18 +23,13 @@ struct AuditRow {
 #[async_trait]
 impl AuditLog for Store {
     async fn append(&self, event: &AuditEvent) -> Result<u64, StoreError> {
-        const SQL: &str = "INSERT INTO audit_log (at, actor, kind, subject, detail) \
-            VALUES (?, ?, ?, ?, ?) RETURNING seq";
-        let (seq,): (i64,) = sqlx::query_as(SQL)
-            .bind(ms(event.at))
-            .bind(&event.actor)
-            .bind(&event.kind)
-            .bind(&event.subject)
-            .bind(json(&event.detail)?)
-            .fetch_one(&self.write)
+        let what = format!("an audit row ({})", event.kind);
+        let mut tx = crate::pool_wait::begin_immediate(&self.write, &what)
             .await
             .map_err(db)?;
-        Ok(uint(seq))
+        let seq = insert_audit(&mut tx, event).await?;
+        tx.commit().await.map_err(db)?;
+        Ok(seq)
     }
 
     async fn list(
@@ -40,20 +37,29 @@ impl AuditLog for Store {
         filter: &AuditFilter,
         page: &Page,
     ) -> Result<Paged<AuditEvent>, StoreError> {
-        const SQL: &str = "SELECT seq, at, actor, kind, subject, detail FROM audit_log \
-            WHERE (?1 IS NULL OR actor = ?1) AND (?2 IS NULL OR kind = ?2) \
-              AND (?3 IS NULL OR subject = ?3) AND (?4 IS NULL OR at >= ?4) \
-              AND (?5 IS NULL OR seq < ?5) \
-            ORDER BY seq DESC LIMIT ?6";
         let (after, _) = Cursor::bind(page.cursor.as_deref())?;
         let limit = page.effective_limit();
-        let rows: Vec<AuditRow> = sqlx::query_as(SQL)
-            .bind(filter.actor.as_deref())
-            .bind(filter.kind.as_deref())
-            .bind(filter.subject.as_deref())
-            .bind(filter.since.map(ms))
-            .bind(after)
-            .bind(fetch_limit(limit))
+        let mut query =
+            Filtered::new("SELECT seq, at, actor, kind, subject, detail FROM audit_log");
+        if let Some(actor) = &filter.actor {
+            query.and_bind("actor = ", actor.clone());
+        }
+        if let Some(kind) = &filter.kind {
+            query.and_bind("kind = ", kind.clone());
+        }
+        if let Some(subject) = &filter.subject {
+            query.and_bind("subject = ", subject.clone());
+        }
+        if let Some(since) = filter.since {
+            query.and_bind("at >= ", ms(since));
+        }
+        if let Some(after) = after {
+            query.and_bind("seq < ", after);
+        }
+        let mut query = query.finish(" ORDER BY seq DESC LIMIT ");
+        query.push_bind(fetch_limit(limit));
+        let rows: Vec<AuditRow> = query
+            .build_query_as()
             .fetch_all(&self.read)
             .await
             .map_err(db)?;

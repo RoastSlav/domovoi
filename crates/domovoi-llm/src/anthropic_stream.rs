@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use domovoi_core::ports::LlmError;
+use domovoi_core::ports::{AnswerSink, LlmError};
 use secrecy::SecretString;
 use serde::Deserialize;
 use serde_json::Value;
@@ -97,6 +97,12 @@ struct DeltaUsage {
     /// Present when the provider reported the generated total for this delta.
     #[serde(default)]
     output_tokens: Option<u32>,
+    /// Cumulative prompt tokens read from the cache, when the delta repeats them.
+    #[serde(default)]
+    cache_read_input_tokens: Option<u32>,
+    /// Cumulative prompt tokens written to the cache, when the delta repeats them.
+    #[serde(default)]
+    cache_creation_input_tokens: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -123,14 +129,19 @@ enum Block {
 
 /// Reads `events` to the end and returns what the model said. A stream that stops before
 /// `message_stop` was cut off and is an error.
+///
+/// Every text fragment is also handed to `sink`, in order; tool and thinking blocks never are.
 pub(crate) async fn assemble(
     events: &mut Events,
     secret: Option<&SecretString>,
+    sink: Option<&dyn AnswerSink>,
 ) -> Result<WireResponse, LlmError> {
     let mut blocks: BTreeMap<usize, Block> = BTreeMap::new();
     let mut stop_reason = None;
     let mut input_tokens = None;
     let mut output_tokens = None;
+    let mut cache_read = None;
+    let mut cache_write = None;
     let mut complete = false;
     while let Some(data) = events.next_data(secret).await? {
         let event: Event = serde_json::from_str(&data)
@@ -141,6 +152,8 @@ pub(crate) async fn assemble(
                 // `message_delta`. Until it does, the totals are partial.
                 if let Some(start) = message.usage {
                     input_tokens = start.input_tokens;
+                    cache_read = start.cache_read_input_tokens;
+                    cache_write = start.cache_creation_input_tokens;
                 }
             }
             Event::ContentBlockStart {
@@ -162,6 +175,9 @@ pub(crate) async fn assemble(
             }
             Event::ContentBlockDelta { index, delta } => match (blocks.get_mut(&index), delta) {
                 (Some(Block::Text(text)), BlockDelta::TextDelta { text: more }) => {
+                    if let Some(sink) = sink {
+                        sink.text(&more);
+                    }
                     text.push_str(&more);
                 }
                 (Some(Block::Tool { json, .. }), BlockDelta::InputJsonDelta { partial_json }) => {
@@ -179,10 +195,12 @@ pub(crate) async fn assemble(
                 if delta.stop_reason.is_some() {
                     stop_reason = delta.stop_reason;
                 }
-                if let Some(delta_usage) = delta_usage
-                    && delta_usage.output_tokens.is_some()
-                {
-                    output_tokens = delta_usage.output_tokens;
+                if let Some(delta_usage) = delta_usage {
+                    if delta_usage.output_tokens.is_some() {
+                        output_tokens = delta_usage.output_tokens;
+                    }
+                    cache_read = delta_usage.cache_read_input_tokens.or(cache_read);
+                    cache_write = delta_usage.cache_creation_input_tokens.or(cache_write);
                 }
             }
             Event::MessageStop => {
@@ -208,6 +226,8 @@ pub(crate) async fn assemble(
         (Some(input_tokens), Some(output_tokens)) => Some(WireUsage {
             input_tokens: Some(input_tokens),
             output_tokens: Some(output_tokens),
+            cache_read_input_tokens: cache_read,
+            cache_creation_input_tokens: cache_write,
         }),
         _ => None,
     };

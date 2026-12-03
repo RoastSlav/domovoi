@@ -1,0 +1,184 @@
+.md {
+  display: grid;
+  /* One column no wider than its container, so a long word wraps instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.md p {
+  white-space: pre-wrap;
+}
+
+.md strong {
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
+.heading {
+  margin-top: var(--space-1);
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+}
+
+/* List markers are small stitched crosses in linen thread, not round dots. */
+ul.list {
+  list-style: none;
+  padding-left: var(--space-5);
+}
+
+ul.list > li {
+  position: relative;
+}
+
+ul.list > li::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--space-4));
+  top: 0.62em;
+  width: 7px;
+  height: 7px;
+  background:
+    linear-gradient(45deg, transparent 40%, var(--thread-linen-under) 40% 60%, transparent 60%),
+    linear-gradient(-45deg, transparent 40%, var(--thread-linen-over) 40% 60%, transparent 60%);
+}
+
+/* The base style takes markers off every list; a numbered list gets its numbers back. */
+ol.list {
+  list-style: decimal;
+}
+
+ol.list > li::marker {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.quote {
+  padding-left: var(--space-3);
+  border-left: 2px dashed var(--thread);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+}
+
+.code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  /* An address or path with no spaces still wraps instead of widening the column. */
+  overflow-wrap: anywhere;
+}
+
+.pre {
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  line-height: 1.55;
+}
+
+.address {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+/* A table scrolls on its own when it is wider than the text, never the page. */
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-4) var(--space-1) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  border-bottom-color: var(--line-strong);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+/* A rule is a stitched line, as section breaks are elsewhere. */
+.rule {
+  height: 0;
+  border: 0;
+  border-top: 1.5px dashed var(--line-strong);
+}
+
+/* An owner's note: more air, heading levels in their sizes, tables framed and full width. */
+.document {
+  gap: var(--space-4);
+  line-height: 1.7;
+}
+
+.document .heading {
+  margin-top: var(--space-3);
+  font-size: var(--size-heading);
+}
+
+.document .heading[data-level="1"] {
+  font-size: var(--size-title);
+  line-height: 1.25;
+}
+
+.document .heading[data-level="2"] {
+  padding-bottom: var(--space-1);
+  border-bottom: 1.5px dashed var(--line-strong);
+  font-size: calc(var(--size-heading) * 1.25);
+}
+
+.document > .heading:first-child {
+  margin-top: 0;
+}
+
+.document .tableWrap {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.document .table {
+  width: 100%;
+}
+
+.document .table th,
+.document .table td {
+  padding: var(--space-2) var(--space-3);
+}
+
+.document .table th {
+  background: var(--surface-recessed);
+}
+
+.document .table tbody tr:nth-child(even) td {
+  background: var(--surface-hover);
+}

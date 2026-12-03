@@ -1,6 +1,6 @@
 # Discord
 
-Domovoi posts each incident as a card in one Discord channel and opens a thread under it. From the card you can acknowledge, mute, read the details and approve or deny proposed actions. In the thread you can ask the triage agent follow-up questions.
+Domovoi posts each incident as a card in one Discord channel and opens a thread under it. From the card you can acknowledge, mute, read the details and approve or deny proposed steps. In the thread you can ask the triage agent follow-up questions.
 
 Only the Discord users you list can do anything. Everyone else who presses a button gets "Not allowed", and their messages in threads are ignored.
 
@@ -37,11 +37,13 @@ Open the link, pick your server, and authorize.
 In Discord, open **User Settings → Advanced** and turn on **Developer Mode**. Then:
 
 - **Channel ID:** right-click the channel incidents should go to, then **Copy Channel ID**.
-- **User IDs:** right-click each person who may act on incidents, then **Copy User ID**. Enter these numeric IDs in **Users who may approve**, separated by commas. Usernames, display names and tags (such as `name#1234`) do not work.
+- **User IDs:** right-click each person who may act on incidents, then **Copy User ID**. Enter these numeric IDs in **Who may press buttons**, separated by commas. Usernames, display names and tags (such as `name#1234`) do not work.
 
 These are Discord's numeric snowflake IDs, not the names shown in the server member list. See Discord's [permissions reference](https://discord.com/developers/docs/topics/permissions) if you need to adjust the bot's access later.
 
 ## Configure
+
+In the web UI, open **Settings**, **Notifications**, **Discord bot** and fill in the token, channel ID and **Who may press buttons**; **Send a test message** checks them. The digest webhook is under **Discord webhook** in the same group. The same settings in `hub.toml`:
 
 ```toml
 [discord]
@@ -52,6 +54,8 @@ allowed_user_ids = [234567890123456789]
 # Optional: a channel webhook that carries digests instead of the bot.
 webhook_url = { env = "DISCORD_WEBHOOK_URL" }
 ```
+
+One hub uses one bot. Do not put the same bot token in two hubs: both would answer the same buttons and threads.
 
 Set `[web] public_url` too. Card titles link to the incident's page in the web UI, and the bot reads that link to know which incident a thread is about.
 
@@ -68,8 +72,8 @@ To create the webhook, open the channel's **Edit Channel → Integrations → We
 | **Ack** | Acknowledges the incident, so reminders stop |
 | **Mute 1h** | Mutes it for an hour |
 | **Details** | Posts the triage report in the thread |
-| **Approve** / **Deny** | Approves or denies a proposed read or write action. Each Approve button works once and expires with the action. |
-| **Approve in web UI** | Opens the incident in the web UI. Destructive actions can only be approved there, by typing the skill's name. |
+| **Approve** / **Deny** | Approves or denies a proposed read or write step. Each Approve button names the skill and host and works once, expires with the step, and carries a short prefix of the plan hash so a stale card cannot approve a different plan. |
+| **Approve in web UI** | Opens the incident in the web UI. Destructive steps can only be approved there, by typing the skill's name. |
 
 Every press and command is recorded in the audit log with your Discord user ID. Chat actions run as the hub's admin account, so the web UI must be set up first.
 
@@ -85,3 +89,7 @@ Messages in an incident's thread are follow-up questions to the triage agent, wh
 | `/digest` | Sends today's digest now |
 
 Answers are visible only to you. The commands are registered in the incident channel's server when the bot connects, so they appear right away.
+
+## One bot per hub
+
+Give each hub its own Discord bot and token. Two hubs on one token both receive every button press and slash command. A hub answers "Not possible: no such incident" for an incident it does not own, so the two answers collide and the person sees the wrong one.

@@ -7,7 +7,9 @@ use crate::host::HostName;
 use crate::id::{HostId, IncidentId};
 
 /// A fact's value.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+///
+/// Read by hand (see `scalar_de`) with the same variant choice as an untagged enum.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(untagged)]
 pub enum FactValue {
     /// A measurement.

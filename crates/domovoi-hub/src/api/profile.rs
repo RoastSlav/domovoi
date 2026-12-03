@@ -1,8 +1,8 @@
 //! The profile of a host: what its machine looks like while it behaves normally, and
 //! asking its agent for a new one now.
 //!
-//! The text shown here is the note the hub wrote, so triage and the person reading the
-//! profile see the same thing. A host with no profile yet answers 404: the profile task
+//! The text shown here is the text the hub stores for triage, so triage and the person
+//! reading the profile see the same thing. A host with no profile yet answers 404: the profile task
 //! collects one on its next tick, and the UI says so rather than showing an empty page.
 
 use domovoi_core::Host;
@@ -13,7 +13,7 @@ use axum::extract::{Path, State};
 use super::dto_admin::{ProfileDto, ProfileSectionDto};
 use super::error::{ApiError, ErrorBody};
 use super::{ApiState, Authed, host_named};
-use crate::profile::{HostProfile, ProfileDeps, ProfileError, note_text, render::summary, stored};
+use crate::profile::{HostProfile, ProfileDeps, ProfileError, note_text, stored};
 
 /// This hub's profile task; 503 when it was built without one.
 fn profiles(state: &ApiState) -> Result<ProfileDeps, ApiError> {
@@ -32,29 +32,9 @@ fn profile_error(err: ProfileError) -> ApiError {
     }
 }
 
-/// The top of `host`'s profile note: the summary and the `## Recent changes` block,
-/// without the raw tool output. Empty when there is nothing to show: the hub has not
-/// collected a profile yet, or this hub was built without profile collection, so `/status
-/// <host>` still answers with the host's own line rather than failing.
-pub(crate) async fn summary_of_host(
-    state: &ApiState,
-    host: &domovoi_core::Host,
-) -> Result<String, ApiError> {
-    let deps = match profiles(state) {
-        Err(ApiError::Unavailable(_)) => return Ok(String::new()),
-        Ok(found) => found,
-        Err(err) => return Err(err),
-    };
-    match stored(&deps, host.id).await.map_err(profile_error)? {
-        None => Ok(String::new()),
-        Some(profile) => Ok(summary(host, &profile)),
-    }
-}
-
 fn profile_dto(host: &Host, profile: &HostProfile) -> ProfileDto {
     ProfileDto {
         collected_at: profile.collected_at.to_string(),
-        note: profile.note.map(|id| id.to_string()),
         markdown: note_text(host, profile),
         sections: profile
             .sections

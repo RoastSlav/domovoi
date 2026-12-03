@@ -5,7 +5,7 @@ use std::sync::Arc;
 use domovoi_config::HubConfig;
 use domovoi_core::HostDigest;
 use domovoi_core::ports::{
-    AdvisoryRepo, Clock, FactRepo, HostRepo, IncidentFilter, IncidentRepo, Page, StoreError,
+    AdvisoryRepo, Clock, HostRepo, IncidentFilter, IncidentRepo, MetricSampleRepo, Page, StoreError,
 };
 use domovoi_engine::digest::{DigestInputs, build_digest};
 use jiff::SignedDuration;
@@ -18,7 +18,7 @@ pub(crate) struct DigestDeps {
     pub(crate) config: Arc<HubConfig>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) hosts: Arc<dyn HostRepo>,
-    pub(crate) facts: Arc<dyn FactRepo>,
+    pub(crate) facts: Arc<dyn MetricSampleRepo>,
     pub(crate) incidents: Arc<dyn IncidentRepo>,
     pub(crate) advisories: Arc<dyn AdvisoryRepo>,
 }
@@ -78,9 +78,64 @@ pub(crate) async fn build(deps: &DigestDeps) -> Result<RenderedDigest, DigestErr
         tz: &tz,
         now,
     });
+    let mut markdown = domovoi_engine::render::digest(&digest);
+    markdown.push_str(&unreviewed_section(deps, &hosts, now).await?);
     Ok(RenderedDigest {
         date: date.to_string(),
-        markdown: domovoi_engine::render::digest(&digest),
+        markdown,
         hosts: digest.hosts,
     })
+}
+
+/// The findings of a host's first scan that have waited more than a day for a decision, one
+/// line per host, so a finding nobody looked at comes back in every digest until somebody
+/// does. Empty when there are none.
+async fn unreviewed_section(
+    deps: &DigestDeps,
+    hosts: &[domovoi_core::Host],
+    now: jiff::Timestamp,
+) -> Result<String, StoreError> {
+    let web = deps
+        .config
+        .web
+        .public_url
+        .as_ref()
+        .map(|url| url.to_string().trim_end_matches('/').to_owned());
+    let mut lines = String::new();
+    for host in hosts {
+        let overdue = crate::services::first_scan::overdue(&*deps.incidents, host.id, now).await?;
+        if overdue.is_empty() {
+            continue;
+        }
+        let titles: Vec<&str> = overdue
+            .iter()
+            .take(5)
+            .map(|finding| finding.incident.title())
+            .collect();
+        let more = overdue.len().saturating_sub(titles.len());
+        let link = web
+            .as_ref()
+            .map(|base| format!(" ({base}/hosts/{}/review)", host.name))
+            .unwrap_or_default();
+        let many = overdue.len() != 1;
+        lines.push_str(&format!(
+            "- {}: {} finding{} from its first scan still need{} your review{link}: {}{}\n",
+            host.name,
+            overdue.len(),
+            if many { "s" } else { "" },
+            if many { "" } else { "s" },
+            titles.join("; "),
+            if more > 0 {
+                format!("; and {more} more")
+            } else {
+                String::new()
+            },
+        ));
+    }
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
+        "\n## Waiting for your review since the first scan\n{lines}"
+    ))
 }

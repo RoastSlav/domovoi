@@ -10,28 +10,55 @@
 
 pub mod approvals;
 pub mod build;
+pub mod capability;
 pub mod chat;
 pub mod clock;
+pub mod contain;
+pub mod context;
 pub mod contracts;
+pub mod coverage;
+pub mod crash;
+pub mod docker_read;
 pub mod fs;
+pub mod helper_attest;
+pub mod host_inspect;
 pub mod link;
+pub mod live;
 pub mod llm;
+pub mod log_capture;
 pub mod logs;
+pub mod package;
+pub mod package_files;
+pub mod privileged_reads;
 pub mod process;
 pub mod redact;
 pub mod repos;
+pub mod target;
+pub mod unit;
 
 pub use build::BuildError;
+pub use capability::FakeCapabilityRegistry;
 pub use chat::{GatewayCall, RecordingGateway, RecordingNotifier};
 pub use clock::FakeClock;
+pub use contain::FakeContainRelay;
+pub use context::FakeContextSource;
 pub use contracts::ContractError;
+pub use coverage::FakeCoverage;
+pub use docker_read::{DockerReadCall, DockerReadScript, FakeDockerReadApi};
 pub use fs::FixtureHostFs;
-pub use link::{FakeAgentLink, RecordingSignalSink};
+pub use host_inspect::{FakeHostInspect, InspectCall};
+pub use link::{FakeAgentLink, RecordingReconciler, RecordingSignalSink};
+pub use live::RecordingLive;
 pub use llm::ScriptedLlm;
 pub use logs::CannedLogSource;
-pub use process::FakeProcessExecutor;
+pub use package::{BuiltPackage, PackageFixture};
+pub use package_files::FakePackageFiles;
+pub use privileged_reads::{FakePrivilegedReads, PrivilegedCall, PrivilegedScript};
+pub use process::{FakeProcessExecutor, ScriptedProcessExecutor};
 pub use redact::ListRedactor;
-pub use repos::InMemoryStore;
+pub use repos::{InMemoryStore, UsageRow};
+pub use target::FakeTargetResolver;
+pub use unit::{FakeUnitRelay, identity_outputs};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

@@ -5,21 +5,35 @@
 //! refuses more than its queue holds as busy. Every request is cut off at its deadline,
 //! and tool output is redacted, then capped at [`MAX_TOOL_OUTPUT`].
 
+mod agent_read;
+mod attest;
+mod binary;
+mod capability;
+mod catalog;
+mod firewall;
 mod overview;
+mod package_skills;
+mod skill_journal;
 mod skills;
 mod tools;
+mod unit;
 
 use std::sync::Arc;
 
 use domovoi_checks::commands::Commands;
 use domovoi_checks::containers::ContainerSource;
 use domovoi_checks::system::FsStats;
-use domovoi_core::ports::{Clock, HostFs, LogLine, LogSource, ProcessExecutor, Redactor};
+use domovoi_core::ports::{
+    Clock, HostFs, LogLine, LogSource, PrivilegedReads, ProcessExecutor, Redactor,
+};
 use domovoi_core::{HostId, RequestId, Risk, SignalStatus};
 use domovoi_proto::Message;
+use domovoi_proto::Open;
 use domovoi_proto::messages::{
-    CheckObservation, CheckResult, ErrorMessage, Logs, RunCheck, SkillFailure, SkillFailureCode,
-    SkillOutcome, SkillResult, ToolFailure, ToolFailureCode, ToolOutcome, ToolResult, ToolSuccess,
+    ActionState, ActionStatusAnswer, ActionStatusAnswers, ActionStatusQuery, CheckObservation,
+    CheckResult, ErrorMessage, GetCatalog, Logs, OutcomeUnknownReason, RefusalCode, Refused,
+    RunCheck, SkillFailure, SkillFailureCode, SkillOutcome, SkillResult, ToolFailure,
+    ToolFailureCode, ToolOutcome, ToolResult, ToolSuccess,
 };
 use domovoi_runner::SkillCatalog;
 use jiff::Timestamp;
@@ -27,7 +41,10 @@ use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+pub use self::attest::attest_reply;
+pub use self::catalog::{catalog_entries, catalog_entries_with, page};
 pub use self::overview::parse_loadavg;
+pub use self::package_skills::Found;
 pub use self::skills::{run_read_skill, run_skill};
 pub use self::tools::{EVENTS_CHECK, run_tool};
 use crate::checks::CheckSet;
@@ -41,6 +58,8 @@ pub const MAX_CONCURRENT: usize = 4;
 pub const MAX_TOOL_OUTPUT: usize = 64 * 1024;
 /// Most log lines a `get_logs` reply carries, whatever the hub asked for.
 pub const MAX_LOG_LINES: usize = 2000;
+/// Most execution ids one `action_status` query may carry.
+pub const MAX_STATUS_IDS: usize = 64;
 
 /// Why a tool failed, as sent to the hub.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +88,10 @@ pub struct RequestCtx {
     pub catalog: Arc<SkillCatalog>,
     /// `[policy] allow_risk`.
     pub allow_risk: Vec<Risk>,
-    /// Runs skills and commands (the runner's sandbox in production).
+    /// Runs tools and check commands (the runner crate's sandbox in production).
     pub exec: Arc<dyn ProcessExecutor>,
+    /// Where skills run: the runner, or the agent's own process for a root agent.
+    pub skills: crate::skill_runner::SkillRoute,
     /// Scrubs secrets from output.
     pub redactor: Arc<dyn Redactor>,
     /// Time, for deadlines.
@@ -91,6 +112,18 @@ pub struct RequestCtx {
     pub store: Arc<CheckStore>,
     /// The log lines of this process, for `get_logs`; `None` answers with none.
     pub logs: Option<Arc<dyn LogSource>>,
+    /// The durable action journal; `None` refuses journal-backed requests.
+    pub journal: Option<Arc<crate::journal::Journal>>,
+    /// The package service; `None` without a `[packages]` section.
+    pub packages: Option<Arc<crate::packages::PackageService>>,
+    /// The helper's socket, for `attest_safety`.
+    pub helper: crate::helper_client::HelperRelay,
+    /// Kernel-log and listening-socket reads served by the helper when the privilege boundary
+    /// is in effect; `None` keeps the direct paths.
+    pub privileged: Option<Arc<dyn PrivilegedReads>>,
+    /// The unattended ceiling from `agent.toml [unattended]`; `None` accepts no
+    /// policy-labelled request.
+    pub ceiling: Option<Arc<crate::unattended::Ceiling>>,
 }
 
 /// Cuts `text` to at most `max` bytes on a character boundary.
@@ -177,9 +210,101 @@ pub fn busy_reply(kind: &RequestKind) -> Message {
             code: "busy".to_owned(),
             message: BUSY.to_owned(),
         }),
-        RequestKind::Logs(_) => Message::Error(ErrorMessage {
+        RequestKind::Logs(_)
+        | RequestKind::Capability(_)
+        | RequestKind::Catalog(_)
+        | RequestKind::Attest(_)
+        | RequestKind::ActionStatus(_) => Message::Error(ErrorMessage {
             code: "busy".to_owned(),
             message: BUSY.to_owned(),
+        }),
+    }
+}
+
+/// A refusal that ends one execution without ending the session.
+fn refused(code: &str, known: RefusalCode, detail: impl Into<String>) -> Message {
+    Message::Refused(Refused {
+        code: Open::new(code, Some(known)),
+        detail: detail.into(),
+        retry_after: None,
+        scope: None,
+    })
+}
+
+/// Answers `get_catalog` with one page of the agent's implementation list (6.4.1).
+///
+/// A page index past [`catalog::MAX_PAGE_INDEX`] is refused as `invalid` instead of answered
+/// empty: an empty page ends the hub's walk, and ending a walk that never read the list would
+/// let the hub report a verified catalogue.
+fn catalog_reply(ctx: &RequestCtx, query: &GetCatalog) -> Message {
+    if query.page > catalog::MAX_PAGE_INDEX {
+        let width = catalog::MAX_PAGE_ENTRIES;
+        let wanted = query.page;
+        return Message::Error(ErrorMessage {
+            code: "invalid".to_owned(),
+            message: format!("the page {wanted} cannot be addressed at {width} entries per page"),
+        });
+    }
+    Message::CatalogPage(catalog::page(
+        &catalog_entries_with(
+            &ctx.catalog,
+            ctx.package_skills_surface(),
+            &ctx.enabled_package_skill_names(),
+        ),
+        query,
+    ))
+}
+
+/// Why an `action_status` query is answered conservatively.
+///
+/// The journal can only prove that a run never arrived when every execution path records
+/// its arrival. A read skill run through `run_skill` records nothing in the journal (skills
+/// that change the host do), so an id it does not know may still have run. Until executions are journal-backed, absence is
+/// reported as an unknowable outcome and never as `not_found`, so the hub cannot turn it
+/// into "nothing was started". It is also why this agent does not advertise
+/// `AUTHORITATIVE_ABSENCE` on `hello`: it cannot make that promise while a run can execute
+/// without a journal record. The hub fails closed for every agent that does not promise it.
+/// This also removes the need to order a status query behind a request whose acceptance is
+/// still being recorded.
+fn conservative(answers: ActionStatusAnswers) -> ActionStatusAnswers {
+    ActionStatusAnswers {
+        epoch: answers.epoch,
+        answers: answers
+            .answers
+            .into_iter()
+            .map(|answer| match answer.state {
+                ActionState::NotFound => ActionStatusAnswer {
+                    state: ActionState::OutcomeUnknown {
+                        reason: Open::new("journal_lost", Some(OutcomeUnknownReason::JournalLost)),
+                    },
+                    ..answer
+                },
+                _ => answer,
+            })
+            .collect(),
+    }
+}
+
+fn action_status(ctx: &RequestCtx, query: &ActionStatusQuery) -> Message {
+    if query.execution_ids.len() > MAX_STATUS_IDS {
+        return Message::Error(ErrorMessage {
+            code: "bad_request".to_owned(),
+            message: format!(
+                "an action_status query carries at most {MAX_STATUS_IDS} execution ids"
+            ),
+        });
+    }
+    match &ctx.journal {
+        Some(journal) => match journal.action_status(query) {
+            Ok(answers) => Message::ActionStatusAnswers(conservative(answers)),
+            Err(err) => Message::Error(ErrorMessage {
+                code: "journal_error".to_owned(),
+                message: ctx.redactor.redact(&err.to_string()),
+            }),
+        },
+        None => Message::Error(ErrorMessage {
+            code: "unavailable".to_owned(),
+            message: "there is no action journal on this agent".to_owned(),
         }),
     }
 }
@@ -250,17 +375,16 @@ pub async fn handle(ctx: &RequestCtx, kind: &RequestKind) -> Message {
             };
             Message::ToolResult(ToolResult { outcome })
         }
-        RequestKind::Skill(run) => {
-            let outcome = by_deadline(clock, run.deadline, run_skill(ctx, run))
-                .await
-                .unwrap_or_else(|| {
-                    SkillOutcome::Err(SkillFailure {
+        RequestKind::Skill(run) => by_deadline(clock, run.deadline, run_skill(ctx, run))
+            .await
+            .unwrap_or_else(|| {
+                Message::SkillResult(SkillResult {
+                    outcome: SkillOutcome::Err(SkillFailure {
                         code: SkillFailureCode::Timeout,
                         message: "the skill missed its deadline".to_owned(),
-                    })
-                });
-            Message::SkillResult(SkillResult { outcome })
-        }
+                    }),
+                })
+            }),
         RequestKind::Check(run) => by_deadline(clock, run.deadline, run_check(ctx, run))
             .await
             .unwrap_or_else(|| {
@@ -281,6 +405,10 @@ pub async fn handle(ctx: &RequestCtx, kind: &RequestKind) -> Message {
                 .collect();
             chunk_logs(window, usize::from(get.offset))
         }
+        RequestKind::Capability(run) => capability::run_capability(ctx, run).await,
+        RequestKind::Catalog(get) => catalog_reply(ctx, get),
+        RequestKind::ActionStatus(query) => action_status(ctx, query),
+        RequestKind::Attest(challenge) => attest_reply(ctx, challenge).await,
     }
 }
 
@@ -321,4 +449,45 @@ pub async fn serve(
         while running.try_join_next().is_some() {}
     }
     running.abort_all();
+}
+
+#[cfg(test)]
+mod tests {
+    use domovoi_proto::messages::{
+        ActionState, ActionStatusAnswer, ActionStatusAnswers, OutcomeUnknownReason,
+    };
+    use uuid::Uuid;
+
+    use super::conservative;
+
+    #[test]
+    fn an_absent_execution_is_reported_as_unknowable_not_as_missing() {
+        let known = Uuid::now_v7();
+        let absent = Uuid::now_v7();
+        let answers = conservative(ActionStatusAnswers {
+            epoch: Uuid::nil(),
+            answers: vec![
+                ActionStatusAnswer {
+                    execution_id: absent,
+                    state: ActionState::NotFound,
+                },
+                ActionStatusAnswer {
+                    execution_id: known,
+                    state: ActionState::Running,
+                },
+            ],
+        });
+        assert!(
+            matches!(
+                &answers.answers[0].state,
+                ActionState::OutcomeUnknown { reason }
+                    if reason.known() == Some(&OutcomeUnknownReason::JournalLost)
+            ),
+            "the legacy execution path keeps no journal record, so absence is not proof",
+        );
+        assert!(
+            matches!(answers.answers[1].state, ActionState::Running),
+            "what the journal does know is reported unchanged",
+        );
+    }
 }

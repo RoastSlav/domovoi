@@ -1,4 +1,8 @@
 //! The real agent runtime against the real hub agent server, over TLS on 127.0.0.1.
+//!
+//! The agent owns a durable journal, which the platform supports on Linux only.
+
+#![cfg(target_os = "linux")]
 
 #[cfg(test)]
 mod common {
@@ -8,6 +12,7 @@ mod common {
     use std::time::Duration;
 
     use async_trait::async_trait;
+    use domovoi_agent::skill_runner::SkillRoute;
     use domovoi_agent::spool::Spool;
     use domovoi_agent::{AgentDeps, AgentRuntime, EnrollEnv, enroll};
     use domovoi_checks::system::{FsStats, FsUsage};
@@ -83,8 +88,9 @@ mod common {
         let deps = AgentServerDeps {
             clock: Arc::new(FakeClock::new(t0())),
             hosts: store.clone(),
-            facts: store,
+            facts: store.clone(),
             sink: sink.clone(),
+            audit: store,
             probes: Arc::new(Up),
             hub_host: HostId::new(),
         };
@@ -133,6 +139,7 @@ mod common {
     }
 
     /// Enrolls a real agent with a token, spools one signal and starts its runtime.
+    #[cfg(target_os = "linux")]
     pub async fn agent(hub: &Hub, prepare: impl FnOnce(&Path)) -> Agent {
         let dir = tempfile::tempdir().unwrap();
         let invite = hub
@@ -141,7 +148,16 @@ mod common {
             .await
             .unwrap();
         let clock = Arc::new(FakeClock::new(t0()));
-        let fs = Arc::new(FixtureHostFs::new(dir.path().join("host")));
+        let root = dir.path().join("host");
+        let proc = root.join("proc");
+        std::fs::create_dir_all(proc.join("sys/kernel/random")).unwrap();
+        std::fs::write(
+            proc.join("sys/kernel/random/boot_id"),
+            "018f0000-0000-7000-8000-000000000001\n",
+        )
+        .unwrap();
+        std::fs::write(proc.join("uptime"), "1.00 1.00\n").unwrap();
+        let fs = Arc::new(FixtureHostFs::new(root));
         let config = config(dir.path(), &hub.url);
         let identity = tokio::time::timeout(
             GUARD,
@@ -167,6 +183,13 @@ mod common {
             .push(vec![signal(invite.host)])
             .unwrap();
         prepare(dir.path());
+        domovoi_agent::Journal::init(
+            dir.path(),
+            jiff::Timestamp::constant(1_700_000_000, 0),
+            "018f0000-0000-7000-8000-000000000001",
+            1,
+        )
+        .unwrap();
         let deps = AgentDeps {
             clock,
             executor: Arc::new(FakeProcessExecutor::new()),
@@ -177,6 +200,9 @@ mod common {
             docker: None,
             redactor: Arc::new(ListRedactor::new(Vec::<String>::new())),
             logs: None,
+            boundary_in_effect: false,
+            privileged: None,
+            skills: SkillRoute::Legacy(Arc::new(FakeProcessExecutor::new())),
         };
         let runtime = AgentRuntime::new(config, deps).await.unwrap();
         let shutdown = CancellationToken::new();
@@ -190,7 +216,7 @@ mod common {
 
     /// Yields until the hub sees the agent connected.
     pub async fn connected(hub: &Hub, host: HostId) {
-        let link = hub.server.link();
+        let link = hub.server.link_for_tests();
         tokio::time::timeout(GUARD, async {
             while !matches!(link.presence(host), Presence::Connected { .. }) {
                 tokio::task::yield_now().await;
@@ -220,9 +246,10 @@ use std::collections::BTreeMap;
 
 use common::{agent, connected, hub, signals, t0};
 use domovoi_core::ports::{AgentLink, LinkError, SkillDispatch};
-use domovoi_core::{ActionId, HostId, PlanHash, ReadToolCall, Risk, SkillName};
+use domovoi_core::{ExecutionId, HostId, PlanHash, ReadToolCall, Risk, SkillName};
 use jiff::SignedDuration;
 
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn real_agent_enrolls_connects_and_sends_signals() {
     let hub = hub().await;
@@ -241,7 +268,7 @@ async fn run_tool_round_trips_and_times_out() {
     let hub = hub().await;
     let agent = agent(&hub, |_| {}).await;
     connected(&hub, agent.host).await;
-    let link = hub.server.link();
+    let link = hub.server.link_for_tests();
     let deadline = t0() + SignedDuration::from_secs(30);
     let out = link
         .run_tool(agent.host, ReadToolCall::HostOverview, deadline)
@@ -263,13 +290,14 @@ async fn run_tool_round_trips_and_times_out() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn run_skill_reaches_agent_and_plan_mismatch_is_reported() {
     let hub = hub().await;
     let agent = agent(&hub, |dir| install(&dir.join("skills"), "restart_app")).await;
     connected(&hub, agent.host).await;
     let skill = SkillName::parse("restart_app").unwrap();
-    let link = hub.server.link();
+    let link = hub.server.link_for_tests();
     // The hub validates against what the agent announced. Skills load on Unix only;
     // elsewhere a bare manifest stands in and the agent reports it has no such skill.
     let (validated, manifest_hash) = match link.skills(agent.host).into_iter().next() {
@@ -287,14 +315,36 @@ async fn run_skill_reaches_agent_and_plan_mismatch_is_reported() {
     };
     // Approved for a different host, so the agent's own plan hash cannot match.
     let dispatch = SkillDispatch {
-        action: ActionId::new(),
-        plan_hash: PlanHash::compute(&skill, manifest_hash, HostId::new(), &validated),
+        execution: ExecutionId::new(),
+        plan_hash: PlanHash::agent_check(&skill, manifest_hash, HostId::new(), &validated),
         skill,
         args: validated,
     };
-    let out = link
-        .run_skill(agent.host, dispatch, t0() + SignedDuration::from_secs(30))
-        .await;
+    let out = match link.journal_epoch(agent.host) {
+        Some(epoch) => {
+            let session = link
+                .snapshot(agent.host)
+                .expect("the connected agent has a session")
+                .session;
+            let handoff = link
+                .start_skill(
+                    agent.host,
+                    dispatch,
+                    session,
+                    epoch,
+                    t0() + SignedDuration::from_secs(30),
+                )
+                .await;
+            match handoff {
+                Ok(handoff) => {
+                    link.skill_result(agent.host, handoff, t0() + SignedDuration::from_secs(30))
+                        .await
+                }
+                Err(err) => Err(err),
+            }
+        }
+        None => Err(LinkError::NotConnected),
+    };
     let expected = if cfg!(unix) {
         "PlanMismatch"
     } else {

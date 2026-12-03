@@ -1,0 +1,34 @@
+[Unit]
+Description=Domovoi helper (connection %i)
+After=nftables.service
+
+[Service]
+Type=simple
+# Root: no User= line on purpose.
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/local/bin/domovoi helper serve
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/domovoi-helper
+# Read-only, not hidden: the disk.read group sizes the directories under /home (ADR 0044).
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictNamespaces=yes
+# Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other
+# device stays closed. The capability set is the widened baseline of ADR 0036: the
+# privileged rows of deploy/test/identities.sh measure it (decision OD-1 is unmeasured
+# until they have run on a real host).
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=block-sd r
+DeviceAllow=block-nvme r
+DeviceAllow=char-nvme r
+DeviceAllow=char-sg r
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_SYSLOG CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+RuntimeMaxSec=60s
+KillMode=control-group
+TimeoutStopSec=5s

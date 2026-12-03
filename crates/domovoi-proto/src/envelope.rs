@@ -2,6 +2,7 @@
 
 use domovoi_core::RequestId;
 use serde_json::Value;
+use serde_json::value::RawValue;
 
 use crate::error::ProtoError;
 use crate::messages::Message;
@@ -30,6 +31,37 @@ pub struct Envelope {
     pub payload: Value,
 }
 
+/// The outgoing form of [`Envelope`]: the same fields in the same order, borrowing the kind
+/// and payload instead of copying them.
+#[derive(serde::Serialize)]
+struct EnvelopeOut<'a> {
+    v: u16,
+    id: RequestId,
+    kind: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_to: Option<RequestId>,
+    payload: &'a Value,
+}
+
+/// The incoming form of [`Envelope`].
+mod incoming {
+    use domovoi_core::RequestId;
+    use serde_json::value::RawValue;
+
+    /// The same fields, defaults and type name as the public envelope, so error texts match,
+    /// with the payload left as unparsed text until the kind says what it holds.
+    #[derive(serde::Deserialize)]
+    pub(super) struct Envelope<'a> {
+        pub(super) v: u16,
+        pub(super) id: RequestId,
+        pub(super) kind: String,
+        #[serde(default)]
+        pub(super) reply_to: Option<RequestId>,
+        #[serde(default, borrow)]
+        pub(super) payload: Option<&'a RawValue>,
+    }
+}
+
 /// A decoded frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -53,12 +85,12 @@ pub fn encode(
     let payload = message
         .payload()
         .map_err(|err| ProtoError::Encode(err.to_string()))?;
-    let envelope = Envelope {
+    let envelope = EnvelopeOut {
         v: PROTOCOL_VERSION.major,
         id,
-        kind: message.kind().to_owned(),
+        kind: message.kind(),
         reply_to,
-        payload,
+        payload: &payload,
     };
     let frame =
         serde_json::to_string(&envelope).map_err(|err| ProtoError::Encode(err.to_string()))?;
@@ -77,15 +109,16 @@ pub fn decode(frame: &str) -> Result<Decoded, ProtoError> {
     if frame.len() > MAX_FRAME_BYTES {
         return Err(ProtoError::FrameTooLarge { len: frame.len() });
     }
-    let envelope: Envelope =
+    let envelope: incoming::Envelope<'_> =
         serde_json::from_str(frame).map_err(|err| ProtoError::Malformed(err.to_string()))?;
     if envelope.v != PROTOCOL_VERSION.major {
         return Err(ProtoError::UnsupportedMajor { v: envelope.v });
     }
-    let message = Message::from_payload(&envelope.kind, envelope.payload).map_err(|err| {
+    let payload = envelope.payload.map_or("null", RawValue::get);
+    let message = Message::from_payload(&envelope.kind, payload).map_err(|err| {
         ProtoError::InvalidPayload {
+            reason: without_position(&err),
             kind: envelope.kind.clone(),
-            reason: err.to_string(),
         }
     })?;
     Ok(Decoded {
@@ -93,4 +126,20 @@ pub fn decode(frame: &str) -> Result<Decoded, ProtoError> {
         reply_to: envelope.reply_to,
         message,
     })
+}
+
+/// The error text without serde_json's ` at line L column C` suffix.
+///
+/// Payload errors are reported as they read when the payload was a parsed value tree, which
+/// carried no position.
+fn without_position(err: &serde_json::Error) -> String {
+    let text = err.to_string();
+    if err.line() == 0 {
+        return text;
+    }
+    let suffix = format!(" at line {} column {}", err.line(), err.column());
+    match text.strip_suffix(&suffix) {
+        Some(message) => message.to_owned(),
+        None => text,
+    }
 }

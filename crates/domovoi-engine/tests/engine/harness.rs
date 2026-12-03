@@ -122,11 +122,11 @@ impl Sim {
                     if i.status() == IncidentStatus::Resolved {
                         self.state.resolved.insert(i.fingerprint(), i.clone());
                     } else {
-                        self.state.active.push(i.clone());
+                        self.state.active.push(std::sync::Arc::new(i.clone()));
                     }
                 }
                 Write::DiscardPending(id) => self.state.active.retain(|a| a.id() != *id),
-                Write::InsertSignal(..) | Write::Timeline(_) => {}
+                Write::InsertSignal(..) | Write::Timeline(_) | Write::Journal(_) => {}
             }
         }
         Ok(decision)

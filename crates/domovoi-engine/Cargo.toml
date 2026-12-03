@@ -37,6 +37,7 @@ proptest = { workspace = true }
 rustls = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "test-util"] }
 wiremock = { workspace = true }
+xtask = { workspace = true }
 
 [[test]]
 name = "engine"
@@ -53,6 +54,18 @@ path = "tests/notify/main.rs"
 [[test]]
 name = "services"
 path = "tests/services/main.rs"
+
+[[test]]
+name = "crash"
+path = "tests/crash/main.rs"
+
+[[test]]
+name = "operations"
+path = "tests/operations/main.rs"
+
+[[test]]
+name = "conversations"
+path = "tests/conversations/main.rs"
 
 [lints]
 workspace = true

@@ -3,27 +3,33 @@
 //! again.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use crate::api_harness::{Api, TestAgents, api};
+use crate::api_harness::{Api, TestAgents, api, api_without_profiles};
 use axum::http::{Method, StatusCode};
-use domovoi_core::ports::{HostRepo, LinkError, NoteRepo, Presence, SettingsRepo, ToolOutput};
+use domovoi_core::capability::{ContractIndex, builtin_contracts};
+use domovoi_core::ports::{
+    CapabilityRegistry, HostRepo, LinkError, NoteRepo, Presence, SettingsRepo, ToolOutput,
+};
 use domovoi_core::{
     CheckKey, HostId, ParamKind, ParamName, ParamSpec, ReadToolCall, Risk, SkillSummary,
 };
-use domovoi_engine::PatternRedactor;
-use domovoi_hub::agent_server::{PolicyLink, SkillPolicy};
+use domovoi_engine::{Evidence, HostCatalog, PatternRedactor};
+use domovoi_hub::capability::{HubRegistry, RegistryDeps};
 use domovoi_hub::profile::diff::{MAX_CHANGES, changes, recent_changes};
 use domovoi_hub::profile::{
-    ContainerLine, GENERATED_TAG, HostProfile, PROFILE_TAG, ProfileDeps, ProfileError, STALE_AFTER,
-    needs_refresh, note_text, profile_key, refresh, spawn, stored,
+    ContainerLine, HostProfile, ProfileDeps, ProfileError, STALE_AFTER, basis, needs_refresh,
+    note_text, profile_key, refresh, spawn, stored,
 };
 use domovoi_proto::messages::{CheckInfo, HostFacts};
+use domovoi_testkit::FakeCapabilityRegistry;
 use domovoi_testkit::build::{host, manifest};
-use domovoi_testkit::link::LinkRequest;
+use domovoi_testkit::link::{LinkRequest, evidence_caps, observer_of};
 use serde_json::json;
 
+use jiff::SignedDuration;
 use jiff::Timestamp;
+use tokio::sync::Semaphore;
 
 /// What the agent's `HostOverview` answers with.
 const OVERVIEW_TEXT: &str = "uptime: 41 days\nload: 0.08 0.11 0.09\nmemory: 31 GiB total, 6.2 GiB used\ndisks:\n  /srv 2.0T 91%";
@@ -42,7 +48,7 @@ const KERNEL_TEXT: &str =
 const SKILL_TEXT: &str = "listening_ports: 2049 ephemeris (nfs)";
 
 /// What the agent said its machine is, as a handshake would.
-fn handshake(when: Timestamp) -> HostFacts {
+pub(crate) fn handshake(when: Timestamp) -> HostFacts {
     HostFacts {
         hostname: "diskstation".to_owned(),
         os: "Debian GNU/Linux 13".to_owned(),
@@ -77,10 +83,12 @@ fn announced() -> Vec<CheckInfo> {
 /// The skills the agent announced: one the hub may run, one it may not.
 fn announced_skills() -> Vec<SkillSummary> {
     [
-        manifest("listening_ports", Risk::Read).unwrap().summary(),
+        manifest("listening_ports", Risk::Read)
+            .unwrap()
+            .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry")),
         manifest("restart_container", Risk::Write)
             .unwrap()
-            .summary(),
+            .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry")),
     ]
     .to_vec()
 }
@@ -89,7 +97,11 @@ fn announced_skills() -> Vec<SkillSummary> {
 fn announced_many() -> Vec<SkillSummary> {
     ["list_shares", "show_pool", "show_tank", "read_logs"]
         .iter()
-        .map(|name| manifest(name, Risk::Read).unwrap().summary())
+        .map(|name| {
+            manifest(name, Risk::Read)
+                .unwrap()
+                .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"))
+        })
         .collect::<Vec<SkillSummary>>()
 }
 
@@ -119,7 +131,7 @@ fn connect(a: &Api, id: HostId, version: &str) {
 }
 
 /// The connected agent of the harness host, its facts, its checks and its answers.
-fn seed(a: &Api, version: &str) {
+pub(crate) fn seed(a: &Api, version: &str) {
     connect(a, a.nas.id, version);
     a.link.set_checks(a.nas.id, announced());
     a.link.on_tool(|_, call| {
@@ -131,19 +143,80 @@ fn seed(a: &Api, version: &str) {
 }
 
 /// The hub's pieces put together as the profile task and the API use them.
-fn profile_deps(a: &Api) -> ProfileDeps {
+pub(crate) fn profile_deps(a: &Api) -> ProfileDeps {
     ProfileDeps {
-        link: a.link.clone(),
+        evidence: Evidence::new(
+            evidence_caps(a.link.clone()),
+            a.clock.clone(),
+            Arc::new(FakeCapabilityRegistry::following(a.link.clone())),
+        ),
+        catalog: HostCatalog::new(observer_of(a.link.clone())),
+        capabilities: Arc::new(FakeCapabilityRegistry::following(a.link.clone())),
         agents: Arc::new(TestAgents {
             link: a.link.clone(),
             hosts: a.store.clone(),
-            refused: Arc::new(Mutex::new(BTreeMap::new())),
+            packages: a.packages.clone(),
         }),
         hosts: a.store.clone(),
         notes: a.store.clone(),
         settings: a.store.clone(),
         clock: a.clock.clone(),
         redactor: Arc::new(PatternRedactor::default()),
+        knowledge: None,
+    }
+}
+
+#[tokio::test]
+async fn profile_collection_reads_through_the_evidence_boundary() {
+    let a = api().await;
+    seed(&a, "0.6.0");
+    a.link.set_skills(a.nas.id, announced_skills());
+    // One read fails at the agent: the page has to say so, with the agent's own words.
+    a.link.on_tool(|_, call| {
+        if matches!(call, ReadToolCall::ListeningPorts) {
+            return Err(LinkError::Rejected(
+                "the port table is unreadable".to_owned(),
+            ));
+        }
+        Ok(ToolOutput {
+            text: answered(call),
+            truncated: false,
+        })
+    });
+
+    let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
+    let titles: Vec<&str> = profile
+        .sections
+        .iter()
+        .map(|section| section.title.as_str())
+        .collect();
+    assert!(
+        [
+            "Overview",
+            "Containers",
+            "Listening ports",
+            "Kernel messages (24 h)"
+        ]
+        .iter()
+        .all(|fixed| titles.contains(fixed)),
+        "the fixed sections are still there: {titles:?}"
+    );
+    let ports = profile
+        .sections
+        .iter()
+        .find(|section| section.title == "Listening ports")
+        .expect("the failed section stays on the page");
+    assert!(!ports.ok, "a failed read is never shown as an empty one");
+    assert_eq!(
+        ports.text,
+        "rejected by agent: the port table is unreadable"
+    );
+
+    // Every read that reached the agent was on the host being profiled.
+    for request in a.link.requests() {
+        if let LinkRequest::Tool { host, .. } = request {
+            assert_eq!(host, a.nas.id, "a profile read reached another host");
+        }
     }
 }
 
@@ -191,7 +264,9 @@ async fn the_profile_records_the_agents_own_tools_and_settings() {
 async fn read_skills_that_need_arguments_are_skipped_not_asked_empty() {
     let a = api().await;
     seed(&a, "0.6.0");
-    let mut needed = manifest("disk_usage_top", Risk::Read).unwrap().summary();
+    let mut needed = manifest("disk_usage_top", Risk::Read)
+        .unwrap()
+        .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"));
     needed.params = [ParamSpec {
         name: ParamName::parse("path").unwrap(),
         description: "mount point".to_owned(),
@@ -205,22 +280,28 @@ async fn read_skills_that_need_arguments_are_skipped_not_asked_empty() {
     a.link.set_skills(
         a.nas.id,
         [
-            manifest("listening_ports", Risk::Read).unwrap().summary(),
+            manifest("listening_ports", Risk::Read)
+                .unwrap()
+                .summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry")),
             needed,
         ]
         .to_vec(),
     );
     let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
-    let gap = profile
+    assert!(
+        profile
+            .sections
+            .iter()
+            .all(|section| section.title != "disk_usage_top"),
+        "a skill that needs arguments gets no section of its own"
+    );
+    let note = profile
         .sections
         .iter()
-        .find(|section| section.title == "disk_usage_top")
-        .unwrap();
-    assert!(!gap.ok, "a skill the hub cannot call leaves a gap");
-    assert_eq!(
-        gap.text, "skipped, needs arguments",
-        "the reason says the hub skipped it, not the agent failing",
-    );
+        .find(|section| section.title == "Not collected")
+        .expect("the skills left out are named once");
+    assert!(note.ok, "leaving it out by design is not a warning");
+    assert!(note.text.contains("disk_usage_top"), "{}", note.text);
     let asked = profile
         .sections
         .iter()
@@ -281,21 +362,43 @@ async fn a_disabled_read_skill_is_never_asked_for_a_profile() {
         saved.status,
         saved.text
     );
-    let policy = SkillPolicy::load(a.store.clone(), std::slice::from_ref(&a.nas))
-        .await
-        .unwrap();
+    let registry = match HubRegistry::new(RegistryDeps {
+        contracts: Arc::new(match ContractIndex::new(builtin_contracts()) {
+            Ok(index) => index,
+            Err(err) => panic!("{err}"),
+        }),
+        agent: Arc::new(domovoi_hub::runtime::caps::LinkCapabilities::new(
+            a.link.clone(),
+        )),
+        hosts: a.store.clone(),
+        store: a.store.clone(),
+        clock: a.clock.clone(),
+    })
+    .await
+    {
+        Ok(registry) => Arc::new(registry),
+        Err(err) => panic!("{err}"),
+    };
+    let capabilities: Arc<dyn CapabilityRegistry> = registry.clone();
     let deps = ProfileDeps {
-        link: Arc::new(PolicyLink::wrap(a.link.clone(), Arc::new(policy))),
+        evidence: Evidence::new(
+            domovoi_hub::runtime::caps::evidence_caps(a.link.clone()),
+            a.clock.clone(),
+            capabilities.clone(),
+        ),
+        catalog: HostCatalog::new(domovoi_hub::runtime::caps::observer_of(a.link.clone())),
+        capabilities,
         agents: Arc::new(TestAgents {
             link: a.link.clone(),
             hosts: a.store.clone(),
-            refused: Arc::new(Mutex::new(BTreeMap::new())),
+            packages: a.packages.clone(),
         }),
         hosts: a.store.clone(),
         notes: a.store.clone(),
         settings: a.store.clone(),
         clock: a.clock.clone(),
         redactor: Arc::new(PatternRedactor::default()),
+        knowledge: None,
     };
     let profile = refresh(&deps, &a.nas).await.unwrap();
     let titles = profile
@@ -359,6 +462,60 @@ async fn a_tool_that_never_answers_leaves_a_visible_gap_in_the_profile() {
         profile.containers.len(),
         2,
         "the rest of the profile was still collected"
+    );
+}
+
+#[tokio::test]
+async fn an_availability_check_pending_past_the_deadline_times_out_every_section() {
+    let a = api_without_profiles().await;
+    connect(&a, a.nas.id, "0.6.0");
+    a.link.set_checks(a.nas.id, announced());
+    a.link.on_tool(|_, call| {
+        Ok(ToolOutput {
+            text: answered(call),
+            truncated: false,
+        })
+    });
+    // One gate with no permit, so every availability the profile asks stays pending,
+    // and a notifier that fires on entry: the test moves the clock only while a check
+    // is on hold, exactly where the deadline has to cut in.
+    let entered = a
+        .link
+        .hold_availability(a.nas.id, Arc::new(Semaphore::new(0)));
+    let clock = a.clock.clone();
+    let deps = profile_deps(&a);
+    let nas = a.nas.clone();
+    let task = tokio::spawn(async move { refresh(&deps, &nas).await });
+    // Each section asks for its own availability check with its own deadline: past the
+    // deadline, the boundary times out the pending ask and the next check enters.
+    for _ in 0..4 {
+        entered.notified().await;
+        clock.advance(SignedDuration::from_secs(21));
+    }
+    let profile = task.await.unwrap().unwrap();
+    assert_eq!(
+        profile.sections.len(),
+        4,
+        "the four fixed sections are all there is"
+    );
+    for section in profile.sections.iter() {
+        assert!(
+            !section.ok,
+            "no availability check ever answered, so no section did"
+        );
+        assert_eq!(
+            section.text, "timed out",
+            "every gap says the deadline passed"
+        );
+    }
+    let asked = a
+        .link
+        .requests()
+        .iter()
+        .any(|call| matches!(call, LinkRequest::Tool { .. }));
+    assert!(
+        !asked,
+        "the read never ran past a pending availability check"
     );
 }
 
@@ -428,20 +585,12 @@ async fn the_generated_note_names_the_machine_the_tools_described() {
     assert!(body.contains("## Details"), "{}", body);
     assert!(body.contains("## Summary"), "{}", body);
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "the hub wrote one note for the host");
-    assert_eq!(
-        notes[0].body_markdown, body,
-        "triage reads what the API shows"
-    );
-    assert_eq!(notes[0].title, "Host profile: nas");
-    assert!(
-        notes[0].tags.iter().any(|tag| tag == PROFILE_TAG),
-        "grouped with the other profiles"
-    );
-    assert!(
-        notes[0].tags.iter().any(|tag| tag == GENERATED_TAG),
-        "shown as generated in the UI"
-    );
+    assert!(notes.is_empty(), "a profile is never a note: {notes:?}");
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .expect("triage reads the stored text");
+    assert_eq!(text["markdown"], body, "triage reads what the API shows");
 }
 
 #[tokio::test]
@@ -750,10 +899,13 @@ async fn the_note_shows_what_changed_since_the_last_refresh() {
     let body = note_text(&a.nas, &second);
     assert!(body.contains("## Recent changes"), "{}", body);
     assert!(body.contains("cpu count changed from 4 to 8"), "{}", body);
-    let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        notes[0].body_markdown, body,
-        "the stored note shows the change too"
+        text["markdown"], body,
+        "the stored text shows the change too"
     );
 }
 
@@ -772,21 +924,19 @@ async fn the_profile_keeps_only_the_twenty_newest_change_lines() {
 }
 
 #[tokio::test]
-async fn refreshing_the_note_replaces_it_instead_of_adding_another() {
+async fn refreshing_the_profile_replaces_its_text_and_adds_no_note() {
     let a = api().await;
     seed(&a, "0.6.0");
     let deps = profile_deps(&a);
-    let first = refresh(&deps, &a.nas).await.unwrap();
+    refresh(&deps, &a.nas).await.unwrap();
     let second = refresh(&deps, &a.nas).await.unwrap();
-    assert_eq!(first.note, second.note, "the same note is updated in place");
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "the profile note is never duplicated");
-    assert_eq!(notes[0].id, first.note.unwrap());
-    assert_eq!(
-        notes[0].body_markdown,
-        note_text(&a.nas, &second),
-        "the note on disk matches the profile just collected",
-    );
+    assert!(notes.is_empty(), "no profile note is ever created");
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(text["markdown"], note_text(&a.nas, &second));
 }
 
 #[tokio::test]
@@ -876,10 +1026,13 @@ async fn a_secret_the_tool_printed_never_reaches_the_note() {
         !body.contains("hunter2"),
         "the secret is gone from every copy",
     );
-    let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
+    let text = SettingsRepo::get(&*a.store, &domovoi_core::profile_text_key(a.nas.id))
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
-        !notes[0].body_markdown.contains("hunter2"),
-        "the stored note is clean too"
+        !text.to_string().contains("hunter2"),
+        "the stored text is clean too"
     );
     let kept = SettingsRepo::get(&*a.store, &profile_key(a.nas.id))
         .await
@@ -895,43 +1048,105 @@ async fn a_secret_the_tool_printed_never_reaches_the_note() {
 async fn an_unchanged_recent_profile_is_left_as_it_is() {
     let a = api().await;
     seed(&a, "0.6.0");
-    let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
-    let same = handshake(a.now());
-    assert!(
-        !(needs_refresh(&profile, same, "0.6.0", a.now())),
-        "nothing changed"
-    );
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    let now = basis(&deps, a.nas.id).await;
+    let due =
+        |facts: HostFacts, version: &str| needs_refresh(&profile, &facts, version, &now, a.now());
+    assert_eq!(due(handshake(a.now()), "0.6.0"), None, "nothing changed");
     let updated = HostFacts {
         kernel: "6.13.0".to_owned(),
         ..handshake(a.now())
     };
-    assert!(
-        needs_refresh(&profile, updated, "0.6.0", a.now()),
-        "the machine was updated"
-    );
+    assert!(due(updated, "0.6.0").is_some(), "the machine was updated");
     let memory = HostFacts {
         mem_total_bytes: 68_719_476_736,
         ..handshake(a.now())
     };
     assert!(
-        needs_refresh(&profile, memory, "0.6.0", a.now()),
+        due(memory, "0.6.0").is_some(),
         "the machine got more memory"
     );
     assert!(
-        needs_refresh(&profile, handshake(a.now()), "0.7.0", a.now()),
+        due(handshake(a.now()), "0.7.0").is_some(),
         "the agent was replaced"
     );
+}
+
+/// 31: the same machine and version, but another agent or other abilities: the stored
+/// profile describes a state that is gone.
+#[tokio::test]
+async fn a_change_in_what_the_agent_can_do_makes_the_profile_due() {
+    let a = api().await;
+    seed(&a, "0.6.0");
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    let due = async |profile: &HostProfile| {
+        let now = basis(&deps, a.nas.id).await;
+        needs_refresh(profile, &handshake(a.now()), "0.6.0", &now, a.now())
+    };
+    a.link.set_skills(a.nas.id, announced_skills());
+    assert_eq!(due(&profile).await.as_deref(), Some("changed: skills"));
+
+    let profile = refresh(&deps, &a.nas).await.unwrap();
+    a.link.set_checks(a.nas.id, Vec::new());
+    assert_eq!(due(&profile).await.as_deref(), Some("changed: checks"));
+
+    // A profile an older hub stored says nothing about what it was collected under.
+    let old = HostProfile {
+        basis: Default::default(),
+        ..refresh(&deps, &a.nas).await.unwrap()
+    };
+    assert!(due(&old).await.is_some());
 }
 
 #[tokio::test]
 async fn a_profile_a_week_old_is_collected_again() {
     let a = api().await;
     seed(&a, "0.6.0");
-    let profile = refresh(&profile_deps(&a), &a.nas).await.unwrap();
+    let deps = profile_deps(&a);
+    let profile = refresh(&deps, &a.nas).await.unwrap();
     a.advance(STALE_AFTER);
+    let now = basis(&deps, a.nas.id).await;
     assert!(
-        needs_refresh(&profile, handshake(a.now()), "0.6.0", a.now()),
+        needs_refresh(&profile, &handshake(a.now()), "0.6.0", &now, a.now()).is_some(),
         "even while nothing changed the profile is a week old",
+    );
+}
+
+/// 55: the host list says which hosts have a profile, so a page asks only for those.
+#[tokio::test]
+async fn the_host_list_says_which_hosts_have_a_profile() {
+    let a = api().await;
+    let login = a.admin().await;
+    seed(&a, "0.6.0");
+    let listed = a.get("/api/v1/hosts", &login).await;
+    let nas = |body: &serde_json::Value| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .find(|host| host["name"] == "nas")
+            .unwrap()
+            .clone()
+    };
+    assert!(
+        nas(&listed.body)["profile_collected_at"].is_null(),
+        "{}",
+        listed.text
+    );
+    let missing = a.get("/api/v1/hosts/nas/profile", &login).await;
+    assert_eq!(missing.status, axum::http::StatusCode::NOT_FOUND);
+
+    let posted = a
+        .post("/api/v1/hosts/nas/profile", &login, serde_json::json!({}))
+        .await;
+    assert_eq!(posted.status, axum::http::StatusCode::OK, "{}", posted.text);
+    let listed = a.get("/api/v1/hosts", &login).await;
+    assert_eq!(
+        nas(&listed.body)["profile_collected_at"],
+        posted.body["collected_at"],
+        "{}",
+        listed.text
     );
 }
 
@@ -949,7 +1164,7 @@ async fn the_minute_task_collects_a_host_that_has_no_profile() {
         "the task collected the missing profile on its first tick"
     );
     let notes = NoteRepo::list(&*a.store, Some(a.nas.id)).await.unwrap();
-    assert_eq!(notes.len(), 1, "and wrote its note");
+    assert!(notes.is_empty(), "and wrote no note");
 }
 
 #[tokio::test]
@@ -1049,7 +1264,7 @@ async fn asking_the_hub_for_a_profile_now_answers_with_a_fresh_one() {
         4,
         "the tools that answered"
     );
-    assert!(!refreshed.body["note"].is_null(), "and the note it wrote");
+    assert!(refreshed.body["note"].is_null(), "and no note is written");
     let shown = a.get("/api/v1/hosts/nas/profile", &login).await;
     assert_eq!(shown.status, StatusCode::OK, "{}", shown.text);
     assert!(

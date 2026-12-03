@@ -1,8 +1,8 @@
 use domovoi_core::ports::LlmError;
 use domovoi_core::ports::{AdvisoryRepo, IncidentRepo, IncidentTimelineEntry, UsageRepo};
-use domovoi_core::{ActionStatus, Incident, IncidentId, TriageOutcome, UserId};
+use domovoi_core::{Incident, IncidentId, TriageOutcome, UserId};
 use domovoi_engine::EventKind;
-use domovoi_engine::triage::{FAILED_RETRY_LIMIT, TriageError, TriageSettings, token_hash};
+use domovoi_engine::triage::{FAILED_RETRY_LIMIT, TriageError, TriageSettings};
 use domovoi_testkit::build::{open_incident, resolved_incident};
 use jiff::SignedDuration;
 use serde_json::json;
@@ -11,6 +11,7 @@ use tokio::task::yield_now;
 use crate::harness::{
     Setup, World, add_signal, disk, host_id, report, report_json, restart_skill, world,
 };
+use crate::parity::another;
 
 /// Gives the service's tasks turns to run their own awaits between clock jumps.
 async fn settle() {
@@ -52,8 +53,9 @@ async fn per_hour_cap_and_monthly_budget_skip_without_model_call() {
     w.primary.push_text(report());
     w.primary.push_text(report());
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+    let second = another(&w, "redis").await;
     assert!(matches!(
-        w.run().await,
+        w.run_on(&second).await,
         TriageOutcome::Skipped {
             reason,
         } if reason.contains("per hour")
@@ -64,8 +66,9 @@ async fn per_hour_cap_and_monthly_budget_skip_without_model_call() {
     UsageRepo::record(&*w.store, "anthropic", 10, 10, 1_000_000, w.now())
         .await
         .unwrap();
+    let third = another(&w, "postgres").await;
     assert!(matches!(
-        w.run().await,
+        w.run_on(&third).await,
         TriageOutcome::Skipped { reason } if reason.contains("monthly")
     ));
     assert_eq!(
@@ -130,7 +133,8 @@ async fn failed_triage_runs_again_after_the_retry_delay() {
         ..Setup::default()
     })
     .await;
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     w.primary.push_text(report());
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
     assert_eq!(w.primary.requests().len(), 1);
@@ -178,10 +182,7 @@ async fn repeat_incident_uses_cache_without_model_call() {
     assert_eq!(w.primary.requests().len(), 1, "no second model call");
     assert!(w.drain().iter().any(|e| matches!(
         &e.kind,
-        EventKind::TriageCompleted {
-            outcome: TriageOutcome::Cached { .. },
-            ..
-        }
+        EventKind::TriageCompleted { outcome, .. } if matches!(**outcome, TriageOutcome::Cached { .. })
     )));
 
     // Different evidence is a different situation.
@@ -192,7 +193,7 @@ async fn repeat_incident_uses_cache_without_model_call() {
 }
 
 #[tokio::test]
-async fn a_cached_report_stores_its_proposals_as_actions() {
+async fn a_cached_report_stores_its_proposals_as_steps() {
     let mut w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
     let answer = report_json(
@@ -223,7 +224,7 @@ async fn a_cached_report_stores_its_proposals_as_actions() {
     add_signal(&w.store, &again, disk(92.1), w.now()).await;
 
     assert_eq!(
-        w.triage.triage(&again).await,
+        w.run_on(&again).await,
         TriageOutcome::Cached {
             report: first,
             from: w.incident.id()
@@ -235,25 +236,14 @@ async fn a_cached_report_stores_its_proposals_as_actions() {
         "the repeat never calls the model"
     );
 
-    let tokens = w.tokens();
-    assert_eq!(tokens.len(), 1, "the cached report minted one chat token");
-    let stored = w
-        .actions()
-        .await
-        .into_iter()
-        .filter(|a| a.incident() == again.id())
-        .collect::<Vec<_>>();
+    let steps = w.proposals(&again).await;
     assert_eq!(
-        stored.len(),
+        steps.len(),
         1,
-        "the cached report stored one action for the repeat"
+        "the cached report stored one step for the repeat"
     );
-    assert_eq!(stored[0].status(), &ActionStatus::Proposed);
-    assert_eq!(
-        stored[0].chat_token_hash(),
-        Some(&token_hash(tokens.get(&stored[0].id()).unwrap())),
-        "the event carries the new action's token",
-    );
+    assert!(steps[0].awaiting_human, "the step waits for a person");
+    assert!(!steps[0].approved);
 }
 
 #[tokio::test]
@@ -293,7 +283,7 @@ async fn a_cached_proposal_for_a_removed_skill_is_dropped() {
     // The host lost the skill before the repeat incident was triaged.
     w.link.set_skills(host_id(), Vec::new());
     w.drain();
-    let TriageOutcome::Cached { report, from } = w.triage.triage(&again).await else {
+    let TriageOutcome::Cached { report, from } = w.run_on(&again).await else {
         panic!("the repeat uses the cache");
     };
     assert_eq!(from, w.incident.id());
@@ -312,18 +302,11 @@ async fn a_cached_proposal_for_a_removed_skill_is_dropped() {
         report.details,
     );
     assert!(w.tokens().is_empty(), "no chat token was minted");
-    let orphaned = w
-        .actions()
-        .await
-        .iter()
-        .filter(|a| a.incident() == again.id())
-        .count();
-    assert_eq!(orphaned, 0, "no action was stored for the removed skill");
 }
 
 #[tokio::test]
-async fn a_cached_report_does_not_duplicate_a_waiting_action() {
-    let mut w = world(Setup::default()).await;
+async fn a_repeat_request_does_not_duplicate_a_waiting_step() {
+    let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
     w.primary.push_text(report_json(
         "ACTION_NEEDED",
@@ -337,52 +320,27 @@ async fn a_cached_report_does_not_duplicate_a_waiting_action() {
         1,
         "the fresh run offered the proposal"
     );
-    assert_eq!(w.actions().await.len(), 1, "the proposal waits for a human");
-    let first_tokens = w.tokens();
     assert_eq!(
-        first_tokens.len(),
+        w.proposals(&w.incident).await.len(),
         1,
-        "the fresh run handed a chat token to its card"
+        "the proposal waits for a human"
     );
 
-    let earlier = resolved_incident(host_id(), "docker.container", Some("nginx"), w.now()).unwrap();
-    IncidentRepo::insert(&*w.store, &earlier).await.unwrap();
-    w.signal(disk(92.1)).await;
-    w.drain();
-
-    let TriageOutcome::Cached { report, from } = w.run().await else {
-        panic!("the repeat uses the cache");
-    };
-    assert_eq!(from, earlier.id());
-    assert_eq!(
-        w.primary.requests().len(),
-        1,
-        "the repeat never calls the model"
-    );
+    // Asking again while the step waits is refused, so nothing is stored twice.
+    let again = w.ops.investigate_and_wait(&w.incident, false).await;
     assert!(
-        report.proposals.is_empty(),
-        "the waiting duplicate is not offered again"
+        matches!(
+            again,
+            Err(domovoi_engine::operations::InvestigateError::AlreadyRunning(_))
+        ),
+        "{again:?}"
     );
-    let waiting = w.actions().await;
-    assert_eq!(waiting.len(), 1, "the waiting action is not stored twice");
-    let tokens = w.tokens();
     assert_eq!(
-        tokens.len(),
+        w.proposals(&w.incident).await.len(),
         1,
-        "the cached run hands its card one replacement chat token"
+        "the waiting step is not stored twice"
     );
-    let replacement = tokens.get(&waiting[0].id()).unwrap();
-    assert_eq!(
-        waiting[0].chat_token_hash(),
-        Some(&token_hash(replacement)),
-        "the waiting action now stores the replacement token"
-    );
-    let rotated = first_tokens.get(&waiting[0].id()).unwrap();
-    assert_ne!(
-        waiting[0].chat_token_hash(),
-        Some(&token_hash(rotated)),
-        "the token the first card carried stops working once rotated"
-    );
+    assert_eq!(w.primary.requests().len(), 1, "no second model call");
 }
 
 #[tokio::test]
@@ -408,7 +366,7 @@ async fn fresh_retriage_skips_the_repeat_cache_and_calls_the_model_again() {
 
     w.primary.push_text(report());
     assert!(matches!(
-        w.triage.retriage(&w.incident).await,
+        w.run_fresh_on(&w.incident).await,
         TriageOutcome::Report(_)
     ));
     assert_eq!(
@@ -426,7 +384,7 @@ async fn fallback_to_secondary_then_failed() {
     })
     .await;
     w.primary
-        .push_err(LlmError::Unavailable("overloaded".to_owned()));
+        .push_err(LlmError::InvalidResponse("overloaded".to_owned()));
     w.secondary.push_text(report());
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
     assert_eq!(w.secondary.requests().len(), 1);
@@ -435,17 +393,19 @@ async fn fallback_to_secondary_then_failed() {
         .push_err(LlmError::RateLimited { retry_after: None });
     w.secondary
         .push_err(LlmError::Transport("connection reset".to_owned()));
+    let redis = another(&w, "redis").await;
     assert!(
         matches!(
-            w.run().await,
+            w.run_on(&redis).await,
             TriageOutcome::Failed { reason } if reason.contains("rate limited") && reason.contains("connection reset")
         ),
         "the failure lists why each provider failed"
     );
 
     w.primary.push_err(LlmError::Auth);
+    let postgres = another(&w, "postgres").await;
     assert!(
-        matches!(w.run().await, TriageOutcome::Failed { reason } if reason.contains("authentication failed")),
+        matches!(w.run_on(&postgres).await, TriageOutcome::Failed { reason } if reason.contains("authentication failed")),
         "refused credentials still try the fallback"
     );
     assert_eq!(
@@ -518,7 +478,7 @@ async fn triage_recovers_when_the_second_fallback_answers() {
     })
     .await;
     w.primary
-        .push_err(LlmError::Unavailable("first stop".to_owned()));
+        .push_err(LlmError::InvalidResponse("first stop".to_owned()));
     w.secondary
         .push_err(LlmError::Transport("second stop".to_owned()));
     w.third.push_text(report());
@@ -588,14 +548,20 @@ async fn three_failures_raise_triage_degraded_and_success_clears_it() {
         ..Setup::default()
     })
     .await;
-    for _ in 0..2 {
-        w.primary.push_err(LlmError::Unavailable("down".to_owned()));
-        assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
+    for target in ["redis", "postgres"] {
+        w.primary
+            .push_err(LlmError::InvalidResponse("down".to_owned()));
+        let other = another(&w, target).await;
+        assert!(matches!(
+            w.run_on(&other).await,
+            TriageOutcome::Failed { .. }
+        ));
     }
     assert!(AdvisoryRepo::list_open(&*w.store).await.unwrap().is_empty());
     w.drain();
 
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     w.run().await;
     let open = AdvisoryRepo::list_open(&*w.store).await.unwrap();
     assert_eq!(open.len(), 1);
@@ -608,8 +574,12 @@ async fn three_failures_raise_triage_degraded_and_success_clears_it() {
     assert_eq!(degraded.len(), 1);
     assert_eq!(degraded[0].incident.id(), w.incident.id());
 
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
-    w.run().await;
+    // The breaker is open for five minutes; after that the next run is a real attempt.
+    w.clock.advance(SignedDuration::from_mins(6));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
+    let fourth = another(&w, "mysql").await;
+    w.run_on(&fourth).await;
     assert!(
         !w.drain()
             .iter()
@@ -617,8 +587,21 @@ async fn three_failures_raise_triage_degraded_and_success_clears_it() {
         "one notice, not one per failure"
     );
 
-    w.primary.push_text(report());
-    assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+    // The second opening lasts ten minutes; the parked retries that ran meanwhile found the
+    // script empty and failed, which stretched it, so wait well past any opening.
+    w.clock.advance(SignedDuration::from_mins(61));
+    // Parked failures of earlier incidents retry after three minutes, and a success pulls
+    // the rest forward, so they take answers too; leave more answers than there are takers.
+    for _ in 0..10 {
+        w.primary.push_text(report());
+    }
+    let fifth = another(&w, "mongo").await;
+    let got = w.run_on(&fifth).await;
+    assert!(
+        matches!(got, TriageOutcome::Report(_)),
+        "{got:?} left={}",
+        w.primary.remaining()
+    );
     assert!(AdvisoryRepo::list_open(&*w.store).await.unwrap().is_empty());
 }
 
@@ -661,17 +644,20 @@ async fn failed_retries_stop_at_the_limit_even_when_other_incidents_succeed() {
     .await;
     let other = open_incident(host_id(), "docker.container", Some("redis")).unwrap();
     IncidentRepo::insert(&*w.store, &other).await.unwrap();
-    w.primary.push_err(LlmError::Unavailable("bad".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("bad".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
     for i in 0..4 {
+        // One answer, for `other`. The retries of the failed incident (pulled forward by that
+        // success, or due by the clock) find the script empty and fail again: the chain of
+        // failures is what the test counts.
         w.primary.push_text(report());
-        assert!(matches!(
-            w.triage.triage(&other).await,
-            TriageOutcome::Report(_)
-        ));
-        if i < 2 {
-            w.primary.push_err(LlmError::Unavailable("bad".to_owned()));
-        }
+        let got = w.run_on(&other).await;
+        assert!(
+            matches!(got, TriageOutcome::Report(_)),
+            "round {i}: {got:?}"
+        );
+        settle().await;
         w.clock.advance(SignedDuration::from_mins(61));
         settle().await;
     }
@@ -694,17 +680,13 @@ async fn failed_retries_stop_at_the_limit_when_other_timeline_entries_land_betwe
     .await;
     let other = open_incident(host_id(), "docker.container", Some("redis")).unwrap();
     IncidentRepo::insert(&*w.store, &other).await.unwrap();
-    w.primary.push_err(LlmError::Unavailable("bad".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("bad".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
-    for i in 0..8 {
+    for _ in 0..8 {
         w.primary.push_text(report());
-        assert!(matches!(
-            w.triage.triage(&other).await,
-            TriageOutcome::Report(_)
-        ));
-        if i < 2 {
-            w.primary.push_err(LlmError::Unavailable("bad".to_owned()));
-        }
+        assert!(matches!(w.run_on(&other).await, TriageOutcome::Report(_)));
+        settle().await;
         // What the manager writes each time the severity moves.
         IncidentRepo::append_event(
             &*w.store,
@@ -739,7 +721,8 @@ async fn a_tool_use_entry_does_not_stop_a_failed_retry() {
         ..Setup::default()
     })
     .await;
-    w.primary.push_err(LlmError::Unavailable("bad".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("bad".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
 
     // A follow-up that used tools lands after the failed run.
@@ -784,10 +767,12 @@ async fn cap_retry_runs_even_after_an_old_failed_retry_chain() {
     .await;
 
     // Three failed runs exhaust the incident's failure retries.
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
     for _ in 0..2 {
-        w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+        w.primary
+            .push_err(LlmError::InvalidResponse("down".to_owned()));
         w.clock.advance(SignedDuration::from_mins(61));
         settle().await;
     }
@@ -811,10 +796,7 @@ async fn cap_retry_runs_even_after_an_old_failed_retry_chain() {
     let other = open_incident(host_id(), "docker.container", Some("redis")).unwrap();
     IncidentRepo::insert(&*w.store, &other).await.unwrap();
     w.primary.push_text(report());
-    assert!(matches!(
-        w.triage.triage(&other).await,
-        TriageOutcome::Report(_)
-    ));
+    assert!(matches!(w.run_on(&other).await, TriageOutcome::Report(_)));
     assert!(matches!(w.run().await, TriageOutcome::Skipped { .. }));
 
     w.primary.push_text(report());
@@ -830,7 +812,8 @@ async fn cap_retry_runs_even_after_an_old_failed_retry_chain() {
 #[tokio::test]
 async fn muted_incident_is_not_retried() {
     let w = world(Setup::default()).await;
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
     let until = w.now().checked_add(SignedDuration::from_hours(24)).unwrap();
     w.manager
@@ -867,7 +850,7 @@ async fn one_free_slot_retries_one_incident_without_new_skips() {
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
     for other in &others {
         assert!(matches!(
-            w.triage.triage(other).await,
+            w.run_on(other).await,
             TriageOutcome::Skipped { .. }
         ));
     }
@@ -911,12 +894,12 @@ async fn waiting_incidents_take_the_next_slot_that_frees() {
     w.clock.advance(SignedDuration::from_mins(30));
     w.primary.push_text(report());
     assert!(matches!(
-        w.triage.triage(&others[0]).await,
+        w.run_on(&others[0]).await,
         TriageOutcome::Report(_)
     ));
     for other in &others[1..] {
         assert!(matches!(
-            w.triage.triage(other).await,
+            w.run_on(other).await,
             TriageOutcome::Skipped { .. }
         ));
     }
@@ -961,7 +944,7 @@ async fn resolved_incident_is_not_retried() {
     let gone = resolved_incident(host_id(), "docker.container", Some("solved"), w.now()).unwrap();
     IncidentRepo::insert(&*w.store, &gone).await.unwrap();
     assert!(matches!(
-        w.triage.triage(&gone).await,
+        w.run_on(&gone).await,
         TriageOutcome::Skipped { .. }
     ));
 
@@ -974,26 +957,29 @@ async fn resolved_incident_is_not_retried() {
 }
 
 #[tokio::test]
-async fn incident_triaged_by_a_newer_request_is_not_retried() {
+async fn a_manual_run_replaces_the_retry_of_a_failed_investigation() {
     let w = world(Setup::default()).await;
     let other = open_incident(host_id(), "docker.container", Some("redis")).unwrap();
     IncidentRepo::insert(&*w.store, &other).await.unwrap();
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(
-        w.triage.triage(&other).await,
+        w.run_on(&other).await,
         TriageOutcome::Failed { .. }
     ));
 
-    w.clock.advance(SignedDuration::from_mins(30));
+    // A person asking for a run while the retry waits replaces it: the retry's due time is
+    // fixed, so refusing would leave "already running" for an hour (or until cancelled by
+    // hand) even after the cause is fixed.
     w.primary.push_text(report());
-    assert!(matches!(
-        w.triage.triage(&other).await,
-        TriageOutcome::Report(_)
-    ));
-    w.clock.advance(SignedDuration::from_mins(31));
-    settle().await;
+    let again = w.ops.investigate_and_wait(&other, false).await;
+    assert!(matches!(again, Ok(TriageOutcome::Report(_))), "{again:?}");
+    assert_eq!(w.primary.requests().len(), 2);
+
+    // The replaced retry never runs on its own.
+    w.drive(70, 61).await;
     let requests = w.primary.requests().len();
-    assert_eq!(requests, 2, "a newer triage drops the pending retry");
+    assert_eq!(requests, 2, "the cancelled retry did not run again");
     assert_eq!(count(&w, other.id(), "triage.report").await, 1);
     assert_eq!(count(&w, other.id(), "triage.failed").await, 1);
 }
@@ -1013,21 +999,26 @@ async fn failed_run_is_not_retried_once_triage_is_degraded() {
     IncidentRepo::insert(&*w.store, &beta).await.unwrap();
     let gamma = open_incident(host_id(), "docker.container", Some("gamma")).unwrap();
     IncidentRepo::insert(&*w.store, &gamma).await.unwrap();
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(w.run().await, TriageOutcome::Failed { .. }));
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(
-        w.triage.triage(&beta).await,
+        w.run_on(&beta).await,
         TriageOutcome::Failed { .. }
     ));
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     assert!(matches!(
-        w.triage.triage(&gamma).await,
+        w.run_on(&gamma).await,
         TriageOutcome::Failed { .. }
     ));
 
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
-    w.primary.push_err(LlmError::Unavailable("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
+    w.primary
+        .push_err(LlmError::InvalidResponse("down".to_owned()));
     w.clock.advance(SignedDuration::from_mins(61));
     settle().await;
     let requests = w.primary.requests().len();
@@ -1352,10 +1343,7 @@ async fn the_refusal_names_the_run_that_makes_room_for_a_question() {
     // keeps for triage.
     for other in &others {
         w.primary.push_text(report());
-        assert!(matches!(
-            w.triage.triage(other).await,
-            TriageOutcome::Report(_)
-        ));
+        assert!(matches!(w.run_on(other).await, TriageOutcome::Report(_)));
         w.clock.advance(SignedDuration::from_mins(10));
     }
 

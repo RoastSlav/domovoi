@@ -1,0 +1,168 @@
+/* The row anchors each chip's details, so they never run past the thread's edge. */
+.tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chip,
+.chipFailed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  font: inherit;
+  font-size: var(--size-small);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.chip:hover,
+.chip[aria-expanded="true"] {
+  border-color: var(--text-soft);
+}
+
+.chip svg {
+  flex: none;
+  color: var(--sage);
+}
+
+/* An answer that read nothing: quieter than a read, no border until hovered. */
+.chipQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-small);
+  background: none;
+  font: inherit;
+  font-size: var(--size-small);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.chipQuiet:hover,
+.chipQuiet[aria-expanded="true"] {
+  border-color: var(--line-strong);
+}
+
+.chipFailed {
+  border-color: var(--red-deep);
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+
+.chipFailed:hover,
+.chipFailed[aria-expanded="true"] {
+  border-color: var(--red-ink);
+}
+
+.chipFailed svg {
+  flex: none;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The details: open after a short hover, at once on focus or tap (which outweighs the
+   hover delay, since a tap hovers too); closing is quicker. */
+.tip {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--space-1);
+  width: max-content;
+  max-width: min(420px, 100%);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  font-size: var(--size-small);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transform-origin: bottom left;
+  transition:
+    opacity 100ms var(--ease-in),
+    transform 100ms var(--ease-in),
+    visibility 0s linear 100ms;
+}
+
+.item:hover .tip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 160ms var(--ease-out) 450ms,
+    transform 160ms var(--ease-out) 450ms,
+    visibility 0s linear 450ms;
+}
+
+.tools .item:has(:focus-visible) .tip,
+.tools .item:has([aria-expanded="true"]) .tip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    visibility 0s;
+}
+
+.tip strong {
+  font-weight: 600;
+}
+
+.label {
+  color: var(--text-soft);
+}
+
+.why {
+  color: var(--red-ink);
+}
+
+.done {
+  color: var(--sage);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip,
+  .item:hover .tip {
+    transform: none;
+    transition-property: opacity, visibility;
+  }
+}

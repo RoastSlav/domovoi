@@ -56,10 +56,21 @@ pub async fn run_agent(
         .await?
         .clone()
         .ok_or_else(|| anyhow::anyhow!("the hub stopped before the local agent started"))?;
+    let own_name = config.agent.host_name.to_string();
     local_identity(&config.agent.state_dir, |public_key| async move {
         registrar
             .register(public_key, env!("CARGO_PKG_VERSION"))
             .await
+            .inspect(|enrolled| {
+                if enrolled.host_name != own_name {
+                    tracing::warn!(
+                        hub_name = %enrolled.host_name,
+                        agent_host_name = %own_name,
+                        "the in-hub agent runs as the hub's own host: it is named by [hub] name, \
+                         and the agent's host_name is ignored"
+                    );
+                }
+            })
             .map(|enrolled| Registered {
                 agent_id: enrolled.agent_id,
                 host_id: enrolled.host_id,
@@ -68,10 +79,15 @@ pub async fn run_agent(
             .map_err(|err| err.to_string())
     })
     .await?;
+    // The in-hub agent never goes through `agent enroll`, so it creates its own journal.
+    if let Some(epoch) = crate::cmd::agent::ensure_journal(&config).await? {
+        tracing::info!(epoch, "created the local agent's action journal");
+    }
     let redactor = crate::cmd::redactor(&config);
     let deps = production::deps(&config, executor, clock, redactor, Some(logs))?;
     let agent = AgentRuntime::new(config, deps)
         .await?
+        .with_build(env!("DOMOVOI_GIT_COMMIT"))
         .with_connector(Arc::new(LocalConnector { current }));
     tracing::info!("local agent started");
     agent.run(shutdown).await?;

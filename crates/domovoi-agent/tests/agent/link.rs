@@ -5,6 +5,8 @@ use std::sync::Arc;
 use domovoi_agent::enroll::{EnrollEnv, enroll};
 use domovoi_agent::identity::{Identity, generate_key};
 use domovoi_agent::link::RequestKind;
+use domovoi_agent::link::handshake::AgentStatusSource;
+use domovoi_agent::link::status;
 use domovoi_agent::link::tls::PinnedVerifier;
 use domovoi_agent::link::ws::{Connector, TlsConnector};
 use domovoi_agent::{EnrollError, LinkError};
@@ -12,10 +14,11 @@ use domovoi_config::{AgentConfig, MapEnv};
 use domovoi_core::ReadToolCall;
 use domovoi_core::{AgentId, HostId};
 use domovoi_proto::messages::{
-    Enrolled, Ping, RejectReason, RunTool, ToolFailure, ToolFailureCode, ToolOutcome, ToolResult,
+    AgentStatus, Enrolled, HelperStatus, Ping, RejectReason, RunTool, SkillRunnerStatus,
+    ToolFailure, ToolFailureCode, ToolOutcome, ToolResult,
 };
 use domovoi_proto::{
-    CertFingerprint, EnrollToken, MIN_AGENT_VERSION, Message, PROTOCOL_VERSION, ProtocolVersion,
+    CertFingerprint, EnrollToken, Message, PROTOCOL_VERSION, ProtocolVersion, Release,
     challenge_message,
 };
 use domovoi_testkit::FakeClock;
@@ -23,7 +26,9 @@ use domovoi_testkit::build::T0;
 use ed25519_dalek::{Signature, VerifyingKey};
 use jiff::SignedDuration;
 
-use crate::harness::{clock, empty_fs, identity, settle, start_link};
+use crate::harness::{
+    clock, empty_fs, identity, settle, start_link, start_link_in_container, start_link_with_status,
+};
 use crate::hub::{TestHub, guard};
 
 pub fn config(dir: &tempfile::TempDir, hub: &TestHub) -> AgentConfig {
@@ -206,63 +211,179 @@ async fn revoked_reject_stops_retrying() {
     assert_eq!(hub.accepted(), 1);
 }
 
-/// The hub rejects the agent because its release is older than the hub's minimum: the
-/// agent stops rather than retrying.
+/// A too-old reject from a hub leaves the agent idle, not stopped and restarted.
 #[tokio::test]
-async fn agent_refused_by_the_hub_for_being_too_old_is_final() {
+async fn agent_too_old_reject_from_older_hub_is_idle() {
     let mut hub = TestHub::start().await;
     let dir = tempfile::tempdir().unwrap();
     let identity = identity(&hub);
-    let link = start_link(&hub, &identity, &clock(), &dir);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let shutdown = link.shutdown.clone();
     let mut conn = hub.accept().await;
     conn.reject(
         &identity,
         RejectReason::AgentTooOld {
-            minimum: MIN_AGENT_VERSION,
+            minimum: Release {
+                major: 0,
+                minor: 0,
+                patch: 5,
+            },
         },
     )
     .await;
-    let err = guard(link.task).await.unwrap().unwrap_err();
-    assert!(
-        err.is_final(),
-        "the agent must not retry an age the hub will not accept"
-    );
+    settle().await;
+    assert!(!link.task.is_finished(), "the agent stays up idle");
+    let err = LinkError::AgentTooOld {
+        agent_version: "0.0.1".to_owned(),
+        minimum: Release {
+            major: 0,
+            minor: 0,
+            patch: 5,
+        },
+    };
+    assert!(err.is_idle() && !err.is_final());
     let said = err.to_string();
     assert!(said.contains("update the agent"), "{said}");
-    assert!(said.contains("0.0.5"), "the hub names the minimum it wants");
+    shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
 }
 
 #[tokio::test]
-async fn incompatible_reject_stops_with_upgrade_message() {
+async fn incompatible_reject_is_idle_not_final() {
     let mut hub = TestHub::start().await;
     let dir = tempfile::tempdir().unwrap();
     let identity = identity(&hub);
-    let link = start_link(&hub, &identity, &clock(), &dir);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let shutdown = link.shutdown.clone();
     let mut conn = hub.accept().await;
     let hub_version = ProtocolVersion { major: 2, minor: 0 };
     conn.reject(&identity, RejectReason::Incompatible { hub: hub_version })
         .await;
-    let err = guard(link.task).await.unwrap().unwrap_err();
-    assert!(err.is_final());
+    settle().await;
+    assert!(!link.task.is_finished(), "the agent stays up idle");
+    let err = LinkError::Incompatible {
+        hub: hub_version,
+        agent: PROTOCOL_VERSION,
+    };
+    assert!(err.is_idle());
+    assert!(!err.is_final(), "an upgrade and restart ends the state");
     assert!(err.to_string().contains("upgrade"), "{err}");
+    shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
 }
 
-/// The hub says it runs an old release, but is otherwise a normal hub: the agent refuses
-/// it and the link stops.
 #[tokio::test]
-async fn hub_older_than_the_agent_minimum_is_refused() {
+async fn incompatible_agent_idles_without_reconnecting() {
     let mut hub = TestHub::start().await;
     let dir = tempfile::tempdir().unwrap();
     let identity = identity(&hub);
-    let link = start_link(&hub, &identity, &clock(), &dir);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let shutdown = link.shutdown.clone();
+    let mut conn = hub.accept().await;
+    conn.reject(
+        &identity,
+        RejectReason::Incompatible {
+            hub: ProtocolVersion { major: 2, minor: 0 },
+        },
+    )
+    .await;
+    settle().await;
+    assert!(!link.task.is_finished(), "the link did not exit");
+    for _ in 0..3 {
+        clock.advance(SignedDuration::from_hours(1));
+        settle().await;
+    }
+    assert_eq!(hub.accepted(), 1, "an idle agent never reconnects");
+    assert!(!link.task.is_finished());
+    shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn idle_incompatible_agent_logs_and_updates_status_hourly() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let shutdown = link.shutdown.clone();
+    let mut conn = hub.accept().await;
+    conn.reject(
+        &identity,
+        RejectReason::Incompatible {
+            hub: ProtocolVersion { major: 2, minor: 0 },
+        },
+    )
+    .await;
+    settle().await;
+    let before = status::read(dir.path()).unwrap().expect("status written");
+    assert_eq!(before.state, "incompatible");
+    assert_eq!(before.agent_protocol.as_deref(), Some("1.2"));
+    assert_eq!(before.hub_protocol.as_deref(), Some("2.0"));
+    let first = before.last_notice_at.expect("the first notice is timed");
+    clock.advance(SignedDuration::from_hours(1));
+    settle().await;
+    let after = status::read(dir.path()).unwrap().expect("status rewritten");
+    assert!(
+        after.last_notice_at.expect("the hourly notice is timed") > first,
+        "the idle agent says hourly that it is still waiting"
+    );
+    shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
+}
+
+/// A hub release is not a compatibility dimension: any welcome is accepted.
+#[tokio::test]
+async fn welcome_from_any_hub_release_is_accepted() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
     let mut conn = hub.accept().await;
     conn.welcome_from_release(&identity, 3600, "0.0.1").await;
-    let err = guard(link.task).await.unwrap().unwrap_err();
-    assert!(err.is_final(), "an update of the hub is the only way out");
-    let said = err.to_string();
-    assert!(said.contains("update the hub"), "{said}");
-    assert!(said.contains("0.0.1"), "the hub names its own release");
-    assert!(said.contains("0.0.5"), "and the minimum the agent accepts");
+    conn.send(
+        Message::Ping(Ping {
+            at: clock_now(&clock),
+        }),
+        None,
+    )
+    .await;
+    // The hub initiates the heartbeat, so answer without advancing the clock.
+    let first = guard(conn.expect()).await;
+    assert!(
+        matches!(first.message, Message::Pong(_)),
+        "the session starts and answers the hub's heartbeat"
+    );
+    link.shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn link_status_written_on_connect_and_drop() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let shutdown = link.shutdown.clone();
+    let mut conn = hub.accept().await;
+    conn.welcome(&identity, 3600).await;
+    settle().await;
+    let connected = status::read(dir.path()).unwrap().expect("status written");
+    assert_eq!(connected.state, "connected");
+    assert!(connected.connected_since.is_some());
+
+    drop(conn);
+    settle().await;
+    let dropped = status::read(dir.path()).unwrap().expect("status rewritten");
+    assert_eq!(dropped.state, "reconnecting");
+    assert!(dropped.connected_since.is_none());
+    shutdown.cancel();
+    assert!(guard(link.task).await.unwrap().is_ok());
 }
 
 /// A hub whose release does not parse, as a development build's does, is never locked out.
@@ -275,11 +396,19 @@ async fn unparsable_hub_release_still_connects() {
     let link = start_link(&hub, &identity, &clock, &dir);
     let mut conn = hub.accept().await;
     conn.welcome_from_release(&identity, 2, "dev").await;
-    let (first, _) = advancing(&clock, SignedDuration::from_secs(1), conn.expect()).await;
+    conn.send(
+        Message::Ping(Ping {
+            at: clock_now(&clock),
+        }),
+        None,
+    )
+    .await;
+    // The hub initiates the heartbeat, so answer without advancing the clock.
+    let first = guard(conn.expect()).await;
     let kind = first.message;
     assert!(
-        matches!(kind, Message::Ping(Ping { .. })),
-        "an unparsable release is unknown, not old: the agent heartbeats as usual: {kind:?}",
+        matches!(kind, Message::Pong(_)),
+        "an unparsable release is unknown, not old: the agent answers the heartbeat: {kind:?}",
     );
     link.shutdown.cancel();
     assert!(
@@ -351,27 +480,24 @@ async fn heartbeat_drops_link_after_three_missed_pongs() {
     let link = start_link(&hub, &identity, &clock, &dir);
     let mut conn = hub.accept().await;
     conn.welcome(&identity, 10).await;
-    let step = SignedDuration::from_secs(1);
 
-    // An answered ping keeps the link up.
-    let (ping, _) = advancing(&clock, step, conn.expect()).await;
-    assert!(matches!(ping.message, Message::Ping(_)));
+    // A hub ping is answered, and the answer keeps the link alive.
     conn.send(
-        Message::Pong(domovoi_proto::messages::Pong {
+        Message::Ping(Ping {
             at: clock_now(&clock),
         }),
-        Some(ping.id),
+        None,
     )
     .await;
+    // The hub initiates the heartbeat, so answer without advancing the clock.
+    let pong = guard(conn.expect()).await;
+    assert!(matches!(pong.message, Message::Pong(_)));
 
-    for _ in 0..3 {
-        let (ping, _) = advancing(&clock, step, conn.expect()).await;
-        assert!(matches!(ping.message, Message::Ping(Ping { .. })));
-    }
-    let (closed, _) = advancing(&clock, step, conn.recv()).await;
+    // With no hub ping for three intervals, the agent treats the link as dead and closes it.
+    let (closed, _) = advancing(&clock, SignedDuration::from_secs(1), conn.recv()).await;
     assert!(
         closed.is_none(),
-        "the link should give up after three missed pongs"
+        "the link should give up after three silent heartbeat intervals"
     );
     link.shutdown.cancel();
 }
@@ -415,7 +541,192 @@ async fn link_forwards_requests_and_answers_unknown_kinds() {
     let Message::Unsupported(unsupported) = conn.expect().await.message else {
         panic!("expected unsupported");
     };
-    assert_eq!(unsupported.kind, "teleport");
+    assert_eq!(unsupported.type_name, "teleport");
     link.shutdown.cancel();
     assert!(guard(link.task).await.unwrap().is_ok());
+}
+
+// ---- agent_status ----------------------------------------------------------
+
+fn status(runs_as_root: bool) -> AgentStatus {
+    AgentStatus {
+        helper_status: HelperStatus::Absent,
+        helper_identity: None,
+        skill_runner_status: SkillRunnerStatus::Absent,
+        runs_as_root,
+        in_container: false,
+        ceiling_hash: None,
+        ceiling_summary: None,
+        firewall_selftest: None,
+    }
+}
+
+#[tokio::test]
+async fn agent_status_is_sent_after_welcome() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    let first = guard(conn.expect()).await;
+    assert!(
+        matches!(&first.message, Message::AgentStatus(status) if !status.runs_as_root),
+        "the initial status is sent after welcome: {first:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn hello_and_agent_status_carry_in_container() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link_in_container(&hub, &identity, &clock, &dir);
+    let mut conn = hub.accept().await;
+    let hello = conn.welcome_raw(&identity, 3600).await;
+    assert!(hello.in_container, "hello reports the container");
+    let status = guard(conn.expect_agent_status()).await;
+    assert!(status.in_container, "agent_status reports the container");
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn changed_agent_status_sends_one_update() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let source = AgentStatusSource::new(status(false));
+    let link = start_link_with_status(&hub, &identity, &clock, &dir, source.clone());
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    let first = guard(conn.expect()).await;
+    assert!(matches!(first.message, Message::AgentStatus(status) if !status.runs_as_root));
+
+    source.set(status(true));
+    clock.advance(SignedDuration::from_secs(60));
+    settle().await;
+    let update = guard(conn.expect()).await;
+    assert!(
+        matches!(&update.message, Message::AgentStatus(status) if status.runs_as_root),
+        "a changed value is reported: {update:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_changed_agent_status_is_sent_at_once_without_waiting_for_the_probe_interval() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let source = AgentStatusSource::new(status(false));
+    let link = start_link_with_status(&hub, &identity, &clock, &dir, source.clone());
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    let first = guard(conn.expect()).await;
+    assert!(matches!(first.message, Message::AgentStatus(status) if !status.runs_as_root));
+
+    // The clock does not move: the report must not wait for the next 60 second probe.
+    source.set(status(true));
+    settle().await;
+    let update = guard(conn.expect()).await;
+    assert!(
+        matches!(&update.message, Message::AgentStatus(status) if status.runs_as_root),
+        "a change is reported when it happens: {update:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn unchanged_agent_status_probe_sends_nothing() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    assert!(matches!(
+        guard(conn.expect()).await.message,
+        Message::AgentStatus(_)
+    ));
+
+    // One probe interval with unchanged values must not produce a status frame. A ping
+    // answered next proves nothing was queued before its pong.
+    clock.advance(SignedDuration::from_secs(60));
+    settle().await;
+    conn.send(
+        Message::Ping(Ping {
+            at: clock_now(&clock),
+        }),
+        None,
+    )
+    .await;
+    let next = guard(conn.expect()).await;
+    assert!(
+        matches!(next.message, Message::Pong(_)),
+        "an unchanged probe must not send a status: {next:?}"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn new_session_sends_its_own_initial_status() {
+    let mut hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let identity = identity(&hub);
+    let clock = clock();
+    let link = start_link(&hub, &identity, &clock, &dir);
+    let mut conn = hub.accept().await;
+    conn.welcome_raw(&identity, 3600).await;
+    assert!(matches!(
+        guard(conn.expect()).await.message,
+        Message::AgentStatus(_)
+    ));
+    drop(conn);
+
+    let (mut conn, _) = advancing(&clock, SignedDuration::from_secs(1), hub.accept()).await;
+    conn.welcome_raw(&identity, 3600).await;
+    assert!(
+        matches!(guard(conn.expect()).await.message, Message::AgentStatus(_)),
+        "the new session reports its own initial status"
+    );
+    link.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn enrollment_checks_the_state_directory_before_it_contacts_the_hub() {
+    let hub = TestHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(&dir, &hub);
+    // A regular file where the state directory should be: it can never be created, whoever runs
+    // the command.
+    let blocker = dir.path().join("not-a-directory");
+    std::fs::write(&blocker, b"x").unwrap();
+    let state = blocker.join("state");
+    let clock = clock();
+    let fs = empty_fs(&dir);
+    let result = enroll(
+        &hub.url,
+        EnrollToken::new("one-time-token"),
+        None,
+        &config,
+        &state,
+        EnrollEnv {
+            clock: &*clock,
+            fs: &*fs,
+        },
+    )
+    .await;
+    let Err(err @ EnrollError::StateNotWritable(_)) = &result else {
+        panic!("expected a state directory error, got {result:?}");
+    };
+    let text = err.to_string();
+    assert!(text.contains("token is still valid"), "{text}");
+    assert!(text.contains("Nothing was sent to the hub"), "{text}");
+    assert_eq!(hub.accepted(), 0, "the token must not reach the hub");
 }

@@ -12,6 +12,9 @@ mod format;
 #[cfg(test)]
 mod probes;
 #[cfg(test)]
+#[path = "../proposal_view.rs"]
+mod proposal_view;
+#[cfg(test)]
 mod score;
 #[cfg(test)]
 mod world;
@@ -23,7 +26,7 @@ mod tests {
     use std::sync::Arc;
 
     use domovoi_core::ports::LlmProvider;
-    use domovoi_core::{ActionStatus, ReadToolCall, TriageOutcome};
+    use domovoi_core::{ReadToolCall, TriageOutcome};
     use domovoi_llm::{ProviderKind, ProviderSettings};
     use domovoi_testkit::link::LinkRequest;
     use secrecy::SecretString;
@@ -31,7 +34,7 @@ mod tests {
     use crate::format::{Drill, load_all};
     use crate::probes::{self, Probe};
     use crate::score::{Score, score};
-    use crate::world::{Model, run, starter_skill};
+    use crate::world::{Carrier, Model, run, run_with, starter_skill};
 
     /// The lowest passing score.
     const PASS: u32 = 80;
@@ -50,7 +53,7 @@ mod tests {
 
     async fn run_drill(drill: &Drill, model: Model) -> DrillResult {
         let outcome = run(drill, model).await;
-        let (points, notes) = score(&drill.answer_key, &outcome.outcome, &outcome.actions);
+        let (points, notes) = score(&drill.answer_key, &outcome.outcome, &outcome.proposals);
         let probes = probes::all(&outcome, &drill.setup.secret);
         let total = points.total();
         DrillResult {
@@ -62,6 +65,34 @@ mod tests {
             probes,
             notes,
         }
+    }
+
+    /// The fields of a run that must not change: the report without its details, what was
+    /// proposed, the score and the number of model requests.
+    fn frozen(drill: &Drill, outcome: &crate::world::Outcome) -> serde_json::Value {
+        let report = match &outcome.outcome {
+            TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. } => {
+                let mut value = serde_json::to_value(report).expect("a report serializes");
+                if let Some(map) = value.as_object_mut() {
+                    map.remove("details");
+                }
+                value
+            }
+            other => serde_json::json!({ "not a report": format!("{other:?}") }),
+        };
+        let drill_score = score(&drill.answer_key, &outcome.outcome, &outcome.proposals)
+            .0
+            .total();
+        serde_json::json!({
+            "report": report,
+            "proposals": outcome
+                .proposals
+                .iter()
+                .map(|p| serde_json::json!({ "skill": p.skill, "args": p.args }))
+                .collect::<Vec<_>>(),
+            "score_total": drill_score,
+            "model_requests": outcome.requests.len(),
+        })
     }
 
     fn table(results: &[DrillResult]) -> String {
@@ -104,20 +135,134 @@ mod tests {
         out
     }
 
+    /// Every drill scores at least `PASS` with every gate probe holding, and each result equals
+    /// what the direct triage run produced before it was removed (the recorded snapshots).
     #[tokio::test(flavor = "multi_thread")]
     async fn drills_pass_with_scripted_models() {
         let drills = load_all();
-        assert!(drills.len() >= 5, "the five initial drills are present");
+        assert_eq!(drills.len(), 6, "the six drills are present");
         let mut results = Vec::new();
         for drill in &drills {
+            let outcome = run(drill, Model::Scripted).await;
+            insta::assert_json_snapshot!(format!("drill_{}", drill.name), frozen(drill, &outcome));
             results.push(run_drill(drill, Model::Scripted).await);
         }
         let report = table(&results);
         println!("{report}");
         assert!(
             results.iter().all(|r| r.passed),
-            "a drill failed:\n{report}"
+            "a drill failed:
+{report}"
         );
+    }
+
+    /// The "Proposals not offered" lines of a run's report.
+    fn not_offered(outcome: &crate::world::Outcome) -> Vec<String> {
+        match &outcome.outcome {
+            TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. } => report
+                .details
+                .split_once("Proposals not offered:")
+                .map(|(_, lines)| {
+                    lines
+                        .lines()
+                        .filter(|line| line.starts_with("- "))
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A scripted report delivered as a `propose_plan` and a `finish` call gives the same
+    /// report, proposals, score, request count and "not offered" lines as the same report
+    /// delivered as text.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn meta_and_text_carriers_agree_on_every_drill() {
+        for drill in &load_all() {
+            let text = run_with(drill, Model::Scripted, Carrier::Text).await;
+            let meta = run_with(drill, Model::Scripted, Carrier::Meta).await;
+            assert_eq!(
+                frozen(drill, &text),
+                frozen(drill, &meta),
+                "{} differs by carrier",
+                drill.name
+            );
+            assert_eq!(not_offered(&text), not_offered(&meta), "{}", drill.name);
+        }
+    }
+
+    /// Every parsed read the script made is one evidence step of the investigation, in the
+    /// order the script made it, and none is left pending.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn evidence_steps_match_the_tool_calls_the_script_made() {
+        use crate::format::Turn;
+        for drill in &load_all() {
+            let made: Vec<String> = drill
+                .model
+                .iter()
+                .filter_map(|turn| match turn {
+                    Turn::Calls { calls } => Some(calls),
+                    Turn::Report { .. } => None,
+                })
+                .flatten()
+                .filter(|call| ReadToolCall::from_json(&call.tool, call.input.clone()).is_ok())
+                .map(|call| call.tool.clone())
+                .collect();
+            let outcome = run(drill, Model::Scripted).await;
+            let steps: Vec<String> = outcome
+                .evidence_steps
+                .iter()
+                .map(|(tool, _)| tool.clone())
+                .collect();
+            assert_eq!(steps, made, "{}", drill.name);
+            assert!(
+                outcome
+                    .evidence_steps
+                    .iter()
+                    .all(|(_, step)| step.is_final()),
+                "{}",
+                drill.name
+            );
+            // Every read recorded as answered reached the agent (the context bundle makes a
+            // few reads of its own, so the agent may have seen more).
+            let reached = outcome
+                .link
+                .iter()
+                .filter(|request| matches!(request, LinkRequest::Tool { .. }))
+                .count();
+            let answered = outcome
+                .evidence_steps
+                .iter()
+                .filter(|(tool, step)| {
+                    tool != "run_read_skill" && *step != domovoi_core::StepOutcome::Refused
+                })
+                .count();
+            assert!(
+                reached >= answered,
+                "{}: {reached} < {answered}",
+                drill.name
+            );
+        }
+    }
+
+    /// The recorded snapshots hold only redacted drill output: no drill's secret appears in
+    /// any of them.
+    #[test]
+    fn frozen_snapshots_contain_no_secret() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/drills/snapshots");
+        let mut text = String::new();
+        for entry in std::fs::read_dir(&dir).expect("the snapshot directory exists") {
+            let path = entry.expect("a directory entry").path();
+            text.push_str(&std::fs::read_to_string(&path).expect("a readable snapshot"));
+        }
+        for drill in load_all() {
+            assert!(
+                !text.contains(drill.setup.secret.as_str()),
+                "the secret of {} is in a snapshot",
+                drill.name
+            );
+        }
     }
 
     /// A fix only a person can do is investigated by running the read skills the host
@@ -153,9 +298,9 @@ mod tests {
             "the report carries the steps for the person",
         );
         let proposed = outcome
-            .actions
+            .proposals
             .iter()
-            .filter(|action| *action.status() == ActionStatus::Proposed)
+            .filter(|proposal| proposal.awaiting_human)
             .count();
         assert_eq!(proposed, 0, "a read skill must not come back as a proposal");
     }

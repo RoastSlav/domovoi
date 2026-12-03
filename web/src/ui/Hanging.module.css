@@ -1,0 +1,122 @@
+.wrap {
+  position: relative;
+  flex: none;
+}
+
+/*
+ * The card hangs from the button: edges aligned, a short stitched tie between them, and it grows
+ * out of the button's corner.
+ */
+.card {
+  position: absolute;
+  top: calc(100% + 10px);
+  z-index: var(--layer-overlay);
+  display: grid;
+  gap: var(--space-3);
+  width: 360px;
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  text-align: left;
+  /* Moved sideways when it would run past the window (set when it opens). */
+  translate: var(--shift, 0px) 0;
+  /* Leaving: quicker, easing in, back towards the button. */
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    transform var(--duration-exit) var(--ease-in);
+}
+
+/* Open: grows out of the button. A transition, so reversing it mid-way starts from where it is. */
+.card[data-open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-enter) var(--ease-out),
+    transform var(--duration-enter) var(--ease-out);
+}
+
+@starting-style {
+  .card[data-open] {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+.right {
+  right: 0;
+  transform-origin: top right;
+}
+
+.left {
+  left: 0;
+  transform-origin: top left;
+}
+
+.danger {
+  border-color: var(--red);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 1.5px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, var(--thread) 0 3px, transparent 3px 5px);
+}
+
+.danger::before {
+  background: repeating-linear-gradient(to bottom, var(--red) 0 3px, transparent 3px 5px);
+}
+
+.right::before {
+  right: calc(var(--space-5) + var(--shift, 0px));
+}
+
+.left::before {
+  left: calc(var(--space-5) - var(--shift, 0px));
+}
+
+/* On a phone the card hangs from the button's left edge and never runs off the screen. */
+@media (max-width: 640px) {
+  .card {
+    right: auto;
+    left: 0;
+    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    transform-origin: top left;
+  }
+
+  .card::before {
+    right: auto;
+    left: calc(var(--space-5) - var(--shift, 0px));
+  }
+}
+
+/* A trigger drawn as something else (a host's tile): no look of its own but a focus ring. */
+.bare {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bare:hover {
+  filter: brightness(1.15);
+}
+
+.bare:focus-visible {
+  outline: 2px solid var(--text-soft);
+  outline-offset: 2px;
+}
+
+/* A card holding a grid of choices rather than a confirm. */
+.wide {
+  width: min(520px, calc(100vw - 24px));
+}

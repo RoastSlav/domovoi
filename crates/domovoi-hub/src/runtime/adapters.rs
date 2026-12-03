@@ -4,43 +4,118 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use domovoi_config::hub::HubConfig;
-use domovoi_core::ports::{ChatGateway, Clock, HostRepo, InteractionSink, Notifier, SettingsRepo};
-use domovoi_core::{Host, HostId, HostKind, HostName};
+use domovoi_core::audit_chain::{ChainStatus, VerifyScope};
+use domovoi_core::ports::{
+    AuditEvent, AuditFilter, AuditLog, ChatGateway, Clock, HostRepo, InteractionSink, Notifier,
+    Page, SettingsRepo,
+};
+use domovoi_core::{Actor, Host, HostId, HostKind, HostName, SYSTEM_AUDIT};
 use domovoi_store::{Store, StoreOptions};
 
-use super::{AdapterOverrides, RuntimeError};
-use crate::api::ApiState;
+use super::{AdapterOverrides, RuntimeError, STARTUP_AUDIT_VERIFY_ROWS};
 use crate::auth::interactions::{ChatDeps, InteractionAuthorizer};
+use crate::services::Services;
 
 /// Opens (and migrates) `<data_dir>/hub.db` with the configured backups.
 pub(crate) async fn open_store(
     config: &HubConfig,
     clock: &dyn Clock,
 ) -> Result<Store, RuntimeError> {
-    open_store_at(
-        &config.hub.data_dir,
-        config.backup.dir.as_deref(),
-        config.backup.keep as usize,
-        clock,
-    )
-    .await
+    let options = options_from_config(config, clock);
+    Ok(Store::open(&config.hub.data_dir.join("hub.db"), options).await?)
 }
 
-/// Opens (and migrates) `<data_dir>/hub.db`, keeping `keep` backups in `backup_dir`
-/// (default `<data_dir>/backups`).
+/// The store options of a complete effective configuration.
+fn options_from_config(config: &HubConfig, clock: &dyn Clock) -> StoreOptions {
+    StoreOptions {
+        backup_dir: config
+            .backup
+            .dir
+            .clone()
+            .unwrap_or_else(|| config.hub.data_dir.join("backups")),
+        keep_backups: config.backup.keep as usize,
+        keep_pre_migrate: config.backup.keep_pre_migrate as usize,
+        now: clock.now(),
+    }
+}
+
+/// Opens (and migrates) `<data_dir>/hub.db`, keeping `keep` nightly and
+/// `keep_pre_migrate` pre-migration backups in `backup_dir` (default `<data_dir>/backups`).
 pub(crate) async fn open_store_at(
     data_dir: &std::path::Path,
     backup_dir: Option<&std::path::Path>,
     keep: usize,
+    keep_pre_migrate: usize,
     clock: &dyn Clock,
 ) -> Result<Store, RuntimeError> {
     let options = StoreOptions {
         backup_dir: backup_dir
             .map_or_else(|| data_dir.join("backups"), std::path::Path::to_path_buf),
         keep_backups: keep,
+        keep_pre_migrate,
         now: clock.now(),
     };
     Ok(Store::open(&data_dir.join("hub.db"), options).await?)
+}
+
+/// Checks the newest chained audit rows at hub start and records one `audit.chain_broken` row if
+/// the chain does not hold. A broken chain never stops the hub: the chain is evidence, not a gate.
+pub(crate) async fn verify_audit_on_start(store: &Store, clock: &dyn Clock) {
+    let report = match store
+        .verify_audit(VerifyScope::Last(STARTUP_AUDIT_VERIFY_ROWS))
+        .await
+    {
+        Ok(report) => report,
+        Err(err) => {
+            tracing::warn!(error = %err, "cannot verify the audit chain at start");
+            return;
+        }
+    };
+    let ChainStatus::Broken {
+        checked,
+        first_broken_seq,
+        reason,
+    } = report.chained
+    else {
+        return;
+    };
+    tracing::error!(
+        seq = first_broken_seq,
+        checked,
+        reason = %reason,
+        "the audit chain is broken"
+    );
+    if newest_broken_seq(store).await == Some(first_broken_seq) {
+        return;
+    }
+    let event = AuditEvent {
+        at: clock.now(),
+        actor: Actor::System(SYSTEM_AUDIT.to_owned()).to_string(),
+        kind: "audit.chain_broken".to_owned(),
+        subject: "audit".to_owned(),
+        detail: serde_json::json!({
+            "first_broken_seq": first_broken_seq,
+            "reason": reason.to_string(),
+            "checked": checked,
+        }),
+    };
+    if let Err(err) = AuditLog::append(store, &event).await {
+        tracing::warn!(error = %err, "cannot record the broken audit chain");
+    }
+}
+
+/// The `first_broken_seq` of the newest `audit.chain_broken` row, if there is one.
+async fn newest_broken_seq(store: &Store) -> Option<u64> {
+    let filter = AuditFilter {
+        kind: Some("audit.chain_broken".to_owned()),
+        ..AuditFilter::default()
+    };
+    let page = store.list(&filter, &Page::first(1)).await.ok()?;
+    page.items
+        .first()?
+        .detail
+        .get("first_broken_seq")
+        .and_then(serde_json::Value::as_u64)
 }
 
 pub(crate) async fn ensure_hub_host(
@@ -132,12 +207,38 @@ pub(crate) fn build_chat(
     Ok((gateways, notifiers))
 }
 
+/// What chat renders from besides the services: the store, the clock, where `/digest`
+/// sends and the hub's public URL.
+pub(crate) struct ChatReads<'a> {
+    pub(crate) store: &'a Arc<Store>,
+    pub(crate) clock: &'a Arc<dyn Clock>,
+    pub(crate) notifier: Option<Arc<dyn Notifier>>,
+    pub(crate) public_url: &'a url::Url,
+}
+
+impl<'a> ChatReads<'a> {
+    pub(crate) fn new(
+        store: &'a Arc<Store>,
+        clock: &'a Arc<dyn Clock>,
+        notifier: Option<Arc<dyn Notifier>>,
+        public_url: &'a url::Url,
+    ) -> Self {
+        Self {
+            store,
+            clock,
+            notifier,
+            public_url,
+        }
+    }
+}
+
 pub(crate) fn gateway_sinks(
     config: &HubConfig,
-    api: &ApiState,
-    store: &Arc<Store>,
+    services: &Services,
+    reads: ChatReads<'_>,
     gateways: Vec<Arc<dyn ChatGateway>>,
 ) -> Vec<(Arc<dyn ChatGateway>, Arc<dyn InteractionSink>)> {
+    let store = reads.store;
     let allowed = config
         .discord
         .as_ref()
@@ -153,13 +254,18 @@ pub(crate) fn gateway_sinks(
         .into_iter()
         .map(|gateway| {
             let sink: Arc<dyn InteractionSink> = Arc::new(InteractionAuthorizer::new(
-                api,
+                services,
                 ChatDeps {
                     users: store.clone(),
                     notify: store.clone(),
                     audit: store.clone(),
                     gateway: gateway.clone(),
                     allowed: allowed.clone(),
+                    incidents: store.clone(),
+                    hosts: store.clone(),
+                    notifier: reads.notifier.clone(),
+                    clock: reads.clock.clone(),
+                    public_url: reads.public_url.clone(),
                 },
             ));
             (gateway, sink)
@@ -176,7 +282,7 @@ mod tests {
     use domovoi_core::ports::{Clock, Notifier};
     use domovoi_testkit::FakeClock;
 
-    use super::{ChatAdapters, build_chat};
+    use super::{ChatAdapters, build_chat, options_from_config};
     use crate::runtime::AdapterOverrides;
 
     fn config(discord: &str) -> HubConfig {
@@ -237,5 +343,19 @@ allowed_user_ids = [5678]
         let (gateways, notifiers) = adapters("enabled = false");
         assert!(gateways.is_empty());
         assert!(notifiers.is_empty());
+    }
+
+    #[test]
+    fn opening_a_store_uses_the_configured_backup_counts() {
+        let text = "[hub]\ndata_dir = \"/srv/domovoi\"\n[backup]\n\
+            dir = \"/srv/backups\"\nkeep = 4\nkeep_pre_migrate = 9\n";
+        let config = domovoi_config::parse::<HubConfig>(text, &MapEnv::new())
+            .expect("a valid config")
+            .0;
+        let clock = FakeClock::new("2026-11-01T08:00:00Z".parse().unwrap());
+        let options = options_from_config(&config, &clock);
+        assert_eq!(options.backup_dir, std::path::PathBuf::from("/srv/backups"));
+        assert_eq!(options.keep_backups, 4);
+        assert_eq!(options.keep_pre_migrate, 9);
     }
 }

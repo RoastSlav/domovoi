@@ -50,9 +50,25 @@ expression: "HubConfig::json_schema()"
       "description": "Language model providers used by triage.",
       "$ref": "#/$defs/LlmSection"
     },
+    "metrics": {
+      "description": "Who may read `/metrics`.",
+      "$ref": "#/$defs/MetricsSection"
+    },
     "notify": {
       "description": "When people are notified.",
       "$ref": "#/$defs/NotifySection"
+    },
+    "orchestration": {
+      "description": "The operation service: durable multi-step work with approvals. On by default; `enabled = false` switches it off.",
+      "$ref": "#/$defs/OrchestrationSection"
+    },
+    "packages": {
+      "description": "The package store and the keys that sign packages. Off by default.",
+      "$ref": "#/$defs/PackagesHubSection"
+    },
+    "policy": {
+      "description": "Policy rules the hub evaluates without enforcing them.",
+      "$ref": "#/$defs/HubPolicySection"
     },
     "probes": {
       "description": "Network probes run from the hub.",
@@ -60,6 +76,10 @@ expression: "HubConfig::json_schema()"
       "items": {
         "$ref": "#/$defs/Probe"
       }
+    },
+    "retention": {
+      "description": "How long each kind of raw data is kept.",
+      "$ref": "#/$defs/RetentionSection"
     },
     "secrets": {
       "description": "Secret hygiene.",
@@ -134,6 +154,13 @@ expression: "HubConfig::json_schema()"
           "type": "integer",
           "format": "uint32",
           "default": 7,
+          "minimum": 0
+        },
+        "keep_pre_migrate": {
+          "description": "Pre-migration backups kept. Default 3.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 3,
           "minimum": 0
         }
       },
@@ -273,6 +300,40 @@ expression: "HubConfig::json_schema()"
         "url"
       ]
     },
+    "HubPolicySection": {
+      "description": "`[policy]`. Shadow recording and the guardrails of bounded unattended execution.",
+      "type": "object",
+      "properties": {
+        "circuit_failures": {
+          "description": "How many `Failed` or `OutcomeUnknown` results of permit-authorized steps suspend a rule\nwithin `circuit_window`. 1 to 20. Default 2.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 2,
+          "minimum": 0
+        },
+        "circuit_window": {
+          "description": "The window the circuit breaker counts failures in. 1 hour to 30 days. Default `24h`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "max_permits_per_hour": {
+          "description": "How many permits the hub issues per rolling hour, all rules together. 0 to 120; `0`\nmeans no permit is ever issued. Default 12.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 12,
+          "minimum": 0
+        },
+        "permit_ttl": {
+          "description": "How long a policy permit stays valid, capped by the step's own approval window.\n30 seconds to 1 hour. Default `5m`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "shadow": {
+          "description": "Record, for every Execution step, what the active policy and its shadow rules would\ndecide. Nothing is enforced by this switch. Default `false`.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "HubSection": {
       "description": "`[hub]`.",
       "type": "object",
@@ -372,6 +433,17 @@ expression: "HubConfig::json_schema()"
           "format": "uri",
           "default": null
         },
+        "call_deadline": {
+          "description": "The longest one model call may take in total, such as `5m`, even while it keeps\nstreaming. Default `5m`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cli": {
           "description": "How to run a local CLI. Required for `cli`.",
           "anyOf": [
@@ -404,7 +476,7 @@ expression: "HubConfig::json_schema()"
           "default": null
         },
         "price": {
-          "description": "Prices used for the monthly budget. Optional.",
+          "description": "The price used when the call reports no cost and no price list knows the model, in\ndollars per million tokens. Optional.",
           "anyOf": [
             {
               "$ref": "#/$defs/Price"
@@ -446,6 +518,11 @@ expression: "HubConfig::json_schema()"
             }
           ]
         },
+        "public_prices": {
+          "description": "Download the public LiteLLM price list from GitHub once a day, to price models whose\nprovider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own\nprices and a cost the call reports come first; `price` is the last resort. Default\n`true`.",
+          "type": "boolean",
+          "default": true
+        },
         "secondary": {
           "description": "A fallback used when the primary fails. Optional.",
           "anyOf": [
@@ -464,6 +541,24 @@ expression: "HubConfig::json_schema()"
       "description": "A 24-hour time of day such as \"09:00\".",
       "type": "string",
       "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "MetricsSection": {
+      "description": "`[metrics]`.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "description": "Bearer token a Prometheus scraper sends as `Authorization: Bearer <token>`.\nWithout it, only a logged-in web session can read `/metrics`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Secret"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "NotifySection": {
       "description": "`[notify]`.",
@@ -491,10 +586,208 @@ expression: "HubConfig::json_schema()"
       },
       "additionalProperties": false
     },
+    "OrchestrationBudgets": {
+      "description": "`[orchestration.budgets]`: what one operation may spend before it pauses. A limit left\nout of the file keeps its default; `cost_micros` has no default and so no limit.",
+      "type": "object",
+      "properties": {
+        "cost_micros": {
+          "description": "Model cost in millionths of a currency unit. No limit by default.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
+        "cycles": {
+          "description": "Repair cycles. Default 3.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": 3,
+          "minimum": 0
+        },
+        "evidence_requests": {
+          "description": "Evidence requests. Default 40.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": 40,
+          "minimum": 0
+        },
+        "executions": {
+          "description": "Executions. Default 5.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": 5,
+          "minimum": 0
+        },
+        "model_turns": {
+          "description": "Model turns. Default 20.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": 20,
+          "minimum": 0
+        },
+        "tokens": {
+          "description": "Model tokens, input and output together. Default 200000.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": 200000,
+          "minimum": 0
+        },
+        "wall_time": {
+          "description": "Wall-clock time from admission. Default `\"72h\"`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "OrchestrationSection": {
+      "description": "`[orchestration]`: durable operations that wait for a person, dispatch skills and verify\nthe result. On by default; switching it off stops the operation service and automatic\ninvestigation.",
+      "type": "object",
+      "properties": {
+        "agent_wait_limit": {
+          "description": "How long an approved action waits for its host's agent to come back. Default `\"30m\"`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "approval_ttl": {
+          "description": "How long a proposed action waits for a person to approve it. At most `\"7d\"`.\nDefault `\"24h\"`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "budgets": {
+          "description": "Limits an operation starts with.",
+          "$ref": "#/$defs/OrchestrationBudgets"
+        },
+        "enabled": {
+          "description": "Investigate new incidents as operations and approve proposed actions per step on the\nOperations page. Default true. Set to false to switch off automatic investigation\n(alert cards still go out) and the operation service; follow-up questions, chat and\nany old pending actions keep working. Read once at start; changing it needs a\nrestart.",
+          "type": "boolean",
+          "default": true
+        },
+        "loop_guard_per_hour": {
+          "description": "Runs of one skill on one host allowed per hour before the loop guard refuses the\nnext. Default 3.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 3,
+          "minimum": 0
+        },
+        "max_running": {
+          "description": "Operations that may be working (or paused by a person) at once; the rest queue. An\noperation that waits for an approval, an answer, an agent or a retry timer holds no\nslot. Default 4.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 4,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "question_timeout": {
+          "description": "How long a question waits for an answer. Default `\"24h\"`.",
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PackagesHubSection": {
+      "description": "`[packages]`. Off by default: with `enabled = false` the hub imports and installs nothing,\nthough it still lists what it holds.",
+      "type": "object",
+      "properties": {
+        "approval_window": {
+          "description": "How long a person's approval to install stays valid. 1 minute to 1 hour; default\n`\"10m\"`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "enabled": {
+          "description": "Whether packages can be imported and installed from this hub. Default `false`.",
+          "type": "boolean",
+          "default": false
+        },
+        "job_history_days": {
+          "description": "Days finished install jobs are kept. 7 to 3650; default 180.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 180,
+          "minimum": 0
+        },
+        "max_artifact_bytes": {
+          "description": "Largest archive accepted on import, in bytes. 1 KiB to 256 MiB; default 20 MiB.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 20971520,
+          "minimum": 0
+        },
+        "max_artifacts": {
+          "description": "Most archives the hub keeps. 1 to 1000; default 64.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 64,
+          "minimum": 0
+        },
+        "max_store_bytes": {
+          "description": "Most bytes of archives the hub keeps. 1 MiB to 16 GiB; default 512 MiB.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 536870912,
+          "minimum": 0
+        },
+        "owner_keys": {
+          "description": "Keys whose signatures the hub accepts on import. Read from the file only; the web UI\ncannot change them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrustedKey"
+          }
+        },
+        "revoked": {
+          "description": "Key ids (16 lowercase hex characters) whose packages are never accepted, even when\nalso listed in `owner_keys`. Read from the file only; the web UI cannot change it.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "Price": {
       "description": "`price = { .. }`: what a provider charges, in US dollars per million tokens.",
       "type": "object",
       "properties": {
+        "cache_read_per_mtok_usd": {
+          "description": "Dollars per million prompt tokens read from the provider's cache. Optional; the\ninput price when unset.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "cache_write_per_mtok_usd": {
+          "description": "Dollars per million prompt tokens written to the provider's cache. Optional; the\ninput price when unset.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
         "input_per_mtok_usd": {
           "description": "Dollars per million input tokens.",
           "type": "number",
@@ -601,6 +894,76 @@ expression: "HubConfig::json_schema()"
       },
       "additionalProperties": false
     },
+    "RetentionSection": {
+      "description": "`[retention]`: how many days each kind of raw data is kept. Operations, resolution\nsummaries and the audit log are kept and have no setting here.",
+      "type": "object",
+      "properties": {
+        "conversations_days": {
+          "description": "Days follow-up questions on an incident and Operator conversation messages are kept. Default 180.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 180,
+          "minimum": 0
+        },
+        "execution_outputs_days": {
+          "description": "Days raw execution output is kept. Not applied yet: applies once execution outputs\nare stored apart from the audit log. Default 30.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 30,
+          "minimum": 0
+        },
+        "incident_timeline_days": {
+          "description": "Days an incident timeline entry other than a follow-up conversation is kept.\nDefault 90.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 90,
+          "minimum": 0
+        },
+        "notifications_days": {
+          "description": "Days the notification state of a resolved incident is kept. Default 30.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 30,
+          "minimum": 0
+        },
+        "operation_journal_days": {
+          "description": "Days the operation journal is kept. Not applied yet: applies once operations exist.\nDefault 180.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 180,
+          "minimum": 0
+        },
+        "resolved_advisories_days": {
+          "description": "Days a resolved advisory is kept. Default 30.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 30,
+          "minimum": 0
+        },
+        "retracted_facts_days": {
+          "description": "Days the content of a retracted fact or relation is kept; its tombstone stays.\nDefault 30.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 30,
+          "minimum": 0
+        },
+        "signals_days": {
+          "description": "Days a signal is kept. Default 30.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 30,
+          "minimum": 0
+        },
+        "triage_cache_days": {
+          "description": "Days a cached triage report is kept. Default 90.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 90,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "Secret": {
       "description": "A secret read from an environment variable or a file; never written inline.",
       "oneOf": [
@@ -662,11 +1025,18 @@ expression: "HubConfig::json_schema()"
           "default": 2000,
           "minimum": 0
         },
-        "seconds": {
-          "description": "Wall-clock seconds per run. Default 90.",
+        "prompt_bytes": {
+          "description": "Largest prompt sent in one model call, in bytes. Old tool results are shortened\nfirst to fit. Default 131072 (128 KiB).",
           "type": "integer",
           "format": "uint32",
-          "default": 90,
+          "default": 131072,
+          "minimum": 0
+        },
+        "seconds": {
+          "description": "Wall-clock seconds per run, covering every model call, tool call and provider\nfallback. Default 600, so a local model that reads a large prompt slowly can finish;\na run that passes it fails with the limit named.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 600,
           "minimum": 0
         },
         "tool_calls": {
@@ -702,7 +1072,7 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "concurrency": {
-          "description": "Triage runs at the same time. Default 2.",
+          "description": "Triage runs at the same time, and questions and chat at the same time. With\n`[orchestration] enabled` investigations are limited by `[orchestration] max_running`\ninstead. Default 2.",
           "type": "integer",
           "format": "uint8",
           "default": 2,
@@ -710,7 +1080,7 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "enabled": {
-          "description": "Whether new incidents are triaged automatically. Default `false`.",
+          "description": "Whether new incidents are triaged automatically. Automatic investigation also needs\n`[orchestration] enabled`. Default `false`.",
           "type": "boolean",
           "default": false
         },
@@ -724,7 +1094,7 @@ expression: "HubConfig::json_schema()"
           "default": null
         },
         "per_hour_runs": {
-          "description": "Runs started per hour at most. Default 6.",
+          "description": "Runs started per hour at most. Default 6. At least 1 while triage is enabled; turn\ntriage off with `enabled = false` instead of setting 0.",
           "type": "integer",
           "format": "uint32",
           "default": 6,
@@ -746,6 +1116,33 @@ expression: "HubConfig::json_schema()"
         }
       },
       "additionalProperties": false
+    },
+    "TrustedKey": {
+      "description": "One key entry: `[[packages.trusted_keys]]` in `agent.toml`, `[[packages.owner_keys]]` in `hub.toml`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The key id: the first 16 hex characters of the SHA-256 of the raw public key.",
+          "type": "string"
+        },
+        "label": {
+          "description": "A note for people, at most 64 characters.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "public_key": {
+          "description": "The Ed25519 public key, 32 bytes in standard padded base64.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "public_key"
+      ]
     },
     "UpdatesSection": {
       "description": "`[updates]`.",
@@ -829,6 +1226,11 @@ expression: "HubConfig::json_schema()"
         "kind": {
           "description": "The payload format.",
           "$ref": "#/$defs/WebhookKind"
+        },
+        "require_timestamp": {
+          "description": "For `auth = \"hmac\"`, refuse requests without an `X-Domovoi-Timestamp` header, so a\ncaptured request cannot be sent again later. Default `false`, which still accepts\nthe older body-only signature; turn it on once every sender signs the timestamp.",
+          "type": "boolean",
+          "default": false
         },
         "secret": {
           "description": "The HMAC key or bearer token.",

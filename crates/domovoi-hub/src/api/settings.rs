@@ -6,7 +6,7 @@ use axum::extract::State;
 use domovoi_config::hub::{LlmKind, LlmProvider, WebhookAuth, WebhookKind};
 use domovoi_config::{HubConfig, Secret};
 use domovoi_core::AdvisoryKind;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ErrorBody};
@@ -119,6 +119,60 @@ pub struct UsageSettings {
     pub cost_usd: f64,
 }
 
+/// The retention periods in force and how many backups are kept.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct RetentionSettings {
+    /// The nine `[retention]` periods, in registry order.
+    pub entries: Vec<RetentionEntry>,
+    /// Nightly backups kept.
+    pub backups_keep: u32,
+    /// Pre-upgrade backups kept.
+    pub backups_keep_pre_migrate: u32,
+}
+
+/// One `[retention]` period.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct RetentionEntry {
+    /// The setting's name, such as `signals_days`.
+    pub key: String,
+    /// The value in force, in days.
+    pub days: u32,
+    /// The default, in days.
+    pub default_days: u32,
+    /// `now` when the period is applied, `later` when it is declared but not applied yet.
+    pub applies: String,
+    /// What the period waits for, when `applies` is `later`.
+    pub applies_once: Option<String>,
+}
+
+fn retention(config: &domovoi_config::HubConfig) -> RetentionSettings {
+    let days = config.retention.days();
+    let entries = domovoi_config::hub::RETENTION_KEYS
+        .iter()
+        .map(|key| {
+            let (applies, applies_once) = match key.applies {
+                domovoi_config::hub::Applies::Now => ("now", None),
+                domovoi_config::hub::Applies::Once(reason) => ("later", Some(reason.to_owned())),
+            };
+            RetentionEntry {
+                key: key.key.to_owned(),
+                days: days
+                    .iter()
+                    .find(|(name, _)| *name == key.key)
+                    .map_or(key.default_days, |(_, value)| *value),
+                default_days: key.default_days,
+                applies: applies.to_owned(),
+                applies_once,
+            }
+        })
+        .collect();
+    RetentionSettings {
+        entries,
+        backups_keep: config.backup.keep,
+        backups_keep_pre_migrate: config.backup.keep_pre_migrate,
+    }
+}
+
 /// The effective settings.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct SettingsDto {
@@ -138,6 +192,8 @@ pub struct SettingsDto {
     pub heartbeat: HeartbeatSettings,
     /// Model usage this month.
     pub usage: UsageSettings,
+    /// The retention periods in force and the backup counts.
+    pub retention: RetentionSettings,
     /// Everything the settings page edits; `None` when the hub runs from a fixed
     /// configuration and settings are read-only.
     pub editable: Option<EditableSettings>,
@@ -158,9 +214,36 @@ pub struct EditableSettings {
     pub fields: std::collections::BTreeMap<String, String>,
     /// Problems with the current settings, each with its path.
     pub issues: Vec<super::error::IssueDto>,
-    /// How the last apply went: `{ ok, at, message? }`.
-    #[schema(value_type = Option<Object>)]
-    pub last_apply: Option<serde_json::Value>,
+    /// How the last apply went, or that one is still under way.
+    pub last_apply: Option<LastApplyDto>,
+}
+
+/// The result of the last saved settings change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct LastApplyDto {
+    /// `restarting` (passed preflight, the hub is starting again with it), `applied`
+    /// (the hub runs it) or `rolled_back` (it could not be used; the previous settings
+    /// are back). Absent in records written by older hubs, which only have `ok`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// True once applied, false when rolled back; absent while restarting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+    /// When this was recorded (RFC 3339).
+    pub at: String,
+    /// The revision this record is about: the one restarting or applied, or for a rollback
+    /// the revision that restored the previous settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    /// For a rollback: the revision that was undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_revision: Option<u64>,
+    /// Why it was rolled back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// Applied, but something it configures did not start (a chat gateway).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 fn llm(provider: &LlmProvider) -> LlmSettings {
@@ -260,7 +343,7 @@ pub(super) async fn show(
                     .iter()
                     .map(super::error::IssueDto::from)
                     .collect(),
-                last_apply: view.last_apply,
+                last_apply: view.last_apply.and_then(|v| serde_json::from_value(v).ok()),
             })
         }
         None => None,
@@ -291,6 +374,7 @@ pub(super) async fn show(
             tokens_out: usage.tokens_out,
             cost_usd,
         },
+        retention: retention(config),
         editable,
     }))
 }

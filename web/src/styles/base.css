@@ -1,0 +1,159 @@
+/* Base element styles and the browser surfaces the design owns. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--ground);
+  /* The scrollbar's space is always reserved, so content never shifts when a page grows. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--text);
+  font: var(--size-body) / var(--leading) var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea,
+summary,
+kbd,
+code,
+samp,
+pre {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+/* Icons and marks keep their drawn size; a crowded flex row never squeezes them away. */
+svg {
+  flex-shrink: 0;
+}
+
+::selection {
+  background: var(--red-tint);
+  color: var(--text);
+}
+
+input,
+textarea {
+  caret-color: var(--red-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: var(--radius-small);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shared motion. `rise-in`: content arriving. `.stagger`: a list whose first six rows arrive one
+   after another; later rows arrive with the sixth so long lists never make anyone wait. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.stagger > * {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.stagger > :nth-child(2) {
+  animation-delay: calc(var(--stagger-step) * 1);
+}
+.stagger > :nth-child(3) {
+  animation-delay: calc(var(--stagger-step) * 2);
+}
+.stagger > :nth-child(4) {
+  animation-delay: calc(var(--stagger-step) * 3);
+}
+.stagger > :nth-child(5) {
+  animation-delay: calc(var(--stagger-step) * 4);
+}
+.stagger > :nth-child(n + 6) {
+  animation-delay: calc(var(--stagger-step) * 5);
+}
+
+/* A stroke that draws itself once: the check that confirms an action landed. */
+.draw-in {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-in var(--duration-slow) var(--ease-out) 80ms forwards;
+}
+
+@keyframes draw-in {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* A failure gives a short, small shake: three beats, a few pixels, then still. */
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-3px);
+  }
+  40%,
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* A value that just changed gives a small pop as it settles into place. */
+@keyframes pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.pop {
+  display: inline-flex;
+  animation: pop var(--duration-slow) var(--ease-out);
+}

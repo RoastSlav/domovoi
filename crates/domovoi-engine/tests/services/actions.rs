@@ -1,10 +1,10 @@
-use domovoi_core::ports::{ActionRepo, IncidentRepo, LlmError, Part};
-use domovoi_core::{ActionStatus, CheckKey, Principal, ReadToolCall, TriageOutcome, UserId};
-use domovoi_engine::triage::{MAX_ANSWER_CHARS, PROPOSAL_TTL, TriageError, token_hash};
+use domovoi_core::ports::{IncidentRepo, LlmError, Part};
+use domovoi_core::{CheckKey, ReadToolCall, TriageOutcome, UserId};
+use domovoi_engine::triage::{MAX_ANSWER_CHARS, TriageError};
 use domovoi_testkit::link::LinkRequest;
 use serde_json::json;
 
-use crate::harness::{Setup, calls, host_id, report, report_json, restart_skill, world};
+use crate::harness::{Setup, host_id, read_calls, report, report_json, restart_skill, world};
 
 #[tokio::test]
 async fn cli_provider_gets_prefetched_context_and_no_tools() {
@@ -38,79 +38,6 @@ async fn cli_provider_gets_prefetched_context_and_no_tools() {
 }
 
 #[tokio::test]
-async fn valid_proposal_creates_proposed_action_with_hashed_chat_token() {
-    let mut w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    w.primary.push_text(report_json(
-        "ACTION_NEEDED",
-        json!([{"skill": "restart_container", "args": {"container": "nginx"}, "reason": "It is stuck."}]),
-    ));
-    let TriageOutcome::Report(report) = w.run().await else {
-        panic!("a report");
-    };
-    assert_eq!(report.proposals.len(), 1);
-
-    let actions = w.actions().await;
-    assert_eq!(actions.len(), 1);
-    let action = &actions[0];
-    assert_eq!(action.status(), &ActionStatus::Proposed);
-    assert_eq!(action.proposed_by(), &Principal::System("triage".into()));
-    assert_eq!(
-        action.expires_at(),
-        w.now().checked_add(PROPOSAL_TTL).unwrap()
-    );
-
-    let tokens = w.tokens();
-    let token = tokens
-        .get(&action.id())
-        .expect("the event carries the token");
-    assert_eq!(token.len(), 64);
-    assert_eq!(action.chat_token_hash(), Some(&token_hash(token)));
-    assert_ne!(action.chat_token_hash(), Some(&[0; 32]));
-    let found = ActionRepo::find_by_chat_token_hash(&*w.store, &token_hash(token))
-        .await
-        .unwrap();
-    assert_eq!(found.map(|a| a.id()), Some(action.id()));
-}
-
-#[tokio::test]
-async fn running_triage_twice_with_the_same_proposal_leaves_one_proposed_action() {
-    let w = world(Setup::default()).await;
-    w.link.set_skills(host_id(), vec![restart_skill()]);
-    let answer = report_json(
-        "ACTION_NEEDED",
-        json!([{"skill": "restart_container", "args": {"container": "nginx"}, "reason": "It is stuck."}]),
-    );
-    w.primary.push_text(answer.clone());
-    w.primary.push_text(answer);
-
-    let TriageOutcome::Report(first) = w.run().await else {
-        panic!("a report");
-    };
-    assert_eq!(first.proposals.len(), 1);
-    assert_eq!(w.actions().await.len(), 1);
-
-    let TriageOutcome::Report(second) = w.triage.retriage(&w.incident).await else {
-        panic!("a report");
-    };
-    assert_eq!(w.primary.requests().len(), 2, "the model ran again");
-    assert!(
-        second.proposals.is_empty(),
-        "the duplicate is not offered again"
-    );
-    assert!(
-        !second.details.contains("restart_container"),
-        "a duplicate is not an error: {}",
-        second.details
-    );
-    assert_eq!(
-        w.actions().await.len(),
-        1,
-        "only one proposed action is stored"
-    );
-}
-
-#[tokio::test]
 async fn proposal_for_unknown_skill_or_bad_args_is_dropped() {
     let w = world(Setup::default()).await;
     let mut only_disks = restart_skill();
@@ -130,7 +57,6 @@ async fn proposal_for_unknown_skill_or_bad_args_is_dropped() {
         panic!("a report");
     };
     assert!(report.proposals.is_empty());
-    assert!(w.actions().await.is_empty());
     for line in [
         "wipe_disk: not a skill on this host",
         "restart_container: bad arguments",
@@ -148,7 +74,7 @@ async fn proposal_for_unknown_skill_or_bad_args_is_dropped() {
 async fn follow_up_that_ignores_the_proposal_protocol_creates_no_actions() {
     let w = world(Setup::default()).await;
     w.link.set_skills(host_id(), vec![restart_skill()]);
-    w.primary.push_ok(calls(&[(
+    w.primary.push_ok(read_calls(&[(
         "c1",
         "docker_logs",
         json!({"container": "nginx"}),
@@ -173,10 +99,6 @@ async fn follow_up_that_ignores_the_proposal_protocol_creates_no_actions() {
     assert_eq!(
         crate::harness::results(&w.primary.requests()[1]),
         vec![("output of docker_logs".to_owned(), false)]
-    );
-    assert!(
-        w.actions().await.is_empty(),
-        "an answer without a PROPOSALS: line proposes nothing"
     );
     assert!(
         !w.link

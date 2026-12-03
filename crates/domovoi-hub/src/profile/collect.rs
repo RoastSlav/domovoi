@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use domovoi_core::ports::Presence;
 use domovoi_core::{Host, HostId, ReadToolCall, Risk, SkillSummary};
+use domovoi_engine::EvidenceRequest;
 use domovoi_proto::messages::{CheckInfo, HostFacts};
 use jiff::SignedDuration;
 
@@ -33,6 +34,8 @@ pub(crate) const AGENT_CUT: &str = "\n[the agent cut this output]";
 pub(crate) const OVERVIEW_TITLE: &str = "Overview";
 pub(crate) const CONTAINER_TITLE: &str = "Containers";
 pub(crate) const LISTENER_TITLE: &str = "Listening ports";
+/// The section that names the skills the profile leaves out because they need arguments.
+const NOT_COLLECTED_TITLE: &str = "Not collected";
 pub(crate) const KERNEL_TITLE: &str = "Kernel messages (24 h)";
 
 /// What the hub reads back from the journal: the last day of kernel messages.
@@ -42,13 +45,16 @@ pub(crate) const JOURNAL_LINES: u16 = 100;
 /// Read skills one profile asks, so a host with a large skill set stays cheap.
 pub(crate) const MAX_SKILL_SECTIONS: usize = 12;
 
-/// Asks the agent for one thing and returns its text, or why it did not answer.
+/// Asks the agent for one thing through the evidence boundary and returns its text, or why
+/// it did not answer. Redaction and the cut note stay here: the boundary returns the
+/// agent's output exactly as it arrived.
 async fn ask(deps: &ProfileDeps, host: HostId, call: ReadToolCall) -> Result<String, String> {
     let now = deps.clock.now();
     let deadline = now.checked_add(TOOL_DEADLINE).unwrap_or(now);
+    let request = EvidenceRequest::for_host(host, call, deadline);
     let out = deps
-        .link
-        .run_tool(host, call, deadline)
+        .evidence
+        .collect_evidence(request)
         .await
         .map_err(|err| err.to_string())?;
     let text = deps.redactor.redact(&out.text);
@@ -148,7 +154,7 @@ pub(crate) fn skills_of(summaries: Vec<SkillSummary>) -> Vec<String> {
 /// Fails only when the host has no connected agent to ask; a tool that fails becomes a
 /// section saying so.
 pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfile, ProfileError> {
-    let connected = deps.link.presence(host.id);
+    let connected = deps.catalog.presence(host.id);
     let version = match connected {
         Presence::Connected { version, .. } => version,
         Presence::Disconnected { .. } => return Err(ProfileError::NotConnected),
@@ -157,6 +163,8 @@ pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfi
         .agents
         .facts(host.id)
         .ok_or(ProfileError::NotConnected)?;
+    // Taken before the reads, so a change while they run leads to another collection.
+    let basis = super::basis(deps, host.id).await;
     let overview = ask(deps, host.id, ReadToolCall::HostOverview).await;
     let docker = ask(deps, host.id, ReadToolCall::DockerPs { all: true }).await;
     let ports = ask(deps, host.id, ReadToolCall::ListeningPorts).await;
@@ -168,6 +176,7 @@ pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfi
             since_minutes: JOURNAL_SINCE_MINUTES,
             lines: JOURNAL_LINES,
             kernel: true,
+            priority: None,
         },
     )
     .await;
@@ -190,12 +199,14 @@ pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfi
         kernel_section,
     ]
     .to_vec();
-    let summaries = deps.link.skills(host.id);
+    let summaries = deps.capabilities.enabled_skills(host.id);
     let mut asked = 0;
+    // A read skill that needs arguments is not run by the profile on purpose. That is not a
+    // failure, so it gets no warning section: the names are listed once.
+    let mut needs_arguments: Vec<&str> = Vec::new();
     for skill in summaries.iter().filter(|skill| skill.risk == Risk::Read) {
         if skill.params.iter().any(|param| param.required) {
-            let why = Err("skipped, needs arguments".to_owned());
-            sections.push(section_of(skill.name.as_str(), why));
+            needs_arguments.push(skill.name.as_str());
             continue;
         }
         if asked >= MAX_SKILL_SECTIONS {
@@ -209,6 +220,13 @@ pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfi
         let answered = ask(deps, host.id, call).await;
         sections.push(section_of(skill.name.as_str(), answered));
     }
+    if !needs_arguments.is_empty() {
+        let text = format!(
+            "These read skills need arguments, so the profile does not run them: {}.",
+            needs_arguments.join(", ")
+        );
+        sections.push(section_of(NOT_COLLECTED_TITLE, Ok(text)));
+    }
     Ok(HostProfile {
         collected_at: deps.clock.now(),
         agent_version: version,
@@ -219,6 +237,6 @@ pub(crate) async fn collect(deps: &ProfileDeps, host: &Host) -> Result<HostProfi
         checks: checks_of(deps.agents.checks(host.id)),
         sections,
         changes: vec![],
-        note: None,
+        basis,
     })
 }

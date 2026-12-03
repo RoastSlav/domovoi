@@ -1,0 +1,64 @@
+.meter {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 10px;
+  border-radius: var(--radius-small);
+  /* The track: a running stitch along the middle. */
+  background: repeating-linear-gradient(to right, var(--thread) 0 5px, transparent 5px 9px) left
+    center / 100% 1.5px no-repeat;
+}
+
+.meter svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.zone_ochre {
+  fill: color-mix(in srgb, var(--ochre) 26%, transparent);
+}
+
+.zone_red {
+  fill: color-mix(in srgb, var(--red) 34%, transparent);
+}
+
+.zone_sage {
+  fill: var(--sage-tint);
+}
+
+.zone_blue,
+.zone_soft {
+  fill: var(--soft-tint);
+}
+
+.tick {
+  fill: var(--text-soft);
+  opacity: 0.6;
+}
+
+.fill {
+  fill: var(--meter-tone);
+  rx: 1.5px;
+}
+
+.sage {
+  --meter-tone: var(--sage);
+}
+
+.ochre {
+  --meter-tone: var(--ochre);
+}
+
+.red {
+  --meter-tone: var(--red-thread-light);
+}
+
+.blue {
+  --meter-tone: var(--blue);
+}
+
+.soft {
+  --meter-tone: var(--text-soft);
+}

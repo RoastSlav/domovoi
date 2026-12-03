@@ -243,8 +243,10 @@ mod tests {
             bullets: Vec::new(),
             next_step: None,
             buttons: Vec::new(),
+            plans: Vec::new(),
             details: None,
             resolved: false,
+            status: None,
         };
         let msg = gateway.post_card(&card).await.unwrap();
         let first = gateway.open_thread(&msg, "t").await.unwrap();

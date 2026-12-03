@@ -26,17 +26,33 @@ expression: card
     },
     {
       "type": "approve",
-      "action": "01900000-0000-7000-8000-000000000004",
+      "execution": "01900000-0000-7000-8000-000000000004",
       "token": "tok_test"
     },
     {
       "type": "deny",
-      "action": "01900000-0000-7000-8000-000000000004",
+      "execution": "01900000-0000-7000-8000-000000000004",
       "token": "tok_test"
     },
     {
       "type": "open_in_web",
-      "action": "01900000-0000-7000-8000-000000000004"
+      "execution": "01900000-0000-7000-8000-000000000004"
+    }
+  ],
+  "plans": [
+    {
+      "execution": "01900000-0000-7000-8000-000000000004",
+      "skill": "restart_container",
+      "host": "nas",
+      "risk": "write",
+      "args": [
+        [
+          "container",
+          "plex"
+        ]
+      ],
+      "plan_short": "a1b2c3d4",
+      "expires_at": "2023-11-14T23:13:20Z"
     }
   ],
   "details": "Full reasoning goes here.",

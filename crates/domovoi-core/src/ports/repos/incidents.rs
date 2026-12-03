@@ -1,5 +1,7 @@
 //! Signals, incidents and incident timelines.
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use jiff::Timestamp;
 use serde_json::Value;
@@ -22,6 +24,14 @@ pub trait SignalRepo: Send + Sync {
     async fn list_for_incident(
         &self,
         incident: IncidentId,
+        limit: u16,
+    ) -> Result<Vec<Signal>, StoreError>;
+
+    /// Up to `limit` signals that a known condition explained (they carry the `matched_rule`
+    /// evidence and belong to no incident), newest first, for `host` or for every host.
+    async fn list_matched(
+        &self,
+        host: Option<crate::HostId>,
         limit: u16,
     ) -> Result<Vec<Signal>, StoreError>;
 
@@ -94,6 +104,46 @@ pub trait IncidentRepo: Send + Sync {
         since: Timestamp,
     ) -> Result<Option<Incident>, StoreError>;
 
+    /// What [`find_active_by_fingerprint`](Self::find_active_by_fingerprint) returns for each
+    /// of `fingerprints`, keyed by fingerprint; one with no active incident has no entry. A
+    /// store should answer in one read; the default asks one fingerprint at a time.
+    async fn find_active_by_fingerprints(
+        &self,
+        fingerprints: &[Fingerprint],
+    ) -> Result<BTreeMap<Fingerprint, Incident>, StoreError> {
+        let mut found = BTreeMap::new();
+        for fingerprint in fingerprints {
+            if !found.contains_key(fingerprint)
+                && let Some(incident) = self.find_active_by_fingerprint(fingerprint).await?
+            {
+                found.insert(*fingerprint, incident);
+            }
+        }
+        Ok(found)
+    }
+
+    /// What [`find_recent_resolved_by_fingerprint`](Self::find_recent_resolved_by_fingerprint)
+    /// returns for each of `fingerprints` with the same `since`, keyed by fingerprint; one with
+    /// no such incident has no entry. A store should answer in one read; the default asks one
+    /// fingerprint at a time.
+    async fn find_recent_resolved_by_fingerprints(
+        &self,
+        fingerprints: &[Fingerprint],
+        since: Timestamp,
+    ) -> Result<BTreeMap<Fingerprint, Incident>, StoreError> {
+        let mut found = BTreeMap::new();
+        for fingerprint in fingerprints {
+            if !found.contains_key(fingerprint)
+                && let Some(incident) = self
+                    .find_recent_resolved_by_fingerprint(fingerprint, since)
+                    .await?
+            {
+                found.insert(*fingerprint, incident);
+            }
+        }
+        Ok(found)
+    }
+
     /// One page of incidents matching `filter`.
     async fn list(
         &self,
@@ -112,8 +162,30 @@ pub trait IncidentRepo: Send + Sync {
     /// The incident's timeline in the order entries were appended. Empty for an unknown id.
     async fn timeline(&self, id: IncidentId) -> Result<Vec<IncidentTimelineEntry>, StoreError>;
 
+    /// What [`timeline`](Self::timeline) returns for each of `ids`, keyed by incident; every
+    /// id given has an entry, empty for an unknown one. A store should answer in one read; the
+    /// default reads one timeline at a time.
+    async fn timelines(
+        &self,
+        ids: &[IncidentId],
+    ) -> Result<BTreeMap<IncidentId, Vec<IncidentTimelineEntry>>, StoreError> {
+        let mut found = BTreeMap::new();
+        for &id in ids {
+            if let std::collections::btree_map::Entry::Vacant(slot) = found.entry(id) {
+                slot.insert(self.timeline(id).await?);
+            }
+        }
+        Ok(found)
+    }
+
     /// Up to `limit` incidents, newest first, whose title contains every word of `text` as
     /// a whole word, ignoring case. Words are runs of letters and digits; a query with no
-    /// words matches nothing.
-    async fn search(&self, text: &str, limit: u16) -> Result<Vec<Incident>, StoreError>;
+    /// words matches nothing. With `Some(host)` only that host's incidents match; the limit
+    /// applies after the host filter.
+    async fn search(
+        &self,
+        text: &str,
+        host: Option<HostId>,
+        limit: u16,
+    ) -> Result<Vec<Incident>, StoreError>;
 }

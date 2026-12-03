@@ -1,8 +1,82 @@
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Method, StatusCode, header};
+use domovoi_config::MapEnv;
+use domovoi_hub::api::ApiState;
+use domovoi_hub::router::router;
 use jiff::SignedDuration;
 use serde_json::json;
+use tower::ServiceExt;
 
-use crate::api_harness::{PASSWORD, USERNAME, api, login_of};
+use crate::api_harness::{PASSWORD, USERNAME, api, login_of, peer};
+
+/// The harness's app with `[metrics] token = { env = "DOMOVOI_METRICS_TOKEN" }` set to
+/// `token` through the environment.
+async fn with_metrics_token(a: &crate::api_harness::Api, token: &str) -> Router {
+    const TEXT: &str = "[metrics]\ntoken = { env = \"DOMOVOI_METRICS_TOKEN\" }\n";
+    let env = MapEnv::new().with("DOMOVOI_METRICS_TOKEN", token);
+    let mut config = domovoi_config::parse::<domovoi_config::HubConfig>(TEXT, &env)
+        .unwrap()
+        .0;
+    config.hub = a.state.deps().config.hub.clone();
+    let mut deps = a.state.deps().as_ref().clone();
+    deps.config = Arc::new(config);
+    router(
+        ApiState::new(deps, a.state.auth().clone()).with_shutdown(a.shutdown.clone()),
+        None,
+    )
+    .layer(MockConnectInfo(peer()))
+}
+
+async fn scrape(app: Router, token: Option<&str>) -> (StatusCode, String) {
+    let mut req = axum::http::Request::builder()
+        .method(Method::GET)
+        .uri("/metrics");
+    if let Some(token) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let response = app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tokio::test]
+async fn metrics_requires_a_session_or_the_bearer_token() {
+    let a = api().await;
+
+    // No token configured: a session works, a bearer header is ignored.
+    let session = a.admin().await;
+    assert_eq!(
+        a.get("/metrics", &session).await.status,
+        StatusCode::OK,
+        "a session reads metrics"
+    );
+    let (status, body) = scrape(a.app.clone(), Some("anything")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no token is configured");
+    assert!(!body.contains("domovoi_up"), "{body}");
+    assert_eq!(
+        a.send(Method::GET, "/metrics", None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // A token configured: the right one works without a session, a wrong one never does.
+    let app = with_metrics_token(&a, "scrape-secret").await;
+    let (status, body) = scrape(app.clone(), Some("scrape-secret")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("domovoi_up 1"), "{body}");
+    let (status, body) = scrape(app.clone(), Some("wrong")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(!body.contains("domovoi_up"), "{body}");
+    let (status, body) = scrape(app.clone(), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(!body.contains("domovoi_up"), "{body}");
+}
 
 #[tokio::test]
 async fn setup_token_is_single_use_and_creates_admin() {
@@ -67,6 +141,43 @@ async fn setup_token_is_single_use_and_creates_admin() {
             .password_hash
             .starts_with("$argon2id$v=19$m=19456,t=2,p=1$")
     );
+}
+
+#[tokio::test]
+async fn the_setup_link_file_is_removed_the_moment_the_account_is_created() {
+    let a = api().await;
+    let dir = std::env::temp_dir().join(format!("domovoi-setup-file-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("setup-link.txt");
+    std::fs::write(
+        &file,
+        "http://127.0.0.1:7420/setup?token=x
+",
+    )
+    .unwrap();
+    a.state.auth().remove_setup_file_when_used(file.clone());
+    let token = a.setup_token().await;
+    let wrong = a
+        .send(
+            Method::POST,
+            "/api/v1/auth/setup",
+            None,
+            Some(json!({ "token": "nope", "username": USERNAME, "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN);
+    assert!(file.exists(), "a failed attempt leaves the link in place");
+    let created = a
+        .send(
+            Method::POST,
+            "/api/v1/auth/setup",
+            None,
+            Some(json!({ "token": token, "username": USERNAME, "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    assert!(!file.exists(), "the used link is still on disk");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[tokio::test]
@@ -200,7 +311,6 @@ async fn unauthenticated_requests_get_401() {
         "/api/v1/session",
         "/api/v1/incidents",
         &format!("/api/v1/incidents/{}", a.incident.id()),
-        "/api/v1/actions",
         "/api/v1/hosts",
         "/api/v1/hosts/nas/skills",
         "/api/v1/notes",
@@ -208,6 +318,10 @@ async fn unauthenticated_requests_get_401() {
         "/api/v1/advisories",
         "/api/v1/digest/preview",
         "/api/v1/events",
+        "/api/v1/operations/0196ac01-0000-7000-8000-000000000001/history",
+        "/api/v1/conversations",
+        "/api/v1/conversations/0196ac01-0000-7000-8000-000000000001",
+        "/api/v1/events?topics=incidents",
     ] {
         let reply = a.send(Method::GET, uri, None, None).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{uri}");

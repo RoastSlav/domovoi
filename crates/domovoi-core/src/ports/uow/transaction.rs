@@ -1,0 +1,441 @@
+//! One atomic business event: typed state writes, journal entries, audit entries and effects.
+
+use std::fmt;
+
+use crate::id::{
+    ConversationId, EffectId, IncidentId, InstallJobId, NoteId, OperationId, PolicyVersionId,
+};
+use crate::policy_store::PolicyWrite;
+use crate::ports::repos::IncidentTimelineEntry;
+use crate::{Incident, Note, Signal};
+
+use super::{
+    AuditDraft, ContainmentWrite, ConversationWrite, EffectCancel, EffectCompletion, EffectDeath,
+    EffectDraft, EffectReschedule, HelperTrustWrite, InstallWrite, JournalDraft, OperationWrite,
+    PermitWrite,
+};
+
+/// Which kind of aggregate a write, journal entry or effect belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AggregateKind {
+    /// An incident.
+    Incident,
+    /// A runbook note.
+    Note,
+    /// An operation.
+    Operation,
+    /// A policy version, draft or published.
+    Policy,
+    /// A knowledge fact.
+    Fact,
+    /// A knowledge relation.
+    Relation,
+    /// A knowledge entity.
+    Entity,
+    /// An Operator conversation and its messages.
+    Conversation,
+    /// A package install or uninstall job and its targets.
+    InstallJob,
+    /// A host's helper key pin and attestation state.
+    HelperTrust,
+    /// A containment block: one timed firewall block of one source on one host.
+    ContainmentBlock,
+}
+
+impl AggregateKind {
+    /// The aggregates the incident and note services own. The legacy effect runner claims
+    /// only these, so it never touches an operation's effects.
+    pub const LEGACY: [Self; 2] = [Self::Incident, Self::Note];
+
+    /// Stable lowercase name stored in the database, for example `"incident"` or
+    /// `"install_job"`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Incident => "incident",
+            Self::Note => "note",
+            Self::Operation => "operation",
+            Self::Policy => "policy",
+            Self::Fact => "fact",
+            Self::Relation => "relation",
+            Self::Entity => "entity",
+            Self::Conversation => "conversation",
+            Self::InstallJob => "install_job",
+            Self::HelperTrust => "helper_trust",
+            Self::ContainmentBlock => "containment_block",
+        }
+    }
+
+    /// Reads [`AggregateKind::as_str`] back; `None` for anything else.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "incident" => Some(Self::Incident),
+            "note" => Some(Self::Note),
+            "operation" => Some(Self::Operation),
+            "policy" => Some(Self::Policy),
+            "fact" => Some(Self::Fact),
+            "relation" => Some(Self::Relation),
+            "entity" => Some(Self::Entity),
+            "conversation" => Some(Self::Conversation),
+            "install_job" => Some(Self::InstallJob),
+            "helper_trust" => Some(Self::HelperTrust),
+            "containment_block" => Some(Self::ContainmentBlock),
+            _ => None,
+        }
+    }
+}
+
+/// An aggregate instance: kind plus id text (a UUID for every kind here).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AggregateRef {
+    /// What kind of aggregate this is.
+    pub kind: AggregateKind,
+    /// The aggregate's id, as text.
+    pub id: String,
+}
+
+impl AggregateRef {
+    /// An incident reference.
+    #[must_use]
+    pub fn incident(id: IncidentId) -> Self {
+        Self {
+            kind: AggregateKind::Incident,
+            id: id.to_string(),
+        }
+    }
+
+    /// A note reference.
+    #[must_use]
+    pub fn note(id: NoteId) -> Self {
+        Self {
+            kind: AggregateKind::Note,
+            id: id.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// An operation reference: the aggregate of every operation journal entry and effect.
+    #[must_use]
+    pub fn operation(id: OperationId) -> Self {
+        Self {
+            kind: AggregateKind::Operation,
+            id: id.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// A conversation reference: the aggregate of every conversation journal entry.
+    #[must_use]
+    pub fn conversation(id: ConversationId) -> Self {
+        Self {
+            kind: AggregateKind::Conversation,
+            id: id.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// An install job reference: the aggregate of every install target journal entry.
+    #[must_use]
+    pub fn install_job(id: InstallJobId) -> Self {
+        Self {
+            kind: AggregateKind::InstallJob,
+            id: id.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// A helper trust reference: the aggregate of every helper pin and attestation audit
+    /// entry of a host.
+    #[must_use]
+    pub fn helper_trust(host: crate::id::HostId) -> Self {
+        Self {
+            kind: AggregateKind::HelperTrust,
+            id: host.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// A containment block reference: the aggregate of every phase journal entry of a block.
+    #[must_use]
+    pub fn containment_block(block: crate::id::ExecutionId) -> Self {
+        Self {
+            kind: AggregateKind::ContainmentBlock,
+            id: block.to_string(),
+        }
+    }
+}
+
+impl AggregateRef {
+    /// A policy version reference: the aggregate of a `policy.published` journal entry.
+    #[must_use]
+    pub fn policy(id: PolicyVersionId) -> Self {
+        Self {
+            kind: AggregateKind::Policy,
+            id: id.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for AggregateRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.kind.as_str(), self.id)
+    }
+}
+
+/// What a versioned write expects to find.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expected {
+    /// No row with this id exists yet.
+    New,
+    /// The stored row is at this version.
+    Version(u64),
+}
+
+impl From<Expected> for Expectation {
+    fn from(value: Expected) -> Self {
+        match value {
+            Expected::New => Self::New,
+            Expected::Version(version) => Self::Version(version),
+        }
+    }
+}
+
+/// The expectation recorded in a conflict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expectation {
+    /// The write expected a new row.
+    New,
+    /// The write expected this version.
+    Version(u64),
+    /// The write expected this status name.
+    Status(String),
+}
+
+/// What was actually stored when a conflict happened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Observed {
+    /// Nothing is stored under the id.
+    Missing,
+    /// The stored row is at this version.
+    Version(u64),
+    /// The stored row has this status name.
+    Status(String),
+}
+
+/// A value and the stored version it was read at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Versioned<T> {
+    /// The stored value.
+    pub value: T,
+    /// The version a later write must name.
+    pub version: u64,
+}
+
+/// One typed state change.
+///
+/// Each variant is meant to be built only by the writer that owns the aggregate: the incident
+/// manager for incidents and their signals, the note writer
+/// for notes, and the operation writer for operations. The unit of work applies whatever it is given; it does not decide ownership.
+#[derive(Debug, Clone)]
+pub enum StateWrite {
+    /// Stores a signal and, if given, links it to an incident.
+    Signal {
+        /// The signal to store.
+        signal: Signal,
+        /// The incident to link it to, if any.
+        incident: Option<IncidentId>,
+    },
+    /// Inserts (`Expected::New`) or replaces (`Expected::Version(n)`) an incident.
+    Incident {
+        /// The incident to store.
+        incident: Incident,
+        /// What the stored row must look like.
+        expected: Expected,
+    },
+    /// Appends a timeline entry. Also writes a mirrored journal row in the same transaction.
+    IncidentEvent(IncidentTimelineEntry),
+    /// Deletes a pending incident with its timeline and signal links.
+    DiscardPendingIncident {
+        /// The incident to discard.
+        id: IncidentId,
+        /// The version the caller read.
+        expected: u64,
+    },
+    /// Inserts (`Expected::New`) or replaces (`Expected::Version(n)`) a note.
+    Note {
+        /// The note to store.
+        note: Note,
+        /// What the stored row must look like.
+        expected: Expected,
+    },
+    /// One change to an operation, its steps, edges, executions or incident links.
+    Operation(OperationWrite),
+    /// One change to the policy store: a draft, a publication or a batch of shadow decisions.
+    Policy(PolicyWrite),
+    /// One change to the knowledge store: a fact, a relation, an entity or a confirmation.
+    Knowledge(crate::knowledge::KnowledgeWrite),
+    /// One change to an Operator conversation or its messages.
+    Conversation(ConversationWrite),
+    /// One change to a package artifact, an install job or a host's package inventory.
+    Install(InstallWrite),
+    /// One change to a host's helper key pin, latest attestation outcome or high-water mark.
+    HelperTrust(HelperTrustWrite),
+    /// One change to the pause switch, a rule's circuit breaker or an unknown-outcome block.
+    Permit(PermitWrite),
+    /// One change to a containment block: its creation or a guarded phase move.
+    Containment(ContainmentWrite),
+    /// One change to the known conditions or the settings store, made by a person.
+    Admin(super::AdminWrite),
+}
+
+/// Everything one business event changes.
+///
+/// Applied in this order: `writes`, then the mirrored and explicit journal rows, then `audit`,
+/// then `cancelled_effects`, `new_effects`, `completed_effects`, `rescheduled_effects` and
+/// `dead_effects`. Cancelling before creating means an aggregate's cancellation never removes
+/// an effect the same transaction creates.
+#[derive(Debug, Clone, Default)]
+pub struct Transaction {
+    /// State changes, applied in order.
+    pub writes: Vec<StateWrite>,
+    /// Journal rows to append, after the rows mirrored from timeline writes.
+    pub journal: Vec<JournalDraft>,
+    /// Audit entries to append.
+    pub audit: Vec<AuditDraft>,
+    /// Aggregates whose pending effects are cancelled.
+    pub cancelled_effects: Vec<EffectCancel>,
+    /// Effects to create.
+    pub new_effects: Vec<EffectDraft>,
+    /// Effects to complete.
+    pub completed_effects: Vec<EffectCompletion>,
+    /// Claimed effects to put back for a later attempt.
+    pub rescheduled_effects: Vec<EffectReschedule>,
+    /// Claimed effects to dead-letter.
+    pub dead_effects: Vec<EffectDeath>,
+}
+
+impl Transaction {
+    /// An empty transaction.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether this transaction changes nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.writes.is_empty()
+            && self.journal.is_empty()
+            && self.audit.is_empty()
+            && self.cancelled_effects.is_empty()
+            && self.new_effects.is_empty()
+            && self.completed_effects.is_empty()
+            && self.rescheduled_effects.is_empty()
+            && self.dead_effects.is_empty()
+    }
+
+    /// Adds one state write.
+    #[must_use]
+    pub fn write(mut self, write: StateWrite) -> Self {
+        self.writes.push(write);
+        self
+    }
+
+    /// Adds one journal entry.
+    #[must_use]
+    pub fn journal(mut self, draft: JournalDraft) -> Self {
+        self.journal.push(draft);
+        self
+    }
+
+    /// Adds one audit entry.
+    #[must_use]
+    pub fn audit(mut self, draft: AuditDraft) -> Self {
+        self.audit.push(draft);
+        self
+    }
+
+    /// Cancels every pending effect of one aggregate.
+    #[must_use]
+    pub fn cancel_effects(mut self, cancel: EffectCancel) -> Self {
+        self.cancelled_effects.push(cancel);
+        self
+    }
+
+    /// Adds one new effect.
+    #[must_use]
+    pub fn effect(mut self, draft: EffectDraft) -> Self {
+        self.new_effects.push(draft);
+        self
+    }
+
+    /// Adds one effect completion.
+    #[must_use]
+    pub fn complete(mut self, completion: EffectCompletion) -> Self {
+        self.completed_effects.push(completion);
+        self
+    }
+
+    /// Adds one fenced reschedule of a claimed effect.
+    #[must_use]
+    pub fn reschedule(mut self, reschedule: EffectReschedule) -> Self {
+        self.rescheduled_effects.push(reschedule);
+        self
+    }
+
+    /// Adds one fenced dead-lettering of a claimed effect.
+    #[must_use]
+    pub fn kill(mut self, death: EffectDeath) -> Self {
+        self.dead_effects.push(death);
+        self
+    }
+}
+
+/// What a successful commit assigned.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommitReceipt {
+    /// Journal sequence numbers: mirrored timeline rows in write order, then explicit drafts in
+    /// draft order.
+    pub journal_seqs: Vec<u64>,
+    /// Audit sequence numbers in draft order.
+    pub audit_seqs: Vec<u64>,
+    /// New version of every versioned aggregate written (incidents, notes), in write order.
+    pub versions: Vec<(AggregateRef, u64)>,
+}
+
+/// Why a commit changed nothing.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CommitError {
+    /// A guarded write found something other than what the caller read.
+    #[error("{aggregate} changed meanwhile: expected {expected:?}, found {found:?}")]
+    Conflict {
+        /// The aggregate that was written.
+        aggregate: AggregateRef,
+        /// What the caller expected.
+        expected: Expectation,
+        /// What the store holds.
+        found: Observed,
+    },
+    /// A uniqueness, foreign-key or state rule refused a write; the text names it.
+    #[error("constraint violated: {0}")]
+    Constraint(String),
+    /// A completion named an effect that is not claimed under that token (or not pending, for
+    /// an unclaimed completion): the caller is a stale lease holder.
+    #[error("effect {effect} is not held by this caller")]
+    StaleEffect {
+        /// The effect that could not be completed.
+        effect: EffectId,
+    },
+    /// The store failed. Nothing was written.
+    #[error("store error: {0}")]
+    Backend(String),
+}
+
+#[cfg(test)]
+mod tests;

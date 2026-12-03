@@ -13,13 +13,28 @@ use crate::duration::Duration;
 use crate::secret::{Secret, Secrets};
 use crate::time::{LocalTime, TimeZone};
 
+mod backup;
 mod llm;
+mod orchestration;
+mod packages;
+mod policy;
+mod retention;
 mod updates;
 
+pub use backup::BackupSection;
 pub use llm::{
     CliConfig, CliPreset, LlmKind, LlmProvider, LlmSection, Price, TriageLimits, TriageSection,
 };
+pub use orchestration::{OrchestrationBudgets, OrchestrationSection};
+pub use packages::PackagesHubSection;
+pub use policy::HubPolicySection;
+pub use retention::{Applies, RETENTION_KEYS, RetentionKey, RetentionSection};
 pub use updates::UpdatesSection;
+
+/// Pre-migration backups kept when only the UI layer sets `backup.keep_pre_migrate`: that
+/// value lives in the database being opened, so it cannot govern the backup taken before
+/// the database opens. This is also the key's default.
+pub const FALLBACK_KEEP_PRE_MIGRATE: u32 = 3;
 
 /// The whole of `hub.toml`. Every section is optional; omitted keys take the defaults
 /// documented on each field.
@@ -62,12 +77,27 @@ pub struct HubConfig {
     /// Local database backups.
     #[serde(default)]
     pub backup: BackupSection,
+    /// How long each kind of raw data is kept.
+    #[serde(default)]
+    pub retention: RetentionSection,
+    /// Who may read `/metrics`.
+    #[serde(default)]
+    pub metrics: MetricsSection,
     /// Secret hygiene.
     #[serde(default)]
     pub secrets: SecretsSection,
     /// Looking for a newer Domovoi release.
     #[serde(default)]
     pub updates: UpdatesSection,
+    /// The operation service: durable multi-step work with approvals. On by default; `enabled = false` switches it off.
+    #[serde(default)]
+    pub orchestration: OrchestrationSection,
+    /// Policy rules the hub evaluates without enforcing them.
+    #[serde(default)]
+    pub policy: HubPolicySection,
+    /// The package store and the keys that sign packages. Off by default.
+    #[serde(default)]
+    pub packages: PackagesHubSection,
 }
 
 /// `[hub]`.
@@ -287,6 +317,11 @@ pub struct WebhookConfig {
     /// without its port.
     #[serde(default)]
     pub host_label: Option<String>,
+    /// For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a
+    /// captured request cannot be sent again later. Default `false`, which still accepts
+    /// the older body-only signature; turn it on once every sender signs the timestamp.
+    #[serde(default)]
+    pub require_timestamp: bool,
 }
 
 /// An inbound webhook payload format.
@@ -351,25 +386,14 @@ pub struct HeartbeatSection {
     pub interval: Duration,
 }
 
-/// `[backup]`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+/// `[metrics]`.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct BackupSection {
-    /// Where backups are written. Default `<data_dir>/backups`.
+pub struct MetricsSection {
+    /// Bearer token a Prometheus scraper sends as `Authorization: Bearer <token>`.
+    /// Without it, only a logged-in web session can read `/metrics`.
     #[serde(default)]
-    pub dir: Option<PathBuf>,
-    /// Backups kept. Default 7.
-    #[serde(default = "default_keep")]
-    pub keep: u32,
-}
-
-impl Default for BackupSection {
-    fn default() -> Self {
-        Self {
-            dir: None,
-            keep: default_keep(),
-        }
-    }
+    pub token: Option<Secret>,
 }
 
 /// `[secrets]`.
@@ -410,6 +434,9 @@ impl Secrets for HubConfig {
         }
         if let Some(heartbeat) = self.heartbeat.as_mut() {
             visit("heartbeat.url", &mut heartbeat.url);
+        }
+        if let Some(token) = self.metrics.token.as_mut() {
+            visit("metrics.token", token);
         }
     }
 }
@@ -452,9 +479,6 @@ fn default_digest_time() -> LocalTime {
 }
 fn default_minute() -> Duration {
     Duration::secs(60)
-}
-fn default_keep() -> u32 {
-    7
 }
 fn default_true() -> bool {
     true

@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use jiff::SignedDuration;
 use serde_json::Value;
 
+use crate::meta::MetaTool;
 use crate::triage::ReadTool;
 
 /// A tool the model may call, described for the provider.
@@ -19,6 +20,16 @@ pub struct ToolSpec {
 
 impl From<ReadTool> for ToolSpec {
     fn from(tool: ReadTool) -> Self {
+        Self {
+            name: tool.name().to_owned(),
+            description: tool.description().to_owned(),
+            input_schema: tool.json_schema(),
+        }
+    }
+}
+
+impl From<MetaTool> for ToolSpec {
+    fn from(tool: MetaTool) -> Self {
         Self {
             name: tool.name().to_owned(),
             description: tool.description().to_owned(),
@@ -110,10 +121,61 @@ pub enum UsageSource {
     Unknown,
 }
 
+impl UsageSource {
+    /// The stored name, `reported`, `estimated` or `unknown`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reported => "reported",
+            Self::Estimated => "estimated",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// Where the price of a turn came from, strongest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CostSource {
+    /// The provider said what this call cost, as OpenRouter and the Claude CLI do.
+    Reported,
+    /// The provider's own model list carries the model's price.
+    ProviderList,
+    /// The public price list the hub downloads knows the model.
+    PublicList,
+    /// The price an admin set for the provider, used when nothing else knows the model.
+    Manual,
+}
+
+impl CostSource {
+    /// The stored name: `reported`, `provider_list`, `public_list` or `manual`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reported => "reported",
+            Self::ProviderList => "provider_list",
+            Self::PublicList => "public_list",
+            Self::Manual => "manual",
+        }
+    }
+
+    /// The source a stored name stands for; `None` for a name this version does not know.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "reported" => Some(Self::Reported),
+            "provider_list" => Some(Self::ProviderList),
+            "public_list" => Some(Self::PublicList),
+            "manual" => Some(Self::Manual),
+            _ => None,
+        }
+    }
+}
+
 /// Tokens used by one turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {
-    /// Prompt tokens.
+    /// Prompt tokens, all of them: fresh, read from the provider's prompt cache and written
+    /// to it.
     pub input_tokens: u32,
     /// Generated tokens.
     pub output_tokens: u32,
@@ -121,6 +183,12 @@ pub struct Usage {
     pub cost_micros: Option<u64>,
     /// Whether the totals were reported, inferred or are unknown.
     pub source: UsageSource,
+    /// Where `cost_micros` came from; `None` when the cost is unknown or not looked up.
+    pub cost_source: Option<CostSource>,
+    /// Of `input_tokens`, those read from the prompt cache, which are billed cheaper.
+    pub cache_read_tokens: u32,
+    /// Of `input_tokens`, those written to the prompt cache, which some providers bill dearer.
+    pub cache_write_tokens: u32,
 }
 
 impl Default for Usage {
@@ -133,6 +201,9 @@ impl Default for Usage {
             output_tokens: 0,
             cost_micros: Some(0),
             source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         }
     }
 }
@@ -187,6 +258,12 @@ pub enum LlmError {
     /// The credentials were refused; retrying will not help.
     #[error("authentication failed")]
     Auth,
+    /// The call did not finish within the hard per-call deadline.
+    #[error("no answer within {after}")]
+    Timeout {
+        /// How long the call was allowed to take.
+        after: SignedDuration,
+    },
     /// The provider answered with something that could not be parsed.
     #[error("invalid response: {0}")]
     InvalidResponse(String),
@@ -203,6 +280,29 @@ pub enum LlmError {
     /// The provider is not usable (disabled, missing binary, exhausted budget).
     #[error("unavailable: {0}")]
     Unavailable(String),
+}
+
+/// Whether the engine is starting or finishing a read tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolPhase {
+    /// The tool call begins.
+    Started,
+    /// The tool call ended.
+    Finished,
+}
+
+/// Receives what a model turn produces while it runs. Used by the Operator to stream an
+/// answer; everything else passes none.
+pub trait AnswerSink: Send + Sync {
+    /// A new model request starts: anything pushed before belonged to an attempt that was
+    /// discarded.
+    fn attempt_started(&self);
+    /// A fragment of the text the model is writing in this attempt. Not redacted; the sink
+    /// does that.
+    fn text(&self, fragment: &str);
+    /// The engine starts or finishes one read tool; `tool` is a name from the closed set or
+    /// `unknown tool`.
+    fn tool(&self, tool: &str, phase: ToolPhase, failed: bool);
 }
 
 /// A language model provider. One call is one model turn; the engine runs the tool loop.
@@ -232,4 +332,80 @@ pub trait LlmProvider: Send + Sync {
 
     /// Runs one turn. Does not retry; retries and budgets are the engine's job.
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError>;
+
+    /// Runs one turn and hands text to `sink` as it is written. The default emits each text
+    /// part once, after the turn, so a provider that cannot stream still works.
+    async fn complete_streaming(
+        &self,
+        req: LlmRequest,
+        sink: &dyn AnswerSink,
+    ) -> Result<LlmResponse, LlmError> {
+        let response = self.complete(req).await?;
+        for part in &response.parts {
+            if let Part::Text(text) = part {
+                sink.text(text);
+            }
+        }
+        Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    struct Plain;
+
+    #[async_trait]
+    impl LlmProvider for Plain {
+        fn id(&self) -> &str {
+            "plain"
+        }
+        fn supports_tools(&self) -> bool {
+            false
+        }
+        async fn complete(&self, _req: LlmRequest) -> Result<LlmResponse, LlmError> {
+            Ok(LlmResponse {
+                parts: vec![
+                    Part::Text("one".to_owned()),
+                    Part::ToolCall {
+                        id: "t".to_owned(),
+                        name: "journal".to_owned(),
+                        input: Value::Null,
+                    },
+                    Part::Text("two".to_owned()),
+                ],
+                stop: StopReason::EndTurn,
+                usage: Usage::default(),
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct Collect(Mutex<Vec<String>>);
+
+    impl AnswerSink for Collect {
+        fn attempt_started(&self) {}
+        fn text(&self, fragment: &str) {
+            self.0.lock().unwrap().push(fragment.to_owned());
+        }
+        fn tool(&self, _tool: &str, _phase: ToolPhase, _failed: bool) {}
+    }
+
+    #[test]
+    fn default_streaming_emits_the_whole_text_once() {
+        let req = LlmRequest {
+            system: String::new(),
+            messages: Vec::new(),
+            tools: Vec::new(),
+            max_output_tokens: 10,
+        };
+        let sink = Collect::default();
+        let direct = futures::executor::block_on(Plain.complete(req.clone())).unwrap();
+        let streamed = futures::executor::block_on(Plain.complete_streaming(req, &sink)).unwrap();
+        assert_eq!(direct, streamed);
+        assert_eq!(*sink.0.lock().unwrap(), ["one", "two"]);
+    }
 }

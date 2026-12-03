@@ -24,7 +24,7 @@ The release archive includes eleven skills in `examples/skills/` (installed to `
 | `restart_unit` | write | `systemctl restart` one unit, then re-check | `unit` |
 | `vacuum_journal` | destructive | Delete journal files older than 7, 14 or 30 days | `keep`: `7d`, `14d` or `30d` |
 
-The agent installer copies them into `/etc/domovoi/skills`. Each folder stands alone: to stop one from running, delete its folder and restart the agent. The installer adds a deleted starter skill back on the next upgrade, so to keep one removed, edit it instead (for example, set `risk` to a level your agent does not allow).
+The agent installer copies them into `/etc/domovoi/skills` (on the three-identities layout it leaves out the three skills that change the host as root, see [What a skill can reach](#what-a-skill-can-reach)). Each folder stands alone: to stop one from running, delete its folder and restart the agent. The installer adds a deleted starter skill back on the next upgrade, so to keep one removed, edit it instead (for example, set `risk` to a level your agent does not allow).
 
 ## Where skills live
 
@@ -43,18 +43,9 @@ Each skill is a folder under the agent's skills directory, `/etc/domovoi/skills`
 - The folder must not be world-writable. Keep the whole tree owned by root.
 - The agent reads the folder when it starts. After adding or changing a skill, run `domovoi check skills /etc/domovoi/skills`, then restart the agent.
 
-The Skills page lists the skills of the host chosen in the host selector. Under **All hosts** it asks you to pick one. Each row of the table shows:
+A host's **Skills** tab (**Hosts**, then the host) lists the skills it reports. Each row has the skill's name and description, a risk tag, the checks it applies to ("for ..." when the manifest names any) and a switch. A skill that comes from a package says which one. When every skill that cannot run now shares one reason, the tab says it once above the list; otherwise the switch of an unavailable skill is disabled with its reason. The web UI does not show a skill's timeout, manifest hash or parameters: read them in the skill's `skill.toml` on the host, or run `domovoi check skills /etc/domovoi/skills`.
 
-- the skill's name and description,
-- its **Risk**, with the harmless skills first and destructive skills marked,
-- its **Timeout**, how long one run may take before the agent stops it,
-- **Applies to**, the checks the skill is suggested for, or "Any check" when it names none,
-- **Last used**, when Domovoi last sent the skill to that host's agent, or "Never",
-- an **Enabled** switch.
-
-Choose a skill's name (also on the Overview tab of a host's page) to open its details: what its risk means, its timeout, what it applies to, its verification and its manifest hash, then a **Parameters** table with the type, constraints and description of every parameter, the folder's `README.md` when it has one, and its **Recent runs** on that host. Each run links to its incident.
-
-You can also turn a skill off without touching the host. Switch **Enabled** off in its row: the skill stays on the host and in the list, shown greyed and tagged "Disabled", and the hub stops running it and stops offering it to triage. The switch is saved per host, so it survives a hub restart, and switching it on again turns the skill back on.
+You can also turn a skill off without touching the host. Switch its row off: the skill stays on the host and in the list, and the hub stops running it and stops offering it to triage. The switch is saved per host, so it survives a hub restart, and switching it on again turns the skill back on. The switch only narrows: it never makes a skill run, and every run still needs its approval. The same tab shows what the host can do and what it lets run without you, see [Capabilities](../concepts/capabilities.md).
 
 Editing a manifest changes its hash, which cancels any pending approval for that skill: you always approve exactly what runs.
 
@@ -87,7 +78,7 @@ delay = "30s"
 | `entry` | The program, relative to the folder. It is executed directly, never through a shell. |
 | `timeout` | 1 second to 1 hour. The whole process group is killed when it runs out. |
 | `max_output_bytes` | 1 KiB to 1 MiB of captured output. |
-| `run_as` | A system user to run as instead of the agent's user (root). Optional. |
+| `run_as` | A system user to run as instead of the agent's user. Optional. On an agent that runs as root, any user. On a migrated agent only `domovoi-skill` is accepted, and a skill that names another user is refused. See [What a skill can reach](#what-a-skill-can-reach). |
 | `hosts` | Host names it may run on. Empty means any. |
 | `applies_to` | Check keys whose incidents it can be proposed for. Empty means any. |
 | `[[params]]` | The arguments, in the order they are passed. |
@@ -114,6 +105,46 @@ Make patterns as narrow as the skill needs. Start them with a letter or digit, s
 - It runs in its own process group, with the skill's folder as its working directory.
 - Output past `max_output_bytes` is cut off, and secrets the agent knows are redacted before it leaves the host.
 - Exit status 0 is success. Anything else, or a timeout, marks the action failed.
+
+### What a skill can reach
+
+On a host with the three-identities layout (the agent runs as `domovoi-agent`), every skill runs through the skill runner, as the `domovoi-skill` account. The agent never runs a skill itself there. If the runner is missing or not healthy, skills are unavailable; nothing falls back to running them as the agent or as root.
+
+A skill can:
+
+- read its own folder, and the rest of the skills and packages directories, read-only;
+- write to a private `/tmp` that exists only for that run;
+- read what any unprivileged account can read on the host.
+
+A skill cannot reach the agent's state, the helper's directory or key, `/etc/domovoi/agent.toml` and `helper.toml`, or either socket. They do not exist in its view. It has no `docker` group and no root. A skill that needs more asks the helper, which this release does not offer for writes.
+
+Because of this, three things differ from a root agent:
+
+- The working directory is the skill's own folder, **read-only**. Write scratch files under `/tmp`.
+- `HOME` points to a directory that does not exist. Do not rely on `~`.
+- `run_as` other than `domovoi-skill` stops working. The runner refuses it with `run_as_unsupported`, and `domovoi agent selftest` lists the skill. Remove the `run_as` line, or move the privileged part to the helper when it supports it.
+
+A container agent has no skill runner. Skills are not run there, and the hub refuses them with `agent_in_container` ([container agent](../install/container-agent.md#what-a-container-agent-can-and-cannot-do)).
+
+An agent that runs as root, where the boundary is not in effect, runs skills itself instead of through the runner, and `run_as` works there. The host is labelled "privilege boundary not in effect". This does not apply to the container image.
+
+The starter skills `restart_container`, `restart_unit` and `vacuum_journal` change the host as root, and the readers of the journal and other protected state need access the `domovoi-skill` account does not have. The installer therefore copies the three write skills only to an agent that runs as root. A skill that changes the host is shown as Unavailable (`write_skill_needs_root`) on an agent that does not run as root: the helper runs only its own fixed operations, never a skill script. Restart a failed unit through the helper's `unit.restart` operation instead ([Restarting a service](unit-restart.md)); restarting a container and vacuuming the journal have no helper operation. A failed run names the last line the skill wrote to its error output.
+
+### What a read skill may see
+
+On the three-identities layout the runner's sandbox hides the system bus, other users' processes, the journal, disk devices and the directories under `/home`, `/root` and `/var/lib`. The sandbox is the same for every skill and a manifest cannot widen it. A manifest says what its script needs with `needs`, a list of `services`, `processes`, `journal`, `hardware` and `files`. A `read` skill may also name one `agent_read`, a fixed read the agent runs itself in place of the entry script:
+
+| `agent_read` | answers `needs` | params | what the agent reads |
+|---|---|---|---|
+| `services` | `services` | none | running and failed services, timers (`systemctl`) |
+| `processes` | `processes` | none | the top processes by CPU and memory (`ps`) |
+| `log_summary` | `journal` | none | warnings and errors of the last 24 hours |
+| `journal_errors` | `journal` | `unit`, `minutes` | one unit's errors |
+| `hardware` | `hardware` | none | temperatures, kernel errors, EDAC counters, SMART through the helper |
+
+The output says on its first line that the built-in read answered and the script did not run. A root agent runs the script. A skill whose need no `agent_read` answers is shown as Unavailable with the reason (`skill_needs_services`, `skill_needs_processes`, `skill_needs_journal`, `skill_needs_hardware`, `skill_needs_files`; `disk_usage_top` is one). A journal read is Unavailable with `agent_journal_unreadable` when the `domovoi-agent` account is not in the `systemd-journal` group. The built-in reads give nothing the hub's read tools do not already reach through the agent's account and the helper.
+
+A read skill that returns no data is a failure, not an empty result: when it finds nothing it must print a line that says so. A starter skill that cannot see its source exits with status 3 and says `host view hidden: ...`. The runner's unit shows `/proc` in full (`ProcSubset=all`) for `system_overview`, while `ProtectProc=invisible` still hides other users' processes. Running the installer again updates the runner unit and every starter skill you have not edited.
 
 POSIX `sh` is fine for the script itself, as long as it starts with a shebang. Quote every argument (`"$1"`), and pass it after `--` where the tool supports that.
 
@@ -163,3 +194,7 @@ sudo systemctl restart domovoi-agent
 ```
 
 `domovoi check skills` lists each valid skill and explains every problem: a bad pattern, a missing entry, a group-writable script or a folder name that does not match.
+
+## Packages
+
+A package bundles skills into one signed archive that the hub can install on an agent. Installing a package does not run its skills. They stay off until a person switches them on for a host, and then they appear on the host's Skills tab with the others. See the [Packages guide](packages.md), and [Packages](../reference/agent.md#packages) for the layout and trust rules.

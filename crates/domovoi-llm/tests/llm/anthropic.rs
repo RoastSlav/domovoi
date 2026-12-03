@@ -9,6 +9,8 @@ use crate::support::{KEY, anthropic, ask, user};
 const PRICE: Price = Price {
     input_per_mtok_usd: 2.0,
     output_per_mtok_usd: 10.0,
+    cache_read_per_mtok_usd: None,
+    cache_write_per_mtok_usd: None,
 };
 
 fn priced(base: &str) -> domovoi_llm::ProviderSettings {

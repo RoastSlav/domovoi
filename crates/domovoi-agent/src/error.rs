@@ -24,6 +24,35 @@ impl StateError {
     }
 }
 
+/// Why the durable action journal could not be opened, read or written.
+#[derive(Debug, thiserror::Error)]
+pub enum JournalError {
+    /// A journal file could not be read or written.
+    #[error(transparent)]
+    State(#[from] StateError),
+    /// Another process owns the journal.
+    #[error("the agent owns the journal at {}; stop the service", .0.display())]
+    Locked(PathBuf),
+    /// The journal lock could not be acquired.
+    #[error("could not lock the journal at {path}: {reason}", path = .0.display(), reason = .1)]
+    Lock(PathBuf, String),
+    /// This platform has no supported advisory file lock for the journal.
+    #[error("this platform cannot lock the action journal exclusively; the journal is unavailable")]
+    UnsupportedLock,
+    /// The journal is damaged and needs a local reset.
+    #[error("the action journal is corrupt: {0}")]
+    Corrupt(String),
+    /// Initialization was asked for after a journal file already existed.
+    #[error("the action journal already exists; use `domovoi agent journal reset` to replace it")]
+    AlreadyExists,
+    /// A journal file names a metadata format this build does not know.
+    #[error("the action journal uses unsupported format {0}")]
+    UnsupportedFormat(u32),
+    /// A live journal operation would break the execution lifecycle.
+    #[error("invalid journal lifecycle transition: {0}")]
+    Lifecycle(String),
+}
+
 /// Why connecting to the hub or keeping the link up failed.
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
@@ -42,13 +71,18 @@ pub enum LinkError {
     /// The connection broke or the hub stopped answering; the link retries.
     #[error("the hub connection was lost: {0}")]
     Lost(String),
+    /// The hub cannot take a changed skill list on an open session; the link connects again
+    /// at once so `hello` carries it.
+    #[error("connecting again to announce the new skills")]
+    Resync,
     /// The hub broke the protocol; the link retries.
     #[error("the hub sent an unexpected message: {0}")]
     Protocol(String),
     /// The hub has revoked this agent or does not know it. The link stops.
     #[error("the hub rejected this agent ({0}); enroll it again")]
     Revoked(&'static str),
-    /// The hub speaks an incompatible protocol version. The link stops.
+    /// The hub speaks another protocol version. The link stays up idle until the agent is
+    /// upgraded and restarted.
     #[error(
         "the hub speaks protocol {}.{} and this agent speaks {}.{}; upgrade the older one",
         hub.major, hub.minor, agent.major, agent.minor
@@ -60,7 +94,7 @@ pub enum LinkError {
         agent: ProtocolVersion,
     },
     /// The hub refused this agent because its release is older than the hub accepts. The
-    /// link stops: the agent has to be updated.
+    /// link stays up idle until the agent is upgraded and restarted.
     #[error(
         "this agent is release {}, older than the hub's minimum {}; update the agent",
         agent_version,
@@ -72,32 +106,19 @@ pub enum LinkError {
         /// The oldest agent release the hub accepts.
         minimum: Release,
     },
-    /// This agent refuses the hub because the hub's release is older than the agent accepts.
-    /// The link stops: the hub has to be updated.
-    #[error(
-        "the hub says it runs release {}, older than this agent's minimum {}; update the hub",
-        hub_version,
-        minimum
-    )]
-    HubTooOld {
-        /// The hub's release, as the hub said it.
-        hub_version: String,
-        /// The oldest hub release this agent accepts.
-        minimum: Release,
-    },
 }
 
 impl LinkError {
     /// Whether retrying cannot help, so the link stops.
     #[must_use]
     pub fn is_final(&self) -> bool {
-        matches!(
-            self,
-            Self::Revoked(_)
-                | Self::Incompatible { .. }
-                | Self::AgentTooOld { .. }
-                | Self::HubTooOld { .. },
-        )
+        matches!(self, Self::Revoked(_))
+    }
+
+    /// Whether the agent should stay up and stop reconnecting until upgraded and restarted.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        matches!(self, Self::Incompatible { .. } | Self::AgentTooOld { .. })
     }
 }
 
@@ -116,6 +137,20 @@ pub enum EnrollError {
     /// The fingerprint the hub reported differs from the certificate it presented.
     #[error("the hub reported a certificate fingerprint other than the one it presented")]
     FingerprintMismatch,
+    /// The state directory cannot be written, found before the hub was contacted.
+    #[error(
+        "cannot save the agent identity: {0}. Nothing was sent to the hub, so the enrollment \
+         token is still valid. Run this command as the account that owns the state directory \
+         (for example with sudo), or fix its permissions, and run it again"
+    )]
+    StateNotWritable(StateError),
+    /// The hub enrolled this agent but the identity could not be saved afterwards.
+    #[error(
+        "the hub enrolled this agent but the identity could not be saved: {0}. The enrollment \
+         token is now used: fix the problem, create a new invite with `domovoi hub token \
+         create` and enroll again"
+    )]
+    IdentityNotSaved(StateError),
     /// The identity could not be saved.
     #[error(transparent)]
     State(#[from] StateError),
@@ -142,4 +177,13 @@ pub enum AgentError {
     /// The local webhook relay could not start or serve.
     #[error(transparent)]
     Relay(#[from] crate::relay::RelayError),
+    /// The action journal could not be opened.
+    #[error(transparent)]
+    Journal(#[from] JournalError),
+    /// The boot identity or monotonic time could not be read.
+    #[error(transparent)]
+    Boot(#[from] crate::boot::BootSnapshotError),
+    /// The package service could not start, for example because a trusted key is invalid.
+    #[error(transparent)]
+    Packages(#[from] crate::packages::PackageError),
 }

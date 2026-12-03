@@ -5,7 +5,7 @@ use domovoi_store::{MIGRATOR, Store, StoreOptions, needs_backup, pre_migrate_nam
 use domovoi_testkit::build::{T0, at};
 use sqlx::ConnectOptions;
 
-use crate::common::Fresh;
+use crate::common::{Fresh, pending_migration};
 
 async fn applied(store: &Store) -> Vec<i64> {
     sqlx::query_as::<_, (i64,)>("SELECT version FROM _sqlx_migrations ORDER BY version")
@@ -59,7 +59,7 @@ async fn backup_is_taken_before_pending_migrations() {
         .connect()
         .await
         .unwrap();
-    sqlx::query("CREATE TABLE legacy (x TEXT); INSERT INTO legacy VALUES ('kept')")
+    sqlx::query("CREATE TABLE existing (x TEXT); INSERT INTO existing VALUES ('kept')")
         .execute(&mut conn)
         .await
         .unwrap();
@@ -75,7 +75,7 @@ async fn backup_is_taken_before_pending_migrations() {
         .connect()
         .await
         .unwrap();
-    let (kept,): (String,) = sqlx::query_as("SELECT x FROM legacy")
+    let (kept,): (String,) = sqlx::query_as("SELECT x FROM existing")
         .fetch_one(&mut copy)
         .await
         .unwrap();
@@ -121,4 +121,35 @@ async fn database_directory_is_private() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o700);
+}
+
+#[tokio::test]
+async fn a_pending_migration_is_backed_up_first_and_then_applied() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db").join("domovoi.db");
+    Store::open(&path, StoreOptions::beside(&path, at(1)))
+        .await
+        .unwrap()
+        .close()
+        .await;
+
+    let options = StoreOptions::beside(&path, at(1000));
+    let backup = options.backup_dir.join(pre_migrate_name(at(1000)));
+    let store = Store::open_with_extra_migrations(&path, options, vec![pending_migration()])
+        .await
+        .unwrap();
+
+    assert!(backup.exists(), "the database is copied before the change");
+    let applied: Vec<(i64,)> =
+        sqlx::query_as("SELECT version FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(store.pool_for_tests())
+            .await
+            .unwrap();
+    assert_eq!(applied, vec![(1,), (2,), (3,), (1000,)]);
+    let probe: Option<(String,)> =
+        sqlx::query_as("SELECT name FROM sqlite_master WHERE name = 'migration_probe'")
+            .fetch_optional(store.pool_for_tests())
+            .await
+            .unwrap();
+    assert!(probe.is_some(), "the pending change was applied");
 }

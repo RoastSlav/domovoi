@@ -11,11 +11,11 @@ Each setting comes from the highest layer that sets it:
 3. `hub.toml`.
 4. `DOMOVOI_*` environment variables.
 
-The Settings page tags every field with where its value comes from: "from hub.toml", "from environment", "set here" or "default". A field set in the file or the environment is read-only there and says so ("Set in hub.toml; edit the file to change it."); change it where it is set.
+A field set in the file or the environment is read-only on the Settings page: it carries a lock with where it is set (`hub.toml`, or the variable's name), and you change it there.
 
-Settings are grouped into sections, listed on the left, and each has its own address (`/settings/discord`). A section with unsaved changes is marked in the list, and so is one the hub found a problem in. One **Save** at the bottom saves every section's changes together and restarts the hub; the page shows "Restarting the hub…" and then "Back online". If a value is not accepted, the problem is shown under its field and listed at the top, where choosing it takes you to the field. A saved token or key is never shown: its field says "Set" or "Not set", and **Replace** lets you enter a new one. Sections that talk to something outside the hub (Discord, the model, webhooks, the heartbeat) have a **Test** button that tries the connection with the values on the page.
+The Settings page lists its groups on the left (Hub, Notifications, Models, Incidents & actions, Alert sources, Data & backups, About), and each has its own address, such as `/settings/notifications`. A strip at the top says how the hub is: healthy, restarting, not ready, a change that was undone, or a finding to look at, with a link to the setting that fixes it when there is one. A card that can be switched off (the Discord bot, the daily digest, triage, operations, packages, update checks) leads with its switch and folds the rest away while it is off; switched on, it names anything it still needs before it can run.
 
-`domovoi hub run` reads `--config <file>`, or `DOMOVOI_HUB_CONFIG`, or `/etc/domovoi/hub.toml` when that file exists. Without any of them the hub runs on defaults, the environment and the UI.
+Changes are kept per group, and switching groups keeps them. A group with unsaved changes shows their count in the list, and each changed field has **Undo**. The bar at the bottom shows the count. **Review and save…** lists every change, before and after, and asks for your password when a change needs it. **Save and restart** then saves and restarts the hub. The bar follows the restart until the hub says "Applied" with the new revision, or "Not applied" with the reason, in which case the previous settings are back and your changes stay on the page. A value the hub does not accept is marked under its field. A saved token or key is never shown: its field says "Saved" or "Not set", with **Replace** or **Set**. Cards that talk to something outside the hub can try the connection with the values on the page before you save: **Ask the model** and **Show its models** for a model, **Send a test message** for Discord, **Ping it now** for the heartbeat, and **Preview the digest** for the daily digest.
 
 ## Bootstrap settings
 
@@ -49,7 +49,7 @@ Secrets entered in the web UI are encrypted in the database with the key in `<da
 domovoi check config /etc/domovoi/hub.toml
 ```
 
-This reports every problem with its path, for example `error: notify.digest.time: …`. `examples/hub.toml` is a short commented starting point; `examples/hub.full.toml` shows every option with its default.
+This reports every problem with its path, for example `error: notify.digest.time: …`. The command tells a hub file from an agent file by its `[hub]` or `[agent]` table. A file with neither needs `--kind hub` or `--kind agent`. A secret that names an environment variable is an error until that variable is set in the shell that runs the check. `examples/hub.toml` is a short commented starting point; `examples/hub.full.toml` shows every option with its default.
 
 ## Agents
 

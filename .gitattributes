@@ -1,0 +1,6 @@
+# The attestation vectors are byte-exact: their digests are over LF bytes, so no checkout may convert line endings.
+crates/domovoi-core/tests/attest/vectors/** -text
+crates/domovoi-helper/tests/fixtures/ip/** -text
+# `git archive` writes the commit id into this file, so a build from an archive (no .git
+# directory, such as a Docker build) can say which commit it is.
+COMMIT export-subst

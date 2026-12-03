@@ -1,14 +1,16 @@
 //! Model discovery through the provider's HTTP API.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use domovoi_core::ports::LlmError;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::anthropic::{API_VERSION, DEFAULT_BASE_URL};
 use crate::http;
-use crate::settings::{ProviderKind, ProviderSettings};
+use crate::pricing::parse_provider_list;
+use crate::settings::{Price, ProviderKind, ProviderSettings};
 
 #[derive(Deserialize)]
 struct WireModels {
@@ -20,13 +22,12 @@ struct WireModel {
     id: String,
 }
 
-/// Lists model IDs available to the configured API key, sorted and deduplicated.
-/// CLI providers have no model-list API.
-pub async fn list_models(settings: &ProviderSettings) -> Result<Vec<String>, LlmError> {
+/// The request for the provider's model list. CLI providers have no model-list API.
+fn models_request(settings: &ProviderSettings) -> Result<reqwest::RequestBuilder, LlmError> {
     let client =
         http::client(settings.timeout).map_err(|e| LlmError::Unavailable(e.to_string()))?;
     let key = settings.api_key.as_ref();
-    let request = match settings.kind {
+    Ok(match settings.kind {
         ProviderKind::Anthropic => {
             let base = settings
                 .base_url
@@ -54,8 +55,14 @@ pub async fn list_models(settings: &ProviderSettings) -> Result<Vec<String>, Llm
                 "CLI providers do not have a model-list API".to_owned(),
             ));
         }
-    };
-    let response: WireModels = http::send(request, key).await?;
+    })
+}
+
+/// Lists model IDs available to the configured API key, sorted and deduplicated.
+/// CLI providers have no model-list API.
+pub async fn list_models(settings: &ProviderSettings) -> Result<Vec<String>, LlmError> {
+    let request = models_request(settings)?;
+    let response: WireModels = http::send(request, settings.api_key.as_ref()).await?;
     Ok(response
         .data
         .into_iter()
@@ -67,4 +74,12 @@ pub async fn list_models(settings: &ProviderSettings) -> Result<Vec<String>, Llm
 
 fn required_key(key: Option<&SecretString>) -> Result<&SecretString, LlmError> {
     key.ok_or_else(|| LlmError::Unavailable("an API key is required".to_owned()))
+}
+
+/// The prices the provider's model list carries, by model id, in dollars per million
+/// tokens. Empty for a server whose list has no prices; OpenRouter prices every model.
+pub async fn list_prices(settings: &ProviderSettings) -> Result<BTreeMap<String, Price>, LlmError> {
+    let request = models_request(settings)?;
+    let models: Value = http::send(request, settings.api_key.as_ref()).await?;
+    Ok(parse_provider_list(&models))
 }

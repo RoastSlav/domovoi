@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 /// One evidence value.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+///
+/// Read by hand (see `scalar_de`) with the same variant choice as an untagged enum.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(untagged)]
 pub enum EvidenceValue {
     /// Free text.

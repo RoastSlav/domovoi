@@ -1,66 +1,83 @@
-//! Triage: turns `TriageRequested` events into [`TriageOutcome`]s (ARCHITECTURE.md §11).
+//! Triage: follow-up questions, chat and the investigation steps (ARCHITECTURE.md §11).
 //!
-//! A bounded queue feeds a few workers. Each run checks the hourly and monthly caps, then
-//! the repeat cache, builds a redacted context bundle and runs a bounded loop over the
-//! closed [`ReadTool`](domovoi_core::ReadTool) set. The final answer must be one JSON
-//! [`TriageReport`](domovoi_core::TriageReport). The primary provider falls back to the
-//! providers after it in order; a failed run still leaves the card that already went out (INV-11). Valid
-//! action proposals become `Proposed` actions; nothing the model writes is ever run (INV-9).
+//! This module serves follow-up questions and chat, and holds the steps an investigation
+//! operation runs for one incident: the hourly and monthly caps, the repeat cache, a redacted
+//! context bundle and a bounded loop over the closed [`MetaTool`](domovoi_core::MetaTool)
+//! set, whose reads take only [`ReadTool`](domovoi_core::ReadTool) names. The final answer is
+//! one [`TriageReport`](domovoi_core::TriageReport), through `finish` or as JSON text. The
+//! primary provider falls back to the providers after it in order; a failed run still leaves
+//! the card that already went out (INV-11). Nothing the model writes is ever run (INV-9).
 
-mod admission;
-mod agent;
-mod cache;
+pub(crate) mod admission;
+pub(crate) mod agent;
+mod answer_words;
+mod attribution;
+pub(crate) mod cache;
+mod chain;
 mod chat;
-mod context;
+mod claims;
+mod complete;
+pub(crate) mod context;
 mod followup;
 mod history;
-mod incident_context;
-mod proposals;
-mod queue;
-mod report;
-mod run;
-mod tools;
+pub(crate) mod meta;
+#[cfg(test)]
+mod prepare_tests;
+mod prompt;
+pub(crate) mod proposals;
+mod recap;
+mod refusal_log;
+pub(crate) mod report;
+pub(crate) mod run;
+pub(crate) mod tools;
 
 use std::sync::Arc;
 
 use domovoi_core::ports::{
-    ActionRepo, AdvisoryRepo, AgentLink, AuditLog, Clock, IncidentRepo, LlmProvider, NoteRepo,
-    Redactor, SignalRepo, TriageCacheRepo, UsageRepo,
+    AckRepo, AdmissionRepo, AdvisoryRepo, AnswerSink, CapabilityRegistry, Clock, ContextSource,
+    HostRepo, IncidentRepo, LlmProvider, NoteRepo, Redactor, SettingsRepo, SignalRepo,
+    TargetResolver, TriageCacheRepo, UsageRepo,
 };
-use domovoi_core::{HostId, Incident, IncidentId, TriageBudget, TriageOutcome, UserId};
+use domovoi_core::{HostId, IncidentId, TriageBudget, UserId};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::events::DomainEvent;
+use crate::evidence::{Evidence, HostCatalog};
 use crate::manager::ManagerHandle;
 
 pub use agent::{
     BUDGET_EXHAUSTED, MAX_OUTPUT_ALLOWANCE, NO_CALLS_LEFT, ToolUse, default_total_output_tokens,
-    read_tools,
 };
-pub use chat::{CHAT_PROMPT, ChatRole, ChatTurn};
+pub use chat::{CHAT_PROMPT, ChatAnswer, ChatRole, ChatTurn, NO_TOOL_FOOTER};
+pub(crate) use claims::before_claim;
+pub use claims::{CONTRADICTED_LEAD, DRAFT_HEADING, UNVERIFIED_LEAD};
 pub use followup::{FOLLOW_UP_PROMPT, MAX_ANSWER_CHARS};
 pub use history::{CLEAR_KIND, FOLLOW_UP_KIND, Turn, count_clear, since_clear};
-pub use proposals::{PROPOSER, mint_token, token_hash};
+pub use meta::{ExperienceAccess, META_SYSTEM_PROMPT, offered_tools};
+pub use recap::recap_security_verdicts;
 pub use report::parse_report;
-pub(crate) use tools::cut;
-pub use tools::{MAX_RESULT_BYTES, TOOL_DEADLINE};
+pub use tools::{MAX_RESULT_BYTES, TOOL_DEADLINE, UNKNOWN_NOTE};
 
-/// The system prompt for triage runs.
+/// The system prompt for triage runs with a provider that cannot call tools.
 pub const SYSTEM_PROMPT: &str = include_str!("../../prompts/triage_system.md");
-
-/// Requests waiting beyond this many drop the oldest, which is attached as skipped.
-pub const DEFAULT_QUEUE: usize = 64;
-
-/// How long a proposed action waits for a human before it expires.
-pub const PROPOSAL_TTL: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
 
 /// Consecutive failed runs that mark triage as degraded.
 pub const DEGRADED_AFTER: u32 = 3;
 
-/// How long a failed triage waits before it runs again.
-pub const FAILED_RETRY: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
+/// How long a failed triage waits before it runs again, by number of failed turns so far:
+/// a few minutes first (a flaky model comes back fast), then longer.
+pub fn failed_retry_after(failed_turns: usize) -> jiff::SignedDuration {
+    match failed_turns {
+        0 => jiff::SignedDuration::from_mins(3),
+        1 => jiff::SignedDuration::from_mins(15),
+        _ => jiff::SignedDuration::from_hours(1),
+    }
+}
+
+/// How long a turn that could not reach the model waits for the next try.
+pub const UNREACHABLE_RETRY: jiff::SignedDuration = jiff::SignedDuration::from_mins(3);
 
 /// Consecutive failed runs after which one incident stops retrying. The limit is per
 /// incident, so a success elsewhere does not refresh it.
@@ -69,10 +86,8 @@ pub const FAILED_RETRY_LIMIT: usize = 3;
 /// How triage runs are limited. The hub fills it from `[triage]` in `hub.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TriageSettings {
-    /// Runs at the same time.
+    /// Questions and chat answered at the same time.
     pub concurrency: u8,
-    /// Requests that may wait.
-    pub queue: usize,
     /// Runs started per rolling hour at most.
     pub per_hour_runs: u32,
     /// Runs the hour always keeps free for triage: questions and chat may not use these
@@ -82,6 +97,9 @@ pub struct TriageSettings {
     pub monthly_budget_micros: Option<u64>,
     /// Days a report is reused for the same incident and evidence.
     pub cache_days: u32,
+    /// Largest prompt sent in one model call, in bytes. Old tool results are shortened
+    /// first to fit.
+    pub max_prompt_bytes: usize,
     /// Limits for one run.
     pub budget: TriageBudget,
 }
@@ -90,14 +108,14 @@ impl Default for TriageSettings {
     fn default() -> Self {
         Self {
             concurrency: 2,
-            queue: DEFAULT_QUEUE,
             per_hour_runs: 6,
             reserved_for_incidents: 2,
             monthly_budget_micros: None,
             cache_days: 7,
+            max_prompt_bytes: 131_072,
             budget: TriageBudget {
                 max_tool_calls: 15,
-                max_seconds: 90,
+                max_seconds: 600,
                 max_output_tokens: 2000,
                 // Every normal turn, one full growth ladder, and the repair's ladder; see
                 // `default_total_output_tokens`.
@@ -126,22 +144,32 @@ pub struct TriageDeps {
     pub primary: Arc<dyn LlmProvider>,
     /// Providers tried in order after the primary fails.
     pub fallbacks: Vec<Arc<dyn LlmProvider>>,
-    /// Read tools and skill catalogues on agents.
-    pub link: Arc<dyn AgentLink>,
+    /// The one path to an agent's tool output.
+    pub evidence: Evidence,
+    /// The agent sessions, skills and presence triage needs beside its reads.
+    pub catalog: HostCatalog,
+    /// The capability registry: the skills the owner enables on each host.
+    pub capabilities: Arc<dyn CapabilityRegistry>,
+    /// Proves the identity of a host a suggested step names, before the step is staged.
+    pub resolver: Arc<dyn TargetResolver>,
     /// Incidents, read only; changes go through `manager`.
     pub incidents: Arc<dyn IncidentRepo>,
+    /// Known conditions, read only: start-up catch-up must not triage what one covers.
+    pub acks: Arc<dyn AckRepo>,
     /// Recent signals of an incident.
     pub signals: Arc<dyn SignalRepo>,
     /// Host notes.
     pub notes: Arc<dyn NoteRepo>,
-    /// Where proposed actions are stored.
-    pub actions: Arc<dyn ActionRepo>,
-    /// Where `action.proposed` is recorded.
-    pub audit: Arc<dyn AuditLog>,
+    /// Settings, read only: the stored text of each host profile.
+    pub settings: Arc<dyn SettingsRepo>,
+    /// Enrolled hosts and their agent keys, for the v2 plan target.
+    pub hosts: Arc<dyn HostRepo>,
     /// Reports reused for repeat incidents.
     pub cache: Arc<dyn TriageCacheRepo>,
     /// Token use and cost per call.
     pub usage: Arc<dyn UsageRepo>,
+    /// The persisted hourly run window, shared by triage, questions and chat.
+    pub admission: Arc<dyn AdmissionRepo>,
     /// The `TriageDegraded` advisory.
     pub advisories: Arc<dyn AdvisoryRepo>,
     /// Runs on every tool output, context part and answer.
@@ -154,6 +182,11 @@ pub struct TriageDeps {
     pub bus: broadcast::Sender<DomainEvent>,
     /// Stops the service.
     pub shutdown: CancellationToken,
+    /// Context sources added by later features (knowledge, experience), asked after the
+    /// built-in ones for every purpose. Empty unless the hub registers some.
+    pub extra_context: Vec<Arc<dyn ContextSource>>,
+    /// Past operations, read only; the source of `search_experience`.
+    pub experience: crate::context::ExperienceSource,
 }
 
 /// Why a follow-up question got no answer.
@@ -179,15 +212,24 @@ pub enum TriageError {
         /// question is being answered) or the hour can never admit a question.
         retry_at: Option<jiff::Timestamp>,
     },
+    /// The model limits could not be read, so no model call was made.
+    #[error("the model limits could not be checked; try again shortly")]
+    AdmissionUnavailable,
 }
 
-/// Why a triage run was deferred for a retry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RetryReason {
-    /// The hourly cap skipped the run; it retries once a slot frees.
-    Cap,
-    /// The run failed; it retries after the failure delay, within the failure limit.
-    Failed,
+impl TriageError {
+    /// What to tell a person in chat: plain words, no ids, no store or provider internals.
+    #[must_use]
+    pub fn person_text(&self) -> String {
+        match self {
+            Self::UnknownIncident(_) => "That incident is not open any more.".to_owned(),
+            Self::Provider(_) => {
+                "The model is not available right now; try again later.".to_owned()
+            }
+            Self::Store(_) => "Something went wrong; try again.".to_owned(),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// The triage service's state shared by its workers and handles.
@@ -198,26 +240,15 @@ pub(crate) struct Shared {
     /// One answer in flight per worker: questions and chat hold a permit while their
     /// model call runs.
     pub(crate) questions: tokio::sync::Semaphore,
-    pub(crate) queue: queue::Queue,
-    pub(crate) deferred: std::sync::Mutex<Vec<(jiff::Timestamp, IncidentId, RetryReason)>>,
-    pub(crate) deferred_ready: tokio::sync::Notify,
+    /// Woken when the model answers again after an outage: the failed investigations
+    /// are started again, one at a time.
+    pub(crate) recovered: tokio::sync::Notify,
+    /// Woken when the model answers after any failed run: parked retries are pulled forward,
+    /// one at a time.
+    pub(crate) pull_parked: tokio::sync::Notify,
 }
 
 impl Shared {
-    /// Schedules a triage of `id` at `at` for `reason`. The newest call wins, so the
-    /// reason in the last skip or failure is the one the retry matches.
-    pub(crate) fn defer(&self, id: IncidentId, at: jiff::Timestamp, reason: RetryReason) {
-        let mut deferred = self
-            .deferred
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match deferred.iter().position(|(_, entry_id, _)| *entry_id == id) {
-            Some(index) => deferred[index] = (at, id, reason),
-            None => deferred.push((at, id, reason)),
-        }
-        self.deferred_ready.notify_one();
-    }
-
     /// The providers a triage run tries, in order: the primary, then its fallbacks.
     pub(crate) fn chain(&self) -> Vec<Arc<dyn LlmProvider>> {
         std::iter::chain(
@@ -247,35 +278,29 @@ impl std::fmt::Debug for TriageHandle {
 pub struct TriageService;
 
 impl TriageService {
-    /// Starts the service: it subscribes to `deps.bus` and runs `settings.concurrency`
-    /// workers until `deps.shutdown` fires.
+    /// Starts the service. It only waits for `deps.shutdown`: questions and chat run on
+    /// the caller's task, and investigations run as operations.
     #[must_use]
     pub fn spawn(deps: TriageDeps, settings: TriageSettings) -> (TriageHandle, JoinHandle<()>) {
-        let events = deps.bus.subscribe();
+        let shutdown = deps.shutdown.clone();
         let shared = Arc::new(Shared {
-            queue: queue::Queue::new(settings.queue.max(1)),
             limits: std::sync::Mutex::new(run::Limits::default()),
             questions: tokio::sync::Semaphore::new(usize::from(settings.concurrency.max(1))),
-            deferred: std::sync::Mutex::new(Vec::new()),
-            deferred_ready: tokio::sync::Notify::new(),
+            recovered: tokio::sync::Notify::new(),
+            pull_parked: tokio::sync::Notify::new(),
             deps,
             settings,
         });
-        let task = tokio::spawn(queue::serve(shared.clone(), events));
+        let task = tokio::spawn(async move { shutdown.cancelled().await });
         (TriageHandle { shared }, task)
     }
 }
 
 impl TriageHandle {
-    /// Triages `incident` now, outside the queue but with the same caps, and attaches the
-    /// outcome. The service does this for every `TriageRequested`.
-    pub async fn triage(&self, incident: &Incident) -> TriageOutcome {
-        run::triage(&self.shared, incident, false).await
-    }
-
-    /// Triages `incident` again from scratch: no repeat cache, same caps.
-    pub async fn retriage(&self, incident: &Incident) -> TriageOutcome {
-        run::triage(&self.shared, incident, true).await
+    /// The shared state, for the investigation handlers that run the same steps as a
+    /// queued run.
+    pub(crate) fn shared(&self) -> Arc<Shared> {
+        self.shared.clone()
     }
 
     /// Answers `question` about `incident` in plain text, with the same read tools and
@@ -304,6 +329,26 @@ impl TriageHandle {
         chat::answer(&self.shared, host, overview, history, question).await
     }
 
+    /// [`chat`](Self::chat) for the Operator: streams the text each model request writes to
+    /// `sink` while it works and returns the tools the model used with the answer.
+    pub async fn chat_streaming(
+        &self,
+        host: Option<HostId>,
+        overview: &str,
+        history: &[ChatTurn],
+        question: &str,
+        sink: Arc<dyn AnswerSink>,
+    ) -> Result<ChatAnswer, TriageError> {
+        chat::answer_with(&self.shared, host, overview, history, question, Some(sink)).await
+    }
+
+    /// The target resolver triage checks plan steps with, so the operation service can bind
+    /// plans through the same one.
+    #[must_use]
+    pub fn resolver(&self) -> Arc<dyn TargetResolver> {
+        self.shared.deps.resolver.clone()
+    }
+
     /// The follow-up questions and answers the incident still remembers: the ones after
     /// the last clear marker, oldest first. Reading them takes no model call. An unknown
     /// incident fails with `TriageError::UnknownIncident` before the timeline read, so
@@ -324,10 +369,17 @@ impl TriageHandle {
         };
         Ok(since_clear(&timeline))
     }
+}
 
-    /// Requests waiting for a worker.
-    #[must_use]
-    pub fn queued(&self) -> usize {
-        self.shared.queue.len()
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+
+    #[test]
+    fn the_first_retry_comes_within_minutes_and_later_ones_back_off() {
+        assert!(failed_retry_after(0) <= jiff::SignedDuration::from_mins(5));
+        assert!(failed_retry_after(1) > failed_retry_after(0));
+        assert!(failed_retry_after(2) > failed_retry_after(1));
+        assert!(UNREACHABLE_RETRY <= jiff::SignedDuration::from_mins(5));
     }
 }

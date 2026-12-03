@@ -8,11 +8,12 @@ use domovoi_core::ports::{IngestError, SignalSink};
 use std::collections::BTreeMap;
 
 use crate::triage::ToolUse;
-use domovoi_core::{ActionId, IncidentId, Signal, TriageOutcome, UserId, Verdict};
+use domovoi_core::{ExecutionId, IncidentId, Signal, TriageOutcome, UserId, Verdict};
 use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 
 use super::command::{Command, CommandError};
+use super::flaps::{FlapLog, Flapping};
 
 /// Commands that may wait for the manager before senders wait too.
 pub const COMMAND_QUEUE: usize = 1024;
@@ -29,6 +30,8 @@ pub(crate) struct Envelope {
 pub struct ManagerHandle {
     pub(crate) tx: mpsc::Sender<Envelope>,
     pub(crate) flaps: Arc<AtomicU64>,
+    pub(crate) flap_log: Arc<FlapLog>,
+    pub(crate) write_conflicts: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for Envelope {
@@ -100,6 +103,16 @@ impl ManagerHandle {
         .await
     }
 
+    /// Records that `by` looked at `incident`, found on its host's first scan, and decided
+    /// it is a real problem.
+    pub async fn review_first_scan(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ReviewFirstScan { incident, by }).await
+    }
+
     /// Expires mutes and resolves quiet incidents now; the ticker does this on its own.
     pub async fn tick(&self) -> Result<(), CommandError> {
         self.send(Command::Tick).await
@@ -110,12 +123,30 @@ impl ManagerHandle {
         &self,
         incident: IncidentId,
         outcome: TriageOutcome,
-        tokens: BTreeMap<ActionId, String>,
+        tokens: BTreeMap<ExecutionId, String>,
     ) -> Result<(), CommandError> {
         self.send(Command::AttachTriage {
             incident,
             outcome,
             tokens,
+            seen_until: None,
+        })
+        .await
+    }
+
+    /// [`Self::attach_triage`] for a run that read the incident at `seen_until`.
+    pub async fn attach_triage_seen(
+        &self,
+        incident: IncidentId,
+        outcome: TriageOutcome,
+        tokens: BTreeMap<ExecutionId, String>,
+        seen_until: Timestamp,
+    ) -> Result<(), CommandError> {
+        self.send(Command::AttachTriage {
+            incident,
+            outcome,
+            tokens,
+            seen_until: Some(seen_until),
         })
         .await
     }
@@ -127,6 +158,11 @@ impl ManagerHandle {
         verdict: Verdict,
     ) -> Result<(), CommandError> {
         self.send(Command::SetVerdict { incident, verdict }).await
+    }
+
+    /// Withdraws a stored `EXPECTED` verdict no person gave from a security incident.
+    pub async fn recap_security_verdict(&self, incident: IncidentId) -> Result<(), CommandError> {
+        self.send(Command::RecapSecurityVerdict { incident }).await
     }
 
     /// Adds a follow-up question and its answer to `incident`'s timeline. `asked_at` and
@@ -177,10 +213,30 @@ impl ManagerHandle {
         self.send(Command::ClearFollowUps { incident, by }).await
     }
 
+    /// Whether the manager's task is still receiving commands. A closed queue means the
+    /// task ended, so commands sent now would be refused.
+    #[must_use]
+    pub fn is_alive(&self) -> bool {
+        !self.tx.is_closed()
+    }
+
     /// Pending incidents dropped before confirmation since the manager started.
     #[must_use]
     pub fn flaps(&self) -> u64 {
         self.flaps.load(Ordering::Relaxed)
+    }
+
+    /// Conditions that opened and cleared before confirming three or more times in the last
+    /// day, as of `now`.
+    #[must_use]
+    pub fn flapping(&self, now: Timestamp) -> Vec<Flapping> {
+        self.flap_log.flapping(now)
+    }
+
+    /// Version conflicts the manager retried since it started.
+    #[must_use]
+    pub fn write_conflicts(&self) -> u64 {
+        self.write_conflicts.load(Ordering::Relaxed)
     }
 }
 

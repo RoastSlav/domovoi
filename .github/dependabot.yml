@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a few days before proposing a new release, so a compromised publish is
+    # likely caught and yanked first. Security updates are not delayed.
+    cooldown:
+      default-days: 3
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
@@ -14,6 +18,8 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       web-minor-and-patch:
         update-types: [minor, patch]
@@ -24,6 +30,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]
@@ -34,5 +42,7 @@ updates:
     directories: ["/", "/docker"]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore(deps)"

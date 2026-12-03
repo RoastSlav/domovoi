@@ -7,10 +7,14 @@ use domovoi_agent::requests::{MAX_TOOL_OUTPUT, handle};
 use domovoi_core::ports::LogLine;
 use domovoi_core::{ReadToolCall, Risk, Severity, SignalStatus};
 use domovoi_proto::Message;
-use domovoi_proto::messages::{GetLogs, RunCheck, RunTool, ToolFailureCode, ToolOutcome};
+use domovoi_proto::messages::{
+    ActionStatusQuery, GetLogs, RunCheck, RunTool, ToolFailureCode, ToolOutcome,
+};
 use domovoi_testkit::{CannedLogSource, build::T0};
 use jiff::SignedDuration;
 
+#[cfg(not(unix))]
+use crate::common::install;
 use crate::common::{Fixture, SECRET};
 use crate::docker::FakeDocker;
 use crate::harness::{ScriptedCheck, firing, key, ok, report, settle, target};
@@ -47,6 +51,21 @@ async fn tool_output_is_capped_and_redacted() {
     assert!(success.text.len() <= MAX_TOOL_OUTPUT);
     assert!(!success.text.contains(SECRET));
     assert!(success.text.starts_with("token=[REDACTED]"));
+}
+
+#[tokio::test]
+async fn action_status_rejects_more_than_64_ids() {
+    let fixture = Fixture::new();
+    let ctx = fixture.ctx(vec![Risk::Read], None, Vec::new());
+    let query = ActionStatusQuery {
+        execution_ids: (0..65).map(|_| uuid::Uuid::now_v7()).collect(),
+        expected_epoch: uuid::Uuid::nil(),
+    };
+    let reply = handle(&ctx, &RequestKind::ActionStatus(query)).await;
+    assert!(
+        matches!(&reply, Message::Error(err) if err.code == "bad_request"),
+        "{reply:?}"
+    );
 }
 
 #[tokio::test]
@@ -99,6 +118,30 @@ async fn request_deadline_times_out() {
         panic!("a hung tool returned");
     };
     assert_eq!(fail.code, ToolFailureCode::Timeout);
+}
+
+#[tokio::test]
+async fn on_demand_run_check_still_stores_state() {
+    let fixture = Fixture::new();
+    let check = ScriptedCheck::new(
+        "test.check",
+        vec![report(vec![firing("a", Severity::Warning)])],
+    );
+    let ctx = fixture.ctx(vec![Risk::Read], None, vec![Box::new(check)]);
+    let store = ctx.store.clone();
+    let request = RequestKind::Check(RunCheck {
+        check: key("test.check"),
+        target: None,
+        deadline: T0 + SignedDuration::from_mins(1),
+    });
+    let Message::CheckResult(_) = handle(&ctx, &request).await else {
+        panic!("expected check_result");
+    };
+    assert_eq!(
+        store.state(&key("test.check")).get("runs"),
+        Some("1"),
+        "an on-demand run stores its state at once"
+    );
 }
 
 #[tokio::test]
@@ -238,8 +281,8 @@ mod skills {
     use std::collections::BTreeMap;
 
     use domovoi_agent::requests::run_skill;
-    use domovoi_core::{ActionId, PlanHash, SkillName};
-    use domovoi_proto::messages::{RunSkill, SkillFailureCode, SkillOutcome};
+    use domovoi_core::{ExecutionId, PlanHash, SkillName};
+    use domovoi_proto::messages::{RunSkill, SkillFailureCode, SkillOutcome, SkillResult};
 
     use super::*;
     use crate::common::install;
@@ -262,10 +305,10 @@ mod skills {
         let loaded = ctx.catalog.get(&name(skill)).unwrap();
         let validated = loaded.manifest().validate_args(&args(service)).unwrap();
         RunSkill {
-            action_id: ActionId::new(),
+            action_id: ExecutionId::new(),
             skill: name(skill),
             args: args(service),
-            plan_hash: PlanHash::compute(
+            plan_hash: PlanHash::agent_check(
                 &name(skill),
                 loaded.manifest_hash(),
                 fixture.host_id,
@@ -275,10 +318,12 @@ mod skills {
         }
     }
 
-    fn code(outcome: SkillOutcome) -> SkillFailureCode {
-        match outcome {
-            SkillOutcome::Err(fail) => fail.code,
-            SkillOutcome::Ok(_) => panic!("the skill ran"),
+    pub(super) fn code(reply: Message) -> SkillFailureCode {
+        match reply {
+            Message::SkillResult(SkillResult {
+                outcome: SkillOutcome::Err(fail),
+            }) => fail.code,
+            other => panic!("the skill did not fail as a skill: {other:?}"),
         }
     }
 
@@ -319,9 +364,33 @@ mod skills {
         );
         assert!(fixture.exec.calls().is_empty(), "the runner was called");
 
-        // The valid request reaches the runner.
-        let _ = run_skill(&ctx, &valid).await;
-        assert_eq!(fixture.exec.calls().len(), 1);
+        // A valid write skill with no journal fails with a clear reason and never runs.
+        assert_eq!(code(run_skill(&ctx, &valid).await), SkillFailureCode::Exec);
+        assert!(
+            fixture.exec.calls().is_empty(),
+            "a mutating skill ran without a journal"
+        );
+    }
+
+    #[tokio::test]
+    async fn write_skill_without_a_journal_names_the_journal_in_its_reason() {
+        let fixture = Fixture::new();
+        install(&fixture.skills(), "wipe_cache", "destructive");
+        let ctx = fixture.ctx(
+            vec![Risk::Read, Risk::Write, Risk::Destructive],
+            None,
+            Vec::new(),
+        );
+        let request = request(&fixture, &ctx, "wipe_cache", "plex");
+        let Message::SkillResult(SkillResult {
+            outcome: SkillOutcome::Err(fail),
+        }) = run_skill(&ctx, &request).await
+        else {
+            panic!("expected a skill failure");
+        };
+        assert_eq!(fail.code, SkillFailureCode::Exec);
+        assert!(fail.message.contains("action journal"), "{}", fail.message);
+        assert!(fixture.exec.calls().is_empty());
     }
 
     #[tokio::test]
@@ -345,4 +414,11 @@ mod skills {
         let _ = handle(&ctx, &call("show_status")).await;
         assert_eq!(fixture.exec.calls().len(), 1);
     }
+}
+
+#[cfg(not(unix))]
+#[tokio::test]
+async fn skill_install_helper_works_off_unix() {
+    let fixture = Fixture::new();
+    install(&fixture.skills(), "show_status", "read");
 }

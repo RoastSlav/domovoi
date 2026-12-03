@@ -14,7 +14,7 @@ Any model behind the Anthropic API or an OpenAI-compatible API (OpenAI, OpenRout
 
 ## What does it cost to run?
 
-Domovoi itself is free and open source. Model costs depend on how often things break: triage runs only when an incident opens or comes back, with a capped number of tool calls. Set a monthly budget in **Settings → Models and triage**, and triage pauses when it is spent.
+Domovoi itself is free and open source. Model costs depend on how often things break: triage runs only when an incident opens or comes back, with a capped number of tool calls. Set a monthly budget in **Settings → Models**, under Triage and spending, and triage pauses when it is spent.
 
 ## What leaves my network?
 
@@ -38,7 +38,7 @@ Yes. Every setting can come from `hub.toml` and environment variables, and the w
 
 ## Is there Telegram, Matrix or email?
 
-Not yet. Discord is the chat in v0.1. Other chats and notifiers plug in as new adapters later.
+No. Discord is the only chat platform. Other chats and notifiers are separate adapters that can be added without changing the rest.
 
 ## How do I know triage is any good?
 

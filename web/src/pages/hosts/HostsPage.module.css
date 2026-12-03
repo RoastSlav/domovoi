@@ -1,0 +1,21 @@
+/* What the host list adds to the shared list look. */
+.tileCell {
+  width: 64px;
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.inlineLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .tileCell {
+    display: none !important;
+  }
+}

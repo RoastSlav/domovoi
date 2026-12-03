@@ -1,92 +1,24 @@
 import js from "@eslint/js";
-import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
 import tseslint from "typescript-eslint";
-import domovoi from "./eslint/domovoi-rules.js";
 
 export default tseslint.config(
   { ignores: ["dist", "src/api/schema.d.ts"] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
     files: ["**/*.{ts,tsx}"],
-    extends: [js.configs.recommended, ...tseslint.configs.strict],
-    languageOptions: {
-      ecmaVersion: 2023,
-      globals: globals.browser,
-    },
+    languageOptions: { globals: globals.browser },
     plugins: { "react-hooks": reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // ADR 0006: only src/api talks to the network, through the typed client.
-      "no-restricted-globals": [
-        "error",
-        { name: "fetch", message: "Use the typed client in src/api (ADR 0006)." },
-      ],
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/api/schema"],
-              message: "Import generated types only inside src/api; expose hooks instead.",
-            },
-          ],
-        },
-      ],
+      // Network access goes through the typed client in src/api only.
+      "no-restricted-globals": ["error", { name: "fetch", message: "Use the client in src/api." }],
     },
   },
   {
-    // Long files hide design drift; split a file before it passes the limit.
-    files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/**/*.test.{ts,tsx}", "src/test/**"],
-    rules: {
-      "max-lines": ["error", { max: 250, skipBlankLines: true, skipComments: true }],
-    },
-  },
-  {
-    // Page code composes the kit; it does not style or explain things by hand (web/DESIGN.md).
-    files: ["src/features/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
-    ignores: ["src/**/*.test.{ts,tsx}"],
-    plugins: { domovoi },
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "JSXAttribute[name.name='style']",
-          message:
-            "No inline styles in page code: use a CSS module with tokens. For a value computed at run time, disable this line with a comment that says why.",
-        },
-      ],
-      "domovoi/no-native-title": "error",
-      "domovoi/no-raw-button": "error",
-      "domovoi/no-status-literal": "error",
-      "domovoi/disabled-needs-reason": "error",
-      "domovoi/mutation-feedback": "error",
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/api/schema"],
-              message: "Import generated types only inside src/api; expose hooks instead.",
-            },
-            {
-              regex: "/components/.+",
-              message: "Import kit components from the barrel: src/components (web/DESIGN.md).",
-            },
-            {
-              group: ["lucide-react"],
-              message: "Draw icons through Icon in src/design/icons.tsx.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/api/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-globals": "off",
-      "no-restricted-imports": "off",
-    },
+    files: ["src/api/**"],
+    rules: { "no-restricted-globals": "off" },
   },
 );

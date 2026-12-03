@@ -1,55 +1,151 @@
 //! One in-memory store implementing every repository port.
 
 mod accounts;
-mod actions;
+mod admission;
 mod audit;
+mod audit_inspect;
+mod containment;
+mod conversations;
+mod experience;
+mod health;
+mod helper_trust;
 mod hosts;
 mod incidents;
+mod install;
 mod knowledge;
+mod knowledge_apply;
+mod knowledge_read;
 mod notify;
+mod operations;
+mod permit;
+mod policy;
 mod triage;
+mod uow;
+mod uow_apply;
+mod uow_conversations;
+mod uow_install;
+mod uow_operations;
+mod uow_queue;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 
 use domovoi_core::ports::{
-    AuditEvent, EnrollmentToken, IncidentTimelineEntry, Page, Paged, StoreError,
+    AdmissionPurpose, AggregateRef, AuditEvent, CallOutcome, CostSource, EffectRecord,
+    EnrollmentToken, IncidentTimelineEntry, JournalEntry, Page, Paged, StoreError, UsageSource,
 };
 use domovoi_core::{
-    AckRule, AckRuleId, ActionId, ActionRequest, Advisory, AdvisoryId, AgentId, AgentIdentity,
-    BaselineEntry, DigestFact, Fingerprint, Host, HostId, Incident, IncidentId, MaintenanceWindow,
-    Note, NoteId, Session, Signal, SignalId, TriageReport, User, UserId,
+    AckRule, AckRuleId, Advisory, AdvisoryId, AgentId, AgentIdentity, AgentReport, BaselineEntry,
+    DigestFact, ExecutionRecord, Fingerprint, Host, HostId, Incident, IncidentId,
+    MaintenanceWindow, Note, NoteId, Operation, OperationId, Session, Signal, SignalId, StepEdge,
+    StepId, StepRecord, TriageReport, User, UserId,
 };
 use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::lock;
 
-/// A usage record: provider, tokens in, tokens out, cost, time.
-type UsageRow = (String, u64, u64, u64, Timestamp);
+/// One stored model call, as the in-memory usage repository keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageRow {
+    /// Provider id.
+    pub provider: String,
+    /// Configured model name, when known.
+    pub model: Option<String>,
+    /// How the call ended.
+    pub outcome: CallOutcome,
+    /// Prompt tokens.
+    pub tokens_in: u64,
+    /// Generated tokens.
+    pub tokens_out: u64,
+    /// Cost in millionths of a dollar; `None` when the price is unknown.
+    pub cost_micros: Option<u64>,
+    /// Whether the response's usage was reported, estimated or unknown; `None` for a call
+    /// that produced no response.
+    pub usage_source: Option<UsageSource>,
+    /// Where the cost came from, when it is known.
+    pub cost_source: Option<CostSource>,
+    /// Of `tokens_in`, those read from the prompt cache.
+    pub cache_read: u64,
+    /// Of `tokens_in`, those written to the prompt cache.
+    pub cache_write: u64,
+    /// How long the call took, in milliseconds.
+    pub latency_ms: u64,
+    /// When the call started.
+    pub at: Timestamp,
+}
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct State {
     hosts: BTreeMap<HostId, Host>,
+    host_icons: BTreeMap<HostId, domovoi_core::HostIcon>,
     agents: BTreeMap<AgentId, AgentIdentity>,
+    reports: BTreeMap<AgentId, AgentReport>,
     tokens: BTreeMap<[u8; 32], EnrollmentToken>,
+    /// Hashes of tokens that were used, so the log can tell used from unknown.
+    used_tokens: std::collections::BTreeSet<[u8; 32]>,
     signals: BTreeMap<SignalId, (Signal, Option<IncidentId>)>,
     incidents: BTreeMap<IncidentId, Incident>,
     timeline: BTreeMap<IncidentId, Vec<IncidentTimelineEntry>>,
-    actions: BTreeMap<ActionId, ActionRequest>,
     audit: Vec<AuditEvent>,
     notes: BTreeMap<NoteId, Note>,
+    /// Package artifacts, install jobs, targets and host inventories.
+    install: install::InstallState,
+    /// Helper key pins, latest attestation outcomes and high-water marks.
+    helper: helper_trust::HelperState,
+    /// The pause switch, circuit-breaker resets and unknown-outcome resolutions.
+    permit: permit::PermitState,
+    /// Containment blocks.
+    containment: containment::ContainmentState,
+    versions: BTreeMap<AggregateRef, u64>,
+    journal: Vec<JournalEntry>,
+    /// The last journal `seq` handed out; unlike `journal.len()` it survives pruning.
+    journal_seq: u64,
+    /// The highest `seq` that pruning deleted.
+    journal_floor: u64,
+    effects: BTreeMap<domovoi_core::EffectId, EffectRecord>,
+    /// Effect ids in insertion order; `effects` keeps lookup by id.
+    effect_order: Vec<domovoi_core::EffectId>,
     baselines: Vec<BaselineEntry>,
     ack_rules: BTreeMap<AckRuleId, AckRule>,
     windows: Vec<MaintenanceWindow>,
     advisories: BTreeMap<AdvisoryId, Advisory>,
     facts: Vec<DigestFact>,
+    /// Knowledge facts, relations, entities and path confirmations.
+    knowledge: knowledge_apply::KnowledgeState,
     triage_cache: BTreeMap<(Fingerprint, [u8; 32]), (TriageReport, Timestamp)>,
     usage: Vec<UsageRow>,
+    admissions: Vec<(AdmissionPurpose, Timestamp)>,
     settings: BTreeMap<String, Value>,
     users: BTreeMap<UserId, User>,
     sessions: BTreeMap<[u8; 32], Session>,
     notify: BTreeMap<IncidentId, (domovoi_core::NotifyState, Timestamp)>,
+    operations: BTreeMap<OperationId, Operation>,
+    /// Operator conversations.
+    conversations: BTreeMap<domovoi_core::ConversationId, domovoi_core::conversation::Conversation>,
+    /// Operator messages by id.
+    messages: BTreeMap<domovoi_core::MessageId, domovoi_core::conversation::Message>,
+    /// Each operation's steps in ordinal order.
+    op_steps: BTreeMap<OperationId, Vec<StepRecord>>,
+    /// Each operation's edges in insertion order.
+    op_edges: BTreeMap<OperationId, Vec<StepEdge>>,
+    /// Execution rows by Execution step, with their versions.
+    executions: BTreeMap<StepId, (ExecutionRecord, u64)>,
+    op_incidents: BTreeMap<OperationId, BTreeSet<IncidentId>>,
+    /// Resolution summary revisions and outcome words per operation.
+    summaries: BTreeMap<OperationId, experience::SummaryState>,
+    /// Every policy version, draft and published, with its rules in ordinal order.
+    policy_versions: Vec<(
+        domovoi_core::policy_store::PolicyVersionRecord,
+        Vec<domovoi_core::policy_store::StoredRule>,
+    )>,
+    /// Acknowledgements per published version.
+    policy_acks:
+        BTreeMap<domovoi_core::PolicyVersionId, Vec<domovoi_core::policy_store::AckRecord>>,
+    /// Decision rows by execution.
+    shadow: BTreeMap<domovoi_core::ExecutionId, domovoi_core::policy_store::ShadowRecord>,
+    /// The recorder's bookkeeping.
+    shadow_state: domovoi_core::policy_store::ShadowState,
 }
 
 /// An in-memory implementation of every repository port in `domovoi_core::ports`.
@@ -57,15 +153,44 @@ struct State {
 /// It follows the documented semantics of each port, so the contract suites in
 /// [`contracts`](crate::contracts) pass against it. [`fail_next`](Self::fail_next) makes the
 /// next call fail, for testing error paths.
+///
+/// The audit log here is a plain list: it does not compute the hash chain that the SQLite store
+/// writes, and it has no `verify_audit`.
 #[derive(Default)]
 pub struct InMemoryStore {
     state: Mutex<State>,
+    /// The committed journal head that `wait_after` subscribers watch.
+    head: Head,
     failures: Mutex<VecDeque<StoreError>>,
     /// How long an incident listing or note search takes before it answers.
     delay: Mutex<Option<std::time::Duration>>,
 }
 
+/// The watch channel behind [`InMemoryStore`]'s journal head.
+struct Head(tokio::sync::watch::Sender<u64>);
+
+impl Default for Head {
+    fn default() -> Self {
+        Self(tokio::sync::watch::channel(0).0)
+    }
+}
+
 impl InMemoryStore {
+    /// Deletes journal rows up to `seq` and raises the floor, as `Store::prune_journal_through`
+    /// does. Returns how many rows were deleted.
+    pub fn prune_journal_through(&self, seq: u64) -> u64 {
+        let mut state = lock(&self.state);
+        let before = state.journal.len();
+        state.journal.retain(|entry| entry.seq > seq);
+        let deleted = (before - state.journal.len()) as u64;
+        state.journal_floor = state.journal_floor.max(seq);
+        state.journal_seq = state.journal_seq.max(state.journal_floor);
+        let head = state.journal_seq;
+        drop(state);
+        self.head.0.send_modify(|h| *h = (*h).max(head));
+        deleted
+    }
+
     /// An empty store.
     #[must_use]
     pub fn new() -> Self {
@@ -94,12 +219,58 @@ impl InMemoryStore {
         lock(&self.failures).push_back(error);
     }
 
+    /// Every stored model call, oldest first.
+    #[must_use]
+    pub fn usage_rows(&self) -> Vec<UsageRow> {
+        lock(&self.state).usage.clone()
+    }
+
     /// Takes the next injected failure or locks the state.
     fn begin(&self) -> Result<MutexGuard<'_, State>, StoreError> {
         if let Some(error) = lock(&self.failures).pop_front() {
             return Err(error);
         }
         Ok(lock(&self.state))
+    }
+
+    /// The incident each stored reference names: timeline entries per incident, signal links per
+    /// incident, and the incidents that exist.
+    ///
+    /// Test-only support for the crash invariants. The repository ports read a timeline and its
+    /// signal links only for an incident that exists, so a reference left behind by a vanished
+    /// incident is invisible through them and has to be read here.
+    pub(crate) fn integrity_refs(
+        &self,
+    ) -> (
+        BTreeMap<IncidentId, usize>,
+        BTreeMap<IncidentId, usize>,
+        BTreeSet<IncidentId>,
+    ) {
+        let state = lock(&self.state);
+        let timeline = state
+            .timeline
+            .iter()
+            .filter(|(_, entries)| !entries.is_empty())
+            .map(|(incident, entries)| (*incident, entries.len()))
+            .collect();
+        let mut links = BTreeMap::new();
+        for (_, incident) in state.signals.values() {
+            if let Some(incident) = incident {
+                *links.entry(*incident).or_insert(0) += 1;
+            }
+        }
+        (timeline, links, state.incidents.keys().copied().collect())
+    }
+
+    /// Appends a timeline entry for an incident that may not exist, so the crash invariants'
+    /// orphan check can be exercised. [`IncidentRepo::append_event`] refuses this.
+    #[cfg(test)]
+    pub(crate) fn insert_dangling_timeline(&self, entry: &IncidentTimelineEntry) {
+        lock(&self.state)
+            .timeline
+            .entry(entry.incident)
+            .or_default()
+            .push(entry.clone());
     }
 }
 
@@ -173,4 +344,21 @@ fn conflict(what: &str) -> StoreError {
 
 fn limit(limit: u16) -> usize {
     Page::first(limit).effective_limit()
+}
+
+/// The stored version of an aggregate; a row written before versions existed is 1.
+pub(in crate::repos) fn version(state: &State, aggregate: &AggregateRef) -> u64 {
+    state.versions.get(aggregate).copied().unwrap_or(1)
+}
+
+/// Stores a new version for an aggregate.
+pub(in crate::repos) fn set_version(state: &mut State, aggregate: AggregateRef, next: u64) {
+    state.versions.insert(aggregate, next);
+}
+
+/// Raises an aggregate's version by one and returns the new value.
+pub(in crate::repos) fn bump_version(state: &mut State, aggregate: AggregateRef) -> u64 {
+    let next = version(state, &aggregate).saturating_add(1);
+    set_version(state, aggregate, next);
+    next
 }

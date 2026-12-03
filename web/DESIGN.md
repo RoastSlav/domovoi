@@ -1,492 +1,249 @@
-# Web UI design guide
-
-Read this before changing anything under `web/`. Rules come first, each with its reason in a
-line. `/dev/design` (dev server only) renders every token, tone, status, icon and kit
-component: check your work there in both themes.
-
-## Principles
-
-1. **Crisp, quiet, dense, precise.** Warm charcoal and paper neutrals, one green accent, thin
-   borders, layered surfaces, small strong type. Colour is for status, the accent and the
-   brand mark. Nothing decorative: no effect that does not make something clearer or faster.
-2. **One grid.** Every size sits on a 4 px grid, every row of controls shares one height
-   (`--control-h`), every column of text shares one left edge. If two things in a row are not
-   the same height or do not share a baseline, it is a bug.
-3. **Colour carries meaning, never alone.** Every coloured thing also has a word.
-4. **Every action answers back** in plain words, where the person is looking: success,
-   failure, progress, "nothing changed".
-5. **Explain on demand.** Non-obvious things explain themselves on hover or focus; obvious
-   things do not. Page intros are one short sentence; the long explanations live in an
-   `InfoTip` or the docs.
-6. **Never blank, never lying.** Every view has loading, empty, error and offline states. A
-   failed request never reads as "nothing here".
-7. **Fast.** Slow phone, VPN: no layout shift, no refetch storms, nothing from another origin.
-8. **One source of truth per decision.** Colours, spacing, radii, shadows, sizes, motion and
-   layers: `src/styles/tokens.css`. Statuses: `src/design/tone.ts`. Icons:
-   `src/design/icons.tsx`. Error sentences: `src/design/messages.ts`. Nothing else decides
-   them.
-
-Motion is 120 to 180 ms, eases out, explains a change, and is off under
-`prefers-reduced-motion` (the motion tokens become `0ms`: always use them).
-
-## Brand roles, tokens, type
-
-**Green acts** (`--color-accent`: links, the focus ring, selected items, a switch that is on,
-progress) and fills the one primary button (`--color-primary`). **Walnut brands**
-(`--color-brand`, `--color-on-brand`): the logo tile and, at most, a small marker such as the
-active settings section. **Warm charcoal (dark) and paper (light)** is everything else,
-including the sidebar: it is the page surface with a hairline border, never a coloured slab.
-Success and accent green must differ at a glance: success is a soft pill with a dot, the
-primary button is a solid fill. Never fill a button with a tone's `-solid`.
-
-Surfaces stack from the page up: `bg` (the page), `surface` (cards, tables, inputs, the
-sidebar), `surface-raised` (hover, selected navigation, table headers, tags),
-`surface-overlay` (menus, popovers, dialogs, toasts; these also get `--shadow-overlay`). In
-the dark theme each step is lighter; in the light theme overlay and surface are both paper.
-
-- `tokens.css` is the only file with raw colours (hex, `rgb()`, named). Stylesheets use the
-  semantic tokens; `--palette-*` primitives are for `tokens.css` only.
-- The dark theme is written twice in `tokens.css` (explicit and "System"), between
-  `dark-theme:start` and `dark-theme:end`. Change both; a test compares them. Tokens that
-  only follow another token (`--color-accent`, `--color-sidebar-*`, `--color-accent-tint`,
-  `--color-brand`) are written once, in the light block, and need no dark value.
-- No component remaps tokens. If a part of the page needs another colour, it needs a token.
-
-| Token                                                           | Use it for                                                                            |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `--color-bg`, `-surface`, `-surface-raised`, `-surface-overlay` | Page; cards, tables, inputs, sidebar; hover, selected, table header; floating layers  |
-| `--color-border`, `-border-strong`, `-border-hover`             | Hairlines and card edges; edges needed to use a control (3:1); a hovered control edge |
-| `--color-text`, `-text-muted`, `-text-subtle`                   | Body; meta lines, hints, times; placeholders, table header labels, shortcuts          |
-| `--color-accent`, `-accent-hover`, `-accent-tint`               | Links, focus, selected indicator, switch on; their hover; a selected row              |
-| `--color-primary`, `-primary-hover`, `-on-primary`              | The primary button fill, its hover, and the text on it                                |
-| `--color-brand`, `-on-brand`, `--color-frame`                   | The logo tile and the text on it; walnut used as text or a small marker               |
-| `--color-focus`, `--shadow-focus`, `--color-overlay`            | The focus ring colour; the 3 px accent ring on a focused input; the dialog scrim      |
-| `--color-sidebar-*`                                             | Aliases of surface, border, text and accent for the sidebar                           |
-| `--tone-<tone>-bg`, `-fg`, `-border`                            | A pill or banner: tint, text, edge (`-fg` also passes on the page)                    |
-| `--tone-<tone>-solid`, `-on-solid`                              | Dots, stripes, counts and one page-level critical banner. Nothing else                |
-| `--tone-danger-faint`                                           | The one row tint: `DataTable` `rowState="urgent"`                                     |
-| `--space-1` … `--space-8`                                       | 4, 8, 12, 16, 24, 32, 48, 64 px: every gap, padding and margin                        |
-| `--radius-xs`, `-sm`, `-md`, `-lg`, `-pill`                     | 4 px tags and keys; 6 px controls; 8 px cards and tables; 12 px dialogs; pills        |
-| `--shadow-raised`, `--shadow-overlay`                           | A faint top highlight on a raised card; the ring and soft shadow of a floating layer  |
-| `--control-h`, `-control-h-sm`, `--item-h`, `--row-h`           | 32, 28, 30 and 40 px; 40, 36, 40 and 48 px on touch screens                           |
-| `--topbar-h`, `--sidebar-width`, `--sidebar-rail-width`         | 48 px, 240 px, 52 px                                                                  |
-| `--content-max`, `--content-pad`                                | 1200 px page width; 32 px page padding (16 px on phones)                              |
-| `--text-xs` … `--text-2xl`, `--leading-*`, `--tracking-*`       | Seven type steps and their line heights; heading letter-spacing                       |
-| `--text-control`, `--weight-medium`, `--weight-semibold`        | Text size inside a control (16 px on phones); the two weights beyond regular          |
-| `--font-sans`, `--font-mono`                                    | UI text; commands, logs, arguments, IDs and shortcuts                                 |
-| `--z-sticky`, `-dropdown`, `-overlay`, `-toast`, `-tooltip`     | Layers. Never a bare `z-index` number                                                 |
-| `--motion-fast`, `--motion-base`, `--ease-out`, `--scrim-blur`  | 120 ms, 180 ms, the one easing curve; the 2 px blur behind a dialog                   |
-
-**Type.** One sans, Inter Variable, bundled with the app (`@fontsource-variable/inter`,
-`src/styles/fonts.css`). It is served from the hub's own origin like every other asset, so
-nothing leaves the network and the hub's content policy stays `default-src 'self'`. Only the
-latin subset is shipped (one file of about 48 kB, cached across hub upgrades) and
-`font-display: swap` shows the system sans at once, so text is never blocked. The stack is
-`"Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif`, with the
-`cv11`, `ss01` and `ss03` features on. Mono (`ui-monospace` first) is for machine text.
-
-| Step   | Size  | Line | Used for                                          |
-| ------ | ----- | ---- | ------------------------------------------------- |
-| `xs`   | 12 px | 16   | Hints, meta lines, pills, tags, table headers     |
-| `sm`   | 13 px | 18   | Buttons, field labels, nav items, banners, tables |
-| `base` | 14 px | 20   | Body text on desktop                              |
-| `md`   | 15 px | 22   | Lead text in a card or dialog                     |
-| `lg`   | 16 px | 24   | Body on phones; dialog titles                     |
-| `xl`   | 20 px | 28   | Page title on phones, auth titles                 |
-| `2xl`  | 24 px | 32   | Page title on desktop, stat values                |
-
-Headings are weight 600 with `--tracking-tight` (`--tracking-tighter` for the 24 px page
-title). Field labels, buttons and table headers are weight 500; everything else is 400.
-Phones use 16 px body text and 16 px inside inputs (iOS does not zoom into inputs at 16 px):
-inputs read `--text-control`, which is already 16 px there. Sentence case everywhere, table
-headers included. Use the `tabular-nums` class for numbers in tables, counts and times;
-numeric columns are right-aligned in header and cell.
-
-**Focus and links.** The global focus ring is 2 px accent with a 2 px offset; never remove an
-outline. A focused input also shows the 3 px `--shadow-focus` ring and an accent border.
-Links are accent, with no underline until hover; links inside tables and lists are text
-coloured, underlined on hover. Text selection is `--color-accent-tint`. Scrollbars are thin
-and use the strong border colour.
-
-## Tones
-
-One closed set; every status maps to exactly one tone in `tone.ts`.
-
-| Tone       | Means                      | Examples                                                             |
-| ---------- | -------------------------- | -------------------------------------------------------------------- |
-| `danger`   | Broken, needs a person now | Action needed, critical, action failed, host offline, destructive    |
-| `warning`  | Off, watch it              | Monitor, warning, triage skipped, write skill, outdated agent        |
-| `success`  | Fine, done, recovered      | Fixed, resolved, action succeeded or verified, host connected        |
-| `pending`  | Waiting for a person       | Waiting for approval, incident pending, the approvals count          |
-| `progress` | Something is running       | Action approved or running, live updates connecting                  |
-| `info`     | Neutral information        | Severity info, read skill, maintenance, notes                        |
-| `neutral`  | Intended, quiet, closed    | Expected, acknowledged or muted, denied or expired, anything unknown |
-
-**Pills, not paint.** A status is a pill: `-bg` tint (a low-strength wash), `-fg` text, a 6 px
-dot in the tone's solid colour, then the label, with no heavy border. A row or card may carry
-a 2 px left stripe (`toneStripe`). Whole rows are never tinted, except the faint danger tint
-above. An unknown value (the hub may be newer) is a `neutral` pill with the raw value; never
-throw on one.
-
-`tone.ts` is the entry point for statuses (`verdictMeta`, `actionStatusMeta`, …); its tables
-sit in `respondVocab.ts`, `actionVocab.ts` and `fleetVocab.ts`, split only to keep files
-short. Import from `tone.ts`. Icons: `<Icon name="…" />` only, 16 px in a row of controls; to
-add one, add an entry to `ICONS`. Theme: `ThemeSwitch` and `design/theme.ts` set
-`data-theme`; a static inline script in `index.html` applies it before paint and the hub
-allows it by hash, so keep it static.
-
-## The shell
-
-`src/app/` is the frame around signed-in pages; pages draw none of it.
-
-- **Sidebar** (240 px, rail 52 px up to 1023 px): the surface colour with a 1 px right
-  border. Head: a 24 px walnut logo tile (rounded 6 px, a light "D"), "Domovoi" at 14 px/600,
-  and the collapse `IconButton`. Under it a full-width "Search…" button (28 px, muted text,
-  magnifier, a `Kbd` "Ctrl K") that opens the command palette. Navigation: groups with an
-  11 px/500 subtle title, items 30 px high with radius 6 and 8 px side padding, a 16 px
-  muted icon and a 13 px label; hover is the raised surface; the active item has the raised
-  surface, text colour and an icon in text colour (no stripe). Counts sit at the right.
-  Footer: live status as a dot and a short word ("Live", "Reconnecting"), then the user row
-  (24 px initial avatar, name, menu). The rail shows centred icons with tooltips on the
-  right, and search as a magnifier `IconButton`.
-- **Top bar** (48 px, page background, 1 px bottom border): a breadcrumb at the left (muted
-  section, text-coloured detail, chevron separators); at the right the page's actions, then
-  the host selector.
-- **Host selector** (`useSelectedHost()`): a 32 px control with a server icon, the value
-  ("All hosts" or a name), the chosen host's status dot and a chevron. Its popover has a
-  search box (always above 8 hosts), "All hosts" with a count, a divider, then each host
-  with a status dot, its name and its status in muted text, and a check on the chosen one.
-  Opening a page about one host selects that host, and the choice stays until changed: the
-  selector never says "All hosts" on a page about `nas`.
-- **Content**: at most `--content-max` wide, centred, `--content-pad` padding,
-  `scrollbar-gutter: stable` so nothing shifts when a scrollbar appears.
-- **Phones** (under 768 px): a top bar with the logo, the host selector and a menu button;
-  the sidebar is a sheet.
-
-Lazy pages live in `pages.ts`. Every page follows the host selector (filter on the hub with
-`host`) or renders `<AllHostsNote>` saying why not. Navigation counts come from
-`useOverview(host)`: never fetch a list to count it.
-
-## Components
-
-All in `src/components/`, exported from `index.ts`; pages import from that barrel only. If a
-page needs something the kit lacks, add it to the kit, to this list and to `/dev/design`.
-
-- **Status:** `StatusPill` (every status; 20 px, `sm` 18 px, radius pill, 12 px/500, dot then
-  label; the hint is its tooltip), `BadgePill`, `Tag` (non-status labels: radius 4, raised
-  background, muted 12 px), `Count` (a filled number: 18 px minimum, pill, 11 px/600 tabular,
-  a solid tone or neutral raised), `toneStripe`.
-- **Feedback:** `useActionFeedback` (every mutation), `useToast` (bottom right, overlay
-  surface, radius 8, tone dot, title, detail, Undo as a ghost button), `InlineMessage` and
-  `Banner` (radius 8, low-strength tint, 1 px tone border, 16 px icon, title 13 px/600, body
-  13 px; never full saturation; a `Banner` is the one page-wide message), `InlineError`,
-  `ErrorDetail`.
-- **Hints:** `Tooltip` (inverted colours, 12 px, radius 6, 4 by 8 px; a few words, hover or
-  focus), `InfoTip` (a sentence or two on click), `DocsLink`, `Kbd` (18 px, raised, bordered,
-  radius 4, 11 px mono), `Highlight`.
-- **Buttons:** `Button` (`variant`, `size`, `icon`, `loading`, `disabledReason`, `hint`; 32 px,
-  radius 6, 13 px/500, 16 px icon, 6 px gap), `IconButton` (`label` is required: name and
-  tooltip), `LinkButton` (navigation), `CopyButton`. Variants: `primary` (accent fill, the one
-  main action of a view; it must read as the button on the page), `secondary` (surface,
-  strong border), `ghost` (transparent, raised on hover), `danger` (destructive, solid red,
-  white text). A running button shows `loading` in place of its icon and its width never
-  changes. A button that cannot be used gets `disabledReason` (it stays focusable and says
-  why); the bare `disabled` is a type error.
-- **Loading, empty, error:** `QueryBoundary`, `Loading`, `Skeleton` (raised with a soft
-  shimmer, off under reduced motion), `Spinner`, `Progress`, `LoadError` (what, why,
-  Retry), `EmptyState` (a dashed box with a 40 px icon tile, a 14 px/600 title, a muted
-  body up to 48 characters wide and the next step; never for a failed load).
-- **Layout:** `PageHeader` (the only `h1`: 24 px/600, 20 px on phones; meta pills under it; a
-  muted one-sentence intro of at most 70 characters per line with the docs link inline at
-  its end; actions right-aligned and centred with the title), `Section` (`h2` at 14 px/600
-  with an optional 13 px muted description, content 12 px below, groups 32 px apart, no
-  rule), `Card` (surface, 1 px border, radius 8, 16 px padding; an interactive card
-  brightens its border and raises on hover, never lifts), `Text`, `AuthCard`, `BrandMark`,
-  `Stack`, `Cluster`, `Grid`.
-- **Data:** `DataTable` (memoized rows: keep `columns` stable; a bordered radius-8 surface,
-  header 36 px on the raised surface with 12 px/500 subtle labels, rows 40 px with a 1 px
-  rule between and raised on hover, an actions column that hugs its content, 16 px left
-  padding on the first column; rows stack as cards on phones), `Stepper`, `Timeline`,
-  `KeyValueList`, `FilterChips`, `Tabs` (underline style, 13 px/500, the active tab in text
-  colour with a 2 px accent underline, counts as `Count`), `RelativeTime`, `Countdown`,
-  `CopyBlock`, `Markdown`, `ChatThread`, **`StatTile`** (a dashboard number: 12 px/500 muted label with an optional tone dot, a 24 px/600 tabular value, an optional hint line, and `to` to make it a link card).
-- **Forms:** `Field` (around every input: a 13 px/500 label with badges inline to its right,
-  a 12 px muted hint 6 px under the control, the error below), `TextInput`, `NumberInput`
-  (digits right-aligned), `Textarea`, `Select` (custom chevron), `PasswordInput`,
-  `Checkbox`, `Switch` (32 by 18 px track, accent when on, label and hint to its right),
-  `SegmentedControl`, `DropZone`, `FormErrorSummary`, `SubmitBar`. Text inputs, selects and
-  textareas are 32 px (a textarea at least that), surface background, strong border, radius
-  6, subtle placeholder; hover brightens the border (`--color-border-hover`), focus turns it
-  accent and adds `--shadow-focus`.
-- **Overlays:** `Dialog` (overlay surface, radius 12, 16 px/600 header, buttons right-aligned
-  in the footer, a scrim of `--color-overlay` with a `--scrim-blur` blur), `ConfirmDialog`
-  (names the object and the consequence; the button repeats the verb), `PasswordPrompt`,
-  `Menu` and `OptionPicker` (overlay surface, 4 px inner padding, 30 px items with radius 6,
-  hover raised, the chosen option shows a check at the right, shortcut hints at the right in
-  subtle mono; menus are radius 8, popovers 12; optional `icon`, `caption` and `valueMeta`
-  dress the picker's button), `Popover` (kit-internal), **`CommandPalette`** (`open`, `onClose`, `groups` of `{ title, items: { id, label, icon?, hint?, keywords?, onSelect }[] }`; a search combobox over a listbox; lazily loaded, `preloadCommandPalette()` warms it).
-
-**Newer kit components.** Both are built to this contract and join the kit, this list and
-`/dev/design` together.
-
-- `StatTile`: a label (12 px/500 muted), a value (24 px/600 tabular), an optional tone dot, an
-  optional delta or hint line, and an optional `to` that turns it into a link card. For
-  dashboards: a row of tiles in a `Grid`.
-- `CommandPalette`: a dialog with a search input and grouped results (Pages: every navigation
-  item; Hosts: from `useHosts`, opening the host; Actions: toggle theme, collapse the
-  sidebar, log out). Opened by Ctrl/Cmd+K and by the sidebar search button; arrow keys move,
-  Enter runs, Escape closes; it filters by substring and shows `Kbd` hints. It is its own
-  lazily loaded chunk, so it never counts toward the first download.
-
-Layout patterns. **List page:** `PageHeader` with `intro`, compact `FilterChips` (the
-counts live on the chips, not also in the header), then `QueryBoundary` around a
-`DataTable` or one bordered list with an `EmptyState`; in a list the whole row is the click
-target. **Detail page:** `PageHeader` with `meta` and `actions` (visible secondary buttons;
-only the dangerous one hides in a menu), then `Section`s or `Tabs`; facts as a `KeyValueList`
-in a bordered card, two columns when wide. **Overview page:** a row of `StatTile`s, then two
-columns (what needs attention, what waits for approval; stacked when narrow), then a `Grid`
-of host cards. **Settings page:** a sticky section list at the left; each section is a
-heading and description, then one bordered radius-8 card in which every setting is a row (the
-label, source badge and hint on the left; the control, at most 320 px wide, on the right;
-switches right-aligned; 1 px rules between rows; 16 px padding; rows stack under 900 px).
-Unsaved changes show a floating bar at the bottom centre of the content (overlay surface,
-radius 12: "3 unsaved changes", what saving does, Discard and Save) that is hidden when clean
-and never covers a field; switching section moves nothing. **Dialog form:** `Dialog` with
-`Field`s, the error inside the dialog, a primary verb button and Cancel. **Auth pages:** a
-centred 360 px card on the page background, the logo tile above, a 20 px/600 title, fields
-and one full-width primary button.
-
-## Messaging
-
-Plain, calm, specific; sentence case; no exclamation marks, no "Oops", no blame, no jargon.
-Say what happened, then what to do. A sentence is one string, never joined fragments.
-
-| Situation                                     | Where                                                  | Example                                                     |
-| --------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
-| A quick action succeeded                      | Toast (~4 s), with Undo where the API allows           | "Incident muted for 1 hour" [Undo]                          |
-| It succeeded but changed nothing              | Info toast                                             | "You are on the latest version"                             |
-| An action failed, its control is gone         | Toast that stays until dismissed                       | "Could not approve the action. The approval window closed." |
-| An action failed, its control stays           | `InlineMessage` (`errorDisplay: "inline"`)             | "Could not save the note. The note is too long."            |
-| Anything fails inside a dialog                | Inside the dialog (a toast would sit behind it)        | "Could not revoke the agent. The hub did not answer."       |
-| A form has problems                           | Under each field, `FormErrorSummary` on long forms     | "Port must be between 1 and 65535."                         |
-| A page or panel cannot load                   | `LoadError` in place of the content, with Retry        | "Could not load hosts. The hub did not answer." [Retry]     |
-| Live updates lost                             | One `Banner` at the top of the main area               | "Live updates paused. Reconnecting…"                        |
-| Something long is running                     | `Progress` where the result will appear                | "Triage is reading the logs…"                               |
-| It ended later, or changed without the person | Toast when the page sees it (`useActionOutcomes`)      | "restart_container succeeded on nas-01"                     |
-| Rate limited                                  | Inline or toast; the kit counts down from `retryAfter` | "Too many attempts. Try again in 28 s."                     |
-| Destructive or irreversible                   | `ConfirmDialog`                                        | "Revoke agent nas-01? It disconnects now…" [Revoke agent]   |
-| Nothing to show                               | `EmptyState` saying why and the next step              | "No incidents. Everything your agents watch is healthy."    |
-
-Every failure becomes words in `messages.ts` and nowhere else. `describeError(error,
-context)` gives a title ("Could not approve the action"), a detail and the hub's
-`retryAfter` and `issues`; you rarely call it: `useActionFeedback`, `LoadError`,
-`InlineError` and `QueryBoundary` take the error and a verb-phrase `context`. A raw code or
-stack trace is never shown. Bad: "Success!", "Error: Failed to fetch", "409 conflict", "Are
-you sure?" with "OK", "No data", a greyed-out button with no reason.
-
-## Hints
-
-Icon-only button: `IconButton` `label` (every icon button has a tooltip). Status:
-`StatusPill`. Unclear button: `hint`. Disabled control: `disabledReason` (why, and how to
-enable it). Relative time, truncated value, abbreviation: `Tooltip` with the exact value.
-Unclear column header: the column's `hint`. A concept: `InfoTip` with `learnMore`. What an
-input expects: the `Field` hint, in plain text (no markdown), with the default as the
-placeholder. What a page is for: `PageHeader` `intro`, one sentence. Never the native `title`
-(not on touch or keyboard). A tooltip shows after 400 ms on hover and at once on focus,
-Escape closes it, and it never shows on touch: it may only repeat what is on screen. Do not
-explain the obvious.
-
-## How people use it
-
-These are requirements, found by walking the app as the person who runs the servers. Each
-one is checked in the browser, not in code.
-
-**An alert links to an incident ("disk /srv is 93% full").** The person must understand and
-act within ten seconds.
-
-- Lead with the facts: what is measured now, the threshold, since when, how often it fired,
-  the host (a link) and the check. The title is never repeated in a card, and the status and
-  severity pills sit next to it once.
-- One primary action per view. On an incident, Acknowledge is primary; Mute and Dismiss are
-  secondary. An Approve button inside an action card is secondary (with the accent icon)
-  while another primary is on screen; on the Approvals page each card's Approve is that
-  card's primary.
-- A destructive action's Approve is a danger button that opens a `ConfirmDialog` naming the
-  skill, the host, the arguments and the consequence. A write action shows its arguments
-  before approval.
-- An action card shows the skill name, the host, the risk pill, the arguments (key = value,
-  mono), why it was proposed (the reason, when the hub has one), who suggested it and when,
-  and the time left to decide. Not only the skill name.
-- No control that cannot be used: with no model set up, the chat box is replaced by one line
-  ("Set up a model to ask about incidents") linking to Settings, Models; "Run triage" is
-  hidden, or says why it is off.
-- Nothing is said twice on one page ("Skills proposed" under the proposed actions is gone).
-
-**Morning check: is anything wrong?**
-
-- The overview answers it at a glance: what needs attention, open incidents, what waits for
-  approval, hosts online, and the first few items of each.
-- A count appears once per view: on the filter chip, not also in the header and the heading.
-- In a list, the whole row is the click target (for the keyboard the title is the link; the
-  row has a pointer cursor and a hover state and forwards the click).
-- An empty column shows "–" with a tooltip saying why, or is hidden when no row has a value.
-- Links inside tables are not underlined until hover.
-
-**Approve a fix.** An action card follows the rules above. Under a "Waiting for you" heading
-the "Waiting for approval" pill is redundant, so it is not drawn. "Recently decided" shows the
-decision, who decided and when, in a compact list.
-
-**Check one host.**
-
-- Anything scoped to one host updates the host selector to that host, and leaving keeps it.
-- Host actions (revoke, enroll, …) are visible secondary buttons in the header; the dangerous
-  one sits in a menu, not behind a lone "…".
-- Skills with "All hosts" shows one card per host; a host only the hub knows sorts last and its
-  card is not a link, with the reason as text.
-
-**Change a setting.**
-
-- The save bar appears only with unsaved changes and never covers a field.
-- A field shows its default as the placeholder; hints are plain text.
-- Switching sections never moves the navigation or the page sideways.
-
-**Everywhere.** Nothing is cut off at 375, 768, 1280 and 1920 px, and the page never scrolls
-sideways. Every control in a row has the same height and baseline, and every page has the same
-left edge. Every focusable thing shows a focus ring. The "Live" indicator is truthful: if the
-event stream really drops, the UI says "Reconnecting", and the fault is fixed in the hub, not
-hidden here.
-
-## Checks that will fail your PR
-
-| What                                                           | Command         | Fix                                                              |
-| -------------------------------------------------------------- | --------------- | ---------------------------------------------------------------- |
-| Raw colour or `--palette-*` outside `tokens.css`               | `npm test`      | Use a semantic token (`styles/cssGuard.test.ts`)                 |
-| The two dark theme blocks differ                               | `npm test`      | Make them identical                                              |
-| A token pair below WCAG AA (text 4.5, UI 3)                    | `npm test`      | Adjust the token (`styles/contrast.test.ts`)                     |
-| A status without label, tone, hint, icon                       | `npm test`      | Add it to its vocabulary in `src/design/`                        |
-| A hub error or failure without words                           | `npm test`      | Add it to `messages.ts`                                          |
-| "Oops", "Something went wrong", "Error:", "!" in text          | `npm test`      | Say what happened and what to do (`voice.test.ts`)               |
-| An axe violation in whatever a page test leaves on screen      | `npm test`      | Fix the markup; `skipAxe()` only for a deliberate fragment       |
-| Inline JSX `style`                                             | `npm run lint`  | A CSS module with tokens; computed values need a disable comment |
-| JSX `title=`                                                   | `npm run lint`  | `Tooltip`, `InfoTip` or visible text                             |
-| A raw `<button>` in `src/features` or `src/app`                | `npm run lint`  | `Button` or `IconButton`                                         |
-| A verdict string literal (`"ACTION_NEEDED"`) in page code      | `npm run lint`  | `verdictMeta` and `StatusPill`                                   |
-| `disabled` on a control without `disabledReason`               | `npm run lint`  | Pass `disabledReason`; or disable the line and name the hint     |
-| `.mutate(` in a file with no `useActionFeedback`/`InlineError` | `npm run lint`  | Wrap it; or `// feedback-ok: where it is reported` at the top    |
-| A deep import of a kit file; `lucide-react` outside `Icon`     | `npm run lint`  | Import from the barrel; use `Icon`                               |
-| `fetch` outside `src/api`                                      | `npm run lint`  | A hook in `src/api/hooks/`                                       |
-| A source file over 250 lines (no exemptions)                   | `npm run lint`  | Split by responsibility                                          |
-| Initial JS over budget, a chunk over 120 kB, CSS over 30 kB    | `npm run build` | Load it lazily or drop the dependency (`npm run size`)           |
-
-The lint rules live in `eslint/domovoi-rules.js`; `src/guardrails.test.ts` proves they fire.
-
-## Performance budget
-
-<!-- budget:initial-js-gzip-kb 170 -->
-
-| Measure (gzip, `npm run size`) | Main before the redesign | Now      | Limit                  |
-| ------------------------------ | ------------------------ | -------- | ---------------------- |
-| Initial JavaScript             | 179.0 kB, one chunk      | 154.8 kB | 170 kB (achieved +10%) |
-| Largest chunk                  | 179.0 kB                 | 110.7 kB | 120 kB                 |
-| Total CSS                      | 9.9 kB                   | 14.6 kB  | 30 kB                  |
-
-The Inter font file (latin subset, about 48 kB) is not counted by `npm run size`. It loads
-from the hub's own origin, is cached across upgrades, and uses `font-display: swap`, so it
-never delays the first paint.
-
-Measured on a throttled phone (4× CPU, 1.6 Mbit/s, 150 ms): login LCP 1.4 s, CLS 0.000,
-TBT 27 ms; incidents LCP 1.4 s, CLS 0.021, TBT 0 ms. Incidents, Login and Setup are in the
-first download; every other page is in `pages.ts` and fetched when opened (a link fetches on
-hover or focus). Markdown is its own chunk; `vendor` is split so it stays cached across hub
-upgrades. A mutation refreshes only what it changed; polling stops when nothing can change.
-Raise the budget only with a reason in the PR, and record the new number above.
-
-## Recipes
-
-**Add a page.** (1) Create it in `src/features/<area>/`, start with `<PageHeader title
-intro docs />`. (2) Add it to `PAGES` in `src/app/pages.ts` and a `<Route>` with
-`<PAGES.name.Page />`; never import it into `routes.tsx` (it would join the first
-download). (3) Load data with a hook from `src/api/hooks/` inside `QueryBoundary` with a
-`context`, an `EmptyState` and a `Skeleton`. (4) Follow the host selector or render
-`<AllHostsNote>`. (5) Lay out with `Section`, `Stack`, `Cluster`, `Grid`, `Card`,
-`DataTable`; its CSS module only places things. (6) A page about one thing calls
-`usePageName(thing.title)`. (7) Check 375, 768, 1280 and 1920 px, both themes, keyboard.
-
-**Add a navigation item.** One entry in `NAV_GROUPS` (`src/app/nav.ts`): `to`, `label` (one
-or two words: on the rail it is the tooltip), `icon`, `preload: PAGES.name.preload`. For a
-count, add the field to the hub's overview (`GET /api/v1/overview`), regenerate the API
-types, and set `count` (field, tone, the word after the number). The command palette lists
-every navigation item, so nothing else needs registering.
-
-**Add a status.** (1) Add the value to its type and table in `src/design/` (`respondVocab`,
-`actionVocab` or `fleetVocab`) with label, tone, a hint saying what it means, an icon; a new
-vocabulary also goes in `VOCABULARIES` and gets a lookup in `tone.ts`. (2) `npm test` covers
-it and `/dev/design` shows it. (3) Render `<StatusPill meta={…Meta(value)} />`; a row takes
-its stripe from the same meta. (4) A new timeline kind goes in `KINDS` in `timeline.ts`.
-(5) Filtering on it is the hub's job: add the filter to the endpoint, never filter loaded
-pages in the browser.
-
-**Show an action's result.** The worked examples are `useIncidentActions.ts` and
-`ApproveControl.tsx`.
-
-```tsx
-const ack = useActionFeedback(useAck(id), {
-  success: "Incident acknowledged",
-  error: "acknowledge the incident", // "Could not acknowledge the incident"
-  undo: () => unack.mutate(), // optional
-});
-<Button onClick={() => ack.mutate()} loading={ack.isPending}>
-  Ack
-</Button>;
-```
-
-`success` may be a function of the result, return `{ title, detail, tone: "info" }` for
-"nothing changed", or `null` when the page shows the result itself. Inside a dialog, or when
-the person must fix input, add `errorDisplay: "inline"` and render `ack.error` with
-`InlineMessage`. The same action from two places goes in one hook. A result that arrives
-later: the toast says what was started, the card shows `Progress`, `useActionOutcomes`
-announces the end.
-
-**Show a load error.** Use `QueryBoundary`, or `<LoadError error={q.error} context="load
-hosts" onRetry={q.refetch} />` when there is an error and no data. Never an `EmptyState` for
-a failed request; a 404 for one object says "No such host" with a link back.
-
-**Add a setting.** Add it to the hub's configuration and regenerate the API types, then one
-`FieldSpec` in `src/features/settings/sections/`: `path` (dotted, as in `hub.toml`), a
-sentence-case `label`, a `kind` (`text`, `number`, `bool`, `select`, `list`, `id`, `ids`,
-`secret`, `model`, `json`), optionally `visibleWhen`. The renderers add the hint, the source
-tag, the read-only state with its reason, and the validation issue, laid out as a settings
-row. A new section is one entry in `SECTIONS`. Outside Settings wrap inputs in
-`<Field label hint path="the.path">`.
-
-**Add a table column.** One entry in `columns`: unique `key`; `label` (also the label when
-cards stack on a phone); `cell` (a status is a `StatusPill`, a time a `RelativeTime`);
-`numeric`; `hint` for an unclear header; `hideLabel` for an actions column. Make a column
-`sortable` by keeping `sort` in page state, passing `onSort` and handing over sorted rows; a
-paged list is sorted by the hub. Keep the `columns` array stable (`useMemo`).
-
-**Add a tab.** `Tabs` for a few views of one object. Give each a `label`, `content`, an `id`
-when the URL names it, and a `count` only for what needs attention. Keep the choice in
-`?tab=<id>` (`useSearchParams`, `replace`, first tab = no parameter). Inside a panel start at
-`Section`; the page title is the only `h1`. Only the selected panel renders.
-
-**Guard unsaved work.** `useLeaveGuard(dirty)` (`features/notes/useLeaveGuard.tsx`): render
-its `guard`, call `allowLeaving()` before an intentional navigation, show an "Unsaved
-changes" `Tag` while dirty.
-
-**Add a component to the kit.** One file with a JSDoc saying what it is for and not for;
-tokens-only CSS module; an export in `index.ts`; a line in the list above; a demo in
-`src/dev/` for every variant and state; a test. **Add a colour:** do not, unless no token
-fits; then add the primitive and semantic token for light and both dark blocks and pass
-`contrast.test.ts`.
-
-## Before you open a PR
-
-- [ ] Both themes, checked on `/dev/design` and the page, at 375, 768, 1280 and 1920 px
-      (`node scripts/screens.mjs` takes screenshots of every page at four widths in both
-      themes): nothing cut off, no sideways scroll, controls in a row the same height
-- [ ] Keyboard only: tab order, a visible focus ring, Escape closes overlays, no traps
-- [ ] Loading, empty, error and offline states all exist and read right
-- [ ] Every action answers back; every disabled control says why; every status is a pill
-- [ ] Messages follow the voice rules; new components and states are in `/dev/design`
-- [ ] `npm run lint && npm run typecheck && npm test && npm run build`
+# Domovoi web UI: design
+
+The rules for building and changing pages. Read this before touching anything under `web/`.
+
+## Look
+
+A calm operations tool for a homelab owner, used mostly at a desk in the evening.
+
+- **Ground:** warm, slightly tinted dark. Never neutral grey, never black.
+- **One folk accent:** a deep embroidery-thread red (`--red`). It marks what needs the owner, the
+  current place, the "Now" point and the brand. Primary buttons are warm off-white, not red, so red
+  keeps meaning "needs you".
+- **States:** muted sage (fine), ochre (warning), dusty blue (info, approvals, running), red
+  (critical). A state is always a word plus an icon; colour never stands alone.
+- **One typeface,** Golos Text (self-hosted through `@fontsource`), at most four sizes on a page,
+  tabular figures for times and counts.
+- **Depth, three levels:** the rail is recessed, panels are level 1, what needs the owner is
+  level 2 (`Panel level={2}`).
+- **Restrained Slavic cross-stitch,** only through the pieces in `src/ui/Stitch.tsx`: the running
+  stitch on timelines, the stitched diamond for the current place and the live state, short
+  stitched underlines on headings and the page title, four-stitch bands between rail groups and
+  day groups, an X-stitch edge on every list row in its state's thread (red for rows that need the
+  owner, linen for quiet ones; `data-tone` on the row), stitched progress segments, stitched badge
+  rings and host tiles, the running-stitch track of a `Meter`, small stitched crosses as Markdown
+  list markers and the writing caret, and the square-stitch domovoi mark. Do not add new ornament; the owner
+  rejected both heavy folk decoration and a plain look.
+
+## Layout
+
+- A 64px icon rail on the left (groups: Overview, Work, Fleet, Knowledge, Control; Settings at the
+  bottom). It opens over the page on hover or keyboard focus and can be pinned open. On phones it
+  is a menu.
+- A 56px top bar: page title (the only visible page title), search, live state, Operator. The
+  Operator button toggles the panel (as Ctrl+J does) and reads as pressed while it is open.
+- Content is centred up to `--content-max` (1600px); the top bar shares its edges (`--gutter`).
+- Design for 2 to 5 hosts first; check every page at 2, 5 and 30 hosts, and at 1920, 960 and 375px.
+  No page may scroll sideways.
+- On a phone, the Operator shows the conversation list or one chat, never both.
+
+## Building pages
+
+- Use the kit: `src/ui/kit.tsx` (Button, RowButton for a whole row or tile the page styles
+  itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox, Switch), `src/ui/Collapse.tsx`,
+  `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`,
+  `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Hanging.tsx` (a
+  confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow), `src/ui/PopOnChange.tsx` (a state tag that
+  pops once when it changes),
+  `src/ui/Modal.tsx` (a dialog for writing at length), `src/ui/hostIcons.ts` (the machine icons
+  a host can have), `src/ui/Markdown.tsx` (model and owner text, tables included: never HTML,
+  links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
+- A reading is shown against the levels that decide when it warns, and links to where those
+  levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
+  beside the name in mono.
+- A toolbar gives every control its label above it, so controls share one baseline.
+- Buttons: one primary per area (the decision itself, such as Approve or Save); everything else
+  is plain. A button that only opens a confirm ("Cancel operation…", "Revoke agent…") is plain;
+  the red danger look is for the final destructive button inside that confirm. Fields are 36px
+  tall, like buttons, so a field and its buttons line up.
+- A confirm for a destructive action hangs from the button that opened it (Escape and a click
+  outside close it); it never opens somewhere else on the page.
+- An action repeated on every row of a dense list (History, Withdraw…, Remove…) is a small
+  button (`size="small"`, `Hanging small`, 28px) with its icon, in a fixed-width actions column so
+  the buttons line up from row to row. Decisions that need the owner (Keep this, Make it mine,
+  Still true) are regular buttons of one width, in the same column on every item.
+- Writing at length (telling Domovoi something) opens a `Modal`: a 65% scrim, the box rising in
+  and closing faster, page scroll locked. Escape and the close button close it; a click on the
+  scrim does not, because it holds unsaved words. A short confirm still hangs from its button.
+  A modal keeps its contents and title until it has faded out (hold what it was opened with;
+  start a fresh form on the next opening); emptying it on close leaves a shrunken box fading.
+- Every host select shows each host with its machine icon (`pages/hosts/options.ts`:
+  `hostOption`, `everyHost` for the fleet), in the closed field and the open list, so a host
+  reads the same everywhere. The icon is the owner's choice, set from the host's tile, or the
+  hub's guess from what the agent reports.
+- A long record grouped by host (what Domovoi knows) is one row per host that opens: its machine
+  tile (ochre when some of it is weak), counts and how much is weak; weak hosts first; a search
+  opens every row. Each fact says how far it can be trusted with three pips, the source in words
+  and when it last held, and keeps its earlier values one click away.
+- Tags are chosen from the tags already in use (the most used first, ten then "+N more") and a
+  typed tag that matches one in any case takes its spelling, so one idea has one tag. Tags read
+  as blue-thread chips; a list row shows three and "+N".
+- In a form, a Select takes `layout="form"`: its label sits above it in the same weight as the
+  other fields' labels and it fills its column. `inline` is for toolbars and filter rows.
+- What opens at the top of a page (a form, the line saying what it just did) sits in one wrapper
+  whose gap is taken back, so closed it adds no space and the first heading sits where it does on
+  every other page. A tab's actions come before the filters (after them on a phone), so the
+  filters never move between tabs.
+- No raw `<button>`, no inline `style`, no native `title`, no raw colours or sizes: every value
+  comes from `src/styles/tokens.css`. CSS Modules sit next to their component.
+- Machine text the owner may copy (step output, plan hashes, arguments) uses `--font-mono`; all
+  other text is Golos Text.
+- Every load shows `Loading`, `LoadError` (with retry) or an empty state; inside a panel that
+  changes height, give `Loading` a `delay` of 300 so a fast load never flashes it; a failed request never
+  reads as an empty list. Use `EmptyState` for a quiet line inside a section and `EmptyPanel` for an
+  empty list or page. Error text only comes from `describeError`.
+- Every mutation shows its result next to the control. A control that cannot be used gets
+  `disabledReason`.
+- A state's word, tone and icon live in one place per area (`tone.ts`) and are shared, so a state
+  reads the same everywhere.
+- Approvals are never given from a list or from chat; lists link to the operation.
+- A package decision (approving an install or uninstall job, a retry, switching a package's
+  skills) always asks for the package name typed out and the password
+  (`pages/packages/ConfirmFields.tsx`). A job is approved only at the end of the guided install,
+  with what exactly is approved (package, signer, hosts, plan) above the decision band.
+- Waiting approvals share one raised panel: its header says once that they need the owner, when
+  the first window closes and the shared reason; each action is its own bordered card (stitched
+  tile and edge in its risk's colour, where it runs, a framed table of what exactly is approved)
+  closed by a decision band with what to know or type on the left and Approve and Deny at the
+  right end, in the same place on every card. A destructive band is red-tinted.
+- Every row with a stitched edge has the same geometry: the thread in a gutter 4 to 12px from the
+  panel's edge, the row's text (and its column header) 24px in, so there is a clear 12px between
+  thread and text; 16px clear on the right. Group headers inside a list (a host over its
+  packages) start at the same 24px.
+- A row that opens something (operations of an incident, actions of an operation) is one row
+  button: the state's stitched tile, the name and a meta line, a chevron; no underlined text.
+- Every chat (the Operator, an incident's Ask) is drawn with `pages/operator/Thread.tsx`: the
+  question shows at once, the Operator's ring turns while it works with what it is doing and the
+  seconds it has taken, and the answer flows in as Markdown behind a stitched caret.
+- The Operator's boxes (the panel and the page's conversation) carry its red cross-stitch seam down
+  the left edge, fading at both ends, and its domovoi in a dashed red ring in the header. The
+  conversation and its composer share one centred column; the composer sits on a recessed band
+  below a dashed seam. Starting a chat uses the same frame, with the choice said again on that
+  band beside Start chat.
+- A conversation in a list carries a stitched tile of what it is about (the host's own icon, or
+  the fleet); the open one's tile is red, and a short fading red thread rides its sliding
+  highlight.
+- A choice between a few things with something to say about each (a chat's scope) is radio cards:
+  tile, name and one line, a tick when chosen; never a bare radio list.
+- The operation graph draws links at right angles on their own tracks and never through a step:
+  to the next column through the gap, past a column along a channel under the steps, to another
+  cycle through the gap between cycles; one line per pair of steps.
+- A policy rule is one row on a shared grid under quiet column names: what Domovoi then does (the
+  verdict tag, so verdicts read down one column), what it covers, when it applies (one condition a
+  line, or Always) and the rule's name, note and state. The column names stay pinned under the
+  top bar while a long list scrolls. Rows sit under their host; within a host,
+  locked prohibitions come first, then never, asks, on its own. The full sentence is read back in
+  the rule's editor. A change that alters what Domovoi may do alone is published through a guided
+  flow (changes, findings to acknowledge, replay, password), never in one click. Lists of names
+  typed by hand accept commas, spaces or semicolons and save only the clean names.
+- A standing state that the page is about (autonomy running or paused, the shadow recorder, the
+  audit record unchanged or changed) is a
+  strip above or at the top of the content: thread and tag in its state's colour, one sentence,
+  its action at the right end.
+- An audit entry is one row on a shared grid under pinned column names: when, who (You, You
+  in a chat, or Domovoi and its part), what happened as a plain sentence with its area's tag, and
+  what it is about (the host and a link to the thing). Rows sit under day headings, newest first;
+  the thread's tone comes from the kind's verb, so an unknown `*.failed` still reads red. Four or
+  more look-alike entries in a row (same area, same actor) fold into one line that says how many
+  and what they were, in the most serious tone among them, and opens to the entries. An entry
+  opens in place: its fields in words (host ids as names), then the raw record in mono.
+- Filters a list page offers live in the address (a view can be linked); typing searches after
+  a short pause, and "Clear filters" keeps its place when hidden so the row never shifts. On a
+  phone the selects sit two by two under the search.
+- A setting is one row: its name and one line on what it does on the left, its control in a
+  fixed column on the right, and a 36px slot at the end for Undo (or Clear, for a saved secret),
+  rows parted by dashed hairlines. Every control is the same 36px box at body size, whatever its
+  kind: text, number (its unit inside the box), select, list, `Switch` (On or Off with the switch
+  at its end; the whole box is the target) and secret (Saved or Not set, with Set or Replace at
+  its end; the whole box is the button). No checkboxes and no underlined text actions in a
+  settings pane. A changed setting turns ochre. In a narrow card the row stacks: words above a
+  full-width control.
+- A card one switch turns on carries that switch in its heading, beside its own words. The rest
+  of the card folds away while it is off, and a line under the intro says what off means; when
+  on, an ochre line names what it still needs before it can work. Switching on and off again is
+  no change.
+- Content that opens with an animation closes with one: hand `Collapse` its children
+  unconditionally (it unmounts them itself once closed), and glide a list's space when rows are
+  added or removed.
+- Search has two faces. Ctrl K (or Search in the top bar) opens a palette over the current
+  page: a field, then the best few results of each kind under its name and count, the group with
+  the best result first, and last a row that asks the Operator the text. Before anything is typed
+  it offers what was opened from it lately, then places to go. Arrows move one sliding highlight,
+  Tab jumps a group, Enter opens, Ctrl Enter (or "See all N results") opens `/search`, which shows
+  every result grouped, with the kinds as tabs with counts and a host select, all in the address.
+  On `/search` Ctrl K focuses its own field.
+- A result reads as on its own page: the thing's stitched tile and thread in its state's tone,
+  its name with the matched letters set brighter over a short run of red stitches, one quiet line
+  of where and when, the text around a match further down, and its state in that page's words.
+  It opens the exact place: an incident, a note, a setting's row (`?field=` rings it), a rule's
+  line (`?rule=` rings it).
+- The hub ranks everything it stores in one order (`GET /api/v1/search`); the page ranks its own
+  catalogue (pages, actions, settings) on the same scale (`pages/search/rank.ts`) and merges the
+  two. A word that names a kind ("notes") narrows to that kind but still counts as a word of any
+  other thing's name, so "Changing packages" finds the rule called that.
+- Network access goes only through `src/api/client.ts` (typed from `api/openapi.json`).
+- Source files stay at or under 250 lines.
+
+## Motion
+
+Motion explains what changed; it never decorates. Tokens: `--ease-out` to enter, `--ease-in` to
+leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
+
+- Pages rise in once (`AppShell`); the rail and top bar stay still. A rail click uses the View
+  Transitions API: the old page fades out first and the new one fades and rises in after it, so
+  the two never show at once. Other links
+  keep the plain rise, and browsers without the API fall back to it.
+- A segmented control or a tab row slides one highlight pill to the chosen option instead of
+  repainting each option; the pill re-measures when the row wraps.
+- Lists stagger their first five rows on first appearance only. Filter and tab changes keep the
+  current rows (dimmed) until the new ones arrive (`keepPreviousData`). The list never goes
+  empty in between: the new rows replace the old at once and settle in from the dimmed look
+  (never from nothing) with the first-rows stagger, while the box glides from the old height to
+  the new (`pages/audit/swap.ts`). "Show older" glides the panel open and its rows settle in the
+  same way. The page scrollbar's space is always reserved, so nothing shifts.
+- Shared keyframes (`rise-in`, `fade-in`, `draw-in`, `shake`, `pop`) live in `styles/base.css`
+  and keep their names inside CSS Modules (`vite.config.ts`); any other keyframe a module needs
+  is declared in that module.
+- An open row is one band: the highlight covers the row and its detail together, and the detail
+  sits inside the band with even spacing, never hanging off the row's bottom edge.
+- Anything that opens inside the page (forms, extra fields) uses `Collapse`, which animates its real
+  height both ways, so the content below glides instead of jumping. Its spacing lives inside it.
+  While open it also glides when its content changes (one form swapped for another, a view
+  switched), so wrap any region whose height changes on a choice in `Collapse open`.
+- Content swapped in place (a different step in the same panel) fades in; it does not rise again.
+- A small mark that comes and goes beside something (an Undo button, an unsaved count) keeps its
+  place and fades and scales in and out, so nothing beside it moves. A chip taken out of a field
+  shrinks out from its own width, and the chips after it slide over.
+- A page whose sub-routes animate their own switch and share state (the Operator's
+  conversations, the Settings groups) is one page to the shell (`pageKey` in `AppShell`), so
+  switching never remounts it or drops what is unsaved.
+- The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
+  (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
+- A list's current item is marked by one highlight that slides between items (as tabs do).
+- A row that changes place (a rule removed into "Removed", put back, re-sorted) slides from its
+  old place to its new one (`pages/policy/flip.ts`: mark the list with `useFlip()` and each row
+  with `data-flip`); it never teleports. A list waiting on a save dims (`aria-busy`) until it lands.
+- Something deleted from a list folds away in place before the page moves on: the row stays,
+  as it was when the owner decided, collapsing its height (a `1fr` to `0fr` grid row) while the
+  hub changes it and the list reloads; a refused change unfolds it again with the reason on the
+  row. A section left empty folds shut the same way. Clip a row only while it folds, so its
+  thread and any confirm hanging from it are never cut.
+- Opening something near the bottom of the window scrolls with it so its card's bottom stays in
+  view (`useRevealOnOpen`).
+- Waiting has a voice: a model at work shows what it is doing now and for how long, its reads as
+  they happen, and its text flows in behind a stitched caret; a sent question shows at once.
+- Results of an action rise in; a success check draws itself; a failure shakes briefly; a changed
+  state tag pops once.
+- The Operator panel slides in (280ms) and out faster (140ms). Dropdown lists grow from their
+  control.
+- The search palette, opened many times a day, carries no flourish: it fades and drops 6px into
+  place in 150ms and leaves in 90ms. Its results' box glides to each new height instead of
+  jumping with every letter; an answer still on its way keeps the last results, dimmed only after
+  150ms, and three stitches sew beside the field only after 300ms.
+- Everything honours `prefers-reduced-motion`: movement becomes an instant change.
+
+## Checks
+
+From `web/`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`,
+`npm run build`. Run against a dev hub with `cargo run -p domovoi-hub --example dev_hub` and
+`npm run dev`.

@@ -10,6 +10,40 @@ use jiff::Timestamp;
 
 use crate::auth::AuthError;
 
+/// What a person is told when the database cannot take a write.
+pub(crate) const STORE_UNWRITABLE_MESSAGE: &str = "The hub cannot write to its database: the disk is probably full or the data directory is read-only. Free space on the volume that holds the hub's data, then try again. Nothing was changed.";
+
+/// What the log says to do about it, in the same words everywhere.
+pub(crate) const STORE_UNWRITABLE_REMEDY: &str = "free disk space on the volume that holds the hub's data_dir (or make it writable); no restart is needed";
+
+/// One line per minute and cause while the database cannot be written, however many requests fail.
+static UNWRITABLE_LOG: std::sync::LazyLock<domovoi_core::log_gate::RateLimitedLog> =
+    std::sync::LazyLock::new(|| {
+        domovoi_core::log_gate::RateLimitedLog::new(std::time::Duration::from_secs(60))
+    });
+
+/// Logs, at most once a minute per cause, that the database cannot be written: the cause and the fix.
+pub(crate) fn log_store_unwritable(cause: &str) {
+    if let domovoi_core::log_gate::Gate::Log { suppressed } = UNWRITABLE_LOG.hit_now(cause) {
+        tracing::error!(
+            cause,
+            remedy = STORE_UNWRITABLE_REMEDY,
+            suppressed,
+            "the hub cannot write to its database; every change is refused until this is fixed"
+        );
+    }
+}
+
+/// The 503 for a database that cannot take a write.
+fn store_unwritable(cause: &str) -> ApiError {
+    log_store_unwritable(cause);
+    ApiError::Coded {
+        status: StatusCode::SERVICE_UNAVAILABLE,
+        code: "store_unwritable",
+        message: STORE_UNWRITABLE_MESSAGE.to_owned(),
+    }
+}
+
 /// The body of every error response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ErrorBody {
@@ -85,6 +119,17 @@ pub enum ApiError {
     /// Submitted settings are not valid; every issue has its path.
     #[error("the settings are not valid")]
     Invalid(Vec<IssueDto>),
+    /// A refusal with its own status and stable code (the package endpoints, a settings
+    /// change that was saved but could not be applied).
+    #[error("{message}")]
+    Coded {
+        /// The HTTP status.
+        status: StatusCode,
+        /// The stable machine-readable code, for example `package_conflict`.
+        code: &'static str,
+        /// One line for people.
+        message: String,
+    },
     /// Something failed inside the hub; details are logged, not returned.
     #[error("internal error")]
     Internal,
@@ -93,6 +138,7 @@ pub enum ApiError {
 impl ApiError {
     fn parts(&self) -> (StatusCode, &'static str) {
         match self {
+            Self::Coded { status, code, .. } => (*status, code),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::SetupRequired => (StatusCode::UNAUTHORIZED, "setup_required"),
             Self::BadCredentials => (StatusCode::UNAUTHORIZED, "bad_credentials"),
@@ -155,6 +201,7 @@ impl From<AuthError> for ApiError {
             AuthError::WeakPassword | AuthError::InvalidUsername => {
                 Self::BadRequest(err.to_string())
             }
+            AuthError::Unwritable(cause) => store_unwritable(&cause),
             AuthError::Store(e) => Self::internal("auth store failed", e),
             AuthError::Hash => Self::internal("password hashing failed", "argon2"),
         }
@@ -166,7 +213,52 @@ impl From<domovoi_core::ports::StoreError> for ApiError {
         match err {
             domovoi_core::ports::StoreError::NotFound => Self::NotFound,
             domovoi_core::ports::StoreError::Conflict(m) => Self::Conflict(m),
+            domovoi_core::ports::StoreError::Unwritable(cause) => store_unwritable(&cause),
             other => Self::internal("store failed", other),
         }
     }
+}
+
+/// Turns the plain-text rejection axum gives a request body it cannot read (bad or missing
+/// JSON, wrong content type) into the API's own `{ error, message }` body, so no route
+/// answers with a raw serde message and no error code.
+pub(super) async fn json_rejections(response: Response) -> Response {
+    let status = response.status();
+    let plain = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/plain"));
+    if !plain
+        || !matches!(
+            status,
+            StatusCode::BAD_REQUEST
+                | StatusCode::UNPROCESSABLE_ENTITY
+                | StatusCode::UNSUPPORTED_MEDIA_TYPE
+        )
+    {
+        return response;
+    }
+    let (_, body) = response.into_parts();
+    let text = match axum::body::to_bytes(body, 4096).await {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).trim().to_owned(),
+        Err(_) => String::new(),
+    };
+    let message = if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
+        "send the body as JSON with the header Content-Type: application/json".to_owned()
+    } else if text.contains("EOF while parsing") {
+        "the request needs a JSON body and none was sent; send the fields the endpoint lists in the API reference".to_owned()
+    } else {
+        format!("the request body could not be read: {text}")
+    };
+    let body = ErrorBody {
+        error: if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
+            "unsupported_media_type".to_owned()
+        } else {
+            "bad_request".to_owned()
+        },
+        message,
+        issues: Vec::new(),
+    };
+    (status, Json(body)).into_response()
 }

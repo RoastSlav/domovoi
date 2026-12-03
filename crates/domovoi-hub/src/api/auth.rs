@@ -6,11 +6,13 @@ use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use serde_json::json;
 
+use super::audit_note::note;
 use super::dto_admin::{LoginRequest, SessionDto, SetupRequest, UserDto};
 use super::error::{ApiError, ErrorBody};
 use super::{ApiState, Authed};
-use crate::auth::{NewSession, csrf, proxy, session};
+use crate::auth::{AuthError, NewSession, csrf, proxy, session};
 
 fn session_dto(user: &domovoi_core::User, csrf_token: String) -> SessionDto {
     SessionDto {
@@ -61,8 +63,35 @@ pub(super) async fn login(
     Json(req): Json<LoginRequest>,
 ) -> Result<Response, ApiError> {
     let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
-    let new = state.auth.login(ip, &req.username, &req.password).await?;
-    Ok(with_cookie(&state, new))
+    match state.auth.login(ip, &req.username, &req.password).await {
+        Ok(new) => {
+            note(
+                &state,
+                format!("user:{}", new.user.id),
+                "auth.login",
+                format!("user:{}", new.user.id),
+                json!({ "ip": ip.to_string() }),
+            )
+            .await;
+            Ok(with_cookie(&state, new))
+        }
+        // The disk, not the caller, refused: that is not a failed login, so no audit row (it
+        // could not be written anyway) and no count against the user.
+        Err(err @ (AuthError::Store(_) | AuthError::Unwritable(_))) => Err(err.into()),
+        Err(err) => {
+            // The name is what the caller typed: cut it, and never record the password.
+            let name: String = req.username.chars().take(64).collect();
+            note(
+                &state,
+                format!("web:{ip}"),
+                "auth.login_failed",
+                format!("username:{name}"),
+                json!({ "ip": ip.to_string(), "reason": err.to_string() }),
+            )
+            .await;
+            Err(err.into())
+        }
+    }
 }
 
 /// Ends the session and clears the cookie.
@@ -75,7 +104,18 @@ pub(super) async fn logout(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(id) = csrf::session_id(&headers) {
+        let who = state.auth.current(id).await?;
         state.auth.logout(id).await?;
+        if let Some(current) = who {
+            note(
+                &state,
+                format!("user:{}", current.user.id),
+                "auth.logout",
+                format!("user:{}", current.user.id),
+                json!({}),
+            )
+            .await;
+        }
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     if let Ok(value) = HeaderValue::from_str(&session::clear_cookie(state.auth.web().https())) {
@@ -104,5 +144,13 @@ pub(super) async fn setup(
         .auth
         .setup(&req.token, &req.username, &req.password)
         .await?;
+    note(
+        &state,
+        format!("user:{}", new.user.id),
+        "auth.setup",
+        format!("user:{}", new.user.id),
+        json!({ "username": new.user.username }),
+    )
+    .await;
     Ok(with_cookie(&state, new))
 }

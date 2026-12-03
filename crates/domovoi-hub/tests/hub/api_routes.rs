@@ -2,13 +2,15 @@ use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
 use domovoi_core::Risk;
-use domovoi_core::ports::{AuditFilter, AuditLog, ChatError, IncidentRepo, Page};
+use domovoi_core::ports::{ChatError, Clock, IncidentRepo};
 use domovoi_testkit::RecordingNotifier;
 use domovoi_testkit::build::{open_incident, resolved_incident};
 use futures::StreamExt;
 use serde_json::{Value, json};
 
-use crate::api_harness::{Login, api, api_with_notifier, api_with_triage};
+use crate::api_harness::{
+    Login, api, api_with_notifier, api_with_triage, api_with_triage_and_operations,
+};
 
 async fn incidents_page(a: &crate::api_harness::Api, login: &Login, query: &str) -> Value {
     let reply = a.get(&format!("/api/v1/incidents{query}"), login).await;
@@ -81,6 +83,39 @@ async fn incident_list_pagination_and_filters() {
 }
 
 #[tokio::test]
+async fn a_pending_incident_says_how_many_runs_it_has_and_needs() {
+    use domovoi_core::{IncidentEvent, IncidentPolicy, Severity, SignalClass, apply};
+    use domovoi_testkit::build::{T0, incident};
+
+    let a = api().await;
+    let login = a.admin().await;
+    let mut pending = incident(a.nas.id, "net.link", Some("eth0")).unwrap();
+    let firing = IncidentEvent::Firing {
+        severity: Severity::Warning,
+        class: SignalClass::Normal,
+        observed_at: T0,
+        value: None,
+    };
+    apply(&mut pending, firing, &IncidentPolicy::default(), T0).unwrap();
+    IncidentRepo::insert(&*a.store, &pending).await.unwrap();
+
+    let page = incidents_page(&a, &login, "?status=pending").await;
+    let item = &page["items"][0];
+    assert_eq!(item["status"], "pending");
+    assert_eq!(item["confirm_runs_seen"], 1);
+    assert_eq!(item["confirm_runs_needed"], 2);
+    let detail = a
+        .get(&format!("/api/v1/incidents/{}", pending.id()), &login)
+        .await;
+    assert_eq!(detail.body["incident"]["confirm_runs_seen"], 1);
+    assert_eq!(detail.body["incident"]["confirm_runs_needed"], 2);
+
+    // An open incident is past confirming: no runs counted.
+    let open = a.get("/api/v1/incidents?status=open", &login).await;
+    assert_eq!(open.body["items"][0]["confirm_runs_seen"], 0);
+}
+
+#[tokio::test]
 async fn incident_detail_ack_and_mute() {
     let a = api().await;
     let login = a.admin().await;
@@ -133,68 +168,6 @@ async fn incident_detail_ack_and_mute() {
 }
 
 #[tokio::test]
-async fn approve_and_deny_flow_through_approval_service() {
-    let a = api().await;
-    let login = a.admin().await;
-    let first = a.propose(Risk::Write).await;
-    let second = a.propose(Risk::Write).await;
-
-    let approved = a
-        .post(
-            &format!("/api/v1/actions/{}/approve", first.id()),
-            &login,
-            json!({}),
-        )
-        .await;
-    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
-    assert_eq!(approved.body["status"], "approved");
-    assert!(
-        approved.body["approved_by"]
-            .as_str()
-            .unwrap()
-            .starts_with("user:")
-    );
-    let again = a
-        .post(
-            &format!("/api/v1/actions/{}/approve", first.id()),
-            &login,
-            json!({}),
-        )
-        .await;
-    assert_eq!(again.status, StatusCode::CONFLICT);
-
-    let denied = a
-        .post(
-            &format!("/api/v1/actions/{}/deny", second.id()),
-            &login,
-            json!({}),
-        )
-        .await;
-    assert_eq!(denied.status, StatusCode::OK);
-    assert_eq!(denied.body["status"], "denied");
-
-    let filter = AuditFilter {
-        kind: Some("action.approved".to_owned()),
-        ..AuditFilter::default()
-    };
-    let audit = AuditLog::list(&*a.store, &filter, &Page::first(5))
-        .await
-        .unwrap()
-        .items;
-    assert_eq!(audit.len(), 1);
-    assert!(audit[0].actor.starts_with("user:"));
-
-    let listed = a.get("/api/v1/actions?status=denied", &login).await;
-    assert_eq!(listed.body["items"][0]["id"], second.id().to_string());
-    assert_eq!(
-        a.post("/api/v1/actions/not-an-id/approve", &login, json!({}))
-            .await
-            .status,
-        StatusCode::NOT_FOUND
-    );
-}
-
-#[tokio::test]
 async fn sse_stream_emits_incident_update() {
     let a = api().await;
     let login = a.admin().await;
@@ -213,6 +186,16 @@ async fn sse_stream_emits_incident_update() {
     );
     let mut body = response.into_body().into_data_stream();
 
+    let mut next = async || {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.next())
+            .await
+            .expect("an event arrives")
+            .unwrap()
+            .unwrap();
+        String::from_utf8_lossy(&frame).into_owned()
+    };
+    assert!(next().await.starts_with("event: ready"));
+
     let ack = a
         .post(
             &format!("/api/v1/incidents/{}/ack", a.incident.id()),
@@ -221,14 +204,11 @@ async fn sse_stream_emits_incident_update() {
         )
         .await;
     assert_eq!(ack.status, StatusCode::NO_CONTENT);
-    let frame = tokio::time::timeout(std::time::Duration::from_secs(10), body.next())
-        .await
-        .expect("an event arrives")
-        .unwrap()
-        .unwrap();
-    let text = String::from_utf8_lossy(&frame);
-    assert!(text.starts_with("event: incident"), "{text}");
-    assert!(text.contains("\"event\":\"incident_acked\""), "{text}");
+    let text = next().await;
+    assert!(text.starts_with("event: journal"), "{text}");
+    assert!(text.contains("\"aggregate_type\":\"incident\""), "{text}");
+    assert!(text.contains("\"kind\":\"incident.timeline\""), "{text}");
+    assert!(text.contains("\"kind\":\"human.action\""), "{text}");
     assert!(text.contains(&a.incident.id().to_string()));
 }
 
@@ -241,6 +221,7 @@ async fn security_headers_present_on_api_and_healthz() {
         a.send(Method::GET, "/api/v1/session", None, None).await,
         a.get("/api/v1/incidents", &login).await,
         a.send(Method::GET, "/metrics", None, None).await,
+        a.send(Method::GET, "/readyz", None, None).await,
         a.send(Method::GET, "/incidents", None, None).await,
         a.send(Method::GET, "/api/v1/nope", None, None).await,
     ];
@@ -264,9 +245,13 @@ async fn the_inline_scripts_of_the_served_page_match_the_policy() {
     let page = a.send(Method::GET, "/incidents", None, None).await;
     let csp = page.headers["content-security-policy"].to_str().unwrap();
     let hashes = domovoi_hub::csp::inline_script_hashes(&page.text);
-    // The built page carries the theme script; without the UI there is nothing to allow.
+    // The built page has no inline script, so the page gets the strict policy; any inline script
+    // added later must have its hash in the policy, which the loop below checks.
     #[cfg(feature = "embed-ui")]
-    assert_eq!(hashes.len(), 1, "{csp}");
+    {
+        assert!(hashes.is_empty(), "{csp}");
+        assert_eq!(csp, domovoi_hub::csp::SCRIPTS_FROM_SELF_POLICY);
+    }
     for hash in hashes {
         assert!(csp.contains(&hash), "{hash} missing from {csp}");
     }
@@ -291,11 +276,26 @@ async fn hosts_enrollment_skills_and_notes() {
             .status,
         StatusCode::BAD_REQUEST
     );
-    let revoke = a.post("/api/v1/hosts/nas/revoke", &login, json!({})).await;
+    let wrong = a
+        .post(
+            "/api/v1/hosts/nas/revoke",
+            &login,
+            json!({ "confirm": "nope" }),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST, "{}", wrong.text);
+    let revoke = a
+        .post(
+            "/api/v1/hosts/nas/revoke",
+            &login,
+            json!({ "confirm": "nas" }),
+        )
+        .await;
     assert_eq!(revoke.body["revoked"], false);
 
     let restart = domovoi_testkit::build::manifest("restart_container", Risk::Write).unwrap();
-    let mut restart_summary = restart.summary();
+    let mut restart_summary =
+        restart.summary(domovoi_core::ScriptDigest::of_bytes(b"fixture entry"));
     restart_summary.readme = Some("# Restart container\n\nRestarts one container.".to_string());
     a.link.set_skills(a.nas.id, vec![restart_summary]);
     let skills = a.get("/api/v1/hosts/nas/skills", &login).await;
@@ -400,8 +400,9 @@ async fn advisories_digest_and_metrics() {
         "no notifier configured"
     );
     assert_eq!(
-        a.send(Method::GET, "/metrics", None, None).await.text,
-        "domovoi_up 1\n"
+        a.get("/metrics", &login).await.text,
+        "domovoi_up 1\n",
+        "a session reads metrics"
     );
 }
 
@@ -431,8 +432,7 @@ async fn digest_send_tells_a_refused_send_from_a_missing_notifier() {
 
 #[test]
 fn openapi_snapshot() {
-    let mut spec: Value = serde_json::from_str(&domovoi_hub::router::openapi_json()).unwrap();
-    spec["info"]["version"] = json!("0.0.0");
+    let spec: Value = serde_json::from_str(&domovoi_hub::router::openapi_json()).unwrap();
     insta::assert_json_snapshot!("openapi", spec);
 }
 
@@ -458,6 +458,12 @@ async fn event_stream_ends_when_the_server_shuts_down() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let mut body = response.into_body().into_data_stream();
+    // The first frame is the "ready" announcement; whether it is already written by
+    // the time the response returns depends on scheduling, so wait for it.
+    assert!(
+        body.next().await.is_some(),
+        "the stream opens with a ready frame"
+    );
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
@@ -485,17 +491,21 @@ const TRIAGE_REPORT: &str = r#"{
 
 #[tokio::test]
 async fn retrying_triage_runs_the_model_again_and_reports_how_it_went() {
-    let a = api_with_triage().await;
+    let a = api_with_triage_and_operations().await;
     let login = a.admin().await;
     a.llm.push_text(TRIAGE_REPORT);
 
-    let reply = a
-        .post(
+    // The investigation's effects run against the fake clock, so it moves while the route waits.
+    let reply = crate::harness::pump(
+        &a.clock,
+        jiff::SignedDuration::from_millis(100),
+        a.post(
             &format!("/api/v1/incidents/{}/triage", a.incident.id()),
             &login,
             json!({}),
-        )
-        .await;
+        ),
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(reply.body["kind"], "report", "{}", reply.text);
     assert_eq!(a.llm.requests().len(), 1, "the model ran once");
@@ -504,6 +514,46 @@ async fn retrying_triage_runs_the_model_again_and_reports_how_it_went() {
         .get(&format!("/api/v1/incidents/{}", a.incident.id()), &login)
         .await;
     assert_eq!(detail.body["triage"]["kind"], "report");
+    assert_eq!(detail.body["report"]["headline"], "disk filling");
+}
+
+#[tokio::test]
+async fn a_skipped_retry_does_not_hide_the_earlier_report() {
+    let a = api_with_triage_and_operations().await;
+    let login = a.admin().await;
+    a.llm.push_text(TRIAGE_REPORT);
+    let reply = crate::harness::pump(
+        &a.clock,
+        jiff::SignedDuration::from_millis(100),
+        a.post(
+            &format!("/api/v1/incidents/{}/triage", a.incident.id()),
+            &login,
+            json!({}),
+        ),
+    )
+    .await;
+    assert_eq!(reply.body["kind"], "report", "{}", reply.text);
+
+    // A later run is skipped (the hourly limit): it is the newest outcome, but the report
+    // it follows stays on the page.
+    let skipped = domovoi_core::ports::IncidentTimelineEntry {
+        incident: a.incident.id(),
+        at: a.clock.now(),
+        kind: "triage.skipped".to_owned(),
+        summary: "the limit of triage runs per hour is reached".to_owned(),
+        detail: serde_json::to_value(domovoi_core::TriageOutcome::Skipped {
+            reason: "the limit of triage runs per hour is reached".to_owned(),
+        })
+        .unwrap(),
+    };
+    IncidentRepo::append_event(&*a.store, &skipped)
+        .await
+        .unwrap();
+
+    let detail = a
+        .get(&format!("/api/v1/incidents/{}", a.incident.id()), &login)
+        .await;
+    assert_eq!(detail.body["triage"]["kind"], "skipped", "{}", detail.text);
     assert_eq!(detail.body["report"]["headline"], "disk filling");
 }
 
@@ -653,4 +703,84 @@ async fn digest_preview_says_when_the_next_send_is_due() {
     // The clock is 12:00 UTC and the digest goes out at 09:00 UTC, so the next send is
     // tomorrow morning.
     assert_eq!(preview.body["next_send_at"], "2026-11-01T09:00:00Z");
+}
+
+#[tokio::test]
+async fn orchestration_off_keeps_questions_and_chat_and_refuses_a_retry() {
+    // Triage is on, orchestration is off: nothing investigates, the conversation still works.
+    let a = api_with_triage().await;
+    let login = a.admin().await;
+    a.llm.push_text("Because the config file is bad.");
+    a.llm.push_text("The NAS is fine.");
+
+    let ask = a
+        .post(
+            &format!("/api/v1/incidents/{}/ask", a.incident.id()),
+            &login,
+            json!({ "question": "Why does nginx crash?" }),
+        )
+        .await;
+    assert_eq!(ask.status, StatusCode::OK, "{}", ask.text);
+    let conversation = a
+        .post(
+            "/api/v1/conversations",
+            &login,
+            json!({ "scope": { "kind": "global" } }),
+        )
+        .await;
+    assert_eq!(
+        conversation.status,
+        StatusCode::CREATED,
+        "{}",
+        conversation.text
+    );
+    let id = conversation.body["id"].as_str().unwrap().to_owned();
+    let chat = a
+        .post(
+            &format!("/api/v1/conversations/{id}/messages"),
+            &login,
+            json!({ "turn": "0196ac01-0000-7000-8000-0000000000a1", "text": "Is it fine?" }),
+        )
+        .await;
+    assert_eq!(chat.status, StatusCode::ACCEPTED, "{}", chat.text);
+    loop {
+        let detail = a.get(&format!("/api/v1/conversations/{id}"), &login).await;
+        if detail.body["turn_in_progress"].is_null() {
+            assert_eq!(
+                detail.body["messages"][1]["status"], "complete",
+                "{}",
+                detail.text
+            );
+            break;
+        }
+        let seen = detail.body["as_of_seq"].as_u64().unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            a.state.deps().journal.wait_after(seen),
+        )
+        .await
+        .expect("the answer settles");
+    }
+
+    let retry = a
+        .post(
+            &format!("/api/v1/incidents/{}/triage", a.incident.id()),
+            &login,
+            json!({}),
+        )
+        .await;
+    assert_eq!(
+        retry.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        retry.text
+    );
+    assert!(
+        retry
+            .text
+            .contains("investigations are not enabled; set [orchestration] enabled = true"),
+        "{}",
+        retry.text
+    );
+    assert_eq!(a.llm.requests().len(), 2, "the retry never asked the model");
 }

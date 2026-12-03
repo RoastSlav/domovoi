@@ -99,6 +99,10 @@ pub struct Incident {
     /// each is still firing. Empty for an incident with a single fingerprint.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) members: BTreeMap<Fingerprint, bool>,
+    /// Whether the first signal was seen while its host was still being scanned for the first
+    /// time, so a person has to decide whether it is a problem.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) first_scan: bool,
 }
 
 impl Incident {
@@ -128,7 +132,14 @@ impl Incident {
             history: EntityHistory::new(),
             source: Some(signal.source().clone()),
             members: BTreeMap::new(),
+            first_scan: crate::first_scan::is_first_scan(signal.evidence()),
         }
+    }
+
+    /// Whether this incident was found on its host's first scan and needs a person's review.
+    #[must_use]
+    pub fn first_scan(&self) -> bool {
+        self.first_scan
     }
 
     /// Replaces the generated id, for rehydrating stored incidents and fixed test ids.

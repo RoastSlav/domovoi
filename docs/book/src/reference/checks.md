@@ -2,6 +2,8 @@
 
 Every agent check runs on its own cadence. A run reports one observation per target. An observation is either *firing* (the condition holds) or *ok* (the target is fine, so an open incident for it can resolve). Volatile values such as counts and measurements are evidence; they are never part of a target, so they never split one problem into several incidents.
 
+On a [container agent](../install/container-agent.md#what-a-container-agent-can-and-cannot-do), the journal and systemd checks are unavailable; disk, memory, process and Docker checks work.
+
 Checks read host files only through the agent's host filesystem (rooted at `/`, or `/host` in container mode). They run commands only through the fixed templates listed at the end of this page. The programs are looked up in the agent's own filesystem, where they run, not under `/host`. In container mode the journal and systemd checks are unavailable (see [Container-mode agent](../install/container-agent.md)). A run that takes longer than 20 seconds is abandoned.
 
 Thresholds are set per check in `agent.toml`:
@@ -14,6 +16,10 @@ thresholds = { warning_free_pct = 10, critical_free_pct = 4 }
 
 An unknown threshold key is an error that names the key. Every check is enabled unless its section sets `enabled = false`.
 
+Overrides saved in the hub (`PUT /api/v1/hosts/{name}/checks`) follow the same rules, and the hub refuses a bad one with a 400 that names the key and the allowed range: an unknown check, an unknown threshold key, a value outside its range (percentages 0 to 100, counts 1 to 1000 and so on), and an interval below the minimum for that check (60 seconds for `disk.free`, `system.reboot`, `system.reboot_required` and `security.fail2ban`, 300 for `smart.health`, 10 for the others, and at most 86400). The agent checks every override again when it receives it; it applies none of a refused check's override and tells the hub why, and the hub shows the reason as `refused` on the host's checks.
+
+When the hub's own Docker setting for a host is switched off, the container capabilities (`container.list` and the ones that target a container) show as unavailable with the reason "Docker is not in use on this host", which names the setting. One limit of the "available" label on a host's checks: an agent older than this build shows `disk.smart_report` as available although it does not run that check until the agent is upgraded.
+
 ## Summary
 
 | Key | Source | Default cadence | Class | Fires when (defaults) |
@@ -23,7 +29,7 @@ An unknown threshold key is an error that names the key. Every check is enabled 
 | `temperature.cpu` | `/sys/class/hwmon`, `/sys/class/thermal` | 1m | normal | hottest CPU sensor at or above 88 °C (warning) or 95 °C (critical) |
 | `system.reboot` | `/proc/sys/kernel/random/boot_id` | 1m | immediate | the boot id changed since the last run |
 | `system.reboot_required` | `/var/run/reboot-required` | 1h | normal | the file exists |
-| `kernel.errors` | kernel journal | 1m | normal | a known error pattern appears |
+| `kernel.errors` | kernel journal | 1m | immediate | a known error pattern appears |
 | `power.supply` | `/sys/class/power_supply` | 30s | normal, immediate on battery | running on battery; low battery; charge limit not applied |
 | `container.expected_down` | Docker | 1m | normal | a learned container is missing or not running |
 | `container.unhealthy` | Docker | 1m | normal | a container's health check fails |
@@ -36,18 +42,22 @@ An unknown threshold key is an error that names the key. Every check is enabled 
 | `security.sudo_failure` | sudo journal | 1m | immediate | failed sudo authentication |
 | `security.fail2ban` | `fail2ban-client` | 5m | normal | 20 or more bans within an hour (info) |
 | `security.new_port` | `/proc/1/net/*` | 1m | immediate | a new non-loopback listener appears |
+| `security.listener_gone` | `/proc/1/net/*` | 1m | immediate | a listener the agent saw is gone for two runs in a row |
 
 Network probes (`probe.tcp`, `probe.http`, `probe.gateway`) are described at the end of this page.
 
 ## `disk.free`
 
-Free space on every real filesystem. The check skips pseudo filesystems and read-only images: `autofs`, `binfmt_misc`, `bpf`, `cgroup*`, `configfs`, `debugfs`, `devpts`, `devtmpfs`, `efivarfs`, `fusectl`, `hugetlbfs`, `mqueue`, `nsfs`, `overlay`, `proc`, `pstore`, `ramfs`, `rpc_pipefs`, `securityfs`, `squashfs`, `sysfs`, `tmpfs` and `tracefs`. A mount point that appears twice is checked once.
+Free space on every real filesystem. The check skips pseudo filesystems and read-only images: `autofs`, `binfmt_misc`, `bpf`, `cgroup*`, `configfs`, `debugfs`, `devpts`, `devtmpfs`, `efivarfs`, `fusectl`, `hugetlbfs`, `mqueue`, `nsfs`, `overlay`, `proc`, `pstore`, `ramfs`, `rpc_pipefs`, `securityfs`, `squashfs`, `sysfs`, `tmpfs` and `tracefs`. A mount made read-only (`ro` in its mount options: an ISO image, a loop mount, a snap, an immutable bind mount) is skipped too, because nothing can be written or freed there. The exception is `/usr`, `/etc`, `/boot`, `/boot/efi`, `/efi` and `/home`: the agent's service sandbox makes those read-only on an ordinary disk, so they are still checked. A filesystem is reported once, however many times it is mounted: bind mounts of the same device (the agent's own sandbox mounts `/etc`, `/usr` and others from the root disk) collapse into the one with the fewest path components, so the target of the root disk is `/`, not `/etc`. Targets that were named after a bind mount resolve on the next run. A network or virtual filesystem (`9p`, `virtiofs`, `drvfs`, `nfs`, `nfs4`, `cifs`, `smb3`, `smbfs`, `fuse*`) that reports exactly the same size and free space as one already reported is the same filesystem mounted again (WSL mounts the Windows drive in several places) and is reported once.
+
+Two more findings come from the same check. A real disk (ext4, xfs, btrfs, vfat, ...) that is mounted read-only although `/etc/fstab` lists it read-write, or although the same device is mounted read-write elsewhere, raises a warning `<mount> is mounted read-only but should be writable` on the target `ro:<mount>` (the kernel does this after disk errors). Mounts that are read-only by design (loop, ISO, squashfs, snaps, an fstab entry with `ro`, the agent's sandbox paths) stay quiet. A mount whose usage cannot be read, or that reports a size of 0 bytes, raises a warning `usage of <mount> cannot be read`: a hung mount is a finding, not a skipped line.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `warning_free_pct` | 15 | Warning below this share of free space |
 | `critical_free_pct` | 6 | Critical below this share |
-| `mounts.<mount point>` | none | Per-mount `warning_free_pct` and `critical_free_pct` |
+| `floor_free_gib` | 0 (off) | Opt-in: a filesystem with at least this much free space does not warn, whatever its percentage (a 2 TB disk at 9% free has 180 GiB left). It never hides a critical: a disk under `critical_free_pct` always fires |
+| `mounts.<mount point>` | none | Per-mount `warning_free_pct`, `critical_free_pct` and `floor_free_gib` |
 | `ignore` | `[]` | Mount points to skip |
 
 - **Target:** the mount point, such as `/srv`.
@@ -79,6 +89,10 @@ The hottest CPU sensor. The check reads hwmon devices whose driver is `coretemp`
 - **Evidence:** `max_c`, `sensor` (driver and label), `sensors` (how many were read).
 - **Facts:** `temperature.cpu.max_c` (°C).
 
+## Event checks and state checks
+
+A **state** check describes how things are now: a full disk, a failed unit. When a later run no longer reports the target, the agent sends a `resolved` signal and the incident closes by itself. An **event** check reports something that happened: a quiet run proves nothing about it. Seven checks are events: `system.reboot`, `kernel.errors`, `container.new`, `security.ssh_login`, `security.sudo_failure`, `security.new_port` and `security.listener_gone`. The agent never sends a recovery for them, so their incidents stay open until a person acknowledges, dismisses or resolves them. (The one exception is the "cannot read the journal" warning below, which is about the check and not about an event.) Acknowledging keeps the incident open; dismissing or resolving closes it. The incident counts further events of the same target (a second login by the same user) instead of opening another card.
+
 ## `system.reboot`
 
 Reports a reboot once, with info severity, when the kernel's boot id differs from the one recorded on the previous run. The first run only records the boot id. The observation is immediate, so it is not held back for confirmation runs.
@@ -93,6 +107,12 @@ Fires with warning severity while `/var/run/reboot-required` exists, as written 
 
 - **Target:** none.
 - **Evidence:** `packages` (the first 10 from `/var/run/reboot-required.pkgs`, comma-separated) and `package_count`.
+
+## When the journal cannot be read
+
+`kernel.errors`, `security.ssh_login` and `security.sudo_failure` read the journal. An account that may not read the system journal gets an empty answer and a warning from `journalctl`, which is not the same as a quiet host. When journalctl refuses the account, finds no journal, does not finish or fails, the check fails and the agent raises a warning incident for it with the target `journal:unreadable`: "`<check>` cannot read the journal, so its events are not being seen". The evidence field `reason` says why. The cursor stays where it was, so the missed lines are read once access is back, and the warning then resolves by itself. For a refused account, add `domovoi-agent` to the `systemd-journal` group and restart the agent. In a container, where `journalctl` is not used at all, these checks are unavailable and raise nothing.
+
+Such an incident is about the check, not about the host. Its page and its chat card give the reason and the fix, and no triage runs for it, by itself or on request, because a model can read nothing the check could not. Questions in the incident's chat still work.
 
 ## `kernel.errors`
 
@@ -233,8 +253,8 @@ Reads the `ssh.service` and `sshd.service` journal since the last run (with a cu
 - The local network covers RFC 1918, loopback, link-local, CGNAT (100.64.0.0/10) and unique-local IPv6 (fc00::/7). IPv4-mapped IPv6 addresses are judged as IPv4.
 - **Target:** the user.
 - **Evidence:** `ip`, `method`, `port`, `network` (`lan` or `wan`) of the latest internet login, else of the latest login; `count`.
-- **Expected logins:** the host page lists the logins you expect — a user, where the login comes from, and how long the expectation lasts. A matching login is recorded as an incident and never alerts. The conditions are `network` equals `lan` for the local network, and `ip` with `in_network`, whose value is one address, such as `192.168.1.20`, or a range in CIDR form, such as `192.168.1.0/24`. A condition with a malformed range matches nothing, and an address never matches a range of the other family. An IPv4-mapped IPv6 address is compared as the IPv4 address it maps, so it matches IPv4 ranges, the way the `network` classification judges it.
-- **Logging in now:** the host page opens a window of one hour, in which logins on that host by anyone are expected. It asks first, and by default covers logins from the local network; logins from the internet are included only when you tick the box.
+- **Expected logins:** a login you expect is a [known condition](../concepts/incidents.md#known-conditions) on `security.ssh_login`: the target is the user, and the conditions can test the evidence. A matching login is stored as history and never alerts. The conditions are `network` equals `lan` for the local network, and `ip` with `in_network`, whose value is one address, such as `192.168.1.20`, or a range in CIDR form, such as `192.168.1.0/24`. A condition with a malformed range matches nothing, and an address never matches a range of the other family. An IPv4-mapped IPv6 address is compared as the IPv4 address it maps, so it matches IPv4 ranges, the way the `network` classification judges it. The web UI does not have a page for these rules: make one with **Dismiss as expected** on a login incident, or with `POST /api/v1/ack-rules`.
+- **First scan:** logins that already happened before the agent arrived are history. They are never muted or marked known by themselves.
 
 ## `security.sudo_failure`
 
@@ -265,14 +285,25 @@ Watches listening sockets in `/proc/1/net/{tcp,tcp6,udp,udp6}`, which is the hos
 - UDP sockets count when they are unconnected and bound outside the ephemeral range in `/proc/sys/net/ipv4/ip_local_port_range`, so client sockets are ignored.
 - Loopback listeners are ignored.
 
-The first run learns every listener without reporting it. Later, a listener seen for the first time fires once, with warning severity, and is learned after two runs. Learned listeners gone for `expiry_days` are forgotten.
+The check keeps no list of its own and learns nothing. It reports every non-loopback listener on every run, and the hub decides what is fine, in its [known conditions](../concepts/incidents.md#known-conditions):
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `expiry_days` | 7 | Days a learned listener may be gone before it is forgotten |
+- A listener with no known condition opens an incident and notifies, with warning severity. The incident never resolves by itself, not when a later run reports it again and not when the listener stops. Acknowledging it keeps it open; dismissing it closes it. Dismiss as expected and tick **Also make it a known condition** to add the listener to the known conditions for a chosen period or always, with who dismissed it and why. Dismissing without the rule adds nothing.
+- A listener that matches a known condition opens no notification and no triage. Its signals are still stored, and shown in the history as quiet.
+- On its first run an agent marks what it finds with `first_run`. The hub treats those listeners as first-scan findings: each is an incident marked **First scan**, and you decide on each whether it is a problem or expected (see [known conditions](../concepts/incidents.md#known-conditions)). `POST /api/v1/hosts/{name}/first-scan/accept-known` accepts a host's unreviewed listeners and containers in one step, as known conditions with the note "Found on first run (not reviewed)".
+
+`expiry_days` is still accepted in an existing config and has no effect.
 
 - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
-- **Evidence:** `address`, `port`, `proto`.
+- **Evidence:** `address`, `port`, `proto`; `first_run` on the first run.
+
+## `security.listener_gone`
+
+Tells the hub that a listener the agent saw before is no longer there. The check remembers the non-loopback listeners of its previous run. A listener that is missing in two runs in a row is reported once, with warning severity.
+
+- **Target:** the listener, such as `0.0.0.0:22/tcp`. **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`.
+- A read failure is never "gone": when none of the listener tables can be read, the run fails and the check keeps what it remembered.
+- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
+- A listener nobody expected going away opens nothing and tells nobody, but the signal is stored with the reason (`not_raised`), so it stays in the host's history.
 
 ## Network probes
 
@@ -313,8 +344,8 @@ Checks and the agent's read tools run only these commands. A journal call reads 
 
 | Template | Program | Arguments |
 | --- | --- | --- |
-| `journal` | `journalctl` | `--no-pager --quiet --output=short-iso --since=-<minutes>min --lines=<n>`, then `--dmesg` or `--unit <unit>` |
-| `journal_since_cursor` | `journalctl` | `--no-pager --quiet --output=cat --show-cursor`, then `--after-cursor=<cursor>` or `--since=-15min`, then one scope: `--dmesg`, `--unit <unit>` per unit, or `--identifier <id>` per syslog identifier |
+| `journal` | `journalctl` | `--no-pager --output=short-iso --since=-<minutes>min --lines=<n>`, then `--dmesg` or `--unit <unit>` |
+| `journal_since_cursor` | `journalctl` | `--no-pager --output=cat --show-cursor`, then `--after-cursor=<cursor>` or `--since=-15min`, then one scope: `--dmesg`, `--unit <unit>` per unit, or `--identifier <id>` per syslog identifier |
 | `smartctl_scan` | `smartctl` | `--scan-open --json` |
 | `smartctl_all` | `smartctl` | `--all --json --nocheck=standby <device>` |
 | `systemctl_show` | `systemctl` | `show --no-pager --property=<props> -- <unit>` |
@@ -329,3 +360,4 @@ Slot rules:
 - **Devices:** `/dev/` followed by `[a-z0-9]`.
 - **Unit properties:** letters only.
 - **Journal cursors:** printable ASCII without spaces, at most 512 characters.
+- **Journal reads:** `since` is 1 to 1440 minutes and `lines` is 1 to 500.

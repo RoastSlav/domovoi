@@ -1,12 +1,23 @@
 //! One module per subcommand. Each parses nothing itself and calls library APIs.
 
-mod agent;
+pub(crate) mod agent;
+mod agent_dirs;
+mod agent_selftest;
+mod audit;
 mod check;
 mod digest;
+mod helper;
+#[cfg(unix)]
+mod helper_keys;
+#[cfg(unix)]
+mod helper_nft;
 mod hub;
 mod hub_run;
 mod notify;
+mod package;
+mod restore;
 mod selftest;
+mod skill_runner;
 mod upgrade;
 mod version;
 
@@ -36,6 +47,12 @@ pub enum Command {
     /// Run or enroll the agent.
     #[command(subcommand)]
     Agent(agent::AgentCommand),
+    /// Serve, initialise or repair the root helper (runs as root).
+    #[command(subcommand)]
+    Helper(helper::HelperCommand),
+    /// Serve the socket-activated skill runner (runs as the skill account).
+    #[command(subcommand)]
+    SkillRunner(skill_runner::SkillRunnerCommand),
     /// Validate configuration and skills, or run checks once.
     #[command(subcommand)]
     Check(check::CheckCommand),
@@ -47,6 +64,12 @@ pub enum Command {
     /// Build and send the daily digest.
     #[command(subcommand)]
     Digest(digest::DigestCommand),
+    /// Verify the audit log's hash chain or print its head.
+    #[command(subcommand)]
+    Audit(audit::AuditCommand),
+    /// Import signed packages into the hub's store, or list them, with no hub running.
+    #[command(subcommand)]
+    Package(package::PackageCommand),
     /// Print the hub's OpenAPI document as JSON (used by `cargo xtask openapi`).
     #[command(hide = true)]
     Openapi,
@@ -57,6 +80,8 @@ pub enum Command {
         #[arg(value_enum)]
         file: SchemaFile,
     },
+    /// Install a backup as the hub's database, offline.
+    Restore(restore::RestoreArgs),
     /// Replace this binary with a release and say what to restart.
     Upgrade(upgrade::UpgradeArgs),
     /// Print version and build information.
@@ -102,15 +127,34 @@ pub fn run(command: Command, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> {
         Command::Check(command) => check::run(command),
         Command::Hub(command) => block_on(hub::run(command, logs)),
         Command::Agent(command) => block_on(agent::run(command, logs)),
-        Command::Notify(command) => block_on(notify::run(command)),
+        Command::Helper(command) => block_on_light(helper::run(command)),
+        Command::SkillRunner(command) => block_on_light(skill_runner::run(command)),
+        Command::Notify(command) => block_on_light(notify::run(command)),
         Command::Selftest(args) => block_on(selftest::run(args)),
-        Command::Digest(command) => block_on(digest::run(command)),
-        Command::Upgrade(args) => block_on(upgrade::run(args)),
+        Command::Digest(command) => block_on_light(digest::run(command)),
+        Command::Audit(command) => block_on_light(audit::run(command)),
+        Command::Package(command) => block_on_light(package::run(command)),
+        Command::Restore(args) => block_on_light(restore::run(args)),
+        Command::Upgrade(args) => block_on_light(upgrade::run(args)),
     }
 }
 
+/// Runs `future` on a multi-thread runtime with one worker per CPU. For the long-running hub
+/// and agent modes, which spawn many concurrent tasks.
 fn block_on<F: Future<Output = anyhow::Result<ExitCode>>>(future: F) -> anyhow::Result<ExitCode> {
     tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(future)
+}
+
+/// Runs `future` on a current-thread runtime, for the helper, the skill runner and the one-shot
+/// commands: none of them spawns parallel tasks or calls `block_in_place`, and blocking work
+/// goes through `spawn_blocking`, which has its own pool.
+fn block_on_light<F: Future<Output = anyhow::Result<ExitCode>>>(
+    future: F,
+) -> anyhow::Result<ExitCode> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(future)
@@ -123,7 +167,25 @@ pub fn fail(err: &anyhow::Error) -> ExitCode {
     for cause in err.chain().skip(1) {
         let _ = writeln!(stderr, "  caused by: {cause}");
     }
+    let denied = err
+        .chain()
+        .any(|cause| permission_hint(&cause.to_string()).is_some());
+    if denied {
+        let _ = writeln!(stderr, "{PERMISSION_HINT}");
+    }
     ExitCode::FAILURE
+}
+
+/// What to do after a command was refused a file.
+const PERMISSION_HINT: &str = "hint: this account may not read that path. Run the command with \
+     sudo; for the agent's files use `sudo -u domovoi-agent domovoi ...`, which sees what the \
+     agent sees.";
+
+/// The hint for a message that reports a refused file, else `None`.
+fn permission_hint(message: &str) -> Option<&'static str> {
+    message
+        .contains("Permission denied")
+        .then_some(PERMISSION_HINT)
 }
 
 /// Prints a warning line on standard error.
@@ -135,6 +197,11 @@ pub fn warn(message: &str) {
 /// standard error; errors fail with every issue listed.
 pub fn load_agent(path: &Path) -> anyhow::Result<AgentConfig> {
     loaded(path, domovoi_config::load_agent(path, &SystemEnv))
+}
+
+/// The agent configuration in `text`, reported as the file at `path`.
+pub fn parse_agent(path: &Path, text: &str) -> anyhow::Result<AgentConfig> {
+    loaded(path, domovoi_config::parse(text, &SystemEnv))
 }
 
 fn loaded<T>(

@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-You are working on **Domovoi**, a self-hosted server overseer written in Rust with an embedded React UI. Most of the code is written by coding agents executing the prompts in [`docs/build-plan/prompts`](docs/build-plan/prompts), one prompt per branch and pull request. These rules apply to every session.
+You are working on **Domovoi**, a self-hosted server overseer written in Rust with an embedded React UI. Most of the code is written by coding agents, one change per branch and pull request. These rules apply to every session.
 
 ## Read before you write
 
@@ -12,51 +12,58 @@ If the prompt and `ARCHITECTURE.md` disagree, stop and say so. Do not pick one s
 
 ## Commands
 
-[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub, agents and web UI by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. This machine's WSL has no Rust or Node, so run checks on Windows and treat CI as the final word.
+[`TESTING.md`](TESTING.md) is the full reference: prerequisites, every CI job and its local command, partial test runs, running the hub, agents and web UI by hand, and troubleshooting. CI runs on Linux; the hub and agent are Linux programs, so on Windows run them inside WSL 2. The `Ubuntu` distro has Rust and a working C compiler; the default `docker-desktop` distro has no shell, so always name it: `wsl.exe -d Ubuntu -- …`.
 
-| Task | Command |
-| --- | --- |
-| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny and the web checks; `--web` adds the UI and the hub with it embedded) |
-| Architecture rules only | `cargo xtask arch-check` (CI also runs `--base origin/main`) |
-| Format | `cargo fmt --all` |
-| Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Tests for what you changed | `cargo nextest run -p <crate>`, or `cargo nextest run -E 'rdeps(<crate>)'` when a public item changed; `cargo test -p <crate>` without nextest |
-| Snapshot review | `cargo insta review` (only accept snapshots you have read) |
-| Web | `cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run format:check && npm run build` |
-| Regenerate API types | `cargo xtask openapi && cd web && npm run gen:api` |
-| Regenerate the config reference | `cargo xtask docs-config` |
-| Book links, anchors and pages | `cargo xtask docs-links` |
-| Checks `cargo xtask ci` leaves out | Rustdoc, web `format:check` and `gen:api`, `arch-check --base`: see [Before you push](TESTING.md#before-you-push) |
-| Run the UI against a dev hub | `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev` |
+WSL notes:
+
+- WSL is where the Unix-only tests run. `tests/single_box.rs` and `tests/settings_apply.rs` are `#![cfg(unix)]` and silently do nothing on Windows; native Windows checks still cover everything else.
+- `/tmp` is a 950 MB tmpfs, so point `CARGO_TARGET_DIR` at the disk (`$HOME/domovoi-target`); a full build there fails with `No space left on device`.
+- There is no system `cc` and `sudo` needs a password. `~/bin/cc` and `~/bin/c++` wrap `~/zig/zig cc|c++` and translate Rust's `--target=x86_64-unknown-linux-gnu` into Zig's `x86_64-linux-gnu`; keep `$HOME/bin` first on `PATH`.
+- From Git Bash, prefix `wsl.exe` with `MSYS_NO_PATHCONV=1`, or `/mnt/c/...` arguments are rewritten into Windows paths.
+- Build from WSL against the Windows checkout on `/mnt/c`; edit from Windows.
+
+| Task                                                          | Command                                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust CI checks (everything CI runs; do not run it by default) | `cargo xtask ci` (`--fast` skips deny and the web checks; `--web` adds the UI and the hub with it embedded)                                                                                                         |
+| Architecture rules only                                       | `cargo xtask arch-check` (CI also runs `--base origin/main`)                                                                                                                                                        |
+| Format                                                        | `cargo fmt --all`                                                                                                                                                                                                   |
+| Lint                                                          | `cargo clippy --workspace --all-targets -- -D warnings`                                                                                                                                                             |
+| Tests for what you changed                                    | `cargo nextest run -p <crate>`, or `cargo nextest run -E 'rdeps(<crate>)'` when a public item changed; `cargo test -p <crate>` without nextest                                                                      |
+| Snapshot review                                               | `cargo insta review` (only accept snapshots you have read)                                                                                                                                                          |
+| Regenerate the API document                                   | `cargo xtask openapi` (writes `api/openapi.json`)                                                                                                                                                                   |
+| Regenerate the config reference                               | `cargo xtask docs-config`                                                                                                                                                                                           |
+| Book links, anchors and pages                                 | `cargo xtask docs-links`                                                                                                                                                                                            |
+| Checks `cargo xtask ci` leaves out                            | Rustdoc, `arch-check --base`: see [Before you push](TESTING.md#before-you-push)                                                                                                   |
 
 ## Hard rules (CI enforces these; do not work around them)
 
 1. **Dependency direction** (R1, R2). Only the internal edges in `ARCHITECTURE.md` §4. `domovoi-core`, `domovoi-proto` and `domovoi-engine` do no I/O. If you think you need a new edge, stop and propose an ADR instead.
-2. **Processes** (R3, R4). Only `domovoi-runner` spawns processes, with argv vectors. Never `sh -c`. Other crates use the `ProcessExecutor` port.
-3. **Approvals** (INV-1, ADR 0007). `HumanApproval::new` is called only in `crates/domovoi-hub/src/auth/`. The LLM tool catalogue is the closed `ReadTool` enum. Never add a tool, endpoint, chat command or code path that lets anything but an authenticated human approve an action.
+2. **Processes** (R3, R4). Only `domovoi-runner` spawns processes, with argv vectors (the skill-runner process serves skills through it). Never `sh -c`. Other crates use the `ProcessExecutor` port.
+3. **Approvals** (INV-1, ADR 0007). `HumanApproval::new` is called only in `crates/domovoi-hub/src/auth/`. The LLM tool catalogue is the closed `MetaTool` enum (its `request_evidence` takes only `ReadTool` names). Never add a tool, endpoint, chat command or code path that lets anything but an authenticated human approve an action.
 4. **Dependencies** (R11). Add versions only to `[workspace.dependencies]` in the root `Cargo.toml`; crates use `{ workspace = true }`. rustls only, never OpenSSL. Prefer crates already in the workspace.
 5. **Lints** (R7). Do not add `#[allow(...)]` to silence clippy except where a prompt explicitly says so. No `unwrap`, `expect` (outside tests), `panic!`, `todo!`, `unimplemented!`, `dbg!` in library code.
 6. **Size** (R8). Non-test source files stay at or below 500 lines. Split modules by responsibility.
 7. **Errors** (R9). `thiserror` enums in libraries; `anyhow` only in `domovoi` and `xtask`.
 8. **Docs** (R10). Every public item has a doc comment saying what it is for, not restating its name.
 9. **Migrations** (R13). Never edit a merged migration; add a new one.
-10. **Generated files** (R12). Never hand-edit `web/src/api/openapi.json` or `web/src/api/schema.d.ts`; regenerate them.
+10. **Generated files** (R12). Never hand-edit `api/openapi.json` or `web/src/api/schema.d.ts`; regenerate them. The wire fixtures in `api/fixtures/` are rewritten only by the Rust tests that own them.
 11. **Time.** Anything time-dependent takes the `Clock` port. Tests never sleep; they advance the fake clock from `domovoi-testkit`.
 12. **Secrets.** Secret config values are `secrecy::SecretString`. Never log, format into prompts, or return them from the API.
+13. **Hub layering** (MOD-1 to MOD-4, CALLER-1, ADR 0026). HTTP and chat handlers call `crate::services`, never import each other and never hold `OperationHandle` or `PackageHandle`. A new command is a service method that takes a `&Caller`; only the session extractor and the chat authorizer build one. Enforced by `cargo xtask arch-check`.
 
 ## Web UI
 
-Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`.
+The web UI lives in `web/` (ADR 0006). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents, Operations, Hosts (with the guided Add host flow), Packages (with the guided install), Knowledge, Policy (with the guided publish), Audit, Settings, Search (the Ctrl K palette and the search page) and the Operator are built. A new page is designed with the maintainer before it is built.
 
-- Build pages from the kit in `web/src/components/`, imported from its barrel (`from "../../components"`); do not invent styled primitives in feature code. A new primitive goes into the kit, `DESIGN.md` and `/dev/design` together.
-- Every mutation reports its result through `useActionFeedback`; every load goes through `QueryBoundary` or shows `Loading`, `LoadError` and `EmptyState` itself. A failed request never reads as an empty list.
-- Error text comes only from `describeError` in `web/src/design/messages.ts`; never show a raw code or write error sentences in a feature.
-- Explain with `Tooltip`, `InfoTip`, a `Field` hint or a button's `hint`; a control that cannot be used gets `disabledReason`.
-- Colours, spacing, radii, shadows, motion and layers come only from tokens in `web/src/styles/tokens.css`. No other stylesheet has a raw colour.
-- A status's label, tone, hint and icon come only from `web/src/design/tone.ts`; icons only through `Icon` in `web/src/design/icons.tsx`.
-- No inline `style`, no native `title` and no raw `<button>` in `src/features` and `src/app`; a source file stays at or under 250 lines, with no exemptions.
-- Every page test is also an accessibility check (axe runs over what it leaves on screen). Token colour pairs must pass WCAG AA (`web/src/styles/contrast.test.ts`). The built bundle must stay inside the budget in `web/DESIGN.md` (`npm run size`, part of `npm run build`).
-- The guardrails run with `cd web && npm run lint && npm test`; `DESIGN.md` lists each one under "Checks that will fail your PR". Check new work at `/dev/design` (dev server) in both themes, and with `node scripts/screens.mjs` for every page at four widths.
+- Checks, from `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, `npm run build`.
+- Run it against a dev hub: `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`.
+- Regenerate the API types after `cargo xtask openapi`: `cd web && npm run gen:api`.
+
+Safety rules any web UI must keep:
+
+- Approvals, the audit log and current state are always visible; nothing hides or collapses them.
+- Package install jobs are created or retried only by a person confirming with their password and the typed package name. Never add automation, a chat path or a policy path for them.
+- Only an authenticated person approves anything (hard rule 3).
 
 ## Tests
 
@@ -72,7 +79,9 @@ General rules for debugging, delegation and staging live in the global `~/.confi
 
 - Run one failing test with `cargo test -p <crate> --test <bin> <name> -- --nocapture` (`--lib` in place of `--test <bin>` for unit tests).
 - Temporary debug output means `eprintln!` or `dbg!` in test code. Hard rule 5 still applies to library code.
-- The checks that go through `general` are `cargo xtask ci`, `cargo test`, `cargo nextest`, `npm test` and `git diff`. Scoped runs (one crate, or one web area) are short: run those yourself when you are fixing a failure.
+- The checks that go through `general` are `cargo xtask ci`, `cargo test`, `cargo nextest` and `git diff`. Scoped runs (one crate) are short: run those yourself when you are fixing a failure.
+- Use subagents freely and run several in parallel to speed the work up. Split a job into independent pieces (one crate, one test file, one web area, one search) and start those subagents in the same message. Never give two subagents the same files, and do not parallelise steps that depend on each other's output.
+- Pick the cheapest model that can do the job, to conserve usage. Searches, file reads, running a check and reporting the result, mechanical edits and renames go to the smallest model; routine implementation from a clear spec goes to a mid-size one; keep design decisions, ambiguous requirements and the final review for the main session. A subagent runs on the same model as the main session unless you set a different one, smaller or bigger, so choose the model on purpose for each subagent. Give smaller models well-specified jobs and verify their reports.
 
 ## Workflow for each prompt
 
@@ -105,6 +114,7 @@ General rules for debugging, delegation and staging live in the global `~/.confi
 - Explicit types at crate boundaries; no `impl Trait` in public port signatures.
 - Prefer `jiff` for time, UUIDv7 for IDs, `BTreeMap` where order matters for snapshots.
 - User-facing text (cards, digests, errors) is short, plain and specific.
+- Answers to the maintainer are short, to the point and concise. Lead with the answer, skip preamble, and do not repeat the question.
 
 ## graphify (code map)
 
@@ -129,7 +139,7 @@ Query with identifiers (`HumanApproval`, `TriageReport`, `ReadTool`), not senten
 Skip it when:
 
 - You already know the file, or the change is inside one file or one function.
-- The task is docs, config, migrations or `web/` styling.
+- The task is docs, config or migrations.
 - You need the exact current text. Use grep and read `offset`/`limit` instead.
 - Output looks wrong or stale. Say so, run `graphify update .`, retry once, then fall back to grep.
 

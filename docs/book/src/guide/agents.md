@@ -31,7 +31,19 @@ Keep `<data_dir>/tls/` with your backups. If the certificate is lost, the hub ma
 
 Each time it connects, the agent says hello. The hub answers with a random challenge, which the agent signs with its key. The signature also covers the TLS session itself, so it cannot be replayed on another connection. Only then does the session start and the hub send work to the agent.
 
-The hub refuses an agent that it does not know, one that has been revoked, or one whose protocol version is too far from its own. A new connection from the same agent replaces the old one.
+The hub refuses an agent that it does not know, one that has been revoked, or one whose protocol `major.minor` differs from its own. A new connection from the same agent replaces the old one. An identity is never reused: a handshake that finishes after its agent was revoked or replaced is refused, even if its signature is genuine, so an old connection cannot take the session back.
+
+## The host's icon
+
+Each host is drawn with a machine icon wherever it appears: on **Hosts**, its own page, the
+Knowledge page, notes, the Operator and every host menu. The hub guesses it from the host's profile.
+A container agent is a container and an external host is a cloud. A NAS, firewall, router or hypervisor system (TrueNAS, Unraid,
+pfSense, OpenWrt, Proxmox and the like) gets its own icon. A 64-bit or 32-bit ARM machine with
+16 GiB of memory or less is a single-board computer. A machine with its own battery is a laptop (a
+wireless mouse's, keyboard's or UPS's battery does not count). Everything else is a server.
+
+To choose another, select the icon beside the host's name on its page and pick one; **Automatic**
+goes back to the guess. The change is recorded in the audit log as `host.icon_set`.
 
 ## Revoking and re-enrolling
 
@@ -43,7 +55,7 @@ To reinstall a host, create a new invite for it with **Add host** and enroll aga
 
 Agents send a heartbeat every `[agent_server] heartbeat` (10 seconds by default). When an agent has been silent for three heartbeats, the hub looks into it once:
 
-1. **The hub doubts itself first.** It checks that its own gateway answers and that it can reach `[agent_server] self_check` (`1.1.1.1:53` by default). If not, it reports `hub.network_degraded` about itself and blames no host.
+1. **The hub doubts itself first.** It checks that its own gateway answers and that it can reach `[agent_server] self_check` (`1.1.1.1:53` by default). If not, it reports `hub.network_degraded` about itself and blames no host. The incident resolves when the network answers again, also after a hub restart.
 2. **Then it probes the host.** It uses the host's `[[probes]]` TCP targets if there are any, otherwise the address the agent last connected from, on ports 22 and 443. A refused connection still means the host is up.
    - The host answers: `agent.down`, a warning. The machine is up, but its agent is not.
    - Nothing answers: `host.down`, critical, sent at once.

@@ -4,7 +4,7 @@
 use std::sync::{Arc, OnceLock};
 
 use domovoi_core::ports::{LlmProvider, UsageRepo};
-use domovoi_core::{TriageBudget, TriageOutcome};
+use domovoi_core::{TriageBudget, TriageOutcome, UserId};
 use domovoi_engine::triage::TriageSettings;
 use domovoi_llm::{ProviderKind, ProviderSettings, build};
 use jiff::tz::TimeZone;
@@ -13,7 +13,7 @@ use url::Url;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use crate::harness::{Setup, report, world};
+use crate::harness::{Setup, host_id, report, world};
 
 /// Installs the rustls provider once, as the binary does at startup.
 fn crypto() {
@@ -36,6 +36,8 @@ fn priced_provider(base: &str) -> Arc<dyn LlmProvider> {
         Some(domovoi_llm::Price {
             input_per_mtok_usd: 1.0,
             output_per_mtok_usd: 2.0,
+            cache_read_per_mtok_usd: None,
+            cache_write_per_mtok_usd: None,
         }),
     )
 }
@@ -409,5 +411,107 @@ async fn an_uncountable_answer_is_billed_and_the_fallback_is_recorded_once() {
     assert!(
         matches!(&again, TriageOutcome::Skipped { reason } if reason.contains("monthly")),
         "the conservative charge counts against the monthly budget: {again:?}"
+    );
+}
+
+/// A chat whose chosen provider refuses tools is rebuilt the same way triage is: the host's
+/// read output goes into the prompt and the answer is accepted without tool calling.
+#[tokio::test]
+async fn a_chat_provider_that_refuses_tools_is_rebuilt_with_host_output() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(|request: &Request| {
+            if body_of(request).get("tools").is_some() {
+                ResponseTemplate::new(400).set_body_string("tools are not supported by this model")
+            } else {
+                ResponseTemplate::new(200).set_body_json(json!({
+                    "choices": [{
+                        "message": {"role": "assistant", "content": "The disk is full."},
+                        "finish_reason": "stop"
+                    }],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+                }))
+            }
+        })
+        .mount(&server)
+        .await;
+
+    let w = world(Setup {
+        provider: Some(provider(&server.uri())),
+        ..Setup::default()
+    })
+    .await;
+    let answer = w
+        .triage
+        .chat(Some(host_id()), "One host.", &Vec::new(), "Why is it slow?")
+        .await
+        .expect("the rebuilt answer is used");
+    assert_eq!(
+        answer,
+        format!(
+            "The disk is full.{}",
+            domovoi_engine::triage::NO_TOOL_FOOTER
+        )
+    );
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2, "one refusal, one rebuilt answer");
+    let rebuilt = body_of(&requests[1]);
+    assert!(rebuilt.get("tools").is_none());
+    let messages = rebuilt["messages"].as_array().unwrap();
+    assert!(
+        messages.iter().any(|message| message["content"]
+            .as_str()
+            .is_some_and(|text| text.contains("## Tool output gathered for you"))),
+        "the rebuilt chat carries the host's read output: {messages:?}"
+    );
+}
+
+/// A follow-up question whose provider refuses tools is rebuilt without them and still
+/// answers from the gathered host output.
+#[tokio::test]
+async fn a_follow_up_provider_that_refuses_tools_is_rebuilt_with_host_output() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(|request: &Request| {
+            if body_of(request).get("tools").is_some() {
+                ResponseTemplate::new(400).set_body_string("tools are not supported by this model")
+            } else {
+                ResponseTemplate::new(200).set_body_json(json!({
+                    "choices": [{
+                        "message": {"role": "assistant", "content": "The container is restarting."},
+                        "finish_reason": "stop"
+                    }],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+                }))
+            }
+        })
+        .mount(&server)
+        .await;
+
+    let w = world(Setup {
+        provider: Some(provider(&server.uri())),
+        ..Setup::default()
+    })
+    .await;
+    let answer = w
+        .triage
+        .follow_up(w.incident.id(), "Why does it restart?", UserId::new())
+        .await
+        .expect("the rebuilt answer is used");
+    assert_eq!(answer, "The container is restarting.".to_owned());
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2, "one refusal, one rebuilt answer");
+    let rebuilt = body_of(&requests[1]);
+    assert!(rebuilt.get("tools").is_none());
+    let messages = rebuilt["messages"].as_array().unwrap();
+    assert!(
+        messages.iter().any(|message| message["content"]
+            .as_str()
+            .is_some_and(|text| text.contains("## Tool output gathered for you"))),
+        "the rebuilt follow-up carries the host's read output: {messages:?}"
     );
 }

@@ -1,30 +1,189 @@
 //! Building the card for an incident. Pure.
 //!
 //! A card works without triage (INV-11): with no report it shows the severity, the
-//! incident title and the latest signal's evidence. Destructive actions never get an
-//! approve button, only a link to the web UI (INV-6).
+//! incident title and the latest signal's evidence. At most three waiting steps are
+//! listed oldest first, with what each will do. Destructive steps, and steps whose
+//! arguments are too long to show, never get an approve button; they get a link to the
+//! web UI instead (INV-6).
 
 use std::collections::BTreeMap;
 
+use domovoi_core::ports::IncidentTimelineEntry;
 use domovoi_core::{
-    ActionId, ActionRequest, ActionStatus, Card, CardBadge, CardButton, EvidenceValue, HostName,
-    Incident, IncidentStatus, Risk, Signal, TriageReport,
+    BLIND_REASON_KEY, Card, CardBadge, CardButton, CardPlan, EvidenceValue, ExecutionId, HostName,
+    Incident, IncidentStatus, Risk, Signal, TriageReport, blind_notice,
 };
+use jiff::Timestamp;
 
 /// Longest headline, in characters.
 pub const HEADLINE_MAX_CHARS: usize = 120;
+/// Longest line that says why: a cut reason would lose the part that says what to do.
+const REASON_MAX_CHARS: usize = 400;
 /// Most bullets on a card.
 pub const MAX_BULLETS: usize = domovoi_core::card::MAX_BULLETS;
+/// Most waiting steps a card lists and offers buttons for.
+pub const MAX_PLANS: usize = domovoi_core::card::MAX_PLANS;
 
 /// What the card needs from outside the incident.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardLinks {
     /// The web UI's public URL, for links.
     pub web_url: Option<String>,
-    /// The single-use chat token minted for each proposed action. The store keeps only
-    /// its hash, so the caller that minted it passes it here. An action without a token
-    /// gets a web link instead of approve and deny buttons.
-    pub tokens: BTreeMap<ActionId, String>,
+    /// The single-use chat token minted for each waiting step, keyed by its execution. The
+    /// store keeps only its hash, so the caller that minted it passes it here. A step without
+    /// a token gets a web link instead of approve and deny buttons.
+    pub tokens: BTreeMap<ExecutionId, String>,
+    /// Execution steps waiting for approval.
+    pub steps: Vec<WaitingStep>,
+    /// Security events the report has not seen.
+    pub uncovered: Option<Uncovered>,
+    /// When the triage report the card quotes was written. The report's headline and next
+    /// step are frozen at that moment while the fields beside them are refreshed, so a card
+    /// shows the time when the condition has since changed or the incident is resolved.
+    pub report_at: Option<Timestamp>,
+}
+
+/// How long after the report a still-firing signal makes the report's words an older reading.
+const REPORT_STALE_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
+
+/// When the newest triage report among `entries` (the current episode of the timeline) was
+/// written.
+#[must_use]
+pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
+    entries
+        .iter()
+        .rev()
+        .find(|e| matches!(e.kind.as_str(), "triage.report" | "triage.cached"))
+        .map(|e| e.at)
+}
+
+/// A line of a report (its headline or its next step) quoted at `report_at`: untouched while
+/// the report is current, otherwise prefixed with the time it was written and marked
+/// superseded, with what has changed since. The model's words stay; they are only dated.
+fn dated(
+    text: &str,
+    report_at: Option<Timestamp>,
+    resolved: bool,
+    latest: Option<&Signal>,
+) -> String {
+    let Some(at) = report_at else {
+        return text.to_owned();
+    };
+    let since = if resolved {
+        "now resolved"
+    } else if latest.is_some_and(|s| {
+        at.checked_add(REPORT_STALE_AFTER)
+            .is_ok_and(|limit| s.observed_at() > limit)
+    }) {
+        "since updated"
+    } else {
+        return text.to_owned();
+    };
+    format!(
+        "As of {}, superseded ({since}): {text}",
+        at.strftime("%H:%M UTC")
+    )
+}
+
+/// Security events that came after the report a card shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uncovered {
+    /// How many.
+    pub events: u32,
+    /// The newest one, as its timeline line says it.
+    pub latest: String,
+}
+
+impl Uncovered {
+    /// The summary of `entries`, oldest first, as [`uncovered_events`] gives them; `None`
+    /// when there are none.
+    ///
+    /// [`uncovered_events`]: domovoi_core::triage::uncovered_events
+    #[must_use]
+    pub fn of(entries: &[&IncidentTimelineEntry]) -> Option<Self> {
+        entries.last().map(|newest| Self {
+            events: u32::try_from(entries.len()).unwrap_or(u32::MAX),
+            latest: newest.summary.clone(),
+        })
+    }
+
+    fn bullet(&self) -> String {
+        let events = match self.events {
+            1 => "1 later security event".to_owned(),
+            n => format!("{n} later security events"),
+        };
+        format!(
+            "Not covered by this verdict: {events}, latest: {}",
+            self.latest
+        )
+    }
+}
+
+/// How many of an incident's newest signals a card needs: one, except for a blind check,
+/// whose newest signal may be the recovery that gives no reason.
+#[must_use]
+pub fn signals_for_card(incident: &Incident) -> u16 {
+    if incident.is_monitoring_blind() {
+        20
+    } else {
+        1
+    }
+}
+
+/// The signal a card takes its evidence from, out of the newest ones, newest first.
+#[must_use]
+pub fn card_signal<'a>(incident: &Incident, signals: &'a [Signal]) -> Option<&'a Signal> {
+    signals
+        .iter()
+        .find(|signal| {
+            !incident.is_monitoring_blind() || signal.evidence().get(BLIND_REASON_KEY).is_some()
+        })
+        .or_else(|| signals.first())
+}
+
+/// One Execution step waiting for approval, as the card needs it. Built from the stored
+/// record only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingStep {
+    /// The execution, which is also the step id.
+    pub execution: ExecutionId,
+    /// The skill name.
+    pub skill: String,
+    /// The host it runs on.
+    pub host: HostName,
+    /// The risk stored when the step was proposed; `None` when unknown.
+    pub risk: Option<Risk>,
+    /// The arguments, sorted by name.
+    pub args: Vec<(String, String)>,
+    /// The first characters of the v2 plan hash, for display.
+    pub plan_short: String,
+    /// The first 3 bytes of the v2 plan hash as 6 hex characters, for the approve button.
+    pub plan_prefix: String,
+    /// When the approval window closes.
+    pub expires_at: Timestamp,
+    /// When the step was proposed.
+    pub created_at: Timestamp,
+}
+
+/// What a step will do, from the stored record. An unknown risk is shown as the most
+/// dangerous one.
+fn step_plan(step: &WaitingStep) -> CardPlan {
+    CardPlan {
+        execution: step.execution,
+        skill: step.skill.clone(),
+        host: step.host.clone(),
+        risk: step.risk.unwrap_or(Risk::Destructive),
+        args: step.args.clone(),
+        plan_short: step.plan_short.clone(),
+        expires_at: step.expires_at,
+    }
+}
+
+/// Whether a step may carry chat buttons: its risk is read or write and its arguments fit on
+/// the card. Everything else is approved in the web UI (INV-6).
+#[must_use]
+pub fn step_offers_chat(step: &WaitingStep) -> bool {
+    matches!(step.risk, Some(Risk::Read | Risk::Write)) && step_plan(step).args_text().is_some()
 }
 
 /// `text` cut to at most `max` characters, ending in "…" when cut.
@@ -75,86 +234,127 @@ fn bullets(report: Option<&TriageReport>, latest: Option<&Signal>) -> Vec<String
     }
 }
 
-fn action_buttons(actions: &[ActionRequest], links: &CardLinks) -> Vec<CardButton> {
+/// The waiting steps a card may show, oldest first, at most [`MAX_PLANS`]. The store returns
+/// newest first, so the order is restored from the creation time and the id.
+fn waiting(steps: &[WaitingStep]) -> Vec<&WaitingStep> {
+    let mut all: Vec<&WaitingStep> = steps.iter().collect();
+    all.sort_by_key(|step| (step.created_at, step.execution));
+    all.truncate(MAX_PLANS);
+    all
+}
+
+/// The plan lines and buttons for the waiting `links.steps`.
+///
+/// Approve and deny carry the first hex characters of the plan hash so a press is bound to
+/// the plan it showed. A step whose arguments would not fit on the card, a destructive or
+/// unknown-risk one and one without a chat token get a web link instead, where every
+/// argument is visible.
+fn waiting_plans_and_buttons(links: &CardLinks) -> (Vec<CardPlan>, Vec<CardButton>) {
+    let mut plans = Vec::new();
     let mut buttons = Vec::new();
-    for action in actions {
-        if *action.status() != ActionStatus::Proposed {
-            continue;
-        }
-        let token = links.tokens.get(&action.id());
-        match (action.risk(), token) {
-            (Risk::Read | Risk::Write, Some(token)) => {
+    for step in waiting(&links.steps) {
+        let plan = step_plan(step);
+        match links.tokens.get(&plan.execution) {
+            Some(token) if step_offers_chat(step) => {
                 buttons.push(CardButton::Approve {
-                    action: action.id(),
+                    execution: plan.execution,
                     token: token.clone(),
+                    plan_prefix: Some(step.plan_prefix.clone()),
                 });
                 buttons.push(CardButton::Deny {
-                    action: action.id(),
+                    execution: plan.execution,
                     token: token.clone(),
                 });
             }
-            // Destructive actions need the web UI's typed confirmation; an action without
-            // a chat token cannot be approved from chat either.
             _ => buttons.push(CardButton::OpenInWeb {
-                action: action.id(),
+                execution: plan.execution,
             }),
         }
+        plans.push(plan);
     }
-    buttons
+    (plans, buttons)
 }
 
 fn details(report: Option<&TriageReport>) -> Option<String> {
-    let report = report?;
-    let parts: Vec<&str> = [
-        report.summary.as_str(),
-        report.cause.as_str(),
-        report.details.as_str(),
-    ]
-    .into_iter()
-    .map(str::trim)
-    .filter(|p| !p.is_empty())
-    .collect();
+    // Each section once: a cause or details that restates an earlier one is left out.
+    let parts = report?.distinct_sections();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 /// The card for `incident` on `host`, with the triage `report` if there is one, buttons for
-/// its proposed `actions`, and evidence from the `latest` signal when there is no report.
+/// its waiting steps, and evidence from the `latest` signal when there is no report.
 #[must_use]
 pub fn build_card(
     incident: &Incident,
     report: Option<&TriageReport>,
-    actions: &[ActionRequest],
     host: &HostName,
     links: &CardLinks,
     latest: Option<&Signal>,
 ) -> Card {
     let resolved = incident.status() == IncidentStatus::Resolved;
+    // A blind check says why and how to fix it itself; a report cannot add to that.
+    let blind = blind_notice(incident, host, latest);
+    let report = report.filter(|_| blind.is_none());
     let badge = match report.map(|r| r.verdict).or(incident.verdict()) {
         Some(verdict) => CardBadge::Verdict(verdict),
         None => CardBadge::Severity(incident.severity()),
     };
     let headline = clip(
-        report.map_or(incident.title(), |r| r.headline.as_str()),
+        &report.map_or_else(
+            || incident.title().to_owned(),
+            |r| dated(&r.headline, links.report_at, resolved, latest),
+        ),
         HEADLINE_MAX_CHARS,
     );
+    let status = match incident.status() {
+        IncidentStatus::Acked => Some("Acknowledged".to_owned()),
+        IncidentStatus::Muted { until } => {
+            Some(format!("Muted until {}", until.strftime("%H:%M UTC")))
+        }
+        _ => None,
+    };
     let mut buttons = Vec::new();
     if !resolved {
-        buttons.push(CardButton::Ack);
-        buttons.push(CardButton::Mute1h);
+        // A button for what was already done would only answer "not possible".
+        if status.is_none() {
+            buttons.push(CardButton::Ack);
+        }
+        if matches!(incident.status(), IncidentStatus::Muted { .. }) {
+            buttons.push(CardButton::Unmute);
+        } else {
+            buttons.push(CardButton::Mute1h);
+        }
     }
     buttons.push(CardButton::Details);
-    buttons.extend(action_buttons(actions, links));
+    let (plans, waiting_buttons) = waiting_plans_and_buttons(links);
+    buttons.extend(waiting_buttons);
     Card {
         incident: incident.id(),
         host: host.clone(),
         badge,
         headline,
-        bullets: bullets(report, latest),
-        next_step: report
-            .map(|r| r.next_step.trim().to_owned())
-            .filter(|s| !s.is_empty()),
+        bullets: match &blind {
+            Some(notice) => vec![clip(&format!("Why: {}", notice.why), REASON_MAX_CHARS)],
+            None => {
+                let mut bullets = bullets(report, latest);
+                if let Some(found) = links.uncovered.as_ref().filter(|_| report.is_some()) {
+                    bullets.insert(0, clip(&found.bullet(), REASON_MAX_CHARS));
+                    bullets.truncate(MAX_BULLETS);
+                }
+                bullets
+            }
+        },
+        next_step: match blind {
+            Some(notice) => Some(notice.fix),
+            None => report
+                .map(|r| r.next_step.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| dated(s, links.report_at, resolved, latest)),
+        },
         buttons,
+        plans,
         details: details(report),
         resolved,
+        status,
     }
 }

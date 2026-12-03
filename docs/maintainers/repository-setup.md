@@ -2,13 +2,9 @@
 
 Do these once after creating the GitHub repository and pushing the scaffold.
 
-## 1. Replace placeholders
+## 1. Check the repository name
 
-Replace `OWNER` with your GitHub user or organisation in: `Cargo.toml` (`repository`, `homepage`), `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (also set a real contact address), `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/config.yml`, `docs/book/book.toml`.
-
-```sh
-grep -rl OWNER --exclude-dir=target --exclude-dir=node_modules . | xargs sed -i 's/OWNER/your-github-name/g'
-```
+The files that name the repository (`Cargo.toml` `repository` and `homepage`, `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` with a real contact address, `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/config.yml`, `docs/book/book.toml`) already carry the real owner. If you fork or move the repository, update them.
 
 ## 2. Repository settings
 
@@ -28,9 +24,10 @@ Create `release` (used by release-plz PRs), `bug`, `enhancement`, `triage`, `sec
 1. Merge feature work until v0.1 is done.
 2. release-plz keeps a release PR open. Before merging the v0.1 release PR, set the version to `0.1.0` in it (pre-1.0, release-plz otherwise bumps the patch number).
 
-The hub and the agent also refuse each other below a minimum release: `MIN_AGENT_VERSION` and `MIN_HUB_VERSION` in `crates/domovoi-proto/src/version.rs`, both `0.0.5`. They only move forward, so a release bump never locks out an installation that is already current; raise a minimum in the same release that stops shipping the older builds it would exclude.
 3. Merging tags `v0.1.0`; the Release workflow builds both musl binaries with the embedded UI, attaches archives, checksums, provenance attestations and `install.sh` to the GitHub release, and pushes `ghcr.io/RoastSlav/domovoi` and `ghcr.io/RoastSlav/domovoi-agent` as `:0.1.0` and `:latest`.
 4. Verify: `gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz --repo RoastSlav/domovoi`.
+
+The hub and the agent accept each other only when their protocol `major.minor` versions are equal (`PROTOCOL_VERSION` in `crates/domovoi-proto/src/version.rs`). A release that changes the protocol must bump it and be rolled out hub first, then agents.
 
 On the very first release-plz run, check the release PR carefully: confirm all crates moved to the same version and the changelog lists commits from every crate. If not, adjust `release-plz.toml` before merging.
 

@@ -9,8 +9,9 @@ use crate::issue::ConfigIssue;
 /// The prefix of override variables.
 pub const OVERRIDE_PREFIX: &str = "DOMOVOI_";
 
-/// The top-level tables of `hub.toml`.
-pub const HUB_SECTIONS: [&str; 13] = [
+/// The top-level tables of `hub.toml`, plus dotted keys of a table both files share (such
+/// as `policy.shadow`), so the other role's variables for those keys are skipped.
+pub const HUB_SECTIONS: [&str; 23] = [
     "hub",
     "web",
     "agent_server",
@@ -23,13 +24,32 @@ pub const HUB_SECTIONS: [&str; 13] = [
     "probes",
     "heartbeat",
     "backup",
+    "retention",
+    "metrics",
     "secrets",
+    "orchestration",
+    "policy.shadow",
+    "packages.enabled",
+    "packages.max_artifact_bytes",
+    "packages.max_store_bytes",
+    "packages.max_artifacts",
+    "packages.approval_window",
+    "packages.job_history_days",
 ];
 
-/// The top-level tables of `agent.toml`.
-pub const AGENT_SECTIONS: [&str; 6] = [
+/// The top-level tables of `agent.toml`, plus dotted keys of a table both files share (such
+/// as `policy.allow_risk`), so the other role's variables for those keys are skipped.
+pub const AGENT_SECTIONS: [&str; 14] = [
     "agent",
-    "policy",
+    "policy.allow_risk",
+    "packages.allow_install",
+    "packages.limits.compressed_bytes",
+    "packages.limits.uncompressed_bytes",
+    "packages.limits.file_bytes",
+    "packages.limits.entries",
+    "packages.limits.path_depth",
+    "packages.limits.path_bytes",
+    "packages.limits.extraction_time",
     "docker",
     "checks",
     "containers",
@@ -139,6 +159,7 @@ pub(crate) fn apply_overrides_tracked(
         if segments
             .first()
             .is_some_and(|first| foreign.contains(&first.as_str()))
+            || foreign.contains(&path.as_str())
         {
             continue;
         }

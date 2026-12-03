@@ -3,11 +3,21 @@
 use url::Url;
 
 use crate::agent::AgentConfig;
-use crate::hub::{AgentServerSection, HubConfig, LlmKind, LlmProvider, Probe, ProbeKind};
+use crate::hub::{
+    AgentServerSection, HubConfig, HubPolicySection, LlmKind, LlmProvider, OrchestrationSection,
+    Probe, ProbeKind, WebhookAuth,
+};
 use crate::issue::ConfigIssue;
 
 /// Cross-field validation run after a config deserializes.
 pub trait Validate {
+    /// The `table.key` settings that have no default. All that are absent are reported
+    /// together, where deserializing alone would name one per run.
+    #[must_use]
+    fn required_keys() -> &'static [&'static str] {
+        &[]
+    }
+
     /// Pushes every problem found onto `issues`.
     fn validate(&self, issues: &mut Vec<ConfigIssue>);
 }
@@ -42,6 +52,12 @@ impl Validate for HubConfig {
                 "must be at least 1",
             ));
         }
+        if self.triage.enabled && self.triage.per_hour_runs == 0 {
+            issues.push(ConfigIssue::error(
+                "triage.per_hour_runs",
+                "0 would skip every triage run; set triage.enabled = false to turn triage off, or allow at least 1 run per hour",
+            ));
+        }
         // Only an explicit reservation can be wrong: an omitted one is derived from the
         // hour, and a zero hour has nothing to keep free.
         if self.triage.per_hour_runs > 0
@@ -63,6 +79,12 @@ impl Validate for HubConfig {
             issues.push(ConfigIssue::error(
                 "triage.monthly_budget_usd",
                 "must be zero or more; remove it for no budget",
+            ));
+        }
+        if self.triage.per_run.prompt_bytes < 32_768 {
+            issues.push(ConfigIssue::error(
+                "triage.per_run.prompt_bytes",
+                "must be at least 32768 (32 KiB); the opening context may not fit below it",
             ));
         }
         agent_server_rules(&self.agent_server, issues);
@@ -100,6 +122,12 @@ impl Validate for HubConfig {
                     "must be a label name of 1 to 128 characters, such as \"host\"",
                 ));
             }
+            if hook.require_timestamp && hook.auth != WebhookAuth::Hmac {
+                issues.push(ConfigIssue::error(
+                    format!("webhooks.{name}.require_timestamp"),
+                    "applies only to auth = \"hmac\"; a bearer token carries no timestamp",
+                ));
+            }
             if !valid_webhook_name(name) {
                 issues.push(ConfigIssue::error(
                     format!("webhooks.{name}"),
@@ -112,6 +140,83 @@ impl Validate for HubConfig {
         }
         if self.backup.keep == 0 {
             issues.push(ConfigIssue::error("backup.keep", "must be at least 1"));
+        }
+        if self.backup.keep_pre_migrate == 0 {
+            issues.push(ConfigIssue::error(
+                "backup.keep_pre_migrate",
+                "must be at least 1",
+            ));
+        }
+        for (key, days) in self.retention.days() {
+            if !(1..=3650).contains(&days) {
+                issues.push(ConfigIssue::error(
+                    format!("retention.{key}"),
+                    "must be 1 to 3650 days",
+                ));
+            }
+        }
+        orchestration_rules(&self.orchestration, issues);
+        policy_rules(&self.policy, issues);
+        self.packages.validate(issues);
+    }
+}
+
+fn policy_rules(section: &HubPolicySection, issues: &mut Vec<ConfigIssue>) {
+    let ttl = section.permit_ttl.as_signed();
+    if ttl < jiff::SignedDuration::from_secs(30) || ttl > jiff::SignedDuration::from_hours(1) {
+        issues.push(ConfigIssue::error(
+            "policy.permit_ttl",
+            "must be between 30 seconds and 1 hour",
+        ));
+    }
+    if !(1..=20).contains(&section.circuit_failures) {
+        issues.push(ConfigIssue::error(
+            "policy.circuit_failures",
+            "must be 1 to 20",
+        ));
+    }
+    let window = section.circuit_window.as_signed();
+    if window < jiff::SignedDuration::from_hours(1)
+        || window > jiff::SignedDuration::from_hours(30 * 24)
+    {
+        issues.push(ConfigIssue::error(
+            "policy.circuit_window",
+            "must be between 1 hour and 30 days",
+        ));
+    }
+    if section.max_permits_per_hour > 120 {
+        issues.push(ConfigIssue::error(
+            "policy.max_permits_per_hour",
+            "must be 0 to 120",
+        ));
+    }
+}
+
+fn orchestration_rules(section: &OrchestrationSection, issues: &mut Vec<ConfigIssue>) {
+    if section.max_running == 0 {
+        issues.push(ConfigIssue::error(
+            "orchestration.max_running",
+            "must be at least 1",
+        ));
+    }
+    if section.loop_guard_per_hour == 0 {
+        issues.push(ConfigIssue::error(
+            "orchestration.loop_guard_per_hour",
+            "must be at least 1",
+        ));
+    }
+    if section.approval_ttl.as_signed() > jiff::SignedDuration::from_hours(7 * 24) {
+        issues.push(ConfigIssue::error(
+            "orchestration.approval_ttl",
+            "must be at most 7d; an older approval no longer matches what was shown",
+        ));
+    }
+    for (key, limit) in section.budgets.counts() {
+        if limit == Some(0) {
+            issues.push(ConfigIssue::error(
+                format!("orchestration.budgets.{key}"),
+                "must be at least 1; remove it for the default",
+            ));
         }
     }
 }
@@ -159,6 +264,14 @@ fn provider_rules(path: &str, provider: &LlmProvider, issues: &mut Vec<ConfigIss
             }
         }
     }
+    if let Some(url) = &provider.base_url
+        && !(matches!(url.scheme(), "http" | "https") && url.has_host())
+    {
+        issues.push(ConfigIssue::error(
+            format!("{path}.base_url"),
+            "must be an http or https URL such as \"http://localhost:11434/v1\"",
+        ));
+    }
     if let Some(price) = &provider.price
         && !(non_negative(price.input_per_mtok_usd) && non_negative(price.output_per_mtok_usd))
     {
@@ -187,6 +300,15 @@ fn provider_rules(path: &str, provider: &LlmProvider, issues: &mut Vec<ConfigIss
         issues.push(ConfigIssue::error(
             format!("{path}.fallback_models"),
             "fallback models need an anthropic or openai_compatible provider",
+        ));
+    }
+    if provider
+        .call_deadline
+        .is_some_and(|deadline| deadline.as_signed() < jiff::SignedDuration::from_secs(10))
+    {
+        issues.push(ConfigIssue::error(
+            format!("{path}.call_deadline"),
+            "must be at least 10s; a shorter hard deadline would refuse normal calls",
         ));
     }
 }
@@ -264,6 +386,10 @@ fn valid_webhook_name(name: &str) -> bool {
 }
 
 impl Validate for AgentConfig {
+    fn required_keys() -> &'static [&'static str] {
+        &["agent.host_name", "agent.hub_url"]
+    }
+
     fn validate(&self, issues: &mut Vec<ConfigIssue>) {
         if self.agent.hub_url.scheme() != "wss" {
             issues.push(ConfigIssue::error(
@@ -279,6 +405,19 @@ impl Validate for AgentConfig {
                 "docker.endpoint",
                 "must be unix:///path/to/engine.sock or tcp://host:port",
             ));
+        }
+        let packages_dir = self.agent.packages_dir.to_string_lossy();
+        if !self.agent.packages_dir.is_absolute() && !packages_dir.starts_with('/') {
+            issues.push(ConfigIssue::error(
+                "agent.packages_dir",
+                "must be an absolute path such as \"/var/lib/domovoi-packages\"",
+            ));
+        }
+        if let Some(unattended) = &self.unattended {
+            unattended.validate(issues);
+        }
+        if let Some(packages) = &self.packages {
+            crate::validate_packages::package_rules(packages, issues);
         }
         if let Some(relay) = &self.local_webhooks
             && !relay.bind.ip().is_loopback()

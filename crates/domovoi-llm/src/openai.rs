@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    LlmCapability, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part, Role,
-    StopReason,
+    AnswerSink, LlmCapability, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, Part,
+    Role, StopReason,
 };
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -14,8 +14,10 @@ use url::Url;
 
 use crate::error::{LlmBuildError, excerpt};
 use crate::http::{self, Reply};
+use crate::openai_refusal::refused_capability;
 use crate::openai_stream;
-use crate::settings::Price;
+use crate::pricing::{PriceBook, PriceTag, Pricing};
+use crate::settings::{Price, ProviderKind};
 use crate::usage;
 
 /// A provider speaking the Chat Completions API. Local servers may need no key.
@@ -25,7 +27,7 @@ pub struct OpenAiCompatible {
     url: String,
     model: String,
     api_key: Option<SecretString>,
-    price: Option<Price>,
+    pricing: Pricing,
     /// Whether the server accepts `stream_options`. Some compatible servers reject it with
     /// a 400; once one does, streaming is dropped as well, because a streamed answer then
     /// arrives without usage totals. Non-streamed answers usually carry them.
@@ -56,16 +58,29 @@ impl OpenAiCompatible {
         price: Option<Price>,
         timeout: jiff::SignedDuration,
     ) -> Result<Self, LlmBuildError> {
+        let pricing = Pricing::new(
+            ProviderKind::OpenaiCompatible,
+            Some(base_url.to_string()),
+            Some(model.clone()),
+            price,
+        );
         Ok(Self {
             client: http::client(timeout)?,
             url: http::endpoint(base_url, "chat/completions"),
             model,
             api_key,
-            price,
+            pricing,
             stream_options: AtomicBool::new(true),
             streaming: AtomicBool::new(true),
             tools: AtomicBool::new(true),
         })
+    }
+
+    /// The same provider, pricing its turns from `book` before the admin's price.
+    #[must_use]
+    pub fn with_prices(mut self, book: PriceBook) -> Self {
+        self.pricing = self.pricing.with_book(book);
+        self
     }
 
     /// Sends one prepared body and assembles its answer, streamed or whole.
@@ -73,15 +88,28 @@ impl OpenAiCompatible {
         &self,
         body: Value,
         secret: Option<&SecretString>,
-    ) -> Result<WireResponse, LlmError> {
+        sink: Option<&dyn AnswerSink>,
+    ) -> Result<(WireResponse, bool), LlmError> {
         let mut request = self.client.post(&self.url).json(&body);
         if let Some(key) = secret {
             request = request.bearer_auth(key.expose_secret());
         }
-        match http::send_streaming::<WireResponse>(request, secret).await? {
-            Reply::Whole(response) => Ok(response),
-            Reply::Stream(mut events) => openai_stream::assemble(&mut events, secret).await,
-        }
+        let (reply, headers) =
+            http::send_streaming_with_headers::<WireResponse>(request, secret).await?;
+        // A LiteLLM proxy puts the call's cost in dollars in a header rather than the body.
+        let header_cost = headers
+            .get(LITELLM_COST_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<f64>().ok());
+        let (mut response, streamed) = match reply {
+            Reply::Whole(response) => (response, false),
+            Reply::Stream(mut events) => (
+                openai_stream::assemble(&mut events, secret, sink).await?,
+                true,
+            ),
+        };
+        response.header_cost = header_cost;
+        Ok((response, streamed))
     }
 
     /// The request body, with the optional fields this server has not refused.
@@ -162,77 +190,48 @@ impl LlmProvider for OpenAiCompatible {
     }
 
     fn prices_usage(&self) -> bool {
-        self.price.is_some()
+        self.pricing.current().is_some()
     }
 
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
+        self.turn(req, None).await
+    }
+
+    async fn complete_streaming(
+        &self,
+        req: LlmRequest,
+        sink: &dyn AnswerSink,
+    ) -> Result<LlmResponse, LlmError> {
+        self.turn(req, Some(sink)).await
+    }
+}
+
+impl OpenAiCompatible {
+    /// One turn; text is forwarded to `sink` while it streams in.
+    async fn turn(
+        &self,
+        req: LlmRequest,
+        sink: Option<&dyn AnswerSink>,
+    ) -> Result<LlmResponse, LlmError> {
         tracing::debug!(model = %self.model, messages = req.messages.len(), "openai turn");
         let secret = self.api_key.as_ref();
         let body = self.body(&req);
         let included = Self::included(&body);
-        let response = match self.send(body, secret).await {
-            Ok(response) => response,
+        let (response, streamed) = match self.send(body, secret, sink).await {
+            Ok(sent) => sent,
             Err(err) => return Err(self.refuse(err, included)),
         };
-        into_response(response, &req, self.price.as_ref(), self.api_key.as_ref())
+        let response = into_response(
+            response,
+            &req,
+            self.pricing.current().as_ref(),
+            self.api_key.as_ref(),
+        )?;
+        if let (Some(sink), false) = (sink, streamed) {
+            crate::anthropic::emit_text(&response, sink);
+        }
+        Ok(response)
     }
-}
-
-/// Words a server uses when it does not know a request field, as opposed to rejecting a
-/// value of one. A capability is withdrawn only when one of these appears, so an invalid
-/// model, a context overflow or a bad tool schema stays an ordinary error.
-const REFUSAL_PHRASES: [&str; 10] = [
-    "not supported",
-    "unsupported",
-    "does not support",
-    "do not support",
-    "not allowed",
-    "not permitted",
-    "unknown field",
-    "unknown parameter",
-    "unexpected",
-    "unrecognized",
-];
-
-/// Words that name the tool capability itself, rather than a tool's schema or arguments.
-const TOOL_FIELD_PHRASES: [&str; 11] = [
-    "tool calling",
-    "tool calls",
-    "tool_calls",
-    "tools are",
-    "tools is",
-    "tools not",
-    "support tools",
-    "support tool",
-    "\"tools\"",
-    "'tools'",
-    "`tools`",
-];
-
-/// The capability a specific 4xx refusal is about, or `None` when the error is about
-/// anything else. Only a refusal phrase together with the capability's own field counts.
-fn refused_capability(err: &LlmError) -> Option<LlmCapability> {
-    let LlmError::InvalidResponse(detail) = err else {
-        return None;
-    };
-    // `Auth` covers 401 and 403, `RateLimited` covers 429; every other 4xx arrives here.
-    if !detail.starts_with("HTTP 4") {
-        return None;
-    }
-    let text = detail.to_ascii_lowercase();
-    if !REFUSAL_PHRASES.iter().any(|phrase| text.contains(phrase)) {
-        return None;
-    }
-    if text.contains("stream_options") || text.contains("include_usage") {
-        return Some(LlmCapability::StreamUsage);
-    }
-    if TOOL_FIELD_PHRASES
-        .iter()
-        .any(|phrase| text.contains(phrase))
-    {
-        return Some(LlmCapability::Tools);
-    }
-    None
 }
 
 /// The JSON body for `req`, exposed for request-shape tests.
@@ -332,7 +331,13 @@ pub(crate) struct WireResponse {
     /// Reasoning streamed beside the answer, when the provider exposes it.
     #[serde(skip)]
     pub(crate) reasoning: String,
+    /// What the call cost in dollars, from a response header rather than the body.
+    #[serde(skip)]
+    pub(crate) header_cost: Option<f64>,
 }
+
+/// The header a LiteLLM proxy reports the call's cost in, in dollars.
+const LITELLM_COST_HEADER: &str = "x-litellm-response-cost";
 
 #[derive(Deserialize)]
 pub(crate) struct WireChoice {
@@ -375,12 +380,30 @@ pub(crate) struct WireUsage {
     /// Present when the server reported the generated total; an explicit zero is reported.
     #[serde(default)]
     pub(crate) completion_tokens: Option<u32>,
+    /// What the call cost in dollars, when the server bills per call and says so, as
+    /// OpenRouter and Requesty do.
+    #[serde(default)]
+    pub(crate) cost: Option<f64>,
+    /// How the prompt splits into cached and fresh tokens.
+    #[serde(default)]
+    pub(crate) prompt_tokens_details: Option<WirePromptDetails>,
+}
+
+/// The cached part of a prompt. Both counts are already inside `prompt_tokens`.
+#[derive(Deserialize, Default, Clone, Copy)]
+pub(crate) struct WirePromptDetails {
+    /// Prompt tokens read from the cache.
+    #[serde(default)]
+    pub(crate) cached_tokens: Option<u32>,
+    /// Prompt tokens written to the cache, where the provider bills them apart.
+    #[serde(default)]
+    pub(crate) cache_write_tokens: Option<u32>,
 }
 
 fn into_response(
     response: WireResponse,
     req: &LlmRequest,
-    price: Option<&Price>,
+    price: Option<&PriceTag>,
     secret: Option<&SecretString>,
 ) -> Result<LlmResponse, LlmError> {
     let choice = response
@@ -437,6 +460,16 @@ fn into_response(
         allowance: req.max_output_tokens,
         redacted_thinking: false,
     };
+    let reported_cost = response
+        .usage
+        .as_ref()
+        .and_then(|reported| reported.cost)
+        .or(response.header_cost);
+    let cache = response
+        .usage
+        .as_ref()
+        .and_then(|reported| reported.prompt_tokens_details)
+        .unwrap_or_default();
     let usage = match response.usage {
         Some(reported) => match (reported.prompt_tokens, reported.completion_tokens) {
             (Some(input), Some(output)) => usage::reported(input, output, price),
@@ -450,5 +483,13 @@ fn into_response(
         },
         None => usage::estimated_answer(usage::request_tokens(req), &answer, price),
     };
+    let usage = usage::with_cache(
+        usage,
+        cache.cached_tokens.unwrap_or(0),
+        cache.cache_write_tokens.unwrap_or(0),
+        false,
+        price,
+    );
+    let usage = usage::with_reported_cost(usage, reported_cost);
     Ok(LlmResponse { parts, stop, usage })
 }

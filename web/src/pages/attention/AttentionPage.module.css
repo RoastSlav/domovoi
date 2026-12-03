@@ -1,0 +1,52 @@
+.page {
+  max-width: 980px;
+}
+
+.head {
+  margin-bottom: var(--space-5);
+}
+
+.sentence {
+  font-size: var(--size-display);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.quiet {
+  margin-top: 2px;
+  font-size: var(--size-heading);
+  color: var(--text-soft);
+}
+
+.link {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--text-soft);
+  text-underline-offset: 3px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+@media (max-width: 767px) {
+  .sentence {
+    font-size: calc(var(--size-display) * 0.7);
+  }
+}
+
+.results {
+  display: grid;
+}
+
+.results[data-swapped] :global(.stagger) > * {
+  animation: fade-in var(--duration) var(--ease-out) both;
+  animation-delay: 0ms;
+}

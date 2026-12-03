@@ -4,6 +4,8 @@ Domovoi is a self-hosted overseer for your servers. It watches hosts with built-
 
 It is named after the domovoi, the Slavic household spirit who quietly keeps a home in order.
 
+> **Domovoi 0.1.0 is the first beta.** It is feature-complete for what these pages describe and it is tested, but it has had little time on real servers. Expect rough edges, run it first on machines where a mistake is cheap, and keep backups. Nothing runs on a host without your approval, in the beta as in any later release. Report problems on the [issue tracker](https://github.com/RoastSlav/domovoi/issues).
+
 ## Who it is for
 
 - Homelab and small self-hosting setups: one to a handful of Linux machines running Docker and systemd services.
@@ -11,7 +13,7 @@ It is named after the domovoi, the Slavic household spirit who quietly keeps a h
 
 ## What it is not
 
-- Not a metrics database or dashboard. Keep Grafana, Netdata or Beszel for graphs; Domovoi links to them and exposes its own `/metrics`.
+- Not a metrics database or dashboard. Keep Grafana, Netdata or Beszel for graphs. Domovoi exposes its own `/metrics`.
 - Not an autonomous agent that fixes things on its own. The model proposes; you approve.
 
 ## When to use it

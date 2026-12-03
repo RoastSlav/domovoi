@@ -1,10 +1,10 @@
 //! Fingerprints: the identity of "the same problem" across signals.
 
 use crate::id::HostId;
-use crate::sha256::sha256_newtype;
+use crate::sha256::{digest_parts, sha256_newtype};
 use crate::signal::{CheckKey, TargetKey};
 
-sha256_newtype!(
+sha256_newtype!(@parts
     /// A stable hash of host, check and target.
     ///
     /// Evidence, counts, ids and timestamps never enter a fingerprint. Anything that changes
@@ -18,11 +18,16 @@ impl Fingerprint {
     /// Computes the fingerprint as SHA-256 over `"fp:v1\n{host}\n{check}\n{target or empty}"`.
     #[must_use]
     pub fn of(host: HostId, check: &CheckKey, target: Option<&TargetKey>) -> Self {
-        let text = format!(
-            "fp:v1\n{host}\n{check}\n{}",
-            target.map_or("", TargetKey::as_str)
-        );
-        Self::digest(text.as_bytes())
+        let mut uuid = [0u8; uuid::fmt::Hyphenated::LENGTH];
+        let host = host.as_uuid().hyphenated().encode_lower(&mut uuid);
+        Self(digest_parts(&[
+            b"fp:v1\n",
+            host.as_bytes(),
+            b"\n",
+            check.as_str().as_bytes(),
+            b"\n",
+            target.map_or("", TargetKey::as_str).as_bytes(),
+        ]))
     }
 }
 
@@ -71,6 +76,31 @@ mod tests {
 
     // Guards against accidental algorithm changes; verified against an independent SHA-256.
     const EXPECTED: &str = "fd6884a3716024e4ce757dd3fa236707e1506f1b8f28e287904d48f30065f994";
+
+    #[test]
+    fn streamed_fingerprint_equals_the_hash_of_the_joined_text() {
+        use sha2::Digest as _;
+        let cases = [
+            (host(1), check("disk.free"), Some(target("/mnt/data"))),
+            (host(u128::MAX), check("a"), None),
+            (
+                host(0xabc),
+                check("container.restart_loop"),
+                Some(target("plex é")),
+            ),
+        ];
+        for (host, check, target) in cases {
+            let text = format!(
+                "fp:v1\n{host}\n{check}\n{}",
+                target.as_ref().map_or("", TargetKey::as_str)
+            );
+            let joined: [u8; 32] = sha2::Sha256::digest(text.as_bytes()).into();
+            assert_eq!(
+                Fingerprint::of(host, &check, target.as_ref()).as_bytes(),
+                &joined
+            );
+        }
+    }
 
     #[test]
     fn fingerprint_is_stable() {

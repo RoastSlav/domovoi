@@ -74,9 +74,34 @@ define_id!(
     SignalId
 );
 define_id!(
-    /// Identifies a proposed or executed action.
-    ActionId
+    /// Identifies one authenticated hub-agent connection.
+    ///
+    /// It is unique per connection and is not the agent's journal epoch: a reconnection may
+    /// keep the journal while replacing the session.
+    AgentSessionId
 );
+
+define_id!(
+    /// The opaque idempotency key of one execution.
+    ///
+    /// An operation's execution is keyed by the id of its Execution [`StepId`].
+    ExecutionId
+);
+
+impl ExecutionId {
+    /// The execution identity of an operation's Execution `step`: the step id's UUID.
+    #[must_use]
+    pub fn from_step(step: StepId) -> Self {
+        Self(step.as_uuid())
+    }
+
+    /// The Execution step this identity belongs to, for operation executions.
+    #[must_use]
+    pub fn as_step(self) -> StepId {
+        StepId::from_uuid(self.as_uuid())
+    }
+}
+
 define_id!(
     /// Identifies a human user.
     UserId
@@ -97,6 +122,61 @@ define_id!(
     /// Identifies an advisory.
     AdvisoryId
 );
+define_id!(
+    /// Identifies an operation: one durable piece of work on hosts.
+    OperationId
+);
+define_id!(
+    /// Identifies one immutable step of an operation.
+    StepId
+);
+define_id!(
+    /// Identifies a pending effect in the work outbox.
+    EffectId
+);
+define_id!(
+    /// Identifies one policy version, draft or published.
+    PolicyVersionId
+);
+
+define_id!(
+    /// Identifies one stored knowledge fact row. It is not `capability::FactId`, which names a
+    /// safety-critical fact the policy evaluator reads.
+    FactRecordId
+);
+define_id!(
+    /// Identifies a stored relation between two subjects.
+    RelationId
+);
+define_id!(
+    /// Identifies a subject the owner invented, such as a VPN or a NAS pool.
+    EntityId
+);
+define_id!(
+    /// Identifies an Operator conversation.
+    ConversationId
+);
+define_id!(
+    /// Identifies one message of an Operator conversation.
+    MessageId
+);
+define_id!(
+    /// The client-chosen id of one question and its answer: the request id that makes a send
+    /// idempotent and lets a stale reply be recognised.
+    TurnId
+);
+define_id!(
+    /// Identifies one imported package archive and its signature file.
+    PackageArtifactId
+);
+define_id!(
+    /// Identifies one install or uninstall job, which has one target per host.
+    InstallJobId
+);
+define_id!(
+    /// Identifies one host's attempt within an install job.
+    InstallTargetId
+);
 
 #[cfg(test)]
 mod tests {
@@ -107,6 +187,14 @@ mod tests {
         let id = HostId::new();
         let parsed: HostId = id.to_string().parse().unwrap();
         assert_eq!(id, parsed);
+    }
+
+    #[test]
+    fn execution_id_from_step_keeps_the_uuid() {
+        let step = StepId::new();
+        let execution = ExecutionId::from_step(step);
+        assert_eq!(execution.as_uuid(), step.as_uuid());
+        assert_eq!(execution.as_step(), step);
     }
 
     #[test]

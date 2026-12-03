@@ -10,7 +10,7 @@ use domovoi_engine::notify::{
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
-use crate::harness::{event, host, open, quiet, resolve, sofia, ts};
+use crate::harness::{event, host, open, open_from, quiet, resolve, signal, sofia, ts};
 
 fn posted(at: Timestamp) -> NotifyState {
     let mut state = NotifyState::default();
@@ -91,7 +91,7 @@ fn alerts_post_without_triage() {
             incident: incident.id()
         }]
     );
-    let card = build_card(&incident, None, &[], &host(), &CardLinks::default(), None);
+    let card = build_card(&incident, None, &host(), &CardLinks::default(), None);
     assert!(!card.headline.is_empty());
     assert!(card.validate().is_ok());
 }
@@ -427,4 +427,98 @@ fn escalation_replies_and_updates_and_breaks_through_quiet_hours() {
         "critical does not wait"
     );
     assert!(!out.state.is_held());
+}
+
+#[test]
+fn execution_changed_updates_the_card_without_a_thread_reply() {
+    let now = ts("2026-10-31T09:00:00Z");
+    let incident = open(Severity::Warning, now);
+    let kind = EventKind::ExecutionChanged {
+        execution: domovoi_core::ExecutionId::new(),
+    };
+    let out = plan(
+        &event(kind, &incident),
+        &posted(now),
+        &NotifySettings::new(TimeZone::UTC),
+        now,
+    );
+    assert_eq!(
+        out.actions,
+        [NotifyAction::UpdateCard {
+            incident: incident.id()
+        }]
+    );
+}
+
+#[test]
+fn a_question_from_triage_is_announced_in_the_thread_with_its_text() {
+    let at = ts("2026-10-31T12:00:00Z");
+    let incident = open(Severity::Warning, at);
+    let settings = NotifySettings::new(TimeZone::UTC);
+    let asked = EventKind::QuestionAsked {
+        text: "Is /srv/media meant to be full?".to_owned(),
+    };
+    let out = plan(&event(asked.clone(), &incident), &posted(at), &settings, at);
+    let said = replies(&out.actions);
+    assert_eq!(said.len(), 1, "{:?}", out.actions);
+    assert!(
+        said[0].contains("Is /srv/media meant to be full?"),
+        "{}",
+        said[0]
+    );
+    assert!(said[0].contains("waiting for your answer"), "{}", said[0]);
+    // With no card posted yet the question is still said: the reply posts the card first.
+    let unposted = plan(
+        &event(asked.clone(), &incident),
+        &NotifyState::default(),
+        &settings,
+        at,
+    );
+    let said = replies(&unposted.actions);
+    assert_eq!(said.len(), 1, "{:?}", unposted.actions);
+    assert!(said[0].contains("Is /srv/media meant to be full?"));
+    assert!(said[0].contains("link on the card"), "{}", said[0]);
+}
+
+#[test]
+fn a_question_for_an_incident_held_for_quiet_hours_waits_with_it() {
+    let at = ts("2026-10-31T23:30:00Z");
+    let incident = open(Severity::Warning, at);
+    let settings = quiet((22, 0), (7, 0), TimeZone::UTC);
+    let held = plan(
+        &event(EventKind::IncidentOpened, &incident),
+        &NotifyState::default(),
+        &settings,
+        at,
+    );
+    let asked = EventKind::QuestionAsked {
+        text: "Is it meant to be full?".to_owned(),
+    };
+    let out = plan(&event(asked, &incident), &held.state, &settings, at);
+    assert!(out.actions.is_empty(), "{:?}", out.actions);
+}
+
+#[test]
+fn a_new_security_event_edits_the_card_even_between_thread_replies() {
+    let start = ts("2026-10-31T12:00:00Z");
+    let login = open_from(
+        &signal(
+            "security.sudo_failure",
+            Some("bob"),
+            Severity::Warning,
+            start,
+        ),
+        1,
+    );
+    let settings = NotifySettings::new(TimeZone::UTC);
+    let mut state = posted(start);
+    state.last_fold_reply_at = Some(start);
+    let now = start + SignedDuration::from_mins(1);
+    let out = plan(&event(folded(2), &login), &state, &settings, now);
+    assert_eq!(
+        out.actions,
+        [NotifyAction::UpdateCard {
+            incident: login.id()
+        }]
+    );
 }

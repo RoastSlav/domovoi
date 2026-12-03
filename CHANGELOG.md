@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+The first beta. Domovoi was rebuilt around operations, a privilege boundary on each host and a new web UI. A hub database from before 0.1.0 cannot be upgraded: start the hub with a new data directory and enroll the agents again (see the upgrading guide).
+
+### Added
+
+- *(engine)* operations: an investigation is a durable operation with immutable steps, one writer, step approvals bound to a plan hash, verification as a durable effect, and reconciliation of dispatched runs against an agent journal
+- *(engine)* a closed set of model tools, a plan validator, layered model context and one provider-chain loop
+- *(hub)* hub-owned capability contracts and a per-host capability registry; each host reports its unattended ceiling
+- *(hub)* policy: versioned rules with drafts, guided publish, shadow recording and replay, and policy permits for unattended unit restarts
+- *(helper)* three identities on systemd hosts: the agent, an unprivileged skill runner (`domovoi-skill`, socket-activated and sandboxed) and a small root helper with a signed safety attestation the hub verifies against a pinned key
+- *(helper)* typed helper reads (Docker, SMART, kernel log, listening sockets), container and unit restarts, and blocking a network source with a time limit that never cuts a confirmed management path
+- *(agent)* signed packages: the hub imports and relays them, the agent verifies and installs them, and a person enables their skills per host
+- *(store)* a knowledge store with facts, relations and entities; resolution summaries and a search over past operations
+- *(hub)* durable Operator conversations that read the fleet and can hand a host chat to an investigation
+- *(store)* the audit log is a hash chain; `domovoi audit verify` and the Audit page check it
+- *(hub)* readiness and metrics endpoints, verified backups and restore, configurable retention, a journal-backed event stream with replay
+- *(hub)* one search over hosts, incidents, operations, notes, facts, chats, packages and rules
+- *(hub)* signed webhooks refuse replayed requests; failed logins, lockouts and CSRF refusals are counted
+- *(agent)* an agent in a container reports it; the hub labels it and refuses capabilities that need the helper or the runner
+
+### Changed
+
+- *(web)* a new web UI: Home, Attention, Incidents, Operations, the Operator, Hosts with a guided Add host flow, Packages with a guided install, Knowledge, Policy, Audit, Settings and search (Ctrl K)
+- *(hub)* almost every setting is managed in the web UI, layered under the config file and the environment
+- *(proto)* hub and agent talk only when their protocol `major.minor` are equal
+- *(store)* the schema starts again from a single baseline migration
+- *(installer)* a changed unit file is replaced and the old one saved; the agent self-test checks the sandbox
+- *(repo)* licensed under PolyForm Noncommercial 1.0.0, with free commercial use below a revenue threshold
+
+### Removed
+
+- *(engine)* the triage queue and the legacy action executor; investigations replace them
+
 ## [0.0.11](https://github.com/RoastSlav/domovoi/compare/v0.0.10...v0.0.11) - 2026-11-14
 
 ### Fixed

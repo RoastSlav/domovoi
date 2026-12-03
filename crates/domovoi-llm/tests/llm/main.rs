@@ -7,7 +7,11 @@ mod cli;
 #[cfg(test)]
 mod cost;
 #[cfg(test)]
+mod deadline;
+#[cfg(test)]
 mod errors;
+#[cfg(test)]
+mod live;
 #[cfg(test)]
 mod models;
 #[cfg(test)]
