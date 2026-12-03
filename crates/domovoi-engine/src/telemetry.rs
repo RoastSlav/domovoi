@@ -1,6 +1,8 @@
 //! Prometheus metric names and the helpers that record them. The binary installs the
 //! recorder; without one these calls do nothing.
 
+use std::sync::Arc;
+
 use domovoi_core::{Incident, IncidentStatus, SourceKind, TriageOutcome};
 
 /// Signals received, by source (`builtin`, `webhook`, `probe`, `agent`).
@@ -55,7 +57,7 @@ pub(crate) fn outcome_label(outcome: &TriageOutcome) -> &'static str {
 }
 
 /// Sets the incident gauges from the active set.
-pub(crate) fn record_active(active: &[Incident]) {
+pub(crate) fn record_active(active: &[Arc<Incident>]) {
     for label in ACTIVE_STATUSES {
         let count = active
             .iter()

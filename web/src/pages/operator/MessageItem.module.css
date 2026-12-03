@@ -1,0 +1,276 @@
+.thread {
+  list-style: none;
+}
+
+/* The newest steps, the ones in view, arrive one after another when a conversation opens. */
+.thread > li:nth-last-child(-n + 4) {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.thread > li:nth-last-child(4) {
+  animation-delay: 40ms;
+}
+
+.thread > li:nth-last-child(3) {
+  animation-delay: 80ms;
+}
+
+.thread > li:nth-last-child(2) {
+  animation-delay: 120ms;
+}
+
+.thread > li:nth-last-child(1) {
+  animation-delay: 160ms;
+}
+
+/* Pinned to the bottom of the scrolling messages while the reader is further up. */
+/* One step of the thread: a badge on the running stitch, then the content. */
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+
+/* The running stitch from this badge down to the next one. */
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 40px;
+  bottom: 4px;
+  width: 1.5px;
+  background: repeating-linear-gradient(to bottom, var(--thread) 0 4px, transparent 4px 8px);
+}
+
+.badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.youBadge {
+  border: 1.5px dashed var(--thread-linen-over);
+  background: var(--surface-raised);
+  color: var(--text-soft);
+}
+
+.operatorBadge {
+  background: var(--red-tint);
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 36px;
+  height: 36px;
+  overflow: visible;
+}
+
+.ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--red-ink) 70%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+/* While it works the stitched ring turns slowly, like thread being pulled round. */
+.operatorBadge[data-working] .ring {
+  animation: stitch-round 6s linear infinite;
+}
+
+.operatorBadge[data-working] .ring circle {
+  stroke: var(--red-thread-light);
+}
+
+@keyframes stitch-round {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: 7px;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-weight: 600;
+}
+
+.who time,
+.sending {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 400;
+}
+
+.sending {
+  animation: breathe 1.4s var(--ease-in-out) infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.questionText {
+  justify-self: start;
+  max-width: 72ch;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px var(--radius-panel) var(--radius-panel) var(--radius-panel);
+  background: var(--surface-raised);
+  color: var(--text-bright);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--leading);
+}
+
+.body {
+  max-width: 76ch;
+}
+
+/* The writing caret: a small stitched cross that blinks at the end of the text. */
+.caret {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 3px;
+  vertical-align: baseline;
+  background:
+    linear-gradient(45deg, transparent 40%, var(--red-thread-dark) 40% 60%, transparent 60%),
+    linear-gradient(-45deg, transparent 40%, var(--red-thread-light) 40% 60%, transparent 60%);
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.working {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.working > span:nth-child(2) {
+  color: var(--text);
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--size-small);
+}
+
+/* Reads made while answering: each rises in as it starts; a running one spins its arc. */
+.reads {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+.reads li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.reads li[data-state="running"] {
+  color: var(--text);
+}
+
+.reads li[data-state="running"] svg {
+  animation: spin 1s linear infinite;
+}
+
+.reads li[data-state="done"] svg {
+  color: var(--sage);
+}
+
+.reads li[data-state="failed"] {
+  color: var(--red-ink);
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.provenance {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 76ch;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px dashed var(--thread);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.provenance svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.failure {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--red-ink);
+}
+
+.failure svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.failure span {
+  color: var(--text);
+}
+
+.retry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.retryError {
+  color: var(--red-ink);
+}
+
+/* A step that arrives while the conversation is open rises in. */
+.fresh {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operatorBadge[data-working] .ring,
+  .reads li[data-state="running"] svg,
+  .caret,
+  .sending {
+    animation: none;
+  }
+}

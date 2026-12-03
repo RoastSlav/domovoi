@@ -1,0 +1,93 @@
+.shell {
+  min-height: 100vh;
+}
+
+.column {
+  margin-left: var(--rail-collapsed);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left var(--duration) var(--ease-out);
+}
+
+:global(html[data-rail-pinned="true"]) .column {
+  margin-left: var(--rail-expanded);
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  padding: var(--space-6) var(--gutter) var(--space-8);
+}
+
+.page {
+  animation: rise-in var(--duration-enter) var(--ease-out);
+  view-transition-name: page;
+}
+
+/* A page that arrived through a view transition is captured at rest; the transition's own
+   pseudo elements carry its entrance. The marker stays for this page's lifetime, so removing it
+   can never restart the rise. */
+.page[data-no-enter] {
+  animation: none;
+}
+
+/* Page change from the rail: the shell holds still, the old page fades up and away while the new
+   one fades and rises in underneath. */
+:global(::view-transition-old(root)),
+:global(::view-transition-new(root)) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/*
+ * The page's layer is drawn above the document during a page change, so without its own layer the
+ * rail, which is hovered when one of its links is clicked, would open underneath the page and only
+ * its group dividers would be seen to move. The rail gets its own layer above the page and holds
+ * still: no cross-fade, no move.
+ */
+:global(::view-transition-group(rail)) {
+  z-index: 2;
+  animation: none;
+}
+
+:global(::view-transition-old(rail)) {
+  display: none;
+}
+
+:global(::view-transition-new(rail)) {
+  animation: none;
+}
+
+:global(::view-transition-new(page)) {
+  animation: page-in var(--duration-enter) var(--ease-out) both;
+}
+
+:global(::view-transition-old(page)) {
+  animation: page-out var(--duration-exit) var(--ease-in) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 767px) {
+  .column,
+  :global(html[data-rail-pinned="true"]) .column {
+    margin-left: 0;
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}

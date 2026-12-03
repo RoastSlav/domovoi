@@ -22,7 +22,7 @@ use scenarios::{T0, all, host, human, plan_hash};
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../web/src/test/fixtures/operation-trace/"
+        "/../../api/fixtures/operation-trace/"
     ))
 }
 

@@ -346,6 +346,7 @@ async fn webhook_without_auth_never_reaches_signal_sink() {
             secret: secret(),
             default_host: None,
             host_label: None,
+            require_timestamp: false,
         };
         router(IngestState::new(
             BTreeMap::from([("alerts".to_owned(), config)]),
@@ -711,6 +712,7 @@ mod api {
                     ),
                     default_host: None,
                     host_label: None,
+                    require_timestamp: false,
                 },
             )]),
             IngestDeps {

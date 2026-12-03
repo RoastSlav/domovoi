@@ -5,7 +5,7 @@ use url::Url;
 use crate::agent::AgentConfig;
 use crate::hub::{
     AgentServerSection, HubConfig, HubPolicySection, LlmKind, LlmProvider, OrchestrationSection,
-    Probe, ProbeKind,
+    Probe, ProbeKind, WebhookAuth,
 };
 use crate::issue::ConfigIssue;
 
@@ -120,6 +120,12 @@ impl Validate for HubConfig {
                 issues.push(ConfigIssue::error(
                     format!("webhooks.{name}.host_label"),
                     "must be a label name of 1 to 128 characters, such as \"host\"",
+                ));
+            }
+            if hook.require_timestamp && hook.auth != WebhookAuth::Hmac {
+                issues.push(ConfigIssue::error(
+                    format!("webhooks.{name}.require_timestamp"),
+                    "applies only to auth = \"hmac\"; a bearer token carries no timestamp",
                 ));
             }
             if !valid_webhook_name(name) {

@@ -9,124 +9,61 @@ use serde_json::Value;
 
 use crate::id::EffectId;
 use crate::ports::repos::StoreError;
+use crate::wire_enum::wire_enum;
 
 use super::{AggregateKind, AggregateRef};
 
-/// The kinds of pending work.
-///
-/// Stored as snake_case strings and validated in Rust.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum EffectKind {
-    /// Gather the context a model needs.
-    BuildContext,
-    /// Ask a model.
-    CallModel,
-    /// Collect more evidence from an agent.
-    CollectEvidence,
-    /// Evaluate a policy.
-    EvaluatePolicy,
-    /// Issue a permit to an agent.
-    IssuePermit,
-    /// Send a command to an agent.
-    Dispatch,
-    /// Reconcile what an agent reported.
-    Reconcile,
-    /// Verify that an action took effect.
-    Verify,
-    /// Send a notification.
-    Notify,
-    /// Wake something that is waiting.
-    Wake,
-    /// Draft a summary.
-    DraftSummary,
-    /// Write the resolution summary of a finished operation.
-    DraftResolution,
-}
-
-impl EffectKind {
-    /// Stable snake_case name stored in the database.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::BuildContext => "build_context",
-            Self::CallModel => "call_model",
-            Self::CollectEvidence => "collect_evidence",
-            Self::EvaluatePolicy => "evaluate_policy",
-            Self::IssuePermit => "issue_permit",
-            Self::Dispatch => "dispatch",
-            Self::Reconcile => "reconcile",
-            Self::Verify => "verify",
-            Self::Notify => "notify",
-            Self::Wake => "wake",
-            Self::DraftSummary => "draft_summary",
-            Self::DraftResolution => "draft_resolution",
-        }
-    }
-
-    /// Reads [`EffectKind::as_str`] back; `None` for anything else.
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "build_context" => Some(Self::BuildContext),
-            "call_model" => Some(Self::CallModel),
-            "collect_evidence" => Some(Self::CollectEvidence),
-            "evaluate_policy" => Some(Self::EvaluatePolicy),
-            "issue_permit" => Some(Self::IssuePermit),
-            "dispatch" => Some(Self::Dispatch),
-            "reconcile" => Some(Self::Reconcile),
-            "verify" => Some(Self::Verify),
-            "notify" => Some(Self::Notify),
-            "wake" => Some(Self::Wake),
-            "draft_summary" => Some(Self::DraftSummary),
-            "draft_resolution" => Some(Self::DraftResolution),
-            _ => None,
-        }
+wire_enum! {
+    /// The kinds of pending work.
+    ///
+    /// Stored as snake_case strings and validated in Rust.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    EffectKind {
+        /// Gather the context a model needs.
+        BuildContext => "build_context",
+        /// Ask a model.
+        CallModel => "call_model",
+        /// Collect more evidence from an agent.
+        CollectEvidence => "collect_evidence",
+        /// Evaluate a policy.
+        EvaluatePolicy => "evaluate_policy",
+        /// Issue a permit to an agent.
+        IssuePermit => "issue_permit",
+        /// Send a command to an agent.
+        Dispatch => "dispatch",
+        /// Reconcile what an agent reported.
+        Reconcile => "reconcile",
+        /// Verify that an action took effect.
+        Verify => "verify",
+        /// Send a notification.
+        Notify => "notify",
+        /// Wake something that is waiting.
+        Wake => "wake",
+        /// Draft a summary.
+        DraftSummary => "draft_summary",
+        /// Write the resolution summary of a finished operation.
+        DraftResolution => "draft_resolution",
     }
 }
 
-/// Effect lifecycle states.
-///
-/// An owner's transaction creates [`EffectStatus::Pending`] rows and completes them as
-/// [`EffectStatus::Done`]. An [`EffectQueue`](super::EffectQueue) claims them, renews the
-/// generation and leases them, and dead-letters the ones that ran out of attempts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EffectStatus {
-    /// Waiting to be claimed.
-    Pending,
-    /// Claimed by a runner under a [`ClaimToken`].
-    Claimed,
-    /// Finished.
-    Done,
-    /// Gave up after too many attempts.
-    Dead,
-    /// No longer needed.
-    Cancelled,
-}
-
-impl EffectStatus {
-    /// Stable lowercase name stored in the database.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Claimed => "claimed",
-            Self::Done => "done",
-            Self::Dead => "dead",
-            Self::Cancelled => "cancelled",
-        }
-    }
-
-    /// Reads [`EffectStatus::as_str`] back; `None` for anything else.
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "pending" => Some(Self::Pending),
-            "claimed" => Some(Self::Claimed),
-            "done" => Some(Self::Done),
-            "dead" => Some(Self::Dead),
-            "cancelled" => Some(Self::Cancelled),
-            _ => None,
-        }
+wire_enum! {
+    /// Effect lifecycle states.
+    ///
+    /// An owner's transaction creates [`EffectStatus::Pending`] rows and completes them as
+    /// [`EffectStatus::Done`]. An [`EffectQueue`](super::EffectQueue) claims them, renews the
+    /// generation and leases them, and dead-letters the ones that ran out of attempts.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    EffectStatus {
+        /// Waiting to be claimed.
+        Pending => "pending",
+        /// Claimed by a runner under a [`ClaimToken`].
+        Claimed => "claimed",
+        /// Finished.
+        Done => "done",
+        /// Gave up after too many attempts.
+        Dead => "dead",
+        /// No longer needed.
+        Cancelled => "cancelled",
     }
 }
 

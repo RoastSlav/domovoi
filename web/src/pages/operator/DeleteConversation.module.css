@@ -1,0 +1,116 @@
+.wrap {
+  position: relative;
+  flex: none;
+}
+
+/* A quiet bin in the corner: no frame until hovered, red when it means business. */
+.trigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px -6px 0 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.trigger:hover:not(:disabled),
+.trigger[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--red) 60%, transparent);
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+
+.trigger:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
+}
+
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/*
+ * The confirm hangs from the button: right edges aligned, a short stitched tie between them, and
+ * it grows out of the button's corner; it leaves faster than it came.
+ */
+.card {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: var(--layer-overlay);
+  display: grid;
+  gap: var(--space-1);
+  width: 300px;
+  padding: var(--space-4);
+  border: 1px solid var(--red);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  transform-origin: top right;
+  animation: grow-from-button var(--duration-enter) var(--ease-out) both;
+}
+
+/* The tie: a few running stitches from the button down to the card. */
+.card::before {
+  content: "";
+  position: absolute;
+  right: 15px;
+  top: -11px;
+  width: 1.5px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, var(--red) 0 3px, transparent 3px 5px);
+}
+
+@keyframes grow-from-button {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+.card p {
+  font-weight: 600;
+}
+
+.card small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.card .error {
+  margin-top: var(--space-2);
+  color: var(--red-ink);
+  font-weight: 400;
+}
+
+/* On a phone the button sits at the left, so the card hangs from its left edge. */
+@media (max-width: 640px) {
+  .card {
+    right: auto;
+    left: 0;
+    width: min(300px, calc(100vw - 2 * var(--space-6)));
+    transform-origin: top left;
+  }
+
+  .card::before {
+    right: auto;
+    left: var(--space-5);
+  }
+}

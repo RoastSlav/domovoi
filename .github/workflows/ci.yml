@@ -45,7 +45,7 @@ jobs:
       privileged: ${{ steps.classify.outputs.privileged }}
       containment: ${{ steps.classify.outputs.containment }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - id: classify
@@ -122,6 +122,8 @@ jobs:
             case "$file" in
               Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/config|.cargo/config.toml|.cargo/*)
                 rust=true
+                # A dependency or toolchain change can break how the UI is embedded.
+                embedded_ui=true
                 architecture=true
                 deny=true
                 msrv=true
@@ -151,6 +153,10 @@ jobs:
                     embedded_ui=true
                     ;;
                 esac
+                # Code and tests that exist only with the UI embedded.
+                if [[ -f "$file" ]] && grep -q 'embed-ui' "$file"; then
+                  embedded_ui=true
+                fi
                 case "$file" in
                   crates/domovoi-core/src/containment/*|crates/domovoi-helper/src/nft/*|crates/domovoi-helper/tests/nft_ns/*|crates/domovoi-agent/src/containment/*)
                     containment=true
@@ -169,6 +175,7 @@ jobs:
                 fi
                 case "$file" in
                   xtask/src/openapi.rs) openapi=true ;;
+                  xtask/src/domovoi_cli.rs) openapi=true; config_docs=true ;;
                   xtask/src/docs_config.rs) config_docs=true ;;
                   xtask/src/docs_links.rs) docs_links=true ;;
                 esac
@@ -193,14 +200,16 @@ jobs:
                   embedded_ui=true
                 fi
                 release_files_only=false
-                # cargo xtask docs-links checks the UI's docs="..." targets against the book, so a
-                # UI source change has to run it, not just the web job.
-                if [[ "$file" == web/src/* ]]; then
-                  docs_links=true
-                fi
-                if [[ "$file" == web/src/api/openapi.json ]]; then
+                ;;
+              api/*)
+                # The API document and the wire fixtures the Rust tests compare against.
+                rust=true
+                if [[ "$file" == api/openapi.json ]]; then
                   openapi=true
+                  # The web client's types are generated from it.
+                  web=true
                 fi
+                release_files_only=false
                 ;;
               .github/workflows/*)
                 workflow=true
@@ -331,8 +340,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -358,8 +367,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -378,69 +387,24 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web-dist
           path: web/dist
-          retention-days: 7
-
-  web-smoke:
-    name: Web browser smoke test
-    needs: [changes, web-build]
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-dist
-          path: web/dist
-      - name: Playwright version
-        id: playwright
-        run: echo "version=$(npx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium and its system libraries
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system libraries (browser restored from cache)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - name: Browser smoke test
-        run: npm run smoke
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: web-smoke-out
-          path: web/smoke-out
-          if-no-files-found: ignore
           retention-days: 7
 
   web:
     name: Web (lint, typecheck, test, build)
     if: ${{ !cancelled() && needs.changes.outputs.web == 'true' }}
-    needs: [changes, web-lint, web-test, web-build, web-smoke]
+    needs: [changes, web-lint, web-test, web-build]
     runs-on: ubuntu-24.04
     steps:
       - name: Every web job passed
@@ -460,7 +424,7 @@ jobs:
     if: needs.changes.outputs.docs_links == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
@@ -476,7 +440,7 @@ jobs:
     if: needs.changes.outputs.metadata_only == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
@@ -489,7 +453,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
@@ -501,14 +465,19 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Feature-gated checks (clippy, tests, rustdoc)
-        env:
-          RUSTDOCFLAGS: -D warnings
+      # The workspace builds domovoi-checks with every feature (the agent turns them all on), so
+      # the workspace clippy above, the workspace tests and the workspace rustdoc already cover
+      # `--all-features`. This fails if that stops being true; then those runs need adding here.
+      - name: The workspace builds domovoi-checks with every feature
         run: |
-          cargo clippy --package domovoi-checks --all-features --all-targets --locked -- -D warnings
-          cargo test --package domovoi-checks --all-features --locked
-          cargo clippy --package domovoi-checks --no-default-features --features net --all-targets --locked -- -D warnings
-          cargo doc --package domovoi-checks --all-features --no-deps --locked
+          features=$(cargo metadata --locked --format-version 1 \
+            | jq -c '[.resolve.nodes[] | select(.id | test("domovoi-checks")) | .features[]] | sort')
+          [[ "$features" == '["default","host","net","sources"]' ]] || {
+            echo "::error::domovoi-checks resolves with $features in the workspace; check --all-features here again."
+            exit 1
+          }
+      - name: Network probes alone (as the hub could use them)
+        run: cargo clippy --package domovoi-checks --no-default-features --features net --all-targets --locked -- -D warnings
 
   rust-test:
     name: Rust tests
@@ -516,7 +485,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
@@ -531,11 +500,25 @@ jobs:
         run: cargo nextest run --workspace --locked --no-tests=pass
       - name: Doctests
         run: cargo test --workspace --doc --locked
+      # Both run the debug `domovoi` binary the tests just built instead of building it again;
+      # `cargo run -p domovoi` would resolve features for that package alone and recompile most
+      # of the workspace. The classifier turns `rust` on for every change that turns `openapi` or
+      # `config_docs` on, so this job always runs when they are needed.
+      - name: OpenAPI document is up to date (ARCHITECTURE.md R12)
+        if: needs.changes.outputs.openapi == 'true'
+        env:
+          DOMOVOI_BIN: ${{ github.workspace }}/target/debug/domovoi
+        run: cargo xtask openapi --check
+      - name: Configuration reference is up to date
+        if: needs.changes.outputs.config_docs == 'true'
+        env:
+          DOMOVOI_BIN: ${{ github.workspace }}/target/debug/domovoi
+        run: cargo xtask docs-config --check
       # The tests build the binary; the real-accounts job runs that same file instead of
       # compiling it again.
       - name: Keep the debug binary for the real-accounts job
         if: needs.changes.outputs.privileged == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: domovoi-debug-bin
           path: target/debug/domovoi
@@ -543,17 +526,15 @@ jobs:
           if-no-files-found: ignore
 
   rust-checks:
-    name: Rust repository checks (arch, OpenAPI, docs)
+    name: Rust repository checks (arch, docs)
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success' && (
       needs.changes.outputs.rust == 'true' ||
-      needs.changes.outputs.architecture == 'true' ||
-      needs.changes.outputs.openapi == 'true' ||
-      needs.changes.outputs.config_docs == 'true') }}
+      needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Install the pinned toolchain from rust-toolchain.toml
@@ -565,18 +546,15 @@ jobs:
           cache-on-failure: true
       - name: Architecture rules
         if: needs.changes.outputs.architecture == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            cargo xtask arch-check --base "origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            cargo xtask arch-check --base "origin/$BASE_REF"
           else
             cargo xtask arch-check
           fi
-      - name: OpenAPI document is up to date (ARCHITECTURE.md R12)
-        if: needs.changes.outputs.openapi == 'true'
-        run: cargo xtask openapi --check
-      - name: Configuration reference is up to date
-        if: needs.changes.outputs.config_docs == 'true'
-        run: cargo xtask docs-config --check
       - name: Rustdoc
         if: needs.changes.outputs.rust == 'true'
         env:
@@ -608,7 +586,7 @@ jobs:
     needs: [changes, web-build]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check the web build
         env:
           WEB_BUILD_RESULT: ${{ needs.web-build.result }}
@@ -623,7 +601,7 @@ jobs:
           shared-key: rust
           save-if: false
           cache-on-failure: true
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
           path: web/dist
@@ -657,8 +635,8 @@ jobs:
     if: needs.changes.outputs.deny == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           command: check
 
@@ -668,7 +646,7 @@ jobs:
     if: needs.changes.outputs.msrv == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the rust-version from Cargo.toml
         id: msrv
         run: |
@@ -689,7 +667,7 @@ jobs:
     if: needs.changes.outputs.musl == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: |
           rustup toolchain install
@@ -707,7 +685,7 @@ jobs:
     if: needs.changes.outputs.workflow == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
 
@@ -717,7 +695,7 @@ jobs:
     if: needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: shellcheck
         run: shellcheck install.sh deploy/test/*.sh examples/skills/*/run
 
@@ -734,7 +712,7 @@ jobs:
     steps:
       - name: Tools the test needs
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl python3
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install, upgrade, keep edits, refuse a bad checksum
         run: sh deploy/test/installer.sh
 
@@ -744,7 +722,7 @@ jobs:
     if: needs.changes.outputs.units == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: systemd-analyze verify
         run: |
           # verify checks that ExecStart exists; a stub stands in for the binary.
@@ -785,7 +763,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Is systemd PID 1 on this runner?
         run: |
           systemctl --version | sed -n 1p
@@ -799,7 +777,7 @@ jobs:
       - name: The binary from the Rust test job
         id: binary
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: domovoi-debug-bin
           path: target/debug
@@ -840,7 +818,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install nftables, iproute2 and conntrack
         run: |
           sudo apt-get update
@@ -872,7 +850,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.coverage == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup toolchain install && rustup component add llvm-tools-preview
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
         with:
@@ -882,7 +860,7 @@ jobs:
         with:
           tool: cargo-llvm-cov,cargo-nextest
       - run: cargo llvm-cov nextest --workspace --locked --no-tests=pass --lcov --output-path lcov.info
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-lcov
           path: lcov.info

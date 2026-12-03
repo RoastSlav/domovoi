@@ -3,18 +3,20 @@
 //! Incidents and signals keep their full state as JSON in `body`, since their fields are
 //! only reachable through serde; the other columns exist for lookups and ordering.
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use domovoi_core::ports::{
     IncidentFilter, IncidentRepo, IncidentTimelineEntry, Page, Paged, SignalRepo, StoreError,
 };
 use domovoi_core::triage::show_timeline;
 use domovoi_core::{
-    Fingerprint, HostId, Incident, IncidentGroup, IncidentId, IncidentStatus, Signal, SignalStatus,
+    Fingerprint, HostId, Incident, IncidentId, IncidentStatus, Signal, SignalStatus,
 };
 use jiff::Timestamp;
 use sqlx::{Executor, Sqlite, SqliteConnection};
 
-use crate::codec::{Cursor, fetch_limit, from_json, from_ms, json, ms, name, paginate, uint};
+use crate::codec::{from_json, from_ms, json, ms, name, uint};
 use crate::db::Store;
 use crate::error::{db, db_parent};
 use crate::fts::match_all_in;
@@ -105,17 +107,9 @@ pub(crate) async fn insert_signal_and_link(
 ) -> Result<(), StoreError> {
     const SIGNAL: &str = "INSERT INTO signals \
         (id, host_id, check_key, target, status, severity, observed_at, body) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
     const LINK: &str = "INSERT INTO incident_signals (incident_id, signal_id) VALUES (?, ?)";
-    let existing: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM signals WHERE id = ?")
-        .bind(signal.id().to_string())
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(db)?;
-    if existing.is_some() {
-        return Err(StoreError::Conflict("signal id exists".to_owned()));
-    }
-    sqlx::query(SIGNAL)
+    let inserted = sqlx::query(SIGNAL)
         .bind(signal.id().to_string())
         .bind(signal.host().to_string())
         .bind(signal.check().to_string())
@@ -127,6 +121,10 @@ pub(crate) async fn insert_signal_and_link(
         .execute(&mut *conn)
         .await
         .map_err(db)?;
+    // Nothing inserted: the id is taken, and the stored signal stays as it was.
+    if inserted.rows_affected() == 0 {
+        return Err(StoreError::Conflict("signal id exists".to_owned()));
+    }
     if let Some(incident) = incident {
         sqlx::query(LINK)
             .bind(incident.to_string())
@@ -208,20 +206,6 @@ fn status_text(status: IncidentStatus) -> &'static str {
     }
 }
 
-/// A `LIKE` pattern matching anything that contains `text` literally, with `!` as the escape.
-fn like_pattern(text: &str) -> String {
-    let mut pattern = String::with_capacity(text.len() + 2);
-    pattern.push('%');
-    for c in text.chars() {
-        if matches!(c, '%' | '_' | '!') {
-            pattern.push('!');
-        }
-        pattern.push(c);
-    }
-    pattern.push('%');
-    pattern
-}
-
 fn signal_status(status: SignalStatus) -> &'static str {
     match status {
         SignalStatus::Firing => "firing",
@@ -298,8 +282,7 @@ impl SignalRepo for Store {
     }
 
     async fn purge_older_than(&self, before: Timestamp) -> Result<u64, StoreError> {
-        const SQL: &str = "DELETE FROM signals WHERE observed_at < ?";
-        let done = sqlx::query(SQL)
+        let done = sqlx::query(crate::purge::DELETE_SIGNALS)
             .bind(ms(before))
             .execute(&self.write)
             .await
@@ -362,53 +345,28 @@ impl IncidentRepo for Store {
         row.map(|(body,)| from_json(&body, "incident")).transpose()
     }
 
+    async fn find_active_by_fingerprints(
+        &self,
+        fingerprints: &[Fingerprint],
+    ) -> Result<BTreeMap<Fingerprint, Incident>, StoreError> {
+        super::incidents_batch::find_active_by_fingerprints(self, fingerprints).await
+    }
+
+    async fn find_recent_resolved_by_fingerprints(
+        &self,
+        fingerprints: &[Fingerprint],
+        since: Timestamp,
+    ) -> Result<BTreeMap<Fingerprint, Incident>, StoreError> {
+        super::incidents_batch::find_recent_resolved_by_fingerprints(self, fingerprints, since)
+            .await
+    }
+
     async fn list(
         &self,
         filter: &IncidentFilter,
         page: &Page,
     ) -> Result<Paged<Incident>, StoreError> {
-        const SQL: &str = "SELECT body, opened_at, id FROM incidents \
-            WHERE (?1 IS NULL OR host_id = ?1) \
-              AND (?2 IS NULL OR (status <> 'resolved') = ?2) \
-              AND (?3 IS NULL OR opened_at >= ?3) \
-              AND (?4 IS NULL OR opened_at < ?4 OR (opened_at = ?4 AND id < ?5)) \
-              AND (?7 IS NULL OR status = ?7) \
-              AND (?8 IS NULL OR severity = ?8) \
-              AND (?9 IS NULL OR ?9 = CASE \
-                    WHEN status = 'open' THEN CASE json_extract(body, '$.verdict') \
-                        WHEN 'MONITOR' THEN 'monitor' \
-                        WHEN 'EXPECTED' THEN 'expected' \
-                        ELSE 'needs_action' END \
-                    WHEN status IN ('acked', 'muted') THEN 'handled' \
-                    ELSE status END) \
-              AND (?10 IS NULL OR title LIKE ?10 ESCAPE '!' OR check_key LIKE ?10 ESCAPE '!' \
-                   OR target LIKE ?10 ESCAPE '!') \
-            ORDER BY opened_at DESC, id DESC LIMIT ?6";
-        let (after_key, after_id) = Cursor::bind(page.cursor.as_deref())?;
-        let limit = page.effective_limit();
-        let rows: Vec<(String, i64, String)> = sqlx::query_as(SQL)
-            .bind(filter.host.map(|h| h.to_string()))
-            .bind(filter.active)
-            .bind(filter.opened_since.map(ms))
-            .bind(after_key)
-            .bind(after_id)
-            .bind(fetch_limit(limit))
-            .bind(filter.status.as_deref())
-            .bind(filter.severity.map(|s| name(&s)).transpose()?)
-            .bind(filter.group.map(IncidentGroup::name))
-            .bind(filter.text.as_deref().map(like_pattern))
-            .fetch_all(&self.read)
-            .await
-            .map_err(db)?;
-        let (rows, next_cursor) = paginate(rows, limit, |(_, key, id)| Cursor {
-            key: *key,
-            id: id.clone(),
-        });
-        let items = rows
-            .iter()
-            .map(|(body, _, _)| from_json(body, "incident"))
-            .collect::<Result<_, _>>()?;
-        Ok(Paged { items, next_cursor })
+        super::incidents_list::list(self, filter, page).await
     }
 
     async fn discard_pending(&self, id: IncidentId) -> Result<(), StoreError> {
@@ -454,6 +412,13 @@ impl IncidentRepo for Store {
             show_timeline(incident.check(), incident.title(), &mut entries);
         }
         Ok(entries)
+    }
+
+    async fn timelines(
+        &self,
+        ids: &[IncidentId],
+    ) -> Result<BTreeMap<IncidentId, Vec<IncidentTimelineEntry>>, StoreError> {
+        super::incidents_batch::timelines(self, ids).await
     }
 
     async fn search(

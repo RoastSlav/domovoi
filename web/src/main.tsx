@@ -1,20 +1,24 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./app/App";
-import "./styles/fonts.css";
-import "./styles/global.css";
-import { applyTheme, readTheme } from "./design/theme";
-
-// The inline script in index.html already set the theme; this syncs the toolbar colour.
-applyTheme(readTheme());
+import { BrowserRouter } from "react-router";
+import { App } from "./App";
+import { createQueryClient } from "./api/events";
+import { SessionProvider } from "./api/session";
+import "./styles/tokens.css";
+import "./styles/base.css";
 
 const root = document.getElementById("root");
-if (!root) {
-  throw new Error("missing #root element");
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={createQueryClient()}>
+        <BrowserRouter>
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
 }
-
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);

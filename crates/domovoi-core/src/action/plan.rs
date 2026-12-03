@@ -9,6 +9,7 @@ use crate::ScriptDigest;
 use crate::host::{KeyFingerprint, host_target_text};
 use crate::id::{ExecutionId, HostId};
 use crate::incident::Incident;
+use crate::newtype::lower_alnum_or;
 use crate::sha256::sha256_newtype;
 use crate::signal::{CheckKey, TargetKey};
 use crate::skill::{ManifestHash, SkillName, ValidatedArgs};
@@ -31,9 +32,7 @@ impl PlanContract {
     pub fn new(id: &str, version: u32) -> Result<Self, PlanError> {
         let bytes = id.as_bytes();
         let first_ok = bytes.first().is_some_and(u8::is_ascii_lowercase);
-        let rest_ok = bytes.get(1..).unwrap_or_default().iter().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
-        });
+        let rest_ok = lower_alnum_or(id, b"_.-");
         if bytes.is_empty() || bytes.len() > 64 || !first_ok || !rest_ok {
             return Err(PlanError::ContractId { id: id.to_owned() });
         }

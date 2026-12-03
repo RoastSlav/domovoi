@@ -20,6 +20,7 @@ fn loaded(state: &State, incident: IncidentId) -> Result<Incident, CommandError>
     state
         .active
         .iter()
+        .map(|i| &**i)
         .chain(state.triaged.iter())
         .find(|i| i.id() == incident)
         .cloned()

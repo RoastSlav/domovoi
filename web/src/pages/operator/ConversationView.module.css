@@ -1,0 +1,142 @@
+.view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+/* While the next conversation loads, the current one stays and dims; then it cross-fades in. */
+.view[data-stale] {
+  opacity: 0.55;
+}
+
+/* A conversation that opens settles in: it rises a little as it fades in. */
+.scroll {
+  animation: thread-in var(--duration-slow) var(--ease-out);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.inner {
+  max-width: 920px;
+  padding: var(--space-5) var(--space-6) var(--space-2);
+}
+
+.note {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px dashed var(--thread);
+  font-size: var(--size-small);
+  color: var(--text-soft);
+}
+
+@keyframes thread-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-3));
+  }
+}
+
+/* Where the Operator's memory begins: a stitched seam across the thread. */
+.memoryLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+  color: var(--ochre);
+  font-size: var(--size-small);
+}
+
+.memoryLine::before,
+.memoryLine::after {
+  content: "";
+  flex: 1;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--ochre) 0 5px, transparent 5px 9px);
+  opacity: 0.6;
+}
+
+.memoryLine span {
+  max-width: 46ch;
+  text-align: center;
+}
+
+/* Zero height, so showing it never changes how far the messages scroll; the button draws upward. */
+.jump {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  height: 0;
+  padding-right: var(--space-5);
+  pointer-events: none;
+}
+
+.jump > * {
+  translate: 0 calc(-1 * var(--space-3));
+  pointer-events: auto;
+  box-shadow: var(--shadow-2);
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+/* An empty conversation: what to ask. */
+.start {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.startLead {
+  max-width: 52ch;
+  font-size: var(--size-heading);
+  font-weight: 600;
+  line-height: var(--leading);
+}
+
+.suggestions {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--thread);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.suggestion svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.suggestion:hover,
+.suggestion:focus-visible {
+  border-color: var(--thread-linen-over);
+  background: var(--surface-hover);
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding-inline: var(--space-4);
+  }
+}

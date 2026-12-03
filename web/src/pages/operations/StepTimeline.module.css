@@ -1,0 +1,159 @@
+.route {
+  position: relative;
+  list-style: none;
+}
+
+/* The running stitch through the badge column (48px time + half of the 64px badge column). */
+.route::before {
+  content: "";
+  position: absolute;
+  left: 79.25px;
+  top: 12px;
+  bottom: 29px;
+  width: 1.5px;
+  background: repeating-linear-gradient(to bottom, var(--thread) 0 4px, transparent 4px 7px);
+}
+
+.group > ol {
+  list-style: none;
+}
+
+.cycle {
+  display: grid;
+  grid-template-columns: 48px 64px 1fr;
+  align-items: center;
+  height: 24px;
+}
+
+.cycle::before {
+  content: "";
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 1.5px solid var(--thread);
+}
+
+.cycle span {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+.cycle span::after {
+  content: "";
+  width: 40px;
+  height: 1.5px;
+  background: repeating-linear-gradient(to right, var(--thread) 0 4px, transparent 4px 7px);
+}
+
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 64px 1fr;
+  align-items: center;
+  width: 100%;
+  min-height: 58px;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.entry:hover {
+  background: var(--surface-hover);
+}
+
+.entry[aria-pressed="true"] {
+  background: var(--surface-current);
+}
+
+li + li > .entry::before {
+  content: "";
+  position: absolute;
+  left: 112px;
+  right: 0;
+  top: 0;
+  border-top: 1px solid var(--line);
+}
+
+.time {
+  text-align: right;
+  color: var(--text-soft);
+}
+
+.node {
+  display: grid;
+  justify-items: center;
+}
+
+.text {
+  min-width: 0;
+}
+
+.what {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.what b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.live {
+  color: var(--red-thread-light);
+}
+
+.phase {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.summary {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.ago {
+  white-space: nowrap;
+}
+
+.sage {
+  color: var(--sage);
+}
+.blue {
+  color: var(--blue);
+}
+.red {
+  color: var(--red-ink);
+}
+.ochre {
+  color: var(--ochre);
+}
+.soft {
+  color: var(--text-soft);
+}

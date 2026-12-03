@@ -1,0 +1,798 @@
+.page {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--space-6);
+  align-items: start;
+}
+
+.main {
+  grid-column: 1 / span 8;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.side {
+  grid-column: 9 / span 4;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The opened step stays in view while the steps scroll past. */
+.inspector {
+  position: sticky;
+  top: calc(var(--topbar) + var(--space-4));
+  z-index: 1;
+  max-height: calc(100vh - var(--topbar) - var(--space-8));
+  overflow: auto;
+  border-radius: var(--radius-panel);
+}
+
+/* Its spacing lives inside the collapse, so a closed inspector takes no room at all. */
+.inspectorInner {
+  padding-bottom: var(--space-2);
+}
+
+@media (max-width: 1099px) {
+  .main,
+  .side {
+    grid-column: 1 / -1;
+  }
+
+  .inspector {
+    position: static;
+    max-height: none;
+  }
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.page code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.inlineLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.inlineLink:hover {
+  text-decoration-color: var(--text-soft);
+}
+
+/* Header */
+/*
+ * The header: back, the title with its tile, the details line, then the stats with the controls
+ * on the same row (their forms open full width below).
+ */
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-5) var(--space-6);
+}
+
+.header > :not(.times):not(.controls) {
+  grid-column: 1 / -1;
+}
+
+.header > .controls {
+  display: contents;
+}
+
+.header .controlRow {
+  grid-column: 2;
+  grid-row: 4;
+  justify-content: flex-end;
+}
+
+.header .controls > :not(.controlRow) {
+  grid-column: 1 / -1;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--size-title);
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.times {
+  grid-column: 1;
+  grid-row: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+/* The controls' row shares the stats' top rule. */
+.header .controlRow {
+  align-self: stretch;
+  align-items: flex-end;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.times dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.times dd {
+  font-weight: 600;
+}
+
+/* Controls and their forms */
+.controls {
+  display: grid;
+}
+
+.controls > [data-collapse] {
+  margin-top: 0;
+}
+
+.controlRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 620px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.field input,
+.field textarea,
+.learnedForm textarea {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+}
+
+.field textarea,
+.learnedForm textarea {
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible,
+.learnedForm textarea:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* Decisions: approval, question, unknown outcome */
+/* The approval card: what and why on top, the decision in a band of its own below. */
+.decision {
+  display: grid;
+  overflow: hidden;
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.groupHead {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-2);
+}
+
+/* The actions: each a finished card of its own, spaced apart inside the panel. */
+.actionCards {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-2);
+}
+
+/* An action: its stitched tile on the left, everything about it in one column beside it. */
+.decisionTop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+}
+
+.decisionTop > :not(.itemTile) {
+  grid-column: 2;
+}
+
+.itemTile {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+/* A cross-stitch edge down the whole action in its risk's thread, as list rows have. */
+/* One action: a raised card with a border, its decision band closing it at the bottom. */
+.approvalItem {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+/* The stitching runs down the action's upper section only; the decision band stays plain. */
+.decisionTop::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: var(--space-1);
+  top: var(--space-4);
+  bottom: var(--space-4);
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+.approvalItem[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.approvalItem[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.approvalItem[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.approvalItem[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+/* The action's name, its risk beside it, and its place among the others at the far right. */
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.itemNumber {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.window {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  color: var(--text-soft);
+}
+
+/* Where and on what: soft labels, the values in plain bold, a dot between each pair. */
+.decisionWhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-soft);
+}
+
+.decisionWhere > span + span::before {
+  content: "·";
+  margin-right: var(--space-2);
+}
+
+.decisionWhere b {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+/* Inside the table, machine text is plain monospace: no boxes in boxes. */
+.runs code {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+}
+
+/* What exactly is approved: a small framed table, one line per fact, at reading size. */
+.runs {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.runs > div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+.runs > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.runs dt {
+  color: var(--text-soft);
+}
+
+.planNote {
+  padding: var(--space-2) var(--space-6) var(--space-4);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/*
+ * Every decision band has the same shape: what to know or type on the left, Approve and Deny at
+ * the right end (bottom-aligned); the destructive warning and the results span the band.
+ */
+.decisionBand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+  /* Its content starts in line with the action's content, right of the tile. */
+  padding: var(--space-4) var(--space-6) var(--space-5) calc(var(--space-6) + 36px + var(--space-4));
+  border-top: 1px solid var(--line);
+  /* Recessed under the raised card, so the decision always reads as its own place. */
+  background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
+}
+
+/* A destructive action's decision sits on a red-tinted band that says what that means. */
+.destructive .decisionBand {
+  border-top-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: var(--red-tint);
+}
+
+.decisionBand > .danger,
+.decisionBand > [aria-live] {
+  grid-column: 1 / -1;
+}
+
+.bandLeft {
+  min-width: 0;
+}
+
+.bandLeft .confirmFields {
+  max-width: 520px;
+  margin-bottom: 0;
+}
+
+.bandNote {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--text-soft);
+}
+
+.bandButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .decisionBand {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.danger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--red-ink);
+  font-weight: 600;
+}
+
+.decisionKind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--size-small);
+}
+
+.decisionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* What is being approved, as a small table: one line per fact, framed like Evidence. */
+.facts {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+.facts > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--text-soft);
+}
+
+.facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.args {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.hash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.hash code {
+  overflow-wrap: anywhere;
+}
+
+.hash small {
+  flex-basis: 100%;
+}
+
+.modelText {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 2px dashed var(--thread);
+  color: var(--text-soft);
+}
+
+.modelLabel {
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.confirmFields {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 520px;
+  margin-bottom: var(--space-4);
+}
+
+.expect {
+  padding: 1px 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+}
+
+.unverified {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--red-deep);
+  border-radius: var(--radius);
+  background: var(--red-tint);
+}
+
+.unverified ul {
+  padding-left: var(--space-5);
+}
+
+.answer {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 620px;
+}
+
+/* Steps */
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+/* The view switch and Follow share a baseline at the bottom of the switch. */
+.stepsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.stepsBar > label {
+  min-height: 36px;
+  align-items: center;
+}
+
+/* Side panels */
+.sidePanel {
+  padding: var(--space-4) var(--space-5);
+}
+
+.budgets {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.budgets > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.budgets dt {
+  color: var(--text-soft);
+}
+
+.budgets dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.budgets dd span {
+  font-weight: 400;
+}
+
+.budgetBar {
+  display: block;
+  grid-column: 1 / -1;
+}
+
+.budgets > div[data-tone="ochre"] dd {
+  color: var(--ochre);
+}
+
+.budgets > div[data-tone="red"] dd {
+  color: var(--red-ink);
+}
+
+.actions,
+.similar {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.actions li,
+.similar li {
+  display: grid;
+  gap: 2px;
+}
+
+.similar li + li {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+/*
+ * The actions panel: rows edge to edge, as the Work rows are. Each row is one button: the
+ * state's stitched tile, the action and where it runs, a chevron that says it opens.
+ */
+.actions {
+  gap: 0;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-5));
+}
+
+.actions li + li {
+  border-top: 1px solid var(--line);
+}
+
+.actionRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.actionRow:hover {
+  background: var(--surface-hover);
+}
+
+.actionRow:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-soft);
+}
+
+.actionBody {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.actionName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.actionTarget {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  font-weight: 400;
+}
+
+.actionChevron {
+  color: var(--text-soft);
+  transition: translate var(--duration-fast) var(--ease-out);
+}
+
+.actionRow:hover .actionChevron {
+  translate: 2px 0;
+}
+
+.actionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* What it learned */
+.learned {
+  padding: var(--space-4) var(--space-5);
+}
+
+.learnedRow {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.learnedRow + .learnedRow {
+  border-top: 1px solid var(--line);
+}
+
+.learnedRow dt {
+  color: var(--text-soft);
+}
+
+.learnedRow dd {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.learnedForm {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* An action decided on this page: a quiet line where its approval card was. */
+.decided {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  animation: rise-in var(--duration-enter) var(--ease-out);
+}
+
+.decidedLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.decidedLine > svg {
+  color: var(--sage);
+}
+
+@media (max-width: 640px) {
+  .decisionBand {
+    padding-left: var(--space-6);
+  }
+}

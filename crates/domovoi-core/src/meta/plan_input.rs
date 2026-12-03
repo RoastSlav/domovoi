@@ -48,8 +48,9 @@ pub struct RetryOfInput {
 
 /// A step argument as the model wrote it: a string, an integer or a boolean. Floats, null,
 /// arrays and objects do not deserialize. Skill arguments travel as strings, so
-/// [`canonical`](Self::canonical) is what is checked and stored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// [`canonical`](Self::canonical) is what is checked and stored. Read by hand (see
+/// `scalar_de`) with the same variant choice as an untagged enum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum ArgValue {
     /// A string.

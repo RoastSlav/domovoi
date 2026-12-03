@@ -15,6 +15,7 @@ pub mod baseline;
 pub mod blind;
 pub mod capability;
 pub mod card;
+pub mod container_env;
 pub mod containment;
 pub mod context;
 pub mod conversation;
@@ -36,12 +37,14 @@ pub mod knowledge;
 pub mod log_gate;
 pub mod log_text;
 pub mod meta;
+mod newtype;
 pub mod note;
 pub mod notify;
 pub mod operation;
 pub mod package;
 pub mod policy_store;
 pub mod ports;
+mod scalar_de;
 pub mod severity;
 mod sha256;
 pub mod signal;
@@ -51,6 +54,7 @@ pub mod triage;
 pub mod unit;
 pub mod user;
 pub mod verdict;
+mod wire_enum;
 
 pub use ack::{
     AckRule, EvidencePredicate, MATCHED_RULE_KEY, MaintenanceWindow, TargetPattern,

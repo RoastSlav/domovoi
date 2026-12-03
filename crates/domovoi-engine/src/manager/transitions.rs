@@ -1,6 +1,8 @@
 //! The parts of the decision that apply state-machine events: recording their changes,
 //! human commands on one incident and the periodic tick.
 
+use std::sync::Arc;
+
 use domovoi_core::{
     Incident, IncidentChange, IncidentEvent, IncidentId, IncidentStatus, Signal, TransitionError,
     apply,
@@ -102,7 +104,7 @@ impl Builder<'_> {
             .iter()
             .position(|i| i.id() == id)
             .ok_or(CommandError::UnknownIncident(id))?;
-        let mut incident = self.state.active[pos].clone();
+        let mut incident = Incident::clone(&self.state.active[pos]);
         let changes =
             apply(&mut incident, event, &self.policy.incident, self.now).map_err(not_allowed)?;
         self.out
@@ -118,13 +120,14 @@ impl Builder<'_> {
         if !matches!(kind, EventKind::IncidentUnmuted) {
             self.event(kind, &incident, true);
         }
-        self.state.active[pos] = incident;
+        self.state.active[pos] = Arc::new(incident);
         Ok(())
     }
 
     pub(super) fn tick(&mut self) {
         let mut still_active = Vec::with_capacity(self.state.active.len());
-        for mut incident in std::mem::take(&mut self.state.active) {
+        for shared in std::mem::take(&mut self.state.active) {
+            let mut incident = Incident::clone(&shared);
             let changes = match apply(
                 &mut incident,
                 IncidentEvent::Tick,
@@ -134,7 +137,7 @@ impl Builder<'_> {
                 Ok(changes) => changes,
                 Err(err) => {
                     tracing::warn!(%err, incident = %incident.id(), "tick did not apply");
-                    still_active.push(incident);
+                    still_active.push(Arc::new(incident));
                     continue;
                 }
             };
@@ -148,7 +151,7 @@ impl Builder<'_> {
             if incident.status() == IncidentStatus::Resolved {
                 self.state.resolved.insert(incident.fingerprint(), incident);
             } else {
-                still_active.push(incident);
+                still_active.push(Arc::new(incident));
             }
         }
         self.state.active = still_active;

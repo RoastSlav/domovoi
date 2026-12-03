@@ -1204,6 +1204,11 @@ expression: "HubConfig::json_schema()"
           "description": "The payload format.",
           "$ref": "#/$defs/WebhookKind"
         },
+        "require_timestamp": {
+          "description": "For `auth = \"hmac\"`, refuse requests without an `X-Domovoi-Timestamp` header, so a\ncaptured request cannot be sent again later. Default `false`, which still accepts\nthe older body-only signature; turn it on once every sender signs the timestamp.",
+          "type": "boolean",
+          "default": false
+        },
         "secret": {
           "description": "The HMAC key or bearer token.",
           "$ref": "#/$defs/Secret"

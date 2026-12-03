@@ -2,17 +2,16 @@
 //! availability, the budget and the history. A refusal names its token and sentence so the model
 //! can say why.
 
-use domovoi_core::capability::{ContractVersion, TargetName};
+use domovoi_core::capability::TargetName;
 use domovoi_core::meta::{PlanInput, PlanStepInput};
 use domovoi_core::unit::{IdentityHash, UnitCard, UnitId, UnitName};
 use domovoi_core::{ContractId, HostId, PinnedSubject};
 
+use super::planned::Checked;
 use super::refusal::PlanRefusalCode as Code;
 use super::resolve::map_error;
 use super::scope::PlanScope;
-use super::validate::{
-    Fail, PlanValidator, PlannedStep, REASON_MAX, RunKey, check_history, fail, plain,
-};
+use super::validate::{Fail, PlanValidator, PlannedStep, fail, plain};
 
 /// What a `unit.restart` step is bound to: the canonical id, the configuration hash and the card
 /// the approval shows.
@@ -68,41 +67,25 @@ impl PlanValidator<'_> {
             .map_err(|error| plain(map_error(&error, &typed)))?;
         let subject = pick_unit_subject(scope, host, step, &typed, unit.id.as_str())?;
         let note = self.availability(host, id).await?;
-        if let Some(left) = scope.executions_left
-            && staged.len() + accepted.len() >= left as usize
-        {
-            return Err(fail(
-                Code::BudgetSpent,
-                "this operation has no execution budget left",
-            ));
-        }
-        let key = RunKey {
+        let _ = label;
+        Checked {
+            scope,
+            staged,
+            accepted,
+            step,
             contract: id,
             host,
-            check: &subject.check,
-            target: subject.target.as_ref(),
-            args: &args,
-        };
-        let retry_of = check_history(scope, staged, accepted, &key, step)?;
-        let _ = label;
-        Ok(PlannedStep {
-            input: step.clone(),
-            version: ContractVersion::new(1).map_err(|e| fail(Code::UnknownContract, e.reason))?,
-            contract: id.clone(),
-            host,
-            check: subject.check.clone(),
-            target: subject.target.clone(),
+            subject,
             args,
-            reason: step.reason.chars().take(REASON_MAX).collect::<String>(),
             identity: unit.target.identity.clone(),
-            retry_of,
             note,
             unit: Some(UnitBinding {
                 id: unit.id,
                 identity_hash: unit.identity_hash,
                 card: unit.card,
             }),
-        })
+        }
+        .plan()
     }
 }
 

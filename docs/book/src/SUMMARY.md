@@ -25,7 +25,6 @@
 - [Knowledge](concepts/knowledge.md)
 - [Experience](concepts/experience.md)
 - [Digest and advisories](concepts/digest.md)
-- [Logs in the web UI](concepts/logs.md)
 
 # Guides
 
@@ -38,11 +37,9 @@
 - [Notes](guide/notes.md)
 - [Docker and Podman](guide/containers.md)
 - [Hardening](guide/hardening.md)
-- [Control room, attention and search](guide/control-room.md)
 - [Retention](guide/retention.md)
 - [Audit log](guide/audit.md)
 - [Reading the hub and agent log](guide/reading-the-log.md)
-- [Detail level](guide/display.md)
 - [Packages](guide/packages.md)
 - [Helper key and attestation](guide/helper.md)
 - [Restarting a service](guide/unit-restart.md)

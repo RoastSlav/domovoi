@@ -30,6 +30,18 @@ pub const SETUP_TTL: SignedDuration = SignedDuration::from_hours(24);
 /// The longest username.
 pub const MAX_USERNAME_CHARS: usize = 64;
 
+/// Counts a refused login or password check by `kind` (`login`, `password_confirm`, or
+/// `locked_out` for an attempt refused during a lockout), so guessing can be alerted on
+/// from `/metrics`. The name and address stay in the log, never in a label.
+fn count_auth_failure(kind: &'static str) {
+    metrics::counter!("domovoi_auth_failures_total", "kind" => kind).increment(1);
+}
+
+/// Counts a lockout that a failure started.
+fn count_lockout() {
+    metrics::counter!("domovoi_auth_lockouts_total").increment(1);
+}
+
 /// Why authentication failed. Messages are deliberately generic.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AuthError {
@@ -288,6 +300,7 @@ impl AuthState {
         .flatten()
         .max();
         if let Some(wait) = wait {
+            count_auth_failure("locked_out");
             return Err(AuthError::LockedOut {
                 retry_after_secs: wait.as_secs().max(1),
             });
@@ -319,7 +332,9 @@ impl AuthState {
                 // The name is what the caller typed: quoted and cut so it cannot forge a line.
                 let shown: String = name.chars().take(64).collect();
                 tracing::warn!(%ip, username = ?shown, reason, "failed login");
+                count_auth_failure("login");
                 if let Some(lockout) = lockout {
+                    count_lockout();
                     tracing::warn!(
                         %ip,
                         username = ?shown,
@@ -342,6 +357,7 @@ impl AuthState {
     ) -> Result<(), AuthError> {
         let now = self.clock.now();
         if let Some(wait) = lock(&self.limiter).locked(ip, now) {
+            count_auth_failure("locked_out");
             return Err(AuthError::LockedOut {
                 retry_after_secs: wait.as_secs().max(1),
             });
@@ -360,7 +376,9 @@ impl AuthState {
             let lockout = lock(&self.limiter).failed(ip, now);
             // The route and request id come from the request span around this line.
             tracing::warn!(%ip, %username, "failed password confirmation");
+            count_auth_failure("password_confirm");
             if let Some(lockout) = lockout {
+                count_lockout();
                 tracing::warn!(
                     %ip,
                     lockout_secs = lockout.as_secs(),

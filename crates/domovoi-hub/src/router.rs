@@ -52,7 +52,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
 }
 
 /// The OpenAPI document as pretty JSON with a trailing newline, as committed in
-/// `web/src/api/openapi.json`.
+/// `api/openapi.json`.
 #[must_use]
 pub fn openapi_json() -> String {
     let mut json = openapi()

@@ -9,7 +9,8 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
 use crate::audit_chain::{
-    BATCH, checked_anchor, checkpoints, first_chained, newest_chained, newest_rows, rows_after,
+    BATCH, checked_anchor, first_chained, newest_chained, newest_checkpoint, newest_rows,
+    rows_after,
 };
 use crate::backup::BackupError;
 use crate::db::Store;
@@ -193,11 +194,12 @@ async fn checkpoint_start(
         return Ok(None);
     };
     let expected = hex::encode(prev);
-    // `checkpoints` is newest first, so the first match is the checkpoint that wins.
-    let newest = checkpoints(conn).await?.into_iter().find(|(_, detail)| {
+    // The newest matching checkpoint is the one that wins.
+    let newest = newest_checkpoint(conn, |detail| {
         detail.get("first_retained_seq").and_then(Value::as_u64) == Some(first_seq)
-    });
-    let Some((_, detail)) = newest else {
+    })
+    .await?;
+    let Some(detail) = newest else {
         return Ok(None);
     };
     let matches = detail

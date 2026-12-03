@@ -17,6 +17,8 @@ mod backup_logging;
 #[cfg(test)]
 mod baseline;
 #[cfg(test)]
+mod batch_reads;
+#[cfg(test)]
 mod commit_cost;
 #[cfg(test)]
 mod common;
@@ -34,6 +36,8 @@ mod conversations;
 mod durability;
 #[cfg(test)]
 mod experience;
+#[cfg(test)]
+mod filtered_lists;
 #[cfg(test)]
 mod helper_trust;
 #[cfg(test)]
@@ -58,5 +62,7 @@ mod purge;
 mod restore;
 #[cfg(test)]
 mod search;
+#[cfg(test)]
+mod signals;
 #[cfg(test)]
 mod uow;

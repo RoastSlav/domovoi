@@ -58,3 +58,23 @@ async fn metric_samples_are_recorded_and_listed_through_the_port() {
     let listed = fresh.store.list(host, at(0), at(200)).await.unwrap();
     assert_eq!(listed.len(), 1);
 }
+
+#[tokio::test]
+async fn record_many_stores_a_whole_digest_in_order() {
+    let fresh = crate::common::Fresh::new().await;
+    let host = domovoi_core::HostId::new();
+    let facts: Vec<DigestFact> = (0..5)
+        .map(|i| DigestFact {
+            host,
+            key: format!("k{i}"),
+            label: "L".into(),
+            unit: Some("ms".into()),
+            value: domovoi_core::FactValue::Text(format!("v{i}")),
+            observed_at: at(100 + i),
+        })
+        .collect();
+    fresh.store.record_many(&facts).await.unwrap();
+    fresh.store.record_many(&[]).await.unwrap();
+    let listed = fresh.store.list(host, at(0), at(200)).await.unwrap();
+    assert_eq!(listed, facts);
+}

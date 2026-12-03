@@ -19,6 +19,7 @@ use jiff::SignedDuration;
 
 use super::effects::{Ending, settle};
 use super::execute::{AuthorizedStep, ExecuteError, commit_dispatch};
+use super::permit::{permit_gates, permit_in_date, stopped};
 use super::writer::{Held, OpShared, queue_reconcile};
 
 /// The reason for a restart the hub proved it never handed to the agent.
@@ -219,37 +220,11 @@ pub(super) async fn execute_unit_restart(
     // What only a permit has to satisfy, read fresh: it must be in date, the autonomy switch must
     // be off, and no earlier restart of this unit may have an unknown outcome nobody resolved.
     if let Some(stored) = row.permit() {
-        if now >= stored.permit().expires_at() {
-            let ending = Ending::new(operation, step, StepOutcome::NotRun)
-                .because("authorization_expired")
-                .holding(held);
-            log(settle(shared, ending).await, row);
-            return Ok(());
+        if let Err(stop) = permit_in_date(stored, now) {
+            return stopped(shared, held, row, stop).await;
         }
-        let state = autonomy.permits.autonomy().await.map_err(|err| {
-            tracing::warn!(%err, %step, "could not read the pause switch; not dispatching");
-            ExecuteError::NotDispatched
-        })?;
-        if state.paused {
-            let ending = Ending::new(operation, step, StepOutcome::NotRun)
-                .because("autonomy_paused")
-                .holding(held);
-            log(settle(shared, ending).await, row);
-            return Ok(());
-        }
-        if let Some(target) = &row.target {
-            let unknown = autonomy
-                .permits
-                .unresolved_unknown(host, &row.contract, target)
-                .await
-                .map_err(|err| {
-                    tracing::warn!(%err, %step, "could not read unknown outcomes; not dispatching");
-                    ExecuteError::NotDispatched
-                })?;
-            if unknown.is_some() {
-                let reason = "unresolved_unknown".to_owned();
-                return Err(refuse(shared, held, row, reason).await);
-            }
+        if let Err(stop) = permit_gates(autonomy, row).await {
+            return stopped(shared, held, row, stop).await;
         }
     }
     // Resolve again and recompute: a configuration change since approval is a refusal.

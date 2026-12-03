@@ -1,136 +1,74 @@
 //! Validated keys that name what a signal is about.
 
-use std::fmt;
-
 use crate::error::ValidationError;
+use crate::newtype::{is_snake, string_newtype};
 
-/// A dotted check name such as `container.restart_loop`.
-///
-/// One to eight segments of `[a-z0-9_]+`, at most 64 characters in total.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(try_from = "String", into = "String")]
-pub struct CheckKey(String);
+string_newtype!(
+    /// A dotted check name such as `container.restart_loop`.
+    ///
+    /// One to eight segments of `[a-z0-9_]+`, at most 64 characters in total.
+    CheckKey,
+    check = check_check_key
+);
 
-impl CheckKey {
-    /// Validates `input` as a check key.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.is_empty() || input.len() > 64 {
+/// Checks `input` is a check key.
+fn check_check_key(input: &str) -> Result<(), ValidationError> {
+    if input.is_empty() || input.len() > 64 {
+        return Err(ValidationError::new(
+            "check key",
+            "must be 1 to 64 characters",
+        ));
+    }
+    let mut segments = 0usize;
+    for segment in input.split('.') {
+        segments += 1;
+        let ok = !segment.is_empty() && is_snake(segment);
+        if !ok {
             return Err(ValidationError::new(
                 "check key",
-                "must be 1 to 64 characters",
+                "segments must be non-empty and use only a-z, 0-9 and underscore",
             ));
         }
-        let mut segments = 0usize;
-        for segment in input.split('.') {
-            segments += 1;
-            let ok = !segment.is_empty()
-                && segment
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-            if !ok {
-                return Err(ValidationError::new(
-                    "check key",
-                    "segments must be non-empty and use only a-z, 0-9 and underscore",
-                ));
-            }
-        }
-        if segments > 8 {
-            return Err(ValidationError::new(
-                "check key",
-                "must have at most 8 segments",
-            ));
-        }
-        Ok(Self(input.to_owned()))
     }
-
-    /// The key as a string slice.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+    if segments > 8 {
+        return Err(ValidationError::new(
+            "check key",
+            "must have at most 8 segments",
+        ));
     }
+    Ok(())
 }
 
-impl fmt::Display for CheckKey {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+string_newtype!(
+    /// What a check looked at, such as a container name or a mount point.
+    ///
+    /// 1 to 128 characters, trimmed, with no control characters.
+    TargetKey,
+    check = check_target_key
+);
+
+/// Checks `input` is a target key.
+fn check_target_key(input: &str) -> Result<(), ValidationError> {
+    if input.trim() != input {
+        return Err(ValidationError::new(
+            "target key",
+            "must not have surrounding whitespace",
+        ));
     }
-}
-
-impl TryFrom<String> for CheckKey {
-    type Error = ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
+    let len = input.chars().count();
+    if len == 0 || len > 128 {
+        return Err(ValidationError::new(
+            "target key",
+            "must be 1 to 128 characters",
+        ));
     }
-}
-
-impl From<CheckKey> for String {
-    fn from(value: CheckKey) -> Self {
-        value.0
+    if input.chars().any(char::is_control) {
+        return Err(ValidationError::new(
+            "target key",
+            "must not contain control characters",
+        ));
     }
-}
-
-/// What a check looked at, such as a container name or a mount point.
-///
-/// 1 to 128 characters, trimmed, with no control characters.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(try_from = "String", into = "String")]
-pub struct TargetKey(String);
-
-impl TargetKey {
-    /// Validates `input` as a target key.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.trim() != input {
-            return Err(ValidationError::new(
-                "target key",
-                "must not have surrounding whitespace",
-            ));
-        }
-        let len = input.chars().count();
-        if len == 0 || len > 128 {
-            return Err(ValidationError::new(
-                "target key",
-                "must be 1 to 128 characters",
-            ));
-        }
-        if input.chars().any(char::is_control) {
-            return Err(ValidationError::new(
-                "target key",
-                "must not contain control characters",
-            ));
-        }
-        Ok(Self(input.to_owned()))
-    }
-
-    /// The key as a string slice.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for TargetKey {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl TryFrom<String> for TargetKey {
-    type Error = ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
-    }
-}
-
-impl From<TargetKey> for String {
-    fn from(value: TargetKey) -> Self {
-        value.0
-    }
+    Ok(())
 }
 
 #[cfg(test)]

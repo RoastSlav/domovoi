@@ -7,8 +7,6 @@
 //! rename keeps identity and a recreate does not. Nothing here guesses an identity: one that
 //! cannot be proven is refused, never replaced by a name or a short id.
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 
 use super::availability::Availability;
@@ -18,61 +16,35 @@ use crate::containment::Net;
 use crate::error::ValidationError;
 use crate::host::{KeyFingerprint, host_target_text};
 use crate::id::HostId;
+use crate::newtype::string_newtype;
 
-/// A Docker container's full id: exactly 64 ASCII lowercase hex characters.
-///
-/// A short id, such as Docker's 12-character display form, is refused rather than expanded:
-/// A plan binds the full id, and an expanded one could stop matching the same container.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct ContainerId(String);
+string_newtype!(
+    /// A Docker container's full id: exactly 64 ASCII lowercase hex characters.
+    ///
+    /// A short id, such as Docker's 12-character display form, is refused rather than expanded:
+    /// A plan binds the full id, and an expanded one could stop matching the same container.
+    ContainerId,
+    check = check_container_id
+);
 
-impl ContainerId {
-    /// The id text.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+/// Checks `input` is a full container id.
+fn check_container_id(input: &str) -> Result<(), ValidationError> {
+    if input.len() != 64 {
+        return Err(ValidationError::new(
+            "container id",
+            "must be exactly 64 characters, not a short id",
+        ));
     }
-
-    /// Validates `input` as a full container id.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.len() != 64 {
-            return Err(ValidationError::new(
-                "container id",
-                "must be exactly 64 characters, not a short id",
-            ));
-        }
-        if !input
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return Err(ValidationError::new(
-                "container id",
-                "must be lowercase hex",
-            ));
-        }
-        Ok(Self(input.to_owned()))
+    if !input
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err(ValidationError::new(
+            "container id",
+            "must be lowercase hex",
+        ));
     }
-}
-
-impl fmt::Display for ContainerId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl TryFrom<String> for ContainerId {
-    type Error = ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
-    }
-}
-
-impl From<ContainerId> for String {
-    fn from(value: ContainerId) -> Self {
-        value.0
-    }
+    Ok(())
 }
 
 /// What a caller wants identified: a host, a container by name, or a unit by name.

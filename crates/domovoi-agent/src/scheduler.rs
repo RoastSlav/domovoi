@@ -433,7 +433,7 @@ impl Scheduler {
                 self.replace_facts(&staged.key, facts);
             }
         }
-        if let Err(err) = self.store.save() {
+        if let Err(err) = self.store.save_off_worker() {
             tracing::error!(%err, "could not save check state");
         }
     }

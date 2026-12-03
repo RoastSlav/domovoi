@@ -122,6 +122,7 @@ Before the hub lets an unattended action touch a host's network, it needs proof 
 | A compromised agent presents its own key as the helper's | The key differs from the pin, so the host is unverified and the old pin stays. Nothing is pinned without your password and the fingerprint typed from the host. |
 | A compromised agent replays or edits an old safety report | The report carries the hub's fresh nonce and is signed; an edited or replayed report fails verification. |
 | A webhook from the internet | Rejected without a valid signature or token, and limited in size. |
+| A captured signed webhook is sent again | A signed timestamp more than five minutes off is refused, and a request already accepted is refused (`409`). `require_timestamp` refuses the older body-only signature, which carries no timestamp. |
 | A secret in a log that triage reads | Known secrets and common credential patterns are redacted before the text reaches the model. |
 
 ## What is not protected

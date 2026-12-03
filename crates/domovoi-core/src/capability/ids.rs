@@ -8,6 +8,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::newtype::{is_snake, lower_alnum_or, string_newtype};
+
 use crate::error::ValidationError;
 use crate::skill::SkillName;
 
@@ -24,51 +26,14 @@ const MAX_IDENTITY_REST: usize = 300;
 /// The longest target identity, scheme and separator included.
 const MAX_IDENTITY: usize = 310;
 
-/// Defines an opaque string newtype with the shared parse, display and serde plumbing.
-macro_rules! string_newtype {
-    ($(#[$meta:meta])* $name:ident) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(try_from = "String", into = "String")]
-        pub struct $name(String);
-
-        impl $name {
-            /// The text of this identifier.
-            #[must_use]
-            pub fn as_str(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
-
-        impl TryFrom<String> for $name {
-            type Error = ValidationError;
-
-            fn try_from(value: String) -> Result<Self, Self::Error> {
-                Self::parse(&value)
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(value: $name) -> Self {
-                value.0
-            }
-        }
-    };
-}
-
 string_newtype!(
     /// A capability contract's stable id, for example `container.list` or `skill.backup_db`.
     ///
     /// One or more `.`-separated segments each matching `[a-z][a-z0-9_]*`, at least two
     /// segments, at most 80 bytes. The id names a capability in the registry and in policy
     /// rules; it is never a model-facing tool name.
-    ContractId
+    ContractId,
+    check = |input: &str| check_dotted(input, "contract id", MAX_CONTRACT_ID, 2)
 );
 
 string_newtype!(
@@ -76,7 +41,8 @@ string_newtype!(
     ///
     /// Same grammar as [`ContractId`], at most 64 bytes. Every category belongs to exactly
     /// one effect class, which the policy evaluator's specificity order depends on.
-    ContractCategory
+    ContractCategory,
+    check = |input: &str| check_dotted(input, "contract category", MAX_CATEGORY, 2)
 );
 
 string_newtype!(
@@ -84,7 +50,8 @@ string_newtype!(
     /// capability, for example `host.not_in_maintenance`.
     ///
     /// `[a-z][a-z0-9_.]*`, at most 64 bytes; dots are allowed and a single segment is fine.
-    FactId
+    FactId,
+    check = check_fact_id
 );
 
 string_newtype!(
@@ -92,7 +59,8 @@ string_newtype!(
     ///
     /// Free text of 1 to 128 characters with no control characters and no leading or
     /// trailing whitespace. Matching is exact and case-sensitive.
-    TargetName
+    TargetName,
+    check = check_target_name
 );
 
 string_newtype!(
@@ -101,7 +69,8 @@ string_newtype!(
     /// The shape is `<scheme>:<rest>` where the scheme is `host`, `container`, `unit` or
     /// `ipnet` and the rest is 1 to 300 printable ASCII characters without spaces. Only the
     /// shape is checked here; the registry resolves names to identities.
-    TargetIdentity
+    TargetIdentity,
+    check = check_target_identity
 );
 
 impl ContractId {
@@ -111,12 +80,6 @@ impl ContractId {
     /// owner goes through [`parse`](Self::parse).
     pub(crate) fn from_static(value: &'static str) -> Self {
         Self(value.to_owned())
-    }
-
-    /// Validates `input` as a contract id.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        check_dotted(input, "contract id", MAX_CONTRACT_ID, 2)?;
-        Ok(Self(input.to_owned()))
     }
 
     /// The id of the skill family member `name`: `skill.<name>`.
@@ -150,116 +113,101 @@ impl ContractCategory {
     pub(crate) fn from_static(value: &'static str) -> Self {
         Self(value.to_owned())
     }
-
-    /// Validates `input` as a contract category.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        check_dotted(input, "contract category", MAX_CATEGORY, 2)?;
-        Ok(Self(input.to_owned()))
-    }
 }
 
-impl FactId {
-    /// Validates `input` as a fact id.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.is_empty() {
-            return Err(ValidationError::new("fact id", "must not be empty"));
-        }
-        if input.len() > MAX_FACT_ID {
-            return Err(ValidationError::new(
-                "fact id",
-                format!("must be at most {MAX_FACT_ID} characters"),
-            ));
-        }
-        let bytes = input.as_bytes();
-        if !bytes[0].is_ascii_lowercase() {
-            return Err(ValidationError::new(
-                "fact id",
-                "must start with a lowercase letter",
-            ));
-        }
-        if !bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'.')
-        {
-            return Err(ValidationError::new(
-                "fact id",
-                "may contain only a-z, 0-9, underscore and dot",
-            ));
-        }
-        Ok(Self(input.to_owned()))
+/// Checks `input` is a fact id.
+fn check_fact_id(input: &str) -> Result<(), ValidationError> {
+    if input.is_empty() {
+        return Err(ValidationError::new("fact id", "must not be empty"));
     }
+    if input.len() > MAX_FACT_ID {
+        return Err(ValidationError::new(
+            "fact id",
+            format!("must be at most {MAX_FACT_ID} characters"),
+        ));
+    }
+    let bytes = input.as_bytes();
+    if !bytes[0].is_ascii_lowercase() {
+        return Err(ValidationError::new(
+            "fact id",
+            "must start with a lowercase letter",
+        ));
+    }
+    if !lower_alnum_or(input, b"_.") {
+        return Err(ValidationError::new(
+            "fact id",
+            "may contain only a-z, 0-9, underscore and dot",
+        ));
+    }
+    Ok(())
 }
 
-impl TargetName {
-    /// Validates `input` as a target name.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        let mut chars = input.chars();
-        let Some(first) = chars.next() else {
-            return Err(ValidationError::new("target name", "must not be empty"));
-        };
-        if input.chars().count() > MAX_TARGET_NAME {
-            return Err(ValidationError::new(
-                "target name",
-                format!("must be at most {MAX_TARGET_NAME} characters"),
-            ));
-        }
-        if input.chars().any(char::is_control) {
-            return Err(ValidationError::new(
-                "target name",
-                "must not contain control characters",
-            ));
-        }
-        if first.is_whitespace() || chars.next_back().is_some_and(char::is_whitespace) {
-            return Err(ValidationError::new(
-                "target name",
-                "must not start or end with whitespace",
-            ));
-        }
-        Ok(Self(input.to_owned()))
+/// Checks `input` is a target name.
+fn check_target_name(input: &str) -> Result<(), ValidationError> {
+    let mut chars = input.chars();
+    let Some(first) = chars.next() else {
+        return Err(ValidationError::new("target name", "must not be empty"));
+    };
+    if input.chars().count() > MAX_TARGET_NAME {
+        return Err(ValidationError::new(
+            "target name",
+            format!("must be at most {MAX_TARGET_NAME} characters"),
+        ));
     }
+    if input.chars().any(char::is_control) {
+        return Err(ValidationError::new(
+            "target name",
+            "must not contain control characters",
+        ));
+    }
+    if first.is_whitespace() || chars.next_back().is_some_and(char::is_whitespace) {
+        return Err(ValidationError::new(
+            "target name",
+            "must not start or end with whitespace",
+        ));
+    }
+    Ok(())
 }
 
-impl TargetIdentity {
-    /// Validates `input` as a target identity.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.len() > MAX_IDENTITY {
-            return Err(ValidationError::new(
-                "target identity",
-                format!("must be at most {MAX_IDENTITY} characters"),
-            ));
-        }
-        let Some((scheme, rest)) = input.split_once(':') else {
-            return Err(ValidationError::new(
-                "target identity",
-                "must be `<scheme>:<rest>`",
-            ));
-        };
-        if !matches!(scheme, "host" | "container" | "unit" | "ipnet") {
-            return Err(ValidationError::new(
-                "target identity",
-                "scheme must be host, container, unit or ipnet",
-            ));
-        }
-        if rest.is_empty() {
-            return Err(ValidationError::new(
-                "target identity",
-                "the rest after the scheme must not be empty",
-            ));
-        }
-        if rest.chars().count() > MAX_IDENTITY_REST {
-            return Err(ValidationError::new(
-                "target identity",
-                format!("the rest after the scheme must be at most {MAX_IDENTITY_REST} characters"),
-            ));
-        }
-        if !rest.chars().all(|c| c.is_ascii_graphic()) {
-            return Err(ValidationError::new(
-                "target identity",
-                "the rest after the scheme must be printable ASCII without spaces",
-            ));
-        }
-        Ok(Self(input.to_owned()))
+/// Checks `input` is a target identity.
+fn check_target_identity(input: &str) -> Result<(), ValidationError> {
+    if input.len() > MAX_IDENTITY {
+        return Err(ValidationError::new(
+            "target identity",
+            format!("must be at most {MAX_IDENTITY} characters"),
+        ));
     }
+    let Some((scheme, rest)) = input.split_once(':') else {
+        return Err(ValidationError::new(
+            "target identity",
+            "must be `<scheme>:<rest>`",
+        ));
+    };
+    if !matches!(scheme, "host" | "container" | "unit" | "ipnet") {
+        return Err(ValidationError::new(
+            "target identity",
+            "scheme must be host, container, unit or ipnet",
+        ));
+    }
+    if rest.is_empty() {
+        return Err(ValidationError::new(
+            "target identity",
+            "the rest after the scheme must not be empty",
+        ));
+    }
+    if rest.chars().count() > MAX_IDENTITY_REST {
+        return Err(ValidationError::new(
+            "target identity",
+            format!("the rest after the scheme must be at most {MAX_IDENTITY_REST} characters"),
+        ));
+    }
+    if !rest.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(ValidationError::new(
+            "target identity",
+            "the rest after the scheme must be printable ASCII without spaces",
+        ));
+    }
+    Ok(())
 }
 
 /// A capability contract's version, starting at 1 and never 0.
@@ -345,10 +293,7 @@ fn check_segment(segment: &str, field: &'static str) -> Result<(), ValidationErr
             "each segment must start with a lowercase letter",
         ));
     }
-    if !bytes
-        .iter()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
-    {
+    if !is_snake(segment) {
         return Err(ValidationError::new(
             field,
             "segments may contain only a-z, 0-9 and underscore",

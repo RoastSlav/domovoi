@@ -14,6 +14,7 @@ mod adr_index;
 mod ci;
 mod docs_config;
 mod docs_links;
+mod domovoi_cli;
 mod openapi;
 
 use std::path::PathBuf;

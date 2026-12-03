@@ -1,0 +1,214 @@
+.rail {
+  /* Its own layer in a page change, drawn above the page (see AppShell.module.css). */
+  view-transition-name: rail;
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: var(--layer-rail);
+  width: var(--rail-collapsed);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-recessed);
+  border-right: 1px solid var(--edge-dark);
+  box-shadow: var(--highlight-rail);
+  overflow: hidden;
+  transition:
+    width var(--duration) var(--ease-out),
+    box-shadow var(--duration) var(--ease-out);
+}
+
+.rail:hover,
+.rail:has(:focus-visible),
+.pinned,
+.mobileOpen,
+:global(html[data-rail-hold]) .rail {
+  width: var(--rail-expanded);
+}
+
+.rail:hover,
+.rail:has(:focus-visible),
+.mobileOpen,
+:global(html[data-rail-hold]) .rail {
+  box-shadow:
+    inset -1px 0 0 rgb(236 229 218 / 6%),
+    var(--shadow-overlay);
+}
+
+.label {
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.rail:hover .label,
+.rail:has(:focus-visible) .label,
+.pinned .label,
+.mobileOpen .label,
+:global(html[data-rail-hold]) .rail .label {
+  opacity: 1;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: var(--topbar);
+  padding-left: 19px;
+  flex: none;
+  font-size: var(--size-heading);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.group + .group {
+  margin-top: 6px;
+}
+
+.groupLabel {
+  position: relative;
+  height: 30px;
+  padding-left: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+.groupBand {
+  position: absolute;
+  left: 18px;
+  top: 12px;
+}
+
+/* Open, the band moves under the group label, one fixed length for every group. */
+.rail:hover .groupBand,
+.rail:has(:focus-visible) .groupBand,
+.pinned .groupBand,
+.mobileOpen .groupBand,
+:global(html[data-rail-hold]) .rail .groupBand {
+  left: 22px;
+  top: 24px;
+}
+
+.groupBand {
+  transition:
+    left var(--duration) var(--ease-out),
+    top var(--duration) var(--ease-out);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 36px;
+  margin: 2px 12px;
+  padding-left: 10px;
+  border-radius: var(--radius-panel);
+  color: var(--text-soft);
+  font-weight: 500;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.item:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.item[aria-current="page"] {
+  color: var(--text);
+  background: var(--surface-current);
+}
+
+.current {
+  color: var(--red);
+  position: absolute;
+  left: -11px;
+  top: 13px;
+}
+
+.badge {
+  position: absolute;
+  left: 26px;
+  top: 3px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--red);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--surface-recessed);
+  transition: left var(--duration) var(--ease-out);
+}
+
+.rail:hover .badge,
+.rail:has(:focus-visible) .badge,
+.pinned .badge,
+.mobileOpen .badge,
+:global(html[data-rail-hold]) .rail .badge {
+  left: auto;
+  right: 10px;
+  top: 9px;
+  min-width: 18px;
+  line-height: 18px;
+  font-size: var(--size-small);
+  box-shadow: none;
+}
+
+.foot {
+  margin-top: auto;
+  padding-bottom: var(--space-3);
+}
+
+.pin {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% - 24px);
+  height: 28px;
+  margin: 0 12px 4px;
+  padding-left: 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  cursor: pointer;
+}
+
+.pin:hover,
+.pin[aria-pressed="true"] {
+  color: var(--text);
+}
+
+@media (max-width: 767px) {
+  .rail {
+    width: var(--rail-expanded);
+    transform: translateX(-100%);
+    transition: transform var(--duration-slow) var(--ease-out);
+  }
+
+  .mobileOpen {
+    transform: none;
+  }
+
+  .label {
+    opacity: 1;
+  }
+
+  .groupBand {
+    left: 22px;
+    top: 24px;
+  }
+
+  .pin {
+    display: none;
+  }
+}

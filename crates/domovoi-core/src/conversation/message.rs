@@ -4,31 +4,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::id::{ConversationId, MessageId, TurnId};
-
-macro_rules! wire_enum {
-    ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum $name { $($(#[$vmeta])* $variant),+ }
-
-        impl $name {
-            /// Stable wire and storage name.
-            #[must_use]
-            pub const fn as_str(self) -> &'static str {
-                match self { $(Self::$variant => $text),+ }
-            }
-
-            /// Reads [`Self::as_str`] back; `None` for anything else.
-            #[must_use]
-            pub fn parse(text: &str) -> Option<Self> {
-                match text { $($text => Some(Self::$variant),)+ _ => None }
-            }
-        }
-    };
-}
+use crate::wire_enum::wire_enum;
 
 wire_enum! {
     /// Who wrote a message.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     MessageRole {
         /// The person.
         User => "user",
@@ -39,6 +19,7 @@ wire_enum! {
 
 wire_enum! {
     /// Where a message is in its life. A user message is always `Complete`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     MessageStatus {
         /// The answer is being written.
         Pending => "pending",
@@ -53,6 +34,7 @@ wire_enum! {
 
 wire_enum! {
     /// Why an answer failed or was stopped.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     MessageFailure {
         /// The hourly limit or another running answer.
         Busy => "busy",

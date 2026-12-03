@@ -2,13 +2,13 @@
 //! a running incident manager, and fake agents for two hosts.
 //!
 //! ```sh
-//! cargo run -p domovoi-hub --example dev_hub --features embed-ui
+//! cargo run -p domovoi-hub --example dev_hub
 //! ```
 //!
 //! It serves on 127.0.0.1:7420, prints the setup link, and seeds an incident
 //! and a host profile for `nas`. Press Enter
 //! to fire another incident and
-//! watch it arrive live. Without `embed-ui`, run `npm run dev` in `web/` against it.
+//! watch it arrive live over the API.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

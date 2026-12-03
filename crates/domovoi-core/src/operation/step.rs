@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
 use crate::id::{OperationId, StepId};
+use crate::newtype::lower_alnum_or;
 
 use super::intent::StepIntent;
 
@@ -206,10 +207,7 @@ impl Step {
     pub fn validate(&self) -> Result<(), ValidationError> {
         let phase_ok = !self.phase.is_empty()
             && self.phase.chars().count() <= MAX_PHASE_CHARS
-            && self
-                .phase
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'));
+            && lower_alnum_or(&self.phase, b"_-");
         if !phase_ok {
             return Err(ValidationError::new(
                 "step phase",

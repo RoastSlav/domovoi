@@ -14,6 +14,7 @@ use domovoi_core::{
     SkillSummary, StepId, StepOutcome, TargetKey,
 };
 
+use super::planned::Checked;
 use super::refusal::{PlanRefusal, PlanRefusalCode as Code};
 use super::resolve::{Refuse, resolve_host};
 use super::schema::check_schema;
@@ -185,36 +186,20 @@ impl PlanValidator<'_> {
         let args = PlanInput::canonical_args(step);
         check_args(&skill, &args)?;
         let note = self.availability(host, &id).await?;
-        if let Some(left) = scope.executions_left
-            && staged.len() + accepted.len() >= left as usize
-        {
-            return Err(fail(
-                Code::BudgetSpent,
-                "this operation has no execution budget left",
-            ));
-        }
-        let key = RunKey {
+        Checked {
+            scope,
+            staged,
+            accepted,
+            step,
             contract: &id,
             host,
-            check: &subject.check,
-            target: subject.target.as_ref(),
-            args: &args,
-        };
-        let retry_of = check_history(scope, staged, accepted, &key, step)?;
-        Ok(PlannedStep {
-            input: step.clone(),
-            version: ContractVersion::new(1).map_err(|e| fail(Code::UnknownContract, e.reason))?,
-            contract: id,
-            host,
-            check: subject.check.clone(),
-            target: subject.target.clone(),
+            subject,
             args,
-            reason: step.reason.chars().take(REASON_MAX).collect::<String>(),
             identity: resolved.identity,
-            retry_of,
             note,
             unit: None,
-        })
+        }
+        .plan()
     }
 
     /// Check 2: the host.

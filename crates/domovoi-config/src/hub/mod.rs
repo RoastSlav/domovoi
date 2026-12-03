@@ -317,6 +317,11 @@ pub struct WebhookConfig {
     /// without its port.
     #[serde(default)]
     pub host_label: Option<String>,
+    /// For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a
+    /// captured request cannot be sent again later. Default `false`, which still accepts
+    /// the older body-only signature; turn it on once every sender signs the timestamp.
+    #[serde(default)]
+    pub require_timestamp: bool,
 }
 
 /// An inbound webhook payload format.

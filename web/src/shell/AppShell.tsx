@@ -1,0 +1,77 @@
+/** The signed-in frame: rail, top bar and the current page, plus the Operator panel. */
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
+import { api, unwrap } from "../api/client";
+import { keys } from "../api/events";
+import { OperatorPanel } from "../pages/operator/OperatorPanel";
+import { Rail } from "./Rail";
+import { TopBar } from "./TopBar";
+import { pageRendered } from "./transition";
+import styles from "./AppShell.module.css";
+
+/** Lays out every signed-in page. */
+export function AppShell() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [operator, setOperator] = useState<"closed" | "open" | "closing">("closed");
+  const { pathname } = useLocation();
+  // The Operator animates its own conversation switches, so its routes are one page here.
+  const pageKey = pathname.startsWith("/operator") ? "/operator" : pathname;
+  const navigate = useNavigate();
+  const overview = useQuery({
+    queryKey: keys.overview,
+    queryFn: () => unwrap(api.GET("/api/v1/overview")),
+  });
+
+  useEffect(() => {
+    if (operator !== "closing") return;
+    const timer = window.setTimeout(() => setOperator("closed"), 140);
+    return () => window.clearTimeout(timer);
+  }, [operator]);
+
+  const openSearch = useCallback(() => navigate("/search"), [navigate]);
+
+  // Releases a rail click's view transition once the new page has committed (see transition.ts).
+  useLayoutEffect(() => pageRendered(), [pathname]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openSearch();
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setOperator((state) => (state === "open" ? "closing" : "open"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSearch]);
+
+  return (
+    <div className={styles.shell}>
+      <Rail
+        attentionCount={overview.data?.attention_total ?? 0}
+        mobileOpen={menuOpen}
+        onCloseMobile={() => setMenuOpen(false)}
+      />
+      <div className={styles.column}>
+        <TopBar
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenSearch={openSearch}
+          onOpenOperator={() => setOperator("open")}
+        />
+        <main className={styles.main} id="main">
+          {/* Keyed by path so each page arrives with the same short rise; the shell stays still. */}
+          <div key={pageKey} className={styles.page} data-page>
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      {operator !== "closed" && (
+        <OperatorPanel closing={operator === "closing"} onClose={() => setOperator("closing")} />
+      )}
+    </div>
+  );
+}

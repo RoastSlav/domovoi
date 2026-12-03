@@ -135,29 +135,27 @@ fn a_failed_flush_is_undone() {
 }
 
 #[test]
-fn a_failed_metadata_save_after_an_append_is_undone() {
+fn an_append_leaves_the_metadata_alone_and_survives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let mut spool = Spool::open(dir.path()).unwrap();
+    // Creating the file goes through a rewrite, which saves the metadata once.
     assert_eq!(spool.push(vec![signal("a")]).unwrap(), 0);
-    let before = contents(dir.path());
+    let meta_before = std::fs::read(dir.path().join(SPOOL_META_FILE)).unwrap();
 
-    // The line was written, then `spool.json` failed: the line must not survive on its own.
+    // A metadata failure cannot reach an append: it does not write `spool.json` at all.
     spool.inject(&[Stage::SaveMeta]);
-    assert!(spool.push(vec![signal("b")]).is_err());
-
-    assert_eq!(targets(&spool), [one("a")]);
-    assert_eq!(seqs(&spool), [0]);
-    assert_eq!(contents(dir.path()), before, "the appended line is undone");
-    let mut reopened = Spool::open(dir.path()).unwrap();
-    assert_eq!(targets(&reopened), [one("a")]);
-    assert_eq!(seqs(&reopened), [0]);
+    assert_eq!(spool.push(vec![signal("b")]).unwrap(), 1);
+    spool.inject(&[]);
     assert_eq!(
-        reopened.push(vec![signal("c")]).unwrap(),
-        1,
-        "the number is reused, and no gap appears"
+        std::fs::read(dir.path().join(SPOOL_META_FILE)).unwrap(),
+        meta_before,
+        "the append did not rewrite the metadata"
     );
-    let reopened = Spool::open(dir.path()).unwrap();
-    assert_eq!(targets(&reopened), [one("a"), one("c")]);
+
+    // The line carries its own number, so a restart continues after it.
+    let mut reopened = Spool::open(dir.path()).unwrap();
+    assert_eq!(targets(&reopened), [one("a"), one("b")]);
+    assert_eq!(reopened.push(vec![signal("c")]).unwrap(), 2);
 }
 
 #[test]
@@ -227,8 +225,8 @@ fn a_failed_undo_keeps_the_batch_out_of_memory_and_reports_uncertainty() {
     let mut spool = Spool::open(dir.path()).unwrap();
     assert_eq!(spool.push(vec![signal("a")]).unwrap(), 0);
 
-    // The metadata cannot be saved and the truncation fails too, as on a failing disk.
-    spool.inject(&[Stage::SaveMeta, Stage::Restore]);
+    // The flush fails and the truncation fails too, as on a failing disk.
+    spool.inject(&[Stage::Sync, Stage::Restore]);
     assert!(spool.push(vec![signal("b")]).is_err());
 
     // The live spool never sends a batch whose commit status is uncertain.
@@ -359,4 +357,161 @@ fn a_failed_restore_after_rewrite_keeps_the_batch_out_of_memory() {
         1,
         "the drop that never reached the metadata"
     );
+}
+
+fn info(name: &str) -> Signal {
+    Signal::firing(
+        SourceKind::Agent,
+        HostId::new(),
+        CheckKey::parse("test.check").unwrap(),
+        Some(TargetKey::parse(name).unwrap()),
+        Severity::Info,
+        format!("{name} fired"),
+        T0,
+    )
+}
+
+#[test]
+fn draining_a_backlog_rewrites_the_file_far_fewer_times_than_it_acks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spool = Spool::open(dir.path()).unwrap();
+    for i in 0..200 {
+        spool.push(vec![signal(&format!("t{i}"))]).unwrap();
+    }
+    spool.faults.rewrites.set(0);
+
+    // The hub acknowledges every batch on its own.
+    for seq in 0..200 {
+        spool.ack(seq).unwrap();
+    }
+
+    let rewrites = spool.faults.rewrites.get();
+    assert!(rewrites <= 10, "{rewrites} rewrites for 200 acks");
+    assert!(spool.is_empty());
+    assert!(
+        contents(dir.path()).is_empty(),
+        "an empty spool is truncated"
+    );
+    let mut reopened = Spool::open(dir.path()).unwrap();
+    assert!(reopened.is_empty());
+    assert_eq!(reopened.push(vec![signal("next")]).unwrap(), 200);
+}
+
+#[test]
+fn a_restart_after_acks_without_compaction_does_not_resend_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spool = Spool::open(dir.path()).unwrap();
+    for i in 0..10 {
+        spool.push(vec![signal(&format!("t{i}"))]).unwrap();
+    }
+    spool.faults.rewrites.set(0);
+    for seq in 0..4 {
+        spool.ack(seq).unwrap();
+    }
+    assert_eq!(
+        spool.faults.rewrites.get(),
+        0,
+        "four of ten acked: no compaction"
+    );
+    assert!(
+        String::from_utf8_lossy(&contents(dir.path())).contains("t0 fired"),
+        "the acknowledged lines are still in the file"
+    );
+
+    let mut reopened = Spool::open(dir.path()).unwrap();
+    assert_eq!(
+        seqs(&reopened),
+        [4, 5, 6, 7, 8, 9],
+        "acked batches are skipped"
+    );
+    assert_eq!(reopened.push(vec![signal("next")]).unwrap(), 10);
+    // Acks keep working on the reopened spool, and compaction then drops the dead lines.
+    reopened.ack(8).unwrap();
+    assert!(!String::from_utf8_lossy(&contents(dir.path())).contains("t0 fired"));
+    assert_eq!(seqs(&Spool::open(dir.path()).unwrap()), [9, 10]);
+}
+
+#[test]
+fn metadata_without_an_acknowledged_number_still_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spool = Spool::open(dir.path()).unwrap();
+    spool.push(vec![signal("a")]).unwrap();
+    spool.push(vec![signal("b")]).unwrap();
+    std::fs::write(
+        dir.path().join(SPOOL_META_FILE),
+        br#"{"next_seq":7,"dropped":3}"#,
+    )
+    .unwrap();
+
+    let mut reopened = Spool::open(dir.path()).unwrap();
+    assert_eq!(seqs(&reopened), [0, 1], "nothing counts as acknowledged");
+    assert_eq!(reopened.dropped(), 3);
+    assert_eq!(reopened.push(vec![signal("c")]).unwrap(), 7);
+}
+
+#[test]
+fn a_full_spool_shrinks_to_its_low_watermark_so_the_next_pushes_append() {
+    let dir = tempfile::tempdir().unwrap();
+    // A cap of eight batches shrinks back to six.
+    let mut spool = Spool::open(dir.path()).unwrap().with_limits(8, MAX_BYTES);
+    spool.push(vec![info("i0"), signal("w0")]).unwrap();
+    spool.push(vec![info("i1")]).unwrap();
+    for i in 2..8 {
+        spool.push(vec![signal(&format!("w{i}"))]).unwrap();
+    }
+    assert_eq!(spool.len(), 8);
+    spool.faults.rewrites.set(0);
+
+    spool.push(vec![signal("w8")]).unwrap();
+    // Info signals go first, then whole oldest batches, until six are left.
+    assert_eq!(
+        targets(&spool).concat(),
+        ["w3", "w4", "w5", "w6", "w7", "w8"]
+    );
+    assert_eq!(spool.dropped(), 4);
+    assert_eq!(spool.faults.rewrites.get(), 1);
+
+    // Back under the cap, the next pushes append.
+    spool.push(vec![signal("w9")]).unwrap();
+    spool.push(vec![signal("w10")]).unwrap();
+    assert_eq!(spool.faults.rewrites.get(), 1, "no rewrite below the cap");
+    assert_eq!(spool.len(), 8);
+    let reopened = Spool::open(dir.path()).unwrap();
+    assert_eq!(reopened.len(), 8);
+    assert_eq!(reopened.dropped(), 4);
+
+    // Over the cap again, it shrinks once more.
+    spool.push(vec![signal("w11")]).unwrap();
+    assert_eq!(spool.len(), 6);
+    assert_eq!(spool.faults.rewrites.get(), 2);
+}
+
+#[test]
+fn a_spool_over_its_byte_cap_shrinks_to_three_quarters_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let probe_dir = tempfile::tempdir().unwrap();
+    let mut probe = Spool::open(probe_dir.path()).unwrap();
+    probe.push(vec![signal("w00")]).unwrap();
+    // Ten lines fit; the eleventh shrinks the spool to three quarters of the bytes.
+    let cap = probe.bytes * 10;
+    let mut spool = Spool::open(dir.path())
+        .unwrap()
+        .with_limits(super::MAX_BATCHES, cap);
+    for i in 0..11 {
+        spool.push(vec![signal(&format!("w{i:02}"))]).unwrap();
+    }
+    assert!(spool.bytes <= cap - cap / 4, "{} bytes", spool.bytes);
+    assert_eq!(spool.len(), 7);
+    assert_eq!(seqs(&spool), [4, 5, 6, 7, 8, 9, 10]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_shared_spool_writes_off_the_workers_of_a_multi_threaded_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let shared = super::SharedSpool::new(Spool::open(dir.path()).unwrap());
+    assert_eq!(shared.push(vec![signal("a")]).await.unwrap(), 0);
+    assert_eq!(shared.push(vec![signal("b")]).await.unwrap(), 1);
+    shared.ack(0).await.unwrap();
+    assert_eq!(seqs(&*shared.lock().await), [1]);
+    assert_eq!(seqs(&Spool::open(dir.path()).unwrap()), [1]);
 }

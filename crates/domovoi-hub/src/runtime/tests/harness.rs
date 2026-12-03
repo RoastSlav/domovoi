@@ -250,12 +250,17 @@ secret = {{ env = "TEST_SECRET" }}
         let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(SECRET.as_bytes()).unwrap();
         mac.update(body.as_bytes());
         let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+        self.webhook_signed(body, &signature).await
+    }
+
+    /// Sends `body` to the alerts hook with `signature` as given, right or not.
+    pub async fn webhook_signed(&self, body: &str, signature: &str) -> StatusCode {
         let mut request = Request::post("/hooks/alerts")
             .body(Body::from(body.to_owned()))
             .unwrap();
         request.headers_mut().insert(
             "x-domovoi-signature",
-            HeaderValue::from_str(&signature).unwrap(),
+            HeaderValue::from_str(signature).unwrap(),
         );
         self.runtime
             .as_ref()

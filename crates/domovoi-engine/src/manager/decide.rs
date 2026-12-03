@@ -2,6 +2,7 @@
 //! what to publish. No I/O, no clock, no async (ADR 0011).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use domovoi_core::ports::{IncidentTimelineEntry, JournalDraft};
 use domovoi_core::{
@@ -12,7 +13,7 @@ use jiff::Timestamp;
 use serde_json::json;
 
 use super::command::{Command, CommandError};
-use crate::correlate::{Candidates, Target, correlate};
+use crate::correlate::{Candidates, Target, correlate_with};
 use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
 
@@ -20,7 +21,7 @@ use crate::policy::EnginePolicy;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct State {
     /// Every active incident.
-    pub active: Vec<Incident>,
+    pub active: Vec<Arc<Incident>>,
     /// The most recently resolved incident per fingerprint, for reopening.
     pub resolved: BTreeMap<Fingerprint, Incident>,
     /// Every ack rule.
@@ -34,6 +35,10 @@ pub struct State {
     /// follow-up answer whose request started before a clear is recognized as stale
     /// and dropped.
     pub timeline: Vec<IncidentTimelineEntry>,
+    /// For [`Command::Ingest`]: each signal's fingerprint, in order, when the caller already
+    /// computed them. Empty, or of another length than the batch, means deciding computes
+    /// them itself.
+    pub fingerprints: Vec<Fingerprint>,
 }
 
 /// One store write, applied in order.
@@ -104,14 +109,13 @@ impl Builder<'_> {
         }
     }
 
-    fn ingest(&mut self, signal: &Signal) {
-        let fingerprint = signal.fingerprint();
+    fn ingest(&mut self, signal: &Signal, fingerprint: Fingerprint) {
         let target = {
             let candidates = Candidates {
                 active: &self.state.active,
                 recent_resolved: self.state.resolved.get(&fingerprint),
             };
-            correlate(signal, &candidates, self.policy, self.now)
+            correlate_with(signal, &fingerprint, &candidates, self.policy, self.now)
         };
         if matches!(target, Target::New | Target::Reopen(_))
             && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
@@ -138,8 +142,8 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) => self.fold_into(signal, id),
-            Target::Reopen(id) => self.reopen(signal, id),
+            Target::Existing(id) => self.fold_into(signal, fingerprint, id),
+            Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
 
@@ -174,18 +178,17 @@ impl Builder<'_> {
             json!({ "signal": signal.id() }),
         );
         self.record(&incident, &changes, Some(signal), notify);
-        self.state.active.push(incident);
+        self.state.active.push(Arc::new(incident));
     }
 
-    fn fold_into(&mut self, signal: &Signal, id: IncidentId) {
+    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(pos) = self.state.active.iter().position(|i| i.id() == id) else {
             self.out
                 .writes
                 .push(Write::InsertSignal(signal.clone(), None));
             return;
         };
-        let mut incident = self.state.active[pos].clone();
-        let fingerprint = signal.fingerprint();
+        let mut incident = Incident::clone(&self.state.active[pos]);
         let firing = signal.status() == SignalStatus::Firing;
         if !incident.is_member(&fingerprint) {
             incident.relate(fingerprint, firing);
@@ -207,7 +210,7 @@ impl Builder<'_> {
             self.out
                 .writes
                 .push(Write::InsertSignal(signal.clone(), Some(id)));
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
             return;
         } else {
             IncidentEvent::Resolved {
@@ -251,12 +254,11 @@ impl Builder<'_> {
             self.state.active.remove(pos);
             self.state.resolved.insert(incident.fingerprint(), incident);
         } else {
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
         }
     }
 
-    fn reopen(&mut self, signal: &Signal, id: IncidentId) {
-        let fingerprint = signal.fingerprint();
+    fn reopen(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(mut incident) = self.state.resolved.get(&fingerprint).cloned() else {
             self.open_new(signal);
             return;
@@ -294,7 +296,7 @@ impl Builder<'_> {
         // After the status change, so the event belongs to the new episode.
         self.security_event(&incident, signal);
         self.state.resolved.remove(&fingerprint);
-        self.state.active.push(incident);
+        self.state.active.push(Arc::new(incident));
     }
 }
 
@@ -314,8 +316,13 @@ pub fn decide(
     };
     match command {
         Command::Ingest(signals) => {
-            for signal in signals {
-                builder.ingest(signal);
+            let known = state.fingerprints.len() == signals.len();
+            for (at, signal) in signals.iter().enumerate() {
+                let fingerprint = match state.fingerprints.get(at) {
+                    Some(fingerprint) if known => *fingerprint,
+                    _ => signal.fingerprint(),
+                };
+                builder.ingest(signal, fingerprint);
             }
         }
         Command::Ack { incident, by } => builder.human(

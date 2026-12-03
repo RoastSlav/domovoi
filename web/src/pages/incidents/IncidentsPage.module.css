@@ -1,0 +1,260 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-4);
+}
+
+.tabs {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text-soft);
+  font-weight: 500;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* One highlight pill slides between tabs (see useSlidingIndicator). */
+.tabs[data-indicator]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  translate: var(--indicator-x) var(--indicator-y);
+  border-radius: var(--radius-small);
+  background: var(--surface-current);
+  box-shadow: var(--shadow-button);
+}
+
+.tabs[data-indicator="ready"]::before {
+  transition:
+    translate var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  /* Scroll sideways only: rows rising in must not raise a vertical scrollbar. */
+  overflow-y: hidden;
+}
+
+.table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.table th {
+  height: 34px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--space-3) var(--space-4);
+  vertical-align: middle;
+}
+
+.row {
+  position: relative;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--surface-hover);
+}
+
+.row td:first-child {
+  width: 150px;
+}
+
+.severity {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--size-small);
+}
+
+.what {
+  min-width: 260px;
+}
+
+.title {
+  display: block;
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+.title:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  color: var(--text-soft);
+}
+
+.firstScan {
+  margin-left: var(--space-2);
+  color: var(--red-ink);
+  font-size: var(--size-small);
+  font-weight: 600;
+}
+
+.num {
+  text-align: right;
+  width: 72px;
+}
+
+.table td.num {
+  font-weight: 600;
+}
+
+.seen {
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+
+.emptyLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--text-soft);
+  text-underline-offset: 3px;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.results {
+  display: grid;
+  gap: var(--space-4);
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+.results[data-stale] {
+  opacity: 0.55;
+}
+
+/*
+ * Every row carries a cross-stitch edge in its state's thread (`data-tone` on the row); a row that
+ * waits for the owner is sewn in red. Finished and quiet rows use the soft linen thread.
+ */
+.row[data-tone] {
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.row[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+.row[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+.row[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+.row[data-tone="red"],
+.row.need {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.row[data-tone] td:first-child,
+.need td:first-child {
+  position: relative;
+}
+
+.row[data-tone] td:first-child::before,
+.need td:first-child::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+}
+
+/* A quiet row's thread is fainter, so the rows that need the owner still lead. */
+.row[data-tone="soft"] td:first-child::before {
+  opacity: 0.7;
+}

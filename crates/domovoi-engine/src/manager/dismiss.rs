@@ -31,7 +31,7 @@ pub(crate) fn dismiss(
         .active
         .iter()
         .find(|i| i.id() == incident)
-        .cloned()
+        .map(|i| domovoi_core::Incident::clone(i))
         .ok_or(CommandError::UnknownIncident(incident))?;
     let changes = apply(
         &mut found,

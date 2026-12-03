@@ -4,7 +4,6 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::{Map, Value};
 
@@ -31,13 +30,7 @@ pub fn run(root: &Path, check: bool) -> anyhow::Result<()> {
 }
 
 fn schema(root: &Path, file: &str) -> anyhow::Result<Value> {
-    println!("==> docs-config: cargo run -q -p domovoi -- schema {file}");
-    let output = Command::new("cargo")
-        .current_dir(root)
-        .args([
-            "run", "-q", "--locked", "-p", "domovoi", "--", "schema", file,
-        ])
-        .output()?;
+    let output = crate::domovoi_cli::run(root, &["schema", file])?;
     if !output.status.success() {
         anyhow::bail!(
             "`domovoi schema {file}` failed:\n{}",

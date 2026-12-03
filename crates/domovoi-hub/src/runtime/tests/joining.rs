@@ -124,6 +124,14 @@ enabled = false",
         );
     }
     wait_for_incidents(&harness, 3).await;
+    // Every finding is held before the clock moves on; otherwise a finding the dispatcher has not
+    // held yet misses the summary and is announced on its own later.
+    guard(async {
+        while NotifyStateRepo::list_held(&*store).await.unwrap().len() < 3 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     // Triage runs on the fake clock: give every investigation time to finish.
     for _ in 0..120 {
         harness.clock.advance(SignedDuration::from_secs(1));

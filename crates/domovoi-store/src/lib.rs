@@ -20,6 +20,7 @@ mod db;
 mod error;
 mod experience;
 mod facts;
+mod filters;
 mod fts;
 mod health;
 mod helper_trust;

@@ -459,7 +459,7 @@ impl AgentRuntime {
                 Err(err) => tracing::error!(%err, "the webhook relay stopped abnormally"),
             }
         }
-        self.store.save()?;
+        self.store.save_off_worker()?;
         if let Some(err) = relay_error {
             return Err(AgentError::Relay(err));
         }

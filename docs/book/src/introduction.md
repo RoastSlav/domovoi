@@ -4,6 +4,8 @@ Domovoi is a self-hosted overseer for your servers. It watches hosts with built-
 
 It is named after the domovoi, the Slavic household spirit who quietly keeps a home in order.
 
+> **The web UI is being rebuilt.** The hub currently ships without it. Where these pages describe steps in the web UI, they describe the previous UI; use Discord, the command line or the [HTTP API](reference/api.md) until the new one arrives. Create the first account with `domovoi hub set-password`.
+
 ## Who it is for
 
 - Homelab and small self-hosting setups: one to a handful of Linux machines running Docker and systemd services.

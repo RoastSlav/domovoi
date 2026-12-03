@@ -171,3 +171,80 @@ fn enroll_token_is_not_in_debug_output() {
     let enroll = &samples::all()[0];
     assert!(!format!("{enroll:?}").contains("dmv_enroll_0123456789abcdef"));
 }
+
+#[test]
+fn encoded_frames_keep_envelope_order_and_sorted_payload_keys() {
+    let mut messages = samples::all();
+    messages.push(samples::skill_success());
+    messages.push(samples::contain_verified());
+    for (n, message) in messages.into_iter().enumerate() {
+        let reply_to = (n % 2 == 1).then(|| request_id(1000));
+        let frame = encode(&message, request_id(n as u128), reply_to).unwrap();
+        // Re-encoding through a JSON value tree sorts every payload key; the envelope keeps
+        // its field order. The frame must already be in exactly that form.
+        let envelope: domovoi_proto::Envelope = serde_json::from_str(&frame).unwrap();
+        assert_eq!(
+            serde_json::to_string(&envelope).unwrap(),
+            frame,
+            "{}",
+            message.kind()
+        );
+    }
+    let frame = encode(
+        &Message::Ping(Ping { at: T0 }),
+        request_id(1),
+        Some(request_id(2)),
+    )
+    .unwrap();
+    assert_eq!(
+        frame,
+        format!(
+            r#"{{"v":1,"id":"{}","kind":"ping","reply_to":"{}","payload":{{"at":"2023-11-14T22:13:20Z"}}}}"#,
+            request_id(1),
+            request_id(2)
+        )
+    );
+}
+
+#[test]
+fn decode_errors_keep_their_exact_text() {
+    let id = request_id(1);
+    let cases = [
+        "\"str\"".to_owned(),
+        "[1]".to_owned(),
+        "{\"v\":1}".to_owned(),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping"}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping","payload":null}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping","payload":"x"}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping","payload":{{"at":5}}}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping","payload":{{}}}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"signals_ack","payload":{{"up_to_seq":-1}}}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"signals_ack","payload":{{"up_to_seq":1.5}}}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"signals_ack","payload":[1]}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"teleport"}}"#),
+        format!(r#"{{"v":1,"id":"{id}","kind":"ping","payload":{{"at":"2023-11-14T22:13:20Z"}}"#),
+    ];
+    let got: Vec<String> = cases
+        .iter()
+        .map(|frame| match decode(frame) {
+            Ok(decoded) => format!("ok {}", decoded.message.kind()),
+            Err(err) => err.to_string(),
+        })
+        .collect();
+    let want = [
+        "malformed envelope: invalid type: string \"str\", expected struct Envelope at line 1 column 5",
+        "malformed envelope: invalid length 1, expected struct Envelope with 5 elements at line 1 column 3",
+        "malformed envelope: missing field `id` at line 1 column 7",
+        "invalid `ping` payload: invalid type: null, expected struct Ping",
+        "invalid `ping` payload: invalid type: null, expected struct Ping",
+        "invalid `ping` payload: invalid type: string \"x\", expected struct Ping",
+        "invalid `ping` payload: invalid type: integer `5`, expected a timestamp string",
+        "invalid `ping` payload: missing field `at`",
+        "invalid `signals_ack` payload: invalid value: integer `-1`, expected u64",
+        "invalid `signals_ack` payload: invalid type: floating point `1.5`, expected u64",
+        "ok signals_ack",
+        "ok teleport",
+        "malformed envelope: EOF while parsing an object at line 1 column 104",
+    ];
+    assert_eq!(got, want);
+}

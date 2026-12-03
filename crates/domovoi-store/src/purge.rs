@@ -92,7 +92,8 @@ pub struct PurgeReport {
     pub operator_conversations: u64,
 }
 
-const DELETE_SIGNALS: &str = "DELETE FROM signals WHERE observed_at < ?";
+/// Deletes the signals observed before the bound time; `SignalRepo::purge_older_than` runs it too.
+pub(crate) const DELETE_SIGNALS: &str = "DELETE FROM signals WHERE observed_at < ?";
 const DELETE_TIMELINE: &str = "DELETE FROM incident_events WHERE at < ? AND kind NOT IN (?, ?)";
 const DELETE_CONVERSATIONS: &str = "DELETE FROM incident_events WHERE at < ? AND kind IN (?, ?)";
 const DELETE_NOTIFICATIONS: &str = "DELETE FROM notify_state WHERE updated_at < ? AND held = 0 \

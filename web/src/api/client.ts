@@ -1,79 +1,53 @@
+/** The only way the UI talks to the hub: a typed client over the generated API contract. */
 import createClient, { type Middleware } from "openapi-fetch";
-import type { paths } from "./schema";
-import { keys, queryClient } from "./queryClient";
-import type { Session } from "./types";
+import type { components, paths } from "./schema";
 
-/** The header the hub checks on every unsafe request (ADR 0006). */
-export const CSRF_HEADER = "X-CSRF-Token";
+/** Response and request shapes from the API contract. */
+export type Schemas = components["schemas"];
 
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+let csrfToken: string | null = null;
 
-/** Where a 401 sends the user. */
-export type AuthPage = "/login" | "/setup";
-
-/** Requests whose 401 is an answer for the page that made them, not a lost session. */
-const CREDENTIAL_PATHS = new Set(["/api/v1/auth/login", "/api/v1/auth/setup"]);
-
-let onUnauthorized: (to: AuthPage) => void = (to) => window.location.assign(to);
-
-/** 401 codes that answer a password check: the person is still logged in. */
-const PASSWORD_CODES = new Set(["password_required", "wrong_password"]);
-
-/** Sets what happens on a 401; the app passes React Router's `navigate`. */
-export function setUnauthorizedHandler(handler: (to: AuthPage) => void): void {
-  onUnauthorized = handler;
+/** Remembers the session's CSRF token; every unsafe request sends it. */
+export function setCsrfToken(token: string | null) {
+  csrfToken = token;
 }
 
-/** Adds the session's CSRF token to every request that is not a read. */
-export const csrfMiddleware: Middleware = {
+const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+const csrf: Middleware = {
   onRequest({ request }) {
-    if (SAFE_METHODS.has(request.method)) {
-      return undefined;
-    }
-    const token = queryClient.getQueryData<Session>(keys.session)?.csrf_token;
-    if (token) {
-      request.headers.set(CSRF_HEADER, token);
+    if (csrfToken && UNSAFE.has(request.method)) {
+      request.headers.set("X-CSRF-Token", csrfToken);
     }
     return request;
   },
 };
 
-async function errorCode(response: Response): Promise<string | undefined> {
-  try {
-    const body: unknown = await response.clone().json();
-    if (typeof body === "object" && body !== null && "error" in body) {
-      return String(body.error);
-    }
-  } catch {
-    // Not JSON: treat it as a lost session.
+/** The typed API client. Paths and bodies are checked against `api/openapi.json`. */
+export const api = createClient<paths>({ baseUrl: "", credentials: "same-origin" });
+api.use(csrf);
+
+/** An error from the hub, as its error body describes it. */
+export class ApiError extends Error {
+  constructor(
+    /** HTTP status. */
+    readonly status: number,
+    /** The hub's error code, such as `not_found` or `wrong_password`. */
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
   }
-  return undefined;
 }
 
-/** Sends the user to login, or to setup while no account exists, when a session ends. */
-export const authMiddleware: Middleware = {
-  async onResponse({ request, response }) {
-    if (response.status !== 401 || CREDENTIAL_PATHS.has(new URL(request.url).pathname)) {
-      return undefined;
-    }
-    const code = await errorCode(response);
-    if (code !== undefined && PASSWORD_CODES.has(code)) {
-      return undefined;
-    }
-    const to: AuthPage = code === "setup_required" ? "/setup" : "/login";
-    if (window.location.pathname !== to) {
-      onUnauthorized(to);
-    }
-    return undefined;
-  },
-};
-
-/**
- * The only way the UI talks to the hub (ADR 0006): typed from the OpenAPI document, with
- * the CSRF header and the 401 redirect.
- */
-export const api = createClient<paths>({
-  baseUrl: globalThis.location?.origin ?? "",
-  credentials: "same-origin",
-});
-api.use(csrfMiddleware, authMiddleware);
+/** Unwraps an openapi-fetch result: returns the data or throws an `ApiError`. */
+export async function unwrap<T>(
+  call: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  const { data, error, response } = await call;
+  if (response.ok) {
+    return data as T;
+  }
+  const body = (error ?? {}) as { error?: string; message?: string };
+  throw new ApiError(response.status, body.error ?? "unknown", body.message ?? response.statusText);
+}

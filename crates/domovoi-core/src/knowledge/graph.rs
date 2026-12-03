@@ -6,6 +6,7 @@ use super::fact::{EvidenceRef, FactSource, KnowledgeStatus, snake_enum};
 use super::subject::SubjectRef;
 use crate::actor::Actor;
 use crate::id::{EntityId, RelationId};
+use crate::newtype::lower_alnum_or;
 
 snake_enum!(
     /// What an edge between two subjects means.
@@ -94,10 +95,7 @@ pub struct Entity {
 /// Whether `kind` is a valid entity kind slug.
 #[must_use]
 pub fn valid_entity_kind(kind: &str) -> bool {
-    (1..=32).contains(&kind.len())
-        && kind
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
+    (1..=32).contains(&kind.len()) && lower_alnum_or(kind, b"_-")
 }
 
 /// A trimmed entity name of 1 to 80 characters, or `None`.

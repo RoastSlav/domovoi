@@ -41,8 +41,10 @@ fn pick(
     } else {
         sig.resolved(secs)
     };
+    let shared: Vec<std::sync::Arc<Incident>> =
+        active.iter().cloned().map(std::sync::Arc::new).collect();
     let candidates = Candidates {
-        active,
+        active: &shared,
         recent_resolved: recent,
     };
     correlate(&signal, &candidates, &EnginePolicy::default(), at(secs))

@@ -44,6 +44,12 @@ That stores the agent's settings and key in its volume. Then start it:
 docker compose -f agent.yml up -d
 ```
 
+The image is `latest` unless you name a release. To pin the agent to the release the hub runs, put its version in the variable in front of every Compose command:
+
+```sh
+DOMOVOI_IMAGE_TAG=0.9.9 docker compose -f agent.yml pull && DOMOVOI_IMAGE_TAG=0.9.9 docker compose -f agent.yml up -d
+```
+
 ## What it can see
 
 | Mount | Used for |

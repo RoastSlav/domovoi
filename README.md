@@ -10,10 +10,7 @@ Named after the Slavic household spirit that quietly keeps a home in order.
 
 Domovoi has not had a tagged release yet. The documentation and the tests describe what is in the repository today.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/control-room-dark.png">
-  <img alt="The Domovoi Control Room: counts of what needs you, what is running and what waits for approval, the incidents that need you, and the state of your hosts." src="docs/assets/control-room-light.png">
-</picture>
+<img alt="Domovoi's Home page: whether anything needs you, a box to ask about your hosts, each host's state, and what happened since your last visit." src="docs/assets/home-dark.png">
 
 ## The problem
 

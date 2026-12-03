@@ -1,7 +1,7 @@
 //! The JSON API under `/api/v1`, plus `/healthz` and `/metrics` (ARCHITECTURE.md §10).
 //!
 //! Handlers are annotated for OpenAPI and registered through [`utoipa_axum`], so the
-//! document in `web/src/api/openapi.json` comes from the same route table the hub serves.
+//! document in `api/openapi.json` comes from the same route table the hub serves.
 //! Every endpoint except login, setup, health and metrics needs a session; unsafe methods
 //! also pass the CSRF guard in [`crate::auth::csrf`].
 

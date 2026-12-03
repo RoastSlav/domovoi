@@ -7,6 +7,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+# The UI reads the API contract and its wire fixtures from ../api.
+COPY api/ /src/api/
 RUN npm run build
 
 # The toolchain image with cargo-chef, which splits the build in two: the dependencies are
