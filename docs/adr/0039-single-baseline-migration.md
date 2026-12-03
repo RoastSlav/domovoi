@@ -6,7 +6,7 @@
 
 ## Context
 
-The schema grew in twenty-two numbered migrations while the product was built. Some rebuild tables, some add columns that only held data from an earlier design, and some create tables the product no longer uses. No release has been made, so no database exists that needs that history. Keeping the history would mean every new install replays twenty-two files, and every reader of the schema has to reconstruct the final shape from them.
+The schema grew in twenty-two numbered migrations while the product was built. Some rebuild tables, some add columns that only held data from an earlier design, and some create tables the product no longer uses. The 0.0.x releases were previews with no upgrade promise, so no database needs that history: a hub from before 0.1.0 starts with a new data directory. Keeping the history would mean every new install replays twenty-two files, and every reader of the schema has to reconstruct the final shape from them.
 
 Rule R13 forbids editing or deleting a merged migration. That rule protects released databases, and there are none yet.
 
@@ -21,7 +21,7 @@ From the first release, migrations are immutable. A schema change is a new numbe
 ## Consequences
 
 - A new database is created by one file, and its schema is the schema the code expects.
-- A database created by an earlier development build cannot be opened by this build: it holds migration versions the baseline does not know, and the newer-schema guard refuses it. Development databases are recreated.
+- A database created by an earlier build, including the 0.0.x releases, cannot be opened by this build: it holds migration versions the baseline does not know, and the newer-schema guard refuses it. Such a hub starts with a new data directory.
 - The guards that serve the next release stay: the refusal to open a database written by a newer build, the quick check, and the backup taken before a migration runs.
 - A test fails if a later change edits the baseline without adding this ADR.
 
