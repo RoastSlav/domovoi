@@ -225,7 +225,8 @@ impl JournalRead for Store {
     }
 
     async fn head_seq(&self) -> Result<u64, StoreError> {
-        const SQL: &str = "SELECT MAX(COALESCE((SELECT MAX(seq) FROM journal), 0),             (SELECT pruned_through_seq FROM journal_floor WHERE id = 1))";
+        const SQL: &str = "SELECT MAX(COALESCE((SELECT MAX(seq) FROM journal), 0), \
+            (SELECT pruned_through_seq FROM journal_floor WHERE id = 1))";
         let seq: i64 = sqlx::query_scalar(SQL)
             .fetch_one(&self.read)
             .await
@@ -268,17 +269,7 @@ impl EffectRead for Store {
         aggregate: AggregateKind,
         limit: u16,
     ) -> Result<Vec<EffectRecord>, StoreError> {
-        let sql = format!(
-            "SELECT {EFFECT_COLUMNS} FROM effects              WHERE status = 'claimed' AND kind = ? AND aggregate_type = ? ORDER BY seq LIMIT ?"
-        );
-        let rows: Vec<EffectRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(kind.as_str())
-            .bind(aggregate.as_str())
-            .bind(clamp(limit))
-            .fetch_all(&self.read)
-            .await
-            .map_err(db)?;
-        rows.into_iter().map(EffectRow::into_record).collect()
+        effects_of(self, "claimed", kind, aggregate, limit).await
     }
 
     async fn pending_of(
@@ -287,16 +278,29 @@ impl EffectRead for Store {
         aggregate: AggregateKind,
         limit: u16,
     ) -> Result<Vec<EffectRecord>, StoreError> {
-        let sql = format!(
-            "SELECT {EFFECT_COLUMNS} FROM effects              WHERE status = 'pending' AND kind = ? AND aggregate_type = ? ORDER BY seq LIMIT ?"
-        );
-        let rows: Vec<EffectRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(kind.as_str())
-            .bind(aggregate.as_str())
-            .bind(clamp(limit))
-            .fetch_all(&self.read)
-            .await
-            .map_err(db)?;
-        rows.into_iter().map(EffectRow::into_record).collect()
+        effects_of(self, "pending", kind, aggregate, limit).await
     }
+}
+
+/// Up to `limit` effects with `status`, of `kind`, about an `aggregate`, oldest first.
+async fn effects_of(
+    store: &Store,
+    status: &str,
+    kind: EffectKind,
+    aggregate: AggregateKind,
+    limit: u16,
+) -> Result<Vec<EffectRecord>, StoreError> {
+    let sql = format!(
+        "SELECT {EFFECT_COLUMNS} FROM effects \
+         WHERE status = ? AND kind = ? AND aggregate_type = ? ORDER BY seq LIMIT ?"
+    );
+    let rows: Vec<EffectRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(status)
+        .bind(kind.as_str())
+        .bind(aggregate.as_str())
+        .bind(clamp(limit))
+        .fetch_all(&store.read)
+        .await
+        .map_err(db)?;
+    rows.into_iter().map(EffectRow::into_record).collect()
 }
