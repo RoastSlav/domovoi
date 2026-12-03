@@ -66,17 +66,28 @@ export function RuleModal({
   onClose: () => void;
   onSaved: (said: string) => void;
 }) {
+  // The dialog fades out after it closes, so it keeps what it was opened with (the form, the rule,
+  // the title) until the next opening; each opening starts a fresh form.
+  const [opening, setOpening] = useState({ count: open ? 1 : 0, open, rule: editing });
+  if (open !== opening.open) {
+    setOpening(
+      open
+        ? { count: opening.count + 1, open, rule: editing }
+        : { count: opening.count, open, rule: opening.rule },
+    );
+  }
+  const held = open ? editing : opening.rule;
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={editing ? "Change a rule" : "Add a rule"}
+      title={held ? "Change a rule" : "Add a rule"}
       note="Saved into the draft. Nothing changes until you publish it."
     >
-      {open && (
+      {opening.count > 0 && (
         <RuleForm
-          key={editing?.id ?? "new"}
-          start={editing}
+          key={opening.count}
+          start={held}
           draft={draft}
           names={names}
           hosts={hosts}
