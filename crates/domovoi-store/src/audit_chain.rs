@@ -272,19 +272,37 @@ pub(crate) async fn newest_rows(
     Ok(rows)
 }
 
-/// Every checkpoint row's sequence number and detail, newest first.
-pub(crate) async fn checkpoints(
+/// The detail of the newest checkpoint row that `wanted` accepts, reading checkpoints newest
+/// first a few at a time and stopping at the first match.
+pub(crate) async fn newest_checkpoint(
     conn: &mut SqliteConnection,
-) -> Result<Vec<(u64, Value)>, StoreError> {
-    let rows: Vec<(i64, String)> =
-        sqlx::query_as("SELECT seq, detail FROM audit_log WHERE kind = ? ORDER BY seq DESC")
-            .bind(CHECKPOINT_KIND)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(db)?;
-    rows.into_iter()
-        .map(|(seq, detail)| Ok((uint(seq), from_json(&detail, "audit checkpoint detail")?)))
-        .collect()
+    wanted: impl Fn(&Value) -> bool,
+) -> Result<Option<Value>, StoreError> {
+    const CHECKPOINTS_PER_READ: i64 = 16;
+    let mut before = i64::MAX;
+    loop {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT seq, detail FROM audit_log WHERE kind = ? AND seq < ? \
+             ORDER BY seq DESC LIMIT ?",
+        )
+        .bind(CHECKPOINT_KIND)
+        .bind(before)
+        .bind(CHECKPOINTS_PER_READ)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        let done = rows.len() < usize::try_from(CHECKPOINTS_PER_READ).unwrap_or(usize::MAX);
+        for (seq, detail) in rows {
+            let detail: Value = from_json(&detail, "audit checkpoint detail")?;
+            if wanted(&detail) {
+                return Ok(Some(detail));
+            }
+            before = seq;
+        }
+        if done {
+            return Ok(None);
+        }
+    }
 }
 
 async fn next_seq(conn: &mut SqliteConnection) -> Result<u64, StoreError> {

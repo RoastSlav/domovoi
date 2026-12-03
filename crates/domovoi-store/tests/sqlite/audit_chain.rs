@@ -399,6 +399,42 @@ async fn checkpoint_with_a_wrong_link_is_broken() {
 }
 
 #[tokio::test]
+async fn checkpoint_behind_many_newer_checkpoints_is_still_found() {
+    let fresh = Fresh::new().await;
+    for index in 1..=10 {
+        append(&fresh.store, &format!("test.{index}"), index).await;
+    }
+    let pool = fresh.store.pool_for_tests();
+    let (prev,): (Vec<u8>,) = sqlx::query_as("SELECT prev_hash FROM audit_log WHERE seq = 5")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let prev: Hash = prev.try_into().unwrap();
+    append_checkpoint(&fresh.store, 5, &prev).await;
+    // More newer checkpoints, for other rows, than one read of checkpoints takes.
+    for other in 0..40 {
+        append_checkpoint(&fresh.store, 1000 + other, &[0u8; 32]).await;
+    }
+
+    drop_trigger(pool, "audit_log_no_delete").await;
+    sqlx::query("DELETE FROM audit_log WHERE seq < 5")
+        .execute(pool)
+        .await
+        .unwrap();
+    recreate_trigger(pool, NO_DELETE).await;
+
+    assert!(matches!(
+        fresh
+            .store
+            .verify_audit(VerifyScope::Full)
+            .await
+            .unwrap()
+            .chained,
+        ChainStatus::Intact { checked: 47, .. }
+    ));
+}
+
+#[tokio::test]
 async fn newest_checkpoint_for_a_retained_row_wins() {
     let fresh = Fresh::new().await;
     for index in 1..=10 {
