@@ -18,6 +18,7 @@ import { JobPage } from "./pages/packages/JobPage";
 import { PackagePage } from "./pages/packages/PackagePage";
 import { PackagesPage } from "./pages/packages/PackagesPage";
 import { PolicyPage } from "./pages/policy/PolicyPage";
+import { AuditPage } from "./pages/audit/AuditPage";
 import { PublishPage } from "./pages/policy/PublishPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
 import { Placeholder } from "./pages/Placeholder";
@@ -75,7 +76,7 @@ export function App() {
         <Route path="knowledge/notes/:id" element={<NotePage />} />
         <Route path="policy" element={<PolicyPage />} />
         <Route path="policy/publish" element={<PublishPage />} />
-        <Route path="audit/*" element={<Placeholder title="Audit" />} />
+        <Route path="audit" element={<AuditPage />} />
         <Route path="settings/*" element={<Placeholder title="Settings" />} />
         <Route path="search" element={<Placeholder title="Search" />} />
         <Route path="setup" element={<Navigate to="/" replace />} />

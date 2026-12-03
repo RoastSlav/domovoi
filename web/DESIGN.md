@@ -136,9 +136,20 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   the rule's editor. A change that alters what Domovoi may do alone is published through a guided
   flow (changes, findings to acknowledge, replay, password), never in one click. Lists of names
   typed by hand accept commas, spaces or semicolons and save only the clean names.
-- A standing state that the page is about (autonomy running or paused, the shadow recorder) is a
+- A standing state that the page is about (autonomy running or paused, the shadow recorder, the
+  audit record unchanged or changed) is a
   strip above or at the top of the content: thread and tag in its state's colour, one sentence,
   its action at the right end.
+- An audit entry is one row on a shared grid under pinned column names: when, who (You, You
+  in a chat, or Domovoi and its part), what happened as a plain sentence with its area's tag, and
+  what it is about (the host and a link to the thing). Rows sit under day headings, newest first;
+  the thread's tone comes from the kind's verb, so an unknown `*.failed` still reads red. Four or
+  more look-alike entries in a row (same area, same actor) fold into one line that says how many
+  and what they were, in the most serious tone among them, and opens to the entries. An entry
+  opens in place: its fields in words (host ids as names), then the raw record in mono.
+- Filters a list page offers live in the address (a view can be linked); typing searches after
+  a short pause, and "Clear filters" keeps its place when hidden so the row never shifts. On a
+  phone the selects sit two by two under the search.
 - Content that opens with an animation closes with one: hand `Collapse` its children
   unconditionally (it unmounts them itself once closed), and glide a list's space when rows are
   added or removed.

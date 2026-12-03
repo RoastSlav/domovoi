@@ -1,0 +1,489 @@
+/* The Audit page: the integrity strip, the filters, and the record on one shared grid. */
+.page {
+  --cols: 4.75rem 8.5rem minmax(0, 1fr) minmax(0, 15rem) 16px;
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The integrity strip (as Policy's autonomy strip) ---- */
+.strip {
+  display: grid;
+  min-height: 60px;
+  padding: var(--space-1) var(--space-4);
+}
+
+.stripLine {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+.stripText {
+  min-width: 0;
+}
+
+.stripError {
+  color: var(--red-ink);
+}
+
+.stripAction {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- Filters: the search takes the room, the selects keep theirs ---- */
+.filters {
+  flex: 1 1 auto;
+  align-items: center;
+  margin-left: 0;
+}
+
+.filters > label:first-child {
+  flex: 1 1 280px;
+}
+
+.clear[data-hidden] {
+  visibility: hidden;
+}
+
+/* Narrower than the five fit on one line: the search gets its row, the selects the next. */
+@media (max-width: 1180px) {
+  .filters > label:first-child {
+    flex-basis: 100%;
+  }
+}
+
+/* On a phone the four selects sit two by two, labels above, each filling its half. */
+@media (max-width: 640px) {
+  .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .filters > label:first-child,
+  .clear {
+    grid-column: 1 / -1;
+  }
+
+  .filters > div {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .filters > div > span,
+  .filters select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .clear[data-hidden] {
+    display: none;
+  }
+}
+
+/* ---- The record ---- */
+.list {
+  padding: 0;
+  overflow: clip;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: start;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+}
+
+/* Column names stay pinned under the top bar while the record scrolls. */
+.columns {
+  position: sticky;
+  top: var(--topbar);
+  z-index: 2;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 500;
+}
+
+.day + .day {
+  border-top: 1px solid var(--line-strong);
+}
+
+.dayHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.band {
+  flex: none;
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.entry > .row {
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.entry > .row:hover,
+.entry > .row:focus-within,
+.entry[data-open] > .row {
+  background: var(--surface-hover);
+}
+
+/* Every row carries its outcome's thread in the 4-12px gutter. */
+.entry > .row::before,
+.stripLine[data-tone]::before {
+  content: "";
+  position: absolute;
+  left: var(--space-1);
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--stitch-under) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--stitch-over) 42% 58%, transparent 58%);
+  background-size: 8px 8px;
+  background-repeat: repeat-y;
+  opacity: 0.8;
+}
+
+.stripLine[data-tone]::before {
+  left: calc(var(--space-1) - var(--space-4));
+}
+
+.row[data-tone] {
+  --stitch-under: var(--thread-linen-under);
+  --stitch-over: var(--thread-linen-over);
+}
+
+[data-tone="sage"] {
+  --stitch-under: var(--sage-thread-dark);
+  --stitch-over: var(--sage-thread-light);
+}
+
+[data-tone="ochre"] {
+  --stitch-under: var(--ochre-thread-dark);
+  --stitch-over: var(--ochre-thread-light);
+}
+
+[data-tone="blue"] {
+  --stitch-under: var(--blue-thread-dark);
+  --stitch-over: var(--blue-thread-light);
+}
+
+[data-tone="red"] {
+  --stitch-under: var(--red-thread-dark);
+  --stitch-over: var(--red-thread-light);
+}
+
+.row[data-tone="soft"]::before {
+  opacity: 0.55;
+}
+
+.when {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading);
+}
+
+.who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.who > svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-soft);
+}
+
+.who > span {
+  display: grid;
+  min-width: 0;
+}
+
+.who small,
+.cut {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+/* The sentence is the row's button; its hit area covers the whole row. */
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
+}
+
+.kind {
+  display: inline-flex;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Links sit above the row's button so they stay links. */
+.aboutLink {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.aboutLink:hover {
+  color: var(--text);
+}
+
+.chevron {
+  margin-top: 4px;
+  color: var(--text-soft);
+  transition: rotate var(--duration-fast) var(--ease-out);
+}
+
+.entry[data-open] > .row > .chevron {
+  rotate: 180deg;
+}
+
+/* ---- A folded run ---- */
+.when {
+  display: grid;
+}
+
+.when small {
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.runSummary {
+  flex-basis: 100%;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+/* A run's entries sit on a recessed band under it, on the same grid. */
+.runRows {
+  border-top: 1px dashed var(--line-strong);
+  background: var(--surface-inset);
+}
+
+.runRows .row {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+/* ---- An opened entry ---- */
+.detail {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 var(--space-4) var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.fields,
+.record {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.fields dt,
+.record dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.fields dd,
+.record dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--line-strong);
+  font-size: var(--size-small);
+}
+
+.hash dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.json {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cut {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+/* First rows rise once; an older page fades in below. */
+.rise {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.rise:nth-child(2) {
+  animation-delay: var(--stagger-step);
+}
+
+.rise:nth-child(3) {
+  animation-delay: calc(2 * var(--stagger-step));
+}
+
+.rise:nth-child(n + 4) {
+  animation-delay: calc(3 * var(--stagger-step));
+}
+
+.fadeIn {
+  animation: fade-in var(--duration) var(--ease-out) both;
+}
+
+/* On a phone a row stacks: when and who, then what happened, then what it is about. */
+@media (max-width: 640px) {
+  .columns {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) 16px;
+    gap: var(--space-1) var(--space-3);
+    padding-right: var(--space-4);
+  }
+
+  .what,
+  .about {
+    grid-column: 1 / -1;
+  }
+
+  .chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .detail {
+    margin-left: var(--space-4);
+  }
+
+  .stripLine {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .stripAction {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

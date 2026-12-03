@@ -9795,6 +9795,60 @@ expression: spec
             }
           },
           {
+            "description": "Only entries in this kind group: the kind itself or any kind under `<group>.`, for\nexample `package` or `knowledge.fact`. At most 100 characters.",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries by `person` (you, signed in), `chat` (you, through a chat platform) or\n`domovoi` (Domovoi itself).",
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries at or after this instant, RFC 3339.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries before this instant, RFC 3339.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries about this host id: its `host:<id>` subject, the id in the detail, or an\noperation that ran a step on it.",
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries whose kind, subject or detail contains this text, ignoring case for\nASCII letters. At most 200 characters.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Where the previous page ended.",
             "in": "query",
             "name": "cursor",
@@ -9834,7 +9888,7 @@ expression: spec
                 }
               }
             },
-            "description": "A kind that is too long"
+            "description": "A filter value that is too long or not valid"
           },
           "401": {
             "content": {
