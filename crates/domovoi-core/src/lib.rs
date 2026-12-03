@@ -44,6 +44,7 @@ pub mod operation;
 pub mod package;
 pub mod policy_store;
 pub mod ports;
+mod scalar_de;
 pub mod severity;
 mod sha256;
 pub mod signal;
