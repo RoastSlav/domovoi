@@ -17,6 +17,7 @@ mod execute_unit;
 mod handle;
 pub mod investigate;
 pub mod journal;
+mod permit;
 mod proposal;
 pub(crate) mod reconcile_text;
 pub mod resolution;
