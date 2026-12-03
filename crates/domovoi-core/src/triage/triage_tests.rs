@@ -272,3 +272,19 @@ fn journal_takes_a_priority_from_a_closed_list() {
     assert!(matches!(none, ReadToolCall::Journal { priority: None, .. }));
     assert!(ReadToolCall::from_json("journal", json!({ "priority": "err; id" })).is_err());
 }
+
+#[test]
+fn a_blank_optional_argument_counts_as_left_out() {
+    let call = ReadToolCall::from_json("journal", serde_json::json!({"unit": "  "})).unwrap();
+    assert!(
+        matches!(
+            call,
+            ReadToolCall::Journal {
+                unit: None,
+                priority: None,
+                ..
+            }
+        ),
+        "{call:?}"
+    );
+}

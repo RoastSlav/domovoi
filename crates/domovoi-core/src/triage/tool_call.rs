@@ -294,7 +294,12 @@ impl Checker {
         value: Option<String>,
         max: usize,
     ) -> Result<Option<String>, ToolArgError> {
-        value.map(|v| self.text(field, v, max)).transpose()
+        // A blank optional value means the model did not narrow it, as if it were left out:
+        // `"unit": ""` reads every unit.
+        value
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| self.text(field, v, max))
+            .transpose()
     }
 }
 
