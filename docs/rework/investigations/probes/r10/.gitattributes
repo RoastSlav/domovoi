@@ -1,5 +1,0 @@
-fixtures/** -text
-*.sh text eol=lf
-*.rs text eol=lf
-*.toml text eol=lf
-*.md text eol=lf
