@@ -245,6 +245,7 @@ impl IncidentManager {
         let mut triaged = None;
         let mut timeline: Vec<IncidentTimelineEntry> = Vec::new();
         let mut loaded: BTreeMap<IncidentId, u64> = BTreeMap::new();
+        let mut fingerprints = Vec::new();
         match command {
             Command::Ingest(signals) => {
                 let since = now
@@ -254,6 +255,7 @@ impl IncidentManager {
                 for signal in signals {
                     hosts.insert(signal.host());
                     let fingerprint = signal.fingerprint();
+                    fingerprints.push(fingerprint);
                     if !self.active.iter().any(|i| i.is_member(&fingerprint))
                         && !misses.contains(&fingerprint)
                     {
@@ -337,6 +339,7 @@ impl IncidentManager {
             windows,
             triaged,
             timeline,
+            fingerprints,
         };
         Ok((state, loaded))
     }

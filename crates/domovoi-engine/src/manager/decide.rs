@@ -35,6 +35,10 @@ pub struct State {
     /// follow-up answer whose request started before a clear is recognized as stale
     /// and dropped.
     pub timeline: Vec<IncidentTimelineEntry>,
+    /// For [`Command::Ingest`]: each signal's fingerprint, in order, when the caller already
+    /// computed them. Empty, or of another length than the batch, means deciding computes
+    /// them itself.
+    pub fingerprints: Vec<Fingerprint>,
 }
 
 /// One store write, applied in order.
@@ -105,8 +109,7 @@ impl Builder<'_> {
         }
     }
 
-    fn ingest(&mut self, signal: &Signal) {
-        let fingerprint = signal.fingerprint();
+    fn ingest(&mut self, signal: &Signal, fingerprint: Fingerprint) {
         let target = {
             let candidates = Candidates {
                 active: &self.state.active,
@@ -313,8 +316,13 @@ pub fn decide(
     };
     match command {
         Command::Ingest(signals) => {
-            for signal in signals {
-                builder.ingest(signal);
+            let known = state.fingerprints.len() == signals.len();
+            for (at, signal) in signals.iter().enumerate() {
+                let fingerprint = match state.fingerprints.get(at) {
+                    Some(fingerprint) if known => *fingerprint,
+                    _ => signal.fingerprint(),
+                };
+                builder.ingest(signal, fingerprint);
             }
         }
         Command::Ack { incident, by } => builder.human(
