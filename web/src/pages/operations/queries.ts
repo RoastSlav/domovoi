@@ -79,19 +79,45 @@ export function useOperationList(tab: TabId, host: string) {
   });
 }
 
-/** One operation with its trace and executions. */
+/** How often an open operation that is still working is read again, in milliseconds. */
+export const POLL_MS = 3000;
+
+/**
+ * Statuses in which an operation is working on its own. It is polled then, since a long step
+ * such as a model turn sends no event until it ends; ended ones and ones waiting on the owner
+ * (approval, an answer, a pause) change only through the live stream.
+ */
+const WORKING = new Set(["queued", "running", "waiting_agent", "waiting_timer"]);
+
+/** Whether an operation in `status` is still working on its own. */
+export function isWorking(status: string | undefined): boolean {
+  return status !== undefined && WORKING.has(status);
+}
+
+const detailKey = (id: string) => [...keys.operations, "detail", id];
+
+/** One operation with its trace and executions, read again every few seconds while working. */
 export function useOperation(id: string) {
   return useQuery({
-    queryKey: [...keys.operations, "detail", id],
+    queryKey: detailKey(id),
     queryFn: () => unwrap(api.GET("/api/v1/operations/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) => (isWorking(query.state.data?.operation.status) ? POLL_MS : false),
   });
 }
 
-/** One step in full: its intent, output and reason. Loaded only when the step is opened. */
+/**
+ * One step in full: its intent, output and reason. Loaded only when the step is opened, and
+ * read again with its operation while that is working.
+ */
 export function useStep(id: string, step: string | null) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: [...keys.operations, "step", id, step],
     enabled: step !== null,
+    refetchInterval: () => {
+      const detail = client.getQueryData<Schemas["OperationDetailDto"]>(detailKey(id));
+      return isWorking(detail?.operation.status) ? POLL_MS : false;
+    },
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/operations/{id}/steps/{step}", {

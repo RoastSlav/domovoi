@@ -9,6 +9,7 @@ import { Time } from "../incidents/Time";
 import { OperationControls } from "./OperationControls";
 import { kindWord } from "./OperationTable";
 import { operationLook, pauseWords, waitsOnYou } from "./tone";
+import { useNow } from "../attention/useNow";
 import styles from "./OperationPage.module.css";
 
 /** A length of time in plain words, such as "4 min" or "1 h 20 min". */
@@ -38,6 +39,8 @@ export function OperationHeader({
   const look = operationLook(operation.status);
   const started = operation.started_at;
   const [seen] = useState(look.label);
+  // "Running for" counts up on screen until the operation ends.
+  useNow(1000, Boolean(started) && !operation.ended_at);
 
   return (
     <Panel
