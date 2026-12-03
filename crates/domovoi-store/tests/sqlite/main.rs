@@ -37,6 +37,8 @@ mod durability;
 #[cfg(test)]
 mod experience;
 #[cfg(test)]
+mod filtered_lists;
+#[cfg(test)]
 mod helper_trust;
 #[cfg(test)]
 mod install;

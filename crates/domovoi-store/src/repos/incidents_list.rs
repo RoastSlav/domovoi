@@ -1,11 +1,12 @@
 //! Listing incidents: filters, newest first, keyset pages.
 
+use domovoi_core::Incident;
 use domovoi_core::ports::{IncidentFilter, Page, Paged, StoreError};
-use domovoi_core::{Incident, IncidentGroup};
 
 use crate::codec::{Cursor, fetch_limit, from_json, ms, name, paginate};
 use crate::db::Store;
 use crate::error::db;
+use crate::filters::Filtered;
 
 /// One page of incidents matching `filter`, newest `opened_at` first.
 pub(super) async fn list(
@@ -13,36 +14,68 @@ pub(super) async fn list(
     filter: &IncidentFilter,
     page: &Page,
 ) -> Result<Paged<Incident>, StoreError> {
-    const SQL: &str = "SELECT body, opened_at, id FROM incidents \
-        WHERE (?1 IS NULL OR host_id = ?1) \
-          AND (?2 IS NULL OR (status <> 'resolved') = ?2) \
-          AND (?3 IS NULL OR opened_at >= ?3) \
-          AND (?4 IS NULL OR opened_at < ?4 OR (opened_at = ?4 AND id < ?5)) \
-          AND (?7 IS NULL OR status = ?7) \
-          AND (?8 IS NULL OR severity = ?8) \
-          AND (?9 IS NULL OR ?9 = CASE \
-                WHEN status = 'open' THEN CASE json_extract(body, '$.verdict') \
-                    WHEN 'MONITOR' THEN 'monitor' \
-                    WHEN 'EXPECTED' THEN 'expected' \
-                    ELSE 'needs_action' END \
-                WHEN status IN ('acked', 'muted') THEN 'handled' \
-                ELSE status END) \
-          AND (?10 IS NULL OR title LIKE ?10 ESCAPE '!' OR check_key LIKE ?10 ESCAPE '!' \
-               OR target LIKE ?10 ESCAPE '!') \
-        ORDER BY opened_at DESC, id DESC LIMIT ?6";
+    // The group an incident is in, as `IncidentGroup::name` spells it.
+    const GROUP: &str = " = CASE \
+        WHEN status = 'open' THEN CASE json_extract(body, '$.verdict') \
+            WHEN 'MONITOR' THEN 'monitor' \
+            WHEN 'EXPECTED' THEN 'expected' \
+            ELSE 'needs_action' END \
+        WHEN status IN ('acked', 'muted') THEN 'handled' \
+        ELSE status END";
     let (after_key, after_id) = Cursor::bind(page.cursor.as_deref())?;
     let limit = page.effective_limit();
-    let rows: Vec<(String, i64, String)> = sqlx::query_as(SQL)
-        .bind(filter.host.map(|h| h.to_string()))
-        .bind(filter.active)
-        .bind(filter.opened_since.map(ms))
-        .bind(after_key)
-        .bind(after_id)
-        .bind(fetch_limit(limit))
-        .bind(filter.status.as_deref())
-        .bind(filter.severity.map(|s| name(&s)).transpose()?)
-        .bind(filter.group.map(IncidentGroup::name))
-        .bind(filter.text.as_deref().map(like_pattern))
+    let mut query = Filtered::new("SELECT body, opened_at, id FROM incidents");
+    if let Some(host) = filter.host {
+        query.and_bind("host_id = ", host.to_string());
+    }
+    match filter.active {
+        Some(true) => {
+            query.and().push("status <> 'resolved'");
+        }
+        Some(false) => {
+            query.and().push("status = 'resolved'");
+        }
+        None => {}
+    }
+    if let Some(since) = filter.opened_since {
+        query.and_bind("opened_at >= ", ms(since));
+    }
+    if let Some(key) = after_key {
+        query
+            .and()
+            .push("(opened_at < ")
+            .push_bind(key)
+            .push(" OR (opened_at = ")
+            .push_bind(key)
+            .push(" AND id < ")
+            .push_bind(after_id)
+            .push("))");
+    }
+    if let Some(status) = &filter.status {
+        query.and_bind("status = ", status.clone());
+    }
+    if let Some(severity) = filter.severity {
+        query.and_bind("severity = ", name(&severity)?);
+    }
+    if let Some(group) = filter.group {
+        query.and().push_bind(group.name()).push(GROUP);
+    }
+    if let Some(text) = &filter.text {
+        let pattern = like_pattern(text);
+        query
+            .and()
+            .push("(title LIKE ")
+            .push_bind(pattern.clone())
+            .push(" ESCAPE '!' OR check_key LIKE ")
+            .push_bind(pattern.clone())
+            .push(" ESCAPE '!' OR target LIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '!')");
+    }
+    let mut query = query.finish(" ORDER BY opened_at DESC, id DESC LIMIT ");
+    query.push_bind(fetch_limit(limit));
+    let rows: Vec<(String, i64, String)> = query
+        .build_query_as()
         .fetch_all(&store.read)
         .await
         .map_err(db)?;

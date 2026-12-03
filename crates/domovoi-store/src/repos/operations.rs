@@ -12,6 +12,7 @@ use super::operations_rows::{ExecutionRow, OperationRow, execution_columns, oper
 use crate::codec::{Cursor, fetch_limit, json, ms, paginate};
 use crate::db::Store;
 use crate::error::db;
+use crate::filters::Filtered;
 
 #[async_trait]
 impl OperationRepo for Store {
@@ -38,27 +39,50 @@ impl OperationRepo for Store {
         filter: &OperationFilter,
         page: &Page,
     ) -> Result<Paged<Operation>, StoreError> {
-        const SQL: &str = concat!(
-            operation_columns!(),
-            " WHERE (?1 IS NULL OR status = ?1) \
-            AND (?2 IS NULL OR EXISTS (SELECT 1 FROM operation_incidents i \
-                 WHERE i.operation_id = operations.id AND i.incident_id = ?2)) \
-            AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(operations.pinned) p \
-                 WHERE json_extract(p.value, '$.host') = ?3)) \
-            AND (?4 IS NULL OR kind = ?4) \
-            AND (?5 IS NULL OR created_at < ?5 OR (created_at = ?5 AND id < ?6)) \
-            ORDER BY created_at DESC, id DESC LIMIT ?7"
-        );
         let (after_key, after_id) = Cursor::bind(page.cursor.as_deref())?;
         let limit = page.effective_limit();
-        let rows: Vec<OperationRow> = sqlx::query_as(SQL)
-            .bind(filter.status.as_deref())
-            .bind(filter.incident.map(|i| i.to_string()))
-            .bind(filter.host.map(|h| h.to_string()))
-            .bind(filter.kind.map(|k| k.as_str()))
-            .bind(after_key)
-            .bind(after_id)
-            .bind(fetch_limit(limit))
+        let mut query = Filtered::new(operation_columns!());
+        if let Some(status) = &filter.status {
+            query.and_bind("status = ", status.clone());
+        }
+        if let Some(incident) = filter.incident {
+            query
+                .and()
+                .push(
+                    "EXISTS (SELECT 1 FROM operation_incidents i \
+                     WHERE i.operation_id = operations.id AND i.incident_id = ",
+                )
+                .push_bind(incident.to_string())
+                .push(")");
+        }
+        if let Some(host) = filter.host {
+            query
+                .and()
+                .push(
+                    "EXISTS (SELECT 1 FROM json_each(operations.pinned) p \
+                     WHERE json_extract(p.value, '$.host') = ",
+                )
+                .push_bind(host.to_string())
+                .push(")");
+        }
+        if let Some(kind) = filter.kind {
+            query.and_bind("kind = ", kind.as_str());
+        }
+        if let Some(key) = after_key {
+            query
+                .and()
+                .push("(created_at < ")
+                .push_bind(key)
+                .push(" OR (created_at = ")
+                .push_bind(key)
+                .push(" AND id < ")
+                .push_bind(after_id)
+                .push("))");
+        }
+        let mut query = query.finish(" ORDER BY created_at DESC, id DESC LIMIT ");
+        query.push_bind(fetch_limit(limit));
+        let rows: Vec<OperationRow> = query
+            .build_query_as()
             .fetch_all(&self.read)
             .await
             .map_err(db)?;
