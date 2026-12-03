@@ -1,10 +1,10 @@
 //! What the model is told about the world for one question: the hosts, the active incidents,
 //! the chosen host's latest facts and, when attached, a read-only summary of an operation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use domovoi_core::conversation::{Conversation, ConversationScope};
-use domovoi_core::ports::{IncidentFilter, Page};
+use domovoi_core::conversation::{Conversation, ConversationScope, ref_key};
+use domovoi_core::ports::{IncidentFilter, OperationFilter, Page};
 use domovoi_core::{DigestFact, FactValue, Host, Incident};
 use domovoi_engine::conversations::ChatContext;
 use jiff::SignedDuration;
@@ -19,6 +19,27 @@ const OVERVIEW_INCIDENTS: u16 = 20;
 
 /// The longest operation goal the overview carries, in characters.
 const GOAL_CHARS: usize = 300;
+
+/// The most recent operations the overview lists.
+const OVERVIEW_OPERATIONS: u16 = 10;
+
+/// The longest goal a listed recent operation carries, in characters.
+const LISTED_GOAL_CHARS: usize = 120;
+
+/// The overview text and the refs it shows, which are the only ones an answer may cite.
+struct Overview {
+    text: String,
+    citable: BTreeSet<String>,
+}
+
+impl Overview {
+    /// The ` [kind:id]` tag after a listed thing, noted as citable.
+    fn cite(&mut self, kind: &str, id: &impl std::fmt::Display) -> String {
+        let key = ref_key(kind, id);
+        self.citable.insert(key.clone());
+        format!(" [{key}]")
+    }
+}
 
 /// The context for a question in `conversation`.
 ///
@@ -40,26 +61,29 @@ pub(crate) async fn chat_context(
     };
     let mut overview = overview(state, host.as_ref()).await?;
     if let Some(id) = conversation.operation {
-        overview.push_str(&operation_section(state, id).await?);
+        operation_section(state, id, &mut overview).await?;
     }
     Ok(ChatContext {
-        overview,
+        overview: overview.text,
         tool_host,
+        citable: overview.citable,
     })
 }
 
-/// The "Attached operation" section, or nothing when the operation is gone.
+/// Adds the "Attached operation" section, or nothing when the operation is gone.
 async fn operation_section(
     state: &ApiState,
     id: domovoi_core::OperationId,
-) -> Result<String, ApiError> {
+    overview: &mut Overview,
+) -> Result<(), ApiError> {
     let Some(operation) = state.deps.operation_repo.get(id).await? else {
-        return Ok(String::new());
+        return Ok(());
     };
     let operation = operation.value;
     let goal: String = operation.goal.chars().take(GOAL_CHARS).collect();
+    let tag = overview.cite("operation", &operation.id);
     let mut text = format!(
-        "\nAttached operation (read-only summary):\n- goal: {goal}\n- status: {}\n",
+        "\nAttached operation{tag} (read-only summary):\n- goal: {goal}\n- status: {}\n",
         operation.status.name()
     );
     for subject in &operation.pinned {
@@ -72,15 +96,19 @@ async fn operation_section(
             subject.host, subject.check
         ));
     }
-    Ok(text)
+    overview.text.push_str(&text);
+    Ok(())
 }
 
 /// The text the model is given about the hosts: one line per host with its agent and open
 /// incidents, the newest active incidents, and for a chosen host its latest digest facts
 /// from the last day.
-async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<String, ApiError> {
+async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<Overview, ApiError> {
     let hosts = state.deps.hosts.list_hosts().await?;
-    let mut text = String::from("Hosts:\n");
+    let mut overview = Overview {
+        text: String::from("Hosts:\n"),
+        citable: BTreeSet::new(),
+    };
     for host in &hosts {
         let dto = host_dto(state, host).await?;
         let agent = match (
@@ -97,8 +125,9 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<String, Api
                 None => "offline, never seen".to_owned(),
             },
         };
-        text.push_str(&format!(
-            "- {} ({}): {agent}, {} open incidents\n",
+        let tag = overview.cite("host", &host.id);
+        overview.text.push_str(&format!(
+            "- {} ({}){tag}: {agent}, {} open incidents\n",
             dto.name, dto.kind, dto.open_incidents
         ));
     }
@@ -112,9 +141,37 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<String, Api
     };
     let active = state.deps.incidents.list(&filter, &page).await?;
     if !active.items.is_empty() {
-        text.push_str("\nActive incidents, newest first:\n");
+        overview
+            .text
+            .push_str("\nActive incidents, newest first:\n");
         for incident in &active.items {
-            text.push_str(&incident_line(incident, &hosts));
+            let tag = overview.cite("incident", &incident.id());
+            let line = incident_line(incident, &hosts, &tag);
+            overview.text.push_str(&line);
+        }
+    }
+    let page = Page {
+        cursor: None,
+        limit: OVERVIEW_OPERATIONS,
+    };
+    let filter = OperationFilter {
+        host: chosen.map(|host| host.id),
+        ..OperationFilter::default()
+    };
+    let recent = state.deps.operation_repo.list(&filter, &page).await?;
+    if !recent.items.is_empty() {
+        overview
+            .text
+            .push_str("\nRecent operations, newest first:\n");
+        for operation in &recent.items {
+            let tag = overview.cite("operation", &operation.id);
+            let goal: String = operation.goal.chars().take(LISTED_GOAL_CHARS).collect();
+            overview.text.push_str(&format!(
+                "- {} {}{tag}: {goal}, created {}\n",
+                operation.kind.as_str(),
+                operation.status.name(),
+                operation.created_at
+            ));
         }
     }
     if let Some(host) = chosen {
@@ -125,15 +182,17 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<String, Api
         let facts = state.deps.facts.list(host.id, since, until).await?;
         let lines = fact_lines(&facts);
         if !lines.is_empty() {
-            text.push_str(&format!("\nFacts from the last day on {}:\n", host.name));
-            text.push_str(&lines);
+            overview
+                .text
+                .push_str(&format!("\nFacts from the last day on {}:\n", host.name));
+            overview.text.push_str(&lines);
         }
     }
-    Ok(text)
+    Ok(overview)
 }
 
 /// One line for an active incident in the overview.
-fn incident_line(incident: &Incident, hosts: &[Host]) -> String {
+fn incident_line(incident: &Incident, hosts: &[Host], tag: &str) -> String {
     let summary = IncidentSummary::from(incident);
     let host = hosts
         .iter()
@@ -148,7 +207,7 @@ fn incident_line(incident: &Incident, hosts: &[Host]) -> String {
         .as_deref()
         .map_or(String::new(), |verdict| format!(", verdict {verdict}"));
     format!(
-        "- [{host}] {}{target}: {} ({}{verdict}), last fired {}\n",
+        "- [{host}] {}{target}{tag}: {} ({}{verdict}), last fired {}\n",
         summary.check, summary.title, summary.status, summary.last_firing_at
     )
 }

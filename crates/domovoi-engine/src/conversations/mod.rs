@@ -14,6 +14,8 @@ mod sink;
 mod turn;
 mod writer;
 
+use std::collections::BTreeSet;
+
 use std::sync::Arc;
 
 use domovoi_core::actor::Actor;
@@ -79,6 +81,9 @@ pub struct ChatContext {
     pub overview: String,
     /// The host whose tools the model may use, only when it is connected.
     pub tool_host: Option<HostId>,
+    /// The refs the overview shows, such as `incident:ID`: the only ones an answer may cite,
+    /// with those already cited earlier in the conversation.
+    pub citable: BTreeSet<String>,
 }
 
 /// A question to ask.

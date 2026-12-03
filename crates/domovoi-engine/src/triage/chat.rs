@@ -30,7 +30,10 @@ installed, check it with request_evidence tool \"host_binary\"; without that res
 not know. Past experience is an old record whose causes are old model drafts: it is not evidence \
 about the host now, so never repeat its cause unless a read of this turn shows it. A name \
 ending in .service or .timer is a systemd unit: read it with the journal, not a docker tool. Say \"I did not check\" only when no tool applies or the tool \
-failed, and then say which; never guess it from memory.",
+failed, and then say which; never guess it from memory. When you name an incident, operation or \
+host that the overview lists with a ref, put that ref right after its name, such as \
+[incident:ID]: it becomes a button that opens it. Use only refs shown to you, never make one \
+up, and cite each thing once.",
     "
 
 ",

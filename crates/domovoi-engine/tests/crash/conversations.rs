@@ -81,6 +81,7 @@ async fn conversations_survive_a_crash_at_every_commit_in_memory() {
                         context: ChatContext {
                             overview: String::new(),
                             tool_host: None,
+                            citable: Default::default(),
                         },
                         actor,
                     })

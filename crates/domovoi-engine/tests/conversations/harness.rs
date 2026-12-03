@@ -165,11 +165,15 @@ pub fn person() -> Actor {
     Actor::User(UserId::new())
 }
 
-/// A context with no tools.
+/// The one ref the test overview shows.
+pub const CITABLE: &str = "host:shown";
+
+/// A context with no tools that shows [`CITABLE`].
 pub fn context() -> ChatContext {
     ChatContext {
         overview: "overview".to_owned(),
         tool_host: None,
+        citable: [CITABLE.to_owned()].into_iter().collect(),
     }
 }
 

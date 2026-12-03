@@ -9,7 +9,7 @@ use domovoi_core::ports::{
 use domovoi_engine::conversations::{ConversationError, RetryTurn};
 use domovoi_engine::triage::{ChatRole, TriageError};
 
-use crate::harness::{Rig, SECRET, context, person, within};
+use crate::harness::{CITABLE, Rig, SECRET, context, person, within};
 
 #[tokio::test]
 async fn cancel_marks_the_turn_stopped_and_cancels_the_model_call() {
@@ -284,4 +284,51 @@ async fn history_sent_to_the_model_is_the_stored_complete_messages() {
         .filter(|m| m.status == MessageStatus::Complete && m.role == MessageRole::Assistant)
         .count();
     assert_eq!(complete, 16);
+}
+
+#[tokio::test]
+async fn an_answer_keeps_only_the_refs_it_was_shown() {
+    let rig = Rig::new().await;
+    rig.model.push_text(&format!(
+        "Check laptop2 [{CITABLE}] and the disk [incident:made-up]."
+    ));
+    let conversation = rig.global().await;
+    let started = rig.ask(conversation.id, "q").await;
+    let answer = rig
+        .wait_assistant(
+            conversation.id,
+            started.assistant.turn,
+            MessageStatus::Complete,
+        )
+        .await;
+    assert_eq!(
+        answer.text,
+        format!("Check laptop2 [{CITABLE}] and the disk.")
+    );
+}
+
+#[tokio::test]
+async fn a_ref_cited_earlier_stays_citable_when_the_overview_drops_it() {
+    let rig = Rig::new().await;
+    rig.model.push_text(&format!("It is laptop2 [{CITABLE}]."));
+    rig.model.push_text(&format!("Still laptop2 [{CITABLE}]."));
+    let conversation = rig.global().await;
+    let first = rig.ask(conversation.id, "q").await;
+    rig.wait_assistant(
+        conversation.id,
+        first.assistant.turn,
+        MessageStatus::Complete,
+    )
+    .await;
+    let mut send = rig.send(conversation.id, domovoi_core::TurnId::new(), "again");
+    send.context.citable.clear();
+    let second = rig.handle.send(send).await.unwrap();
+    let answer = rig
+        .wait_assistant(
+            conversation.id,
+            second.assistant.turn,
+            MessageStatus::Complete,
+        )
+        .await;
+    assert_eq!(answer.text, format!("Still laptop2 [{CITABLE}]."));
 }

@@ -5,7 +5,9 @@
 use std::sync::{Arc, PoisonError};
 
 use domovoi_core::ConversationId;
-use domovoi_core::conversation::{MAX_FAILURE_DETAIL_CHARS, Message, MessageFailure, MessageRole};
+use domovoi_core::conversation::{
+    MAX_FAILURE_DETAIL_CHARS, Message, MessageFailure, MessageRole, keep_known, refs_in,
+};
 use domovoi_core::ports::Redactor;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -69,6 +71,7 @@ async fn run(job: TurnJob) {
         ..
     } = job;
     let turn = assistant.turn;
+    let mut citable = context.citable;
     let history = match deps
         .conversations
         .recent_complete(conversation, user.ordinal, HISTORY_TURNS)
@@ -76,6 +79,7 @@ async fn run(job: TurnJob) {
     {
         Ok(messages) => messages
             .into_iter()
+            .inspect(|m| citable.extend(refs_in(&m.text)))
             .map(|m| ChatTurn {
                 role: match m.role {
                     MessageRole::User => ChatRole::User,
@@ -111,7 +115,11 @@ async fn run(job: TurnJob) {
         result = deps.model.answer(question, sink) => result,
     };
     let outcome = match result {
-        Ok(answer) => Outcome::Answered(answer),
+        // Only what the model was shown, or cited before, may stay cited.
+        Ok(mut answer) => {
+            answer.text = keep_known(&answer.text, &citable);
+            Outcome::Answered(answer)
+        }
         Err(error) => {
             let code = match &error {
                 TriageError::BudgetSpent => MessageFailure::BudgetSpent,
