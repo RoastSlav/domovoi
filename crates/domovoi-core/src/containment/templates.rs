@@ -5,6 +5,8 @@
 //! is interpolated. A TTL is written only as `<n>s` with `n >= 1`, so `timeout 0s` and an
 //! element without a timeout cannot be rendered.
 
+use std::fmt::{self, Write as _};
+
 use super::net::{Family, Net, addr_text};
 use crate::newtype::is_snake;
 
@@ -199,55 +201,61 @@ impl SetName {
 /// The bootstrap batch, sent once when the table is absent.
 #[must_use]
 pub fn bootstrap(table: &TableName, layout: Layout, max: MaxElements) -> String {
-    let t = table.as_str();
-    let n = max.get();
-    let step1 = format!("{STEP1_TTL_S}s");
-    let mut s = format!("create table inet {t}\n");
-    s.push_str(&format!(
-        "add set inet {t} blocked4 {{ type ipv4_addr; flags timeout; timeout {step1}; size {n}; }}\n"
-    ));
-    s.push_str(&format!(
-        "add set inet {t} blocked6 {{ type ipv6_addr; flags timeout; timeout {step1}; size {n}; }}\n"
-    ));
-    s.push_str(&format!(
-        "add set inet {t} excl4 {{ type ipv4_addr; flags interval; }}\n"
-    ));
-    s.push_str(&format!(
-        "add set inet {t} excl6 {{ type ipv6_addr; flags interval; }}\n"
-    ));
-    if layout == Layout::HostsAndPrefixes {
-        s.push_str(&format!(
-            "add set inet {t} blockednet4 {{ type ipv4_addr; flags interval,timeout; timeout {step1}; size {n}; }}\n"
-        ));
-        s.push_str(&format!(
-            "add set inet {t} blockednet6 {{ type ipv6_addr; flags interval,timeout; timeout {step1}; size {n}; }}\n"
-        ));
-    }
-    s.push_str(&format!(
-        "add chain inet {t} contain {{ type filter hook prerouting priority {CHAIN_PRIORITY}; policy accept; }}\n"
-    ));
-    s.push_str(&format!("add rule inet {t} contain counter\n"));
-    s.push_str(&format!(
-        "add rule inet {t} contain ip saddr @excl4 accept\n"
-    ));
-    s.push_str(&format!(
-        "add rule inet {t} contain ip6 saddr @excl6 accept\n"
-    ));
-    s.push_str(&format!(
-        "add rule inet {t} contain ip saddr @blocked4 counter drop\n"
-    ));
-    s.push_str(&format!(
-        "add rule inet {t} contain ip6 saddr @blocked6 counter drop\n"
-    ));
-    if layout == Layout::HostsAndPrefixes {
-        s.push_str(&format!(
-            "add rule inet {t} contain ip saddr @blockednet4 counter drop\n"
-        ));
-        s.push_str(&format!(
-            "add rule inet {t} contain ip6 saddr @blockednet6 counter drop\n"
-        ));
-    }
+    let mut s = String::new();
+    // Writing into a `String` cannot fail.
+    let _ = write_bootstrap(&mut s, table.as_str(), layout, max.get());
     s
+}
+
+/// Each family's set suffix, nft address type and match keyword, IPv4 first.
+const FAMILIES: [(u8, &str, &str); 2] = [(4, "ipv4_addr", "ip"), (6, "ipv6_addr", "ip6")];
+
+fn write_bootstrap(s: &mut String, t: &str, layout: Layout, n: u32) -> fmt::Result {
+    let prefixes = layout == Layout::HostsAndPrefixes;
+    writeln!(s, "create table inet {t}")?;
+    for (v, addr, _) in FAMILIES {
+        writeln!(
+            s,
+            "add set inet {t} blocked{v} {{ type {addr}; flags timeout; timeout {STEP1_TTL_S}s; size {n}; }}"
+        )?;
+    }
+    for (v, addr, _) in FAMILIES {
+        writeln!(
+            s,
+            "add set inet {t} excl{v} {{ type {addr}; flags interval; }}"
+        )?;
+    }
+    if prefixes {
+        for (v, addr, _) in FAMILIES {
+            writeln!(
+                s,
+                "add set inet {t} blockednet{v} {{ type {addr}; flags interval,timeout; timeout {STEP1_TTL_S}s; size {n}; }}"
+            )?;
+        }
+    }
+    writeln!(
+        s,
+        "add chain inet {t} contain {{ type filter hook prerouting priority {CHAIN_PRIORITY}; policy accept; }}"
+    )?;
+    writeln!(s, "add rule inet {t} contain counter")?;
+    for (v, _, ip) in FAMILIES {
+        writeln!(s, "add rule inet {t} contain {ip} saddr @excl{v} accept")?;
+    }
+    for (v, _, ip) in FAMILIES {
+        writeln!(
+            s,
+            "add rule inet {t} contain {ip} saddr @blocked{v} counter drop"
+        )?;
+    }
+    if prefixes {
+        for (v, _, ip) in FAMILIES {
+            writeln!(
+                s,
+                "add rule inet {t} contain {ip} saddr @blockednet{v} counter drop"
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Step one: `create` the element with the 30 s kernel timeout. `create` fails with
