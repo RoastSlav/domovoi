@@ -27,7 +27,7 @@ impl Link {
                 return Ok(());
             }
             Message::SignalsAck(ack) => {
-                if let Err(err) = self.parts.spool.lock().await.ack(ack.up_to_seq) {
+                if let Err(err) = self.parts.spool.ack(ack.up_to_seq).await {
                     tracing::warn!(%err, "could not truncate the spool");
                 }
                 return Ok(());

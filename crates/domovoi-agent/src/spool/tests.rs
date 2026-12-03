@@ -504,3 +504,14 @@ fn a_spool_over_its_byte_cap_shrinks_to_three_quarters_of_it() {
     assert_eq!(spool.len(), 7);
     assert_eq!(seqs(&spool), [4, 5, 6, 7, 8, 9, 10]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_shared_spool_writes_off_the_workers_of_a_multi_threaded_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let shared = super::SharedSpool::new(Spool::open(dir.path()).unwrap());
+    assert_eq!(shared.push(vec![signal("a")]).await.unwrap(), 0);
+    assert_eq!(shared.push(vec![signal("b")]).await.unwrap(), 1);
+    shared.ack(0).await.unwrap();
+    assert_eq!(seqs(&*shared.lock().await), [1]);
+    assert_eq!(seqs(&Spool::open(dir.path()).unwrap()), [1]);
+}

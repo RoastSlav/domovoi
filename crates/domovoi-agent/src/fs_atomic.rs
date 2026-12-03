@@ -160,6 +160,21 @@ fn sys_sync_dir(_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Runs blocking file work `f` without stalling the async workers.
+///
+/// On a multi-threaded tokio runtime (the agent's) it runs under `block_in_place`, which
+/// hands this worker's other tasks to another thread first. A current-thread runtime cannot
+/// do that, and outside a runtime nothing waits on the thread, so there `f` runs as is. The
+/// caller keeps whatever lock it holds, and no await point is added.
+pub fn off_worker<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(f)
+        }
+        _ => f(),
+    }
+}
+
 /// Reads `path`, or `None` when it does not exist.
 pub fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, StateError> {
     match std::fs::read(path) {
