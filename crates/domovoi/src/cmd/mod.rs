@@ -127,20 +127,34 @@ pub fn run(command: Command, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> {
         Command::Check(command) => check::run(command),
         Command::Hub(command) => block_on(hub::run(command, logs)),
         Command::Agent(command) => block_on(agent::run(command, logs)),
-        Command::Helper(command) => block_on(helper::run(command)),
-        Command::SkillRunner(command) => block_on(skill_runner::run(command)),
-        Command::Notify(command) => block_on(notify::run(command)),
+        Command::Helper(command) => block_on_light(helper::run(command)),
+        Command::SkillRunner(command) => block_on_light(skill_runner::run(command)),
+        Command::Notify(command) => block_on_light(notify::run(command)),
         Command::Selftest(args) => block_on(selftest::run(args)),
-        Command::Digest(command) => block_on(digest::run(command)),
-        Command::Audit(command) => block_on(audit::run(command)),
-        Command::Package(command) => block_on(package::run(command)),
-        Command::Restore(args) => block_on(restore::run(args)),
-        Command::Upgrade(args) => block_on(upgrade::run(args)),
+        Command::Digest(command) => block_on_light(digest::run(command)),
+        Command::Audit(command) => block_on_light(audit::run(command)),
+        Command::Package(command) => block_on_light(package::run(command)),
+        Command::Restore(args) => block_on_light(restore::run(args)),
+        Command::Upgrade(args) => block_on_light(upgrade::run(args)),
     }
 }
 
+/// Runs `future` on a multi-thread runtime with one worker per CPU. For the long-running hub
+/// and agent modes, which spawn many concurrent tasks.
 fn block_on<F: Future<Output = anyhow::Result<ExitCode>>>(future: F) -> anyhow::Result<ExitCode> {
     tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(future)
+}
+
+/// Runs `future` on a current-thread runtime, for the helper, the skill runner and the one-shot
+/// commands: none of them spawns parallel tasks or calls `block_in_place`, and blocking work
+/// goes through `spawn_blocking`, which has its own pool.
+fn block_on_light<F: Future<Output = anyhow::Result<ExitCode>>>(
+    future: F,
+) -> anyhow::Result<ExitCode> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(future)
