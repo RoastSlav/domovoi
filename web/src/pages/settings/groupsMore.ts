@@ -21,6 +21,9 @@ export const MORE_GROUPS: GroupSpec[] = [
       {
         id: "operations",
         title: "Operations",
+        intro: "Domovoi works an incident through: it gathers evidence and proposes actions.",
+        toggle: "orchestration.enabled",
+        offNote: "Off. Domovoi does not start work on incidents by itself.",
         fields: [
           { path: "orchestration.enabled", label: "Investigate new incidents", kind: "bool" },
           { path: "orchestration.max_running", label: "Working at once", kind: "number" },
@@ -58,13 +61,23 @@ export const MORE_GROUPS: GroupSpec[] = [
             kind: "number",
           },
           { path: "policy.circuit_window", label: "Counted within", kind: "duration" },
-          { path: "policy.shadow", label: "Record what shadow rules would decide", kind: "bool" },
         ],
+      },
+      {
+        id: "shadow",
+        title: "Shadow rules",
+        intro: "Rules in shadow decide nothing. The hub records what they would have decided.",
+        toggle: "policy.shadow",
+        offNote: "Off. Shadow rules are not tried, so the Policy page has nothing to compare.",
+        fields: [{ path: "policy.shadow", label: "Record decisions", kind: "bool" }],
       },
       {
         id: "packages",
         title: "Packages",
-        intro: "Signing keys are set in hub.toml only.",
+        intro:
+          "Signed bundles of skills installed on hosts. Signing keys are set in hub.toml only.",
+        toggle: "packages.enabled",
+        offNote: "Off. No package can be installed and installed skills stay switched off.",
         fields: [
           { path: "packages.enabled", label: "Allow packages", kind: "bool" },
           { path: "packages.approval_window", label: "An approval lasts", kind: "duration" },
@@ -158,6 +171,9 @@ export const MORE_GROUPS: GroupSpec[] = [
         id: "updates",
         title: "Version and updates",
         extra: "updates",
+        extraWhenOff: true,
+        toggle: "updates.check",
+        offNote: "Off. The hub does not look for new releases by itself; Check now still works.",
         fields: [{ path: "updates.check", label: "Look for new releases", kind: "bool" }],
       },
     ],

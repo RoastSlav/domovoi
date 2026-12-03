@@ -45,6 +45,17 @@ export type SectionSpec = {
   intro?: string;
   fields: FieldSpec[];
   extra?: SectionExtra;
+  /**
+   * The path of the on/off field that switches the whole section. It is drawn in the heading,
+   * and the rest of the section folds away while it is off.
+   */
+  toggle?: string;
+  /** What "off" means, in one line, shown while the section is switched off. */
+  offNote?: string;
+  /** Fields that must have a value before the switched-on section can work. */
+  needs?: string[];
+  /** Keeps what the section offers besides its fields visible while it is off. */
+  extraWhenOff?: boolean;
 };
 
 /** One entry in the left list. */

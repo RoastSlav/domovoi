@@ -62,8 +62,12 @@ export const GROUPS: GroupSpec[] = [
     sections: [
       {
         id: "discord",
-        title: "Discord",
+        title: "Discord bot",
+        intro: "Posts incidents to a channel, with buttons to approve and answer.",
         extra: "test-discord",
+        toggle: "discord.enabled",
+        offNote: "Off. Nothing is posted to Discord and no one can approve from chat.",
+        needs: ["discord.bot_token", "discord.channel_id", "discord.allowed_user_ids"],
         fields: [
           { path: "discord.enabled", label: "Run the bot", kind: "bool" },
           { path: "discord.bot_token", label: "Bot token", kind: "secret" },
@@ -74,13 +78,29 @@ export const GROUPS: GroupSpec[] = [
             kind: "ids",
             wide: true,
           },
-          { path: "discord.webhook_url", label: "Digest webhook", kind: "secret" },
+        ],
+      },
+      {
+        id: "discord-webhook",
+        title: "Discord webhook",
+        intro:
+          "Posts the digest and notices through a webhook. When set, the bot no longer posts them.",
+        fields: [
+          {
+            path: "discord.webhook_url",
+            label: "Webhook URL",
+            kind: "secret",
+            help: "From the channel's settings: Integrations, Webhooks, Copy webhook URL.",
+          },
         ],
       },
       {
         id: "digest",
         title: "Daily digest",
+        intro: "One message each morning with what happened and what is still open.",
         extra: "digest",
+        toggle: "notify.digest.enabled",
+        offNote: "Off. No daily summary is sent.",
         fields: [
           { path: "notify.digest.enabled", label: "Send the daily digest", kind: "bool" },
           { path: "notify.digest.time", label: "Sent at", kind: "time" },
@@ -118,7 +138,11 @@ export const GROUPS: GroupSpec[] = [
       {
         id: "triage",
         title: "Triage and spending",
+        intro: "The model reads each new incident and writes what it thinks is wrong.",
         extra: "usage",
+        extraWhenOff: true,
+        toggle: "triage.enabled",
+        offNote: "Off. New incidents wait for you without a report from the model.",
         fields: [
           { path: "triage.enabled", label: "Triage new incidents", kind: "bool" },
           {

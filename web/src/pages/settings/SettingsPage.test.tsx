@@ -191,4 +191,22 @@ describe("Settings page", () => {
     expect(await screen.findByText("must not be empty")).toBeInTheDocument();
     expect(within(bar).getByText(/One problem is marked/)).toBeInTheDocument();
   });
+
+  it("folds a switched-off section, names what it needs when on, and counts on-then-off as no change", async () => {
+    serve({ current: settings(3) });
+    const user = userEvent.setup();
+    renderAt("/settings/notifications", routes);
+    const bot = await screen.findByRole("switch", { name: /Run the bot/ });
+    expect(bot).not.toBeChecked();
+    expect(screen.getByText(/Nothing is posted to Discord/)).toBeInTheDocument();
+    await user.click(bot);
+    expect(bot).toBeChecked();
+    expect(
+      screen.getByText("Set Bot token, Channel ID and Who may press buttons before it can run."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1 unsaved change in Notifications/)).toBeInTheDocument();
+    await user.click(bot);
+    expect(screen.getByText(/Nothing is posted to Discord/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Notifications/ })).not.toHaveTextContent(/unsaved/);
+  });
 });

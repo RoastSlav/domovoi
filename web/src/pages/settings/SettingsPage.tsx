@@ -10,7 +10,7 @@ import { Link, useParams } from "react-router";
 import { Icon } from "../../ui/icons";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { useApply } from "./apply";
-import { SettingsContext, savedAt, type SettingsState } from "./context";
+import { SettingsContext, baseline, savedAt, type SettingsState } from "./context";
 import { GroupNav, type GroupMarks } from "./GroupNav";
 import { GROUPS } from "./groups";
 import { HealthStrip } from "./HealthStrip";
@@ -65,7 +65,9 @@ export function SettingsPage() {
         ...problems,
       },
       set: (path: string, next: Draft) =>
-        setDrafts((d) => withDraft(d, path, next, savedAt({ summary, editable }, path))),
+        setDrafts((d) =>
+          withDraft(d, path, next, baseline({ summary, editable }, schema.data, path, next)),
+        ),
       undo: (path: string) =>
         setDrafts((d) => {
           const rest = { ...d };

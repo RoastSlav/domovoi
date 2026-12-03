@@ -51,6 +51,23 @@ export function savedAt(
   return valueAt(state.editable.values, path);
 }
 
+/**
+ * What a change is compared with to tell whether it changes anything: the saved value, or for an
+ * on/off setting never saved, the default it already has. Switching one on and off again is then
+ * no change at all.
+ */
+export function baseline(
+  state: Pick<SettingsState, "summary" | "editable">,
+  schema: unknown,
+  path: string,
+  next: Draft,
+): Json | undefined {
+  const saved = savedAt(state, path);
+  if (saved !== undefined || typeof next !== "boolean") return saved;
+  if (path === "discord.enabled" && !state.summary.discord) return false;
+  return defaultAt(schema, path);
+}
+
 /** The value a field shows now: the unsaved change if there is one, else the saved value. */
 export function currentAt(state: SettingsState, path: string): Json | undefined {
   const draft = state.drafts[path];

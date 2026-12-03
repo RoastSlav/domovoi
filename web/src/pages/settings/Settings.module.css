@@ -236,20 +236,102 @@
   animation: fade-in var(--duration-enter) var(--ease-out);
 }
 
+/* No gap of its own: the body carries its top space, so a folded body leaves none behind. */
 .section {
   display: grid;
-  gap: var(--space-3);
+  container-type: inline-size;
   padding: var(--space-4) var(--space-5) var(--space-5);
 }
 
-.section > h2 {
+.sectionBody {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+/* The heading: title, what it is for and its status on the left; its switch, if any, right. */
+.sectionHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+}
+
+.sectionTitle {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sectionTitle h2 {
   margin: 0;
 }
 
 .intro {
   max-width: 70ch;
-  margin: calc(-1 * var(--space-1)) 0 0;
+  margin: 0;
   color: var(--text-soft);
+}
+
+/* What off means, or what on still needs; it changes in place with a fade. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 70ch;
+  margin: 0;
+  color: var(--text-soft);
+  animation: fade-in var(--duration) var(--ease-out);
+}
+
+.status[data-tone="needs"] {
+  color: var(--ochre);
+}
+
+/* The section's switch: its words, the On/Off box, and the Undo slot every row has. */
+.master {
+  display: grid;
+  grid-template-columns: auto 152px 36px;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: 2px;
+}
+
+.masterLabel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  font-weight: 600;
+  text-align: right;
+}
+
+.masterSwitch {
+  display: grid;
+}
+
+.master[data-changed] [class*="switchBox"] {
+  border-color: var(--ochre);
+}
+
+/* In a narrow card the switch moves under the words, its label on the left. */
+@container (max-width: 640px) {
+  .sectionHead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Stacked like every row: its words, then the box full width beside the Undo slot. */
+  .master {
+    grid-template-columns: minmax(0, 1fr) 36px;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .masterLabel {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    text-align: left;
+  }
 }
 
 /* ---- Settings: one row each, every control the same box in the same column ---- */

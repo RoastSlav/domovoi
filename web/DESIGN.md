@@ -150,6 +150,18 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - Filters a list page offers live in the address (a view can be linked); typing searches after
   a short pause, and "Clear filters" keeps its place when hidden so the row never shifts. On a
   phone the selects sit two by two under the search.
+- A setting is one row: its name and one line on what it does on the left, its control in a
+  fixed column on the right, and a 36px slot at the end for Undo (or Clear, for a saved secret),
+  rows parted by dashed hairlines. Every control is the same 36px box at body size, whatever its
+  kind: text, number (its unit inside the box), select, list, `Switch` (On or Off with the switch
+  at its end; the whole box is the target) and secret (Saved or Not set, with Set or Replace at
+  its end; the whole box is the button). No checkboxes and no underlined text actions in a
+  settings pane. A changed setting turns ochre. In a narrow card the row stacks: words above a
+  full-width control.
+- A card one switch turns on carries that switch in its heading, beside its own words. The rest
+  of the card folds away while it is off, and a line under the intro says what off means; when
+  on, an ochre line names what it still needs before it can work. Switching on and off again is
+  no change.
 - Content that opens with an animation closes with one: hand `Collapse` its children
   unconditionally (it unmounts them itself once closed), and glide a list's space when rows are
   added or removed.

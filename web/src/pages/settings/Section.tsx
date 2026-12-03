@@ -1,10 +1,16 @@
 /**
- * One section of a group: its heading, a line on what it is for, its fields on a grid, and what
- * it offers besides (a connection test, the digest preview, the webhook list…). Model provider
- * fields that do not apply to the chosen provider are hidden, never cleared.
+ * One section of a group: its heading, a line on what it is for, its settings as rows, and what
+ * it offers besides (a connection test, the digest preview, the webhook list…). A section that
+ * one switch turns on carries that switch in its heading; the rest folds away while it is off,
+ * and a line says what off means or what on still needs. Model provider fields that do not apply
+ * to the chosen provider are hidden, never cleared.
  */
+import { Collapse } from "../../ui/Collapse";
+import { Icon } from "../../ui/icons";
 import { Panel, SectionHeading } from "../../ui/kit";
 import { Backups } from "./Backups";
+import { isOn, Master } from "./Master";
+import { isSecretOp } from "./model";
 import { ConnectionTest } from "./ConnectionTest";
 import { currentAt, fieldState, useSettingsState, type SettingsState } from "./context";
 import { DigestPreview } from "./DigestPreview";
@@ -83,15 +89,40 @@ function Extra({ section }: { section: SectionSpec }) {
   }
 }
 
+/** Whether a field has no value now: nothing saved, or a change that clears it. */
+function missing(state: SettingsState, spec: FieldSpec): boolean {
+  const { saved, draft } = fieldState(state, spec);
+  if (draft === null || (draft !== undefined && isSecretOp(draft) && "clear" in draft)) return true;
+  if (draft !== undefined) return draft === "" || (Array.isArray(draft) && draft.length === 0);
+  return saved === undefined || saved === null || saved === "";
+}
+
+/** The line under a switched section's heading: what off means, or what on still needs. */
+function statusLine(state: SettingsState, section: SectionSpec, on: boolean) {
+  if (!on) return section.offNote ? { tone: "off", text: section.offNote } : null;
+  const lacking = (section.needs ?? [])
+    .map((path) => section.fields.find((f) => f.path === path))
+    .filter((f): f is FieldSpec => f !== undefined && missing(state, f))
+    .map((f) => f.label);
+  if (lacking.length === 0) return null;
+  const list =
+    lacking.length === 1 ? lacking[0] : `${lacking.slice(0, -1).join(", ")} and ${lacking.at(-1)}`;
+  return { tone: "needs", text: `Set ${list} before it can run.` };
+}
+
 /** The section. */
 export function Section({ section }: { section: SectionSpec }) {
   const state = useSettingsState();
-  const fields = sectionFields(state, section);
+  const toggle = section.fields.find((f) => f.path === section.toggle);
+  const fields = sectionFields(state, section).filter((f) => f !== toggle);
   const headingId = `settings-${section.id}`;
-  return (
-    <Panel className={styles.section} aria-labelledby={headingId}>
-      <SectionHeading id={headingId}>{section.title}</SectionHeading>
-      {section.intro && <p className={styles.intro}>{section.intro}</p>}
+  const master = toggle ? fieldState(state, toggle) : null;
+  const on = master ? isOn(master) : true;
+  // A problem in a folded field keeps the section open, so it can be seen and fixed.
+  const open = on || fields.some((f) => state.problems[f.path]);
+  const status = statusLine(state, section, on);
+  const body = (
+    <>
       {fields.length > 0 && (
         <div className={styles.fields}>
           {fields.map((spec) => (
@@ -104,7 +135,42 @@ export function Section({ section }: { section: SectionSpec }) {
           ))}
         </div>
       )}
-      <Extra section={section} />
+      {!section.extraWhenOff && <Extra section={section} />}
+    </>
+  );
+  return (
+    <Panel className={styles.section} aria-labelledby={headingId} data-off={!open || undefined}>
+      <div className={styles.sectionHead}>
+        <div className={styles.sectionTitle}>
+          <SectionHeading id={headingId}>{section.title}</SectionHeading>
+          {section.intro && <p className={styles.intro}>{section.intro}</p>}
+          {status && (
+            <p key={status.text} className={styles.status} data-tone={status.tone} role="status">
+              <Icon name={status.tone === "needs" ? "alert" : "info"} size={13} />
+              {status.text}
+            </p>
+          )}
+        </div>
+        {toggle && master && (
+          <Master
+            state={master}
+            onChange={(next) => state.set(toggle.path, next)}
+            onUndo={() => state.undo(toggle.path)}
+          />
+        )}
+      </div>
+      {toggle ? (
+        <Collapse open={open}>
+          <div className={styles.sectionBody}>{body}</div>
+        </Collapse>
+      ) : (
+        <div className={styles.sectionBody}>{body}</div>
+      )}
+      {section.extraWhenOff && (
+        <div className={styles.sectionBody}>
+          <Extra section={section} />
+        </div>
+      )}
     </Panel>
   );
 }
