@@ -675,6 +675,53 @@ async fn reopening_a_resolved_incident_updates_it_with_the_loaded_version() {
     run.shutdown.cancel();
 }
 
+#[tokio::test]
+async fn a_batch_mixing_cached_stored_resolved_and_new_signals_is_decided_per_signal() {
+    let run = start(EnginePolicy::default());
+    let host = HostId::new();
+    let cached = immediate(host, "disk.free", Some("/"));
+    let stored = immediate(host, "mem.used", None);
+    let gone = immediate(host, "cpu.load", None);
+    let fresh = immediate(host, "net.link", Some("eth0"));
+    run.handle.ingest(vec![cached.firing(0)]).await.unwrap();
+
+    // Two incidents the manager's cache does not know: one active, one resolved.
+    let stored_incident = open_incident(host, "mem.used", None).unwrap();
+    IncidentRepo::insert(&*run.store, &stored_incident)
+        .await
+        .unwrap();
+    let gone_incident =
+        domovoi_testkit::build::resolved_incident(host, "cpu.load", None, T0).unwrap();
+    IncidentRepo::insert(&*run.store, &gone_incident)
+        .await
+        .unwrap();
+
+    run.handle
+        .ingest(vec![
+            cached.firing(10),
+            stored.firing(10),
+            gone.firing(10),
+            stored.firing(11),
+            fresh.firing(10),
+        ])
+        .await
+        .unwrap();
+
+    assert_eq!(run.handle.write_conflicts(), 0, "every version fitted");
+    let open = active(&run.store).await;
+    assert_eq!(open.len(), 4, "cached, stored, reopened and new: {open:?}");
+    let ids: Vec<IncidentId> = open.iter().map(Incident::id).collect();
+    assert!(
+        ids.contains(&stored_incident.id()),
+        "folded into the stored one"
+    );
+    assert!(
+        ids.contains(&gone_incident.id()),
+        "the resolved one reopened"
+    );
+    run.shutdown.cancel();
+}
+
 fn report() -> TriageReport {
     TriageReport {
         headline: "The disk is filling".to_owned(),

@@ -250,21 +250,40 @@ impl IncidentManager {
                 let since = now
                     .checked_sub(self.deps.policy.incident.reopen_window)
                     .unwrap_or(now);
+                let mut misses: Vec<Fingerprint> = Vec::new();
                 for signal in signals {
                     hosts.insert(signal.host());
                     let fingerprint = signal.fingerprint();
+                    if !self.active.iter().any(|i| i.is_member(&fingerprint))
+                        && !misses.contains(&fingerprint)
+                    {
+                        misses.push(fingerprint);
+                    }
+                }
+                // A cache miss: the store may know an incident the cache does not. The
+                // finders only name candidates; the versioned read decides which collection
+                // each belongs in, because it may have changed status since.
+                let active_found = self
+                    .deps
+                    .incidents
+                    .find_active_by_fingerprints(&misses)
+                    .await?;
+                let unmatched: Vec<Fingerprint> = misses
+                    .iter()
+                    .filter(|f| !active_found.contains_key(*f))
+                    .copied()
+                    .collect();
+                let resolved_found = self
+                    .deps
+                    .incidents
+                    .find_recent_resolved_by_fingerprints(&unmatched, since)
+                    .await?;
+                for fingerprint in misses {
+                    // An earlier miss may have brought in an incident this one is a member of.
                     if self.active.iter().any(|i| i.is_member(&fingerprint)) {
                         continue;
                     }
-                    // A cache miss: the store may know an incident the cache does not. The
-                    // finder only names a candidate; the versioned read decides which
-                    // collection it belongs in, because it may have changed status since.
-                    if let Some(found) = self
-                        .deps
-                        .incidents
-                        .find_active_by_fingerprint(&fingerprint)
-                        .await?
-                    {
+                    if let Some(found) = active_found.get(&fingerprint) {
                         self.record_miss(
                             found.id(),
                             fingerprint,
@@ -273,14 +292,7 @@ impl IncidentManager {
                             &mut loaded,
                         )
                         .await?;
-                        continue;
-                    }
-                    if let Some(found) = self
-                        .deps
-                        .incidents
-                        .find_recent_resolved_by_fingerprint(&fingerprint, since)
-                        .await?
-                    {
+                    } else if let Some(found) = resolved_found.get(&fingerprint) {
                         self.record_miss(found.id(), fingerprint, None, &mut resolved, &mut loaded)
                             .await?;
                     }
