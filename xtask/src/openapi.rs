@@ -2,18 +2,13 @@
 //! running the hidden `domovoi openapi` subcommand, or check that it is up to date.
 
 use std::path::Path;
-use std::process::Command;
 
 /// Where the generated document is committed.
 pub const SPEC_PATH: &str = "api/openapi.json";
 
 /// Writes the spec, or with `check` fails when the committed file is stale.
 pub fn run(root: &Path, check: bool) -> anyhow::Result<()> {
-    println!("==> openapi: cargo run -q -p domovoi -- openapi");
-    let output = Command::new("cargo")
-        .current_dir(root)
-        .args(["run", "-q", "--locked", "-p", "domovoi", "--", "openapi"])
-        .output()?;
+    let output = crate::domovoi_cli::run(root, &["openapi"])?;
     if !output.status.success() {
         anyhow::bail!(
             "`domovoi openapi` failed:\n{}",

@@ -175,6 +175,7 @@ jobs:
                 fi
                 case "$file" in
                   xtask/src/openapi.rs) openapi=true ;;
+                  xtask/src/domovoi_cli.rs) openapi=true; config_docs=true ;;
                   xtask/src/docs_config.rs) config_docs=true ;;
                   xtask/src/docs_links.rs) docs_links=true ;;
                 esac
@@ -499,14 +500,19 @@ jobs:
         run: cargo nextest run --workspace --locked --no-tests=pass
       - name: Doctests
         run: cargo test --workspace --doc --locked
-      # Both run the debug `domovoi` binary the tests just built, so they cost a link at most here;
-      # in a job of their own they compiled the whole binary again. The classifier turns `rust`
-      # on for every change that turns `openapi` or `config_docs` on, so this job always runs.
+      # Both run the debug `domovoi` binary the tests just built instead of building it again;
+      # `cargo run -p domovoi` would resolve features for that package alone and recompile most
+      # of the workspace. The classifier turns `rust` on for every change that turns `openapi` or
+      # `config_docs` on, so this job always runs when they are needed.
       - name: OpenAPI document is up to date (ARCHITECTURE.md R12)
         if: needs.changes.outputs.openapi == 'true'
+        env:
+          DOMOVOI_BIN: ${{ github.workspace }}/target/debug/domovoi
         run: cargo xtask openapi --check
       - name: Configuration reference is up to date
         if: needs.changes.outputs.config_docs == 'true'
+        env:
+          DOMOVOI_BIN: ${{ github.workspace }}/target/debug/domovoi
         run: cargo xtask docs-config --check
       # The tests build the binary; the real-accounts job runs that same file instead of
       # compiling it again.
