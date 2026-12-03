@@ -19,6 +19,7 @@ mod lock;
 mod orchestration;
 mod packages;
 pub mod policy;
+pub mod prices;
 mod schedulers;
 mod serve;
 pub(crate) mod settings;
@@ -220,6 +221,7 @@ impl HubRuntime {
             clock: &clock,
         });
         let caps_bundle = action_caps(link);
+        let prices = prices::PriceWatch::load(&config, store.clone()).await;
         let triage = triage_build::build(triage_build::TriageBuild {
             config: &config,
             store: &store,
@@ -234,6 +236,7 @@ impl HubRuntime {
             shutdown: &worker_shutdown,
             overrides: &overrides,
             units: unit_caps.clone(),
+            prices: prices.book(),
         })
         .await?;
         let (operations, operations_task) =
@@ -400,6 +403,7 @@ impl HubRuntime {
                 logs: deps.logs,
                 redactor: redactor.clone(),
                 update: updates.clone(),
+                prices: prices.clone(),
             },
             auth.clone(),
         )
@@ -437,6 +441,7 @@ impl HubRuntime {
                 clock: clock.clone(),
                 store: store.clone(),
                 redactor: redactor.clone(),
+                prices,
             },
             dispatcher.clone(),
             digest,

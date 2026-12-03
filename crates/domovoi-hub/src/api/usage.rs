@@ -3,7 +3,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use domovoi_core::ports::UsageSlice;
+use domovoi_core::ports::{CostSource, UsageSlice};
 use jiff::tz::TimeZone;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -22,6 +22,10 @@ pub struct UsageSliceDto {
     pub tokens_in: u64,
     /// Generated tokens.
     pub tokens_out: u64,
+    /// Of `tokens_in`, those read from the provider's prompt cache.
+    pub cache_read: u64,
+    /// Of `tokens_in`, those written to the provider's prompt cache.
+    pub cache_write: u64,
     /// Cost in US dollars, of the calls whose price is known.
     pub cost_usd: f64,
     /// Responses whose price is unknown, so their cost is not in `cost_usd`.
@@ -37,6 +41,8 @@ impl From<UsageSlice> for UsageSliceDto {
             failed: s.failed,
             tokens_in: s.tokens_in,
             tokens_out: s.tokens_out,
+            cache_read: s.cache_read,
+            cache_write: s.cache_write,
             cost_usd: usd(s.cost_micros),
             unpriced_responses: s.unpriced_responses,
             avg_latency_ms: s.latency_ms.checked_div(s.calls).unwrap_or(0),
@@ -60,8 +66,56 @@ pub struct UsageModelDto {
     pub provider: String,
     /// Model name, when it was known.
     pub model: Option<String>,
+    /// Where its latest priced call got its price; `None` when no call had one.
+    pub priced_by: Option<PriceSourceDto>,
     /// Its calls.
     pub usage: UsageSliceDto,
+}
+
+/// Where a price came from, strongest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PriceSourceDto {
+    /// The provider said what the call cost.
+    Reported,
+    /// The provider's own model list.
+    ProviderList,
+    /// The public LiteLLM price list.
+    PublicList,
+    /// The price an admin set.
+    Manual,
+}
+
+impl From<CostSource> for PriceSourceDto {
+    fn from(source: CostSource) -> Self {
+        match source {
+            CostSource::Reported => Self::Reported,
+            CostSource::ProviderList => Self::ProviderList,
+            CostSource::PublicList => Self::PublicList,
+            CostSource::Manual => Self::Manual,
+        }
+    }
+}
+
+/// What one configured model costs now.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ModelPriceDto {
+    /// `primary` or `secondary`.
+    pub slot: String,
+    /// The model, or `None` for a CLI that picks its own.
+    pub model: Option<String>,
+    /// Dollars per million prompt tokens; `None` when no source knows the model.
+    pub input_per_mtok_usd: Option<f64>,
+    /// Dollars per million generated tokens; `None` when no source knows the model.
+    pub output_per_mtok_usd: Option<f64>,
+    /// Dollars per million prompt tokens read from the cache; `None` when it costs what
+    /// fresh input costs or no source knows the model.
+    pub cache_read_per_mtok_usd: Option<f64>,
+    /// Dollars per million prompt tokens written to the cache; `None` when it costs what
+    /// fresh input costs or no source knows the model.
+    pub cache_write_per_mtok_usd: Option<f64>,
+    /// Where the price came from; `None` when no source knows the model.
+    pub source: Option<PriceSourceDto>,
 }
 
 /// This month's model usage.
@@ -81,6 +135,10 @@ pub struct UsageDto {
     pub days: Vec<UsageDayDto>,
     /// Each provider and model, most expensive first, then most called.
     pub models: Vec<UsageModelDto>,
+    /// What each configured model costs now, primary first, fallback models included.
+    pub prices: Vec<ModelPriceDto>,
+    /// Whether the hub downloads the public price list.
+    pub public_prices: bool,
 }
 
 /// Millionths of a dollar as dollars.
@@ -109,6 +167,8 @@ pub(super) async fn show(
         total.failed += day.failed;
         total.tokens_in += day.tokens_in;
         total.tokens_out += day.tokens_out;
+        total.cache_read += day.cache_read;
+        total.cache_write += day.cache_write;
         total.cost_micros += day.cost_micros;
         total.unpriced_responses += day.unpriced_responses;
         total.latency_ms += day.latency_ms;
@@ -133,8 +193,26 @@ pub(super) async fn show(
             .map(|m| UsageModelDto {
                 provider: m.provider,
                 model: m.model,
+                priced_by: m.priced_by.map(Into::into),
                 usage: m.usage.into(),
             })
             .collect(),
+        prices: deps
+            .prices
+            .current()
+            .into_iter()
+            .map(|m| ModelPriceDto {
+                slot: m.slot.to_owned(),
+                model: m.model,
+                input_per_mtok_usd: m.price.map(|tag| tag.price.input_per_mtok_usd),
+                output_per_mtok_usd: m.price.map(|tag| tag.price.output_per_mtok_usd),
+                cache_read_per_mtok_usd: m.price.and_then(|tag| tag.price.cache_read_per_mtok_usd),
+                cache_write_per_mtok_usd: m
+                    .price
+                    .and_then(|tag| tag.price.cache_write_per_mtok_usd),
+                source: m.price.map(|tag| tag.source.into()),
+            })
+            .collect(),
+        public_prices: deps.prices.public(),
     }))
 }

@@ -12,11 +12,15 @@ use crate::support::{anthropic, ask, openai};
 const ANTHROPIC_PRICE: Price = Price {
     input_per_mtok_usd: 2.0,
     output_per_mtok_usd: 10.0,
+    cache_read_per_mtok_usd: None,
+    cache_write_per_mtok_usd: None,
 };
 
 const OPENAI_PRICE: Price = Price {
     input_per_mtok_usd: 3.0,
     output_per_mtok_usd: 15.0,
+    cache_read_per_mtok_usd: None,
+    cache_write_per_mtok_usd: None,
 };
 
 fn priced_anthropic(base: &str) -> domovoi_llm::ProviderSettings {

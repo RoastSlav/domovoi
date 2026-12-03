@@ -139,8 +139,11 @@ async fn record_usage(
         tokens_out: usage.map_or(0, |usage| u64::from(usage.output_tokens)),
         cost_micros: usage.and_then(|usage| usage.cost_micros),
         usage_source: usage.map(|usage| usage.source),
+        cost_source: usage.and_then(|usage| usage.cost_source),
         latency_ms,
         at,
+        cache_read: usage.map_or(0, |usage| u64::from(usage.cache_read_tokens)),
+        cache_write: usage.map_or(0, |usage| u64::from(usage.cache_write_tokens)),
     };
     if let Err(err) = shared.deps.usage.record_call(&entry).await {
         tracing::warn!(%err, "could not record model usage");

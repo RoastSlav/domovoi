@@ -16,7 +16,8 @@ use jiff::SignedDuration;
 use serde_json::Value;
 
 use crate::error::{LlmBuildError, excerpt};
-use crate::settings::Price;
+use crate::pricing::{PriceBook, PriceTag, Pricing};
+use crate::settings::{Price, ProviderKind};
 
 /// The cap on captured stdout and stderr.
 pub const MAX_OUTPUT_BYTES: u32 = 1 << 20;
@@ -128,7 +129,7 @@ pub struct Cli {
     executor: Arc<dyn ProcessExecutor>,
     preset: CliPreset,
     timeout: SignedDuration,
-    price: Option<Price>,
+    pricing: Pricing,
 }
 
 impl std::fmt::Debug for Cli {
@@ -150,6 +151,7 @@ impl Cli {
         timeout: SignedDuration,
         price: Option<Price>,
     ) -> Result<Self, LlmBuildError> {
+        let pricing = Pricing::new(ProviderKind::Cli, None, None, price);
         if !is_absolute(&preset.program) {
             return Err(LlmBuildError::RelativeProgram(preset.program));
         }
@@ -157,8 +159,15 @@ impl Cli {
             executor,
             preset,
             timeout,
-            price,
+            pricing,
         })
+    }
+
+    /// The same provider, pricing its turns from `book` before the admin's price.
+    #[must_use]
+    pub fn with_prices(mut self, book: PriceBook) -> Self {
+        self.pricing = self.pricing.with_book(book);
+        self
     }
 
     /// The process spec for `prompt`.
@@ -199,7 +208,7 @@ impl LlmProvider for Cli {
     }
 
     fn prices_usage(&self) -> bool {
-        self.price.is_some()
+        self.pricing.current().is_some()
     }
 
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
@@ -232,7 +241,7 @@ impl LlmProvider for Cli {
             &output.stdout,
             &prompt,
             allowance,
-            self.price.as_ref(),
+            self.pricing.current().as_ref(),
         )?;
         Ok(LlmResponse {
             parts: vec![Part::Text(text)],
@@ -285,7 +294,7 @@ fn read_output(
     stdout: &str,
     prompt: &str,
     allowance: u32,
-    price: Option<&Price>,
+    price: Option<&PriceTag>,
 ) -> Result<(String, Usage), LlmError> {
     let field = match output {
         CliOutput::Text => {
@@ -347,6 +356,18 @@ fn read_output(
             price,
         ),
     };
+    // Claude Code reports cached prompt tokens apart from `input_tokens`, as the API does.
+    let usage = crate::usage::with_cache(
+        usage,
+        tokens("cache_read_input_tokens").unwrap_or(0),
+        tokens("cache_creation_input_tokens").unwrap_or(0),
+        true,
+        price,
+    );
+    let usage = crate::usage::with_reported_cost(
+        usage,
+        value.get("total_cost_usd").and_then(Value::as_f64),
+    );
     Ok((answer_text, usage))
 }
 

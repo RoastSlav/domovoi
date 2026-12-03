@@ -36,6 +36,13 @@ self_check = "1.1.1.1:53"
 # How often agents check in. Three missed heartbeats mean the agent is silent.
 heartbeat = "10s"
 
+# Model prices come from the call itself when the provider reports its cost (OpenRouter,
+# the Claude CLI), then from the provider's own model list, then from the public LiteLLM
+# price list the hub downloads from GitHub once a day, and last from price below. Turn the
+# download off to keep the hub from contacting GitHub for prices.
+[llm]
+public_prices = true
+
 # Language model providers used by triage. The secondary is tried when the primary fails.
 [llm.primary]
 # "anthropic", "openai_compatible" or "cli".
@@ -53,8 +60,10 @@ api_key = { env = "ANTHROPIC_API_KEY" }
 call_deadline = "5m"
 # The longest the model may stay silent; the clock restarts with every streamed token.
 timeout = "2m"
-# Prices used for the monthly budget, in US dollars per million tokens (example; optional).
-price = { input_per_mtok_usd = 3.0, output_per_mtok_usd = 15.0 }
+# The price used when the call reports no cost and no price list knows the model, in US
+# dollars per million tokens. Prompt tokens read from or written to the provider's cache
+# have their own prices; left out, they cost what fresh input costs (example; optional).
+price = { input_per_mtok_usd = 3.0, output_per_mtok_usd = 15.0, cache_read_per_mtok_usd = 0.3, cache_write_per_mtok_usd = 3.75 }
 
 # With kind = "cli" the provider is a local command-line tool instead (example; optional).
 # preset = "claude" or "codex" supplies the right arguments. command is the absolute path
@@ -78,7 +87,7 @@ api_key = { env = "OLLAMA_API_KEY" }
 call_deadline = "5m"
 timeout = "2m"
 # Local models usually cost nothing; set prices to count them against the budget (optional).
-price = { input_per_mtok_usd = 0.0, output_per_mtok_usd = 0.0 }
+price = { input_per_mtok_usd = 0.0, output_per_mtok_usd = 0.0, cache_read_per_mtok_usd = 0.0, cache_write_per_mtok_usd = 0.0 }
 
 # The secondary can be a local CLI as well, with the same keys as [llm.primary.cli].
 # [llm.secondary.cli]

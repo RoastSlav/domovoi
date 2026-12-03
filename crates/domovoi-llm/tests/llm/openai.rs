@@ -441,6 +441,8 @@ async fn reported_usage_is_marked_and_priced() {
 const PRICE: Price = Price {
     input_per_mtok_usd: 3.0,
     output_per_mtok_usd: 15.0,
+    cache_read_per_mtok_usd: None,
+    cache_write_per_mtok_usd: None,
 };
 
 fn stream(body: &str) -> ResponseTemplate {
@@ -634,6 +636,8 @@ async fn an_explicitly_free_provider_is_priced_at_zero() {
     settings.price = Some(Price {
         input_per_mtok_usd: 0.0,
         output_per_mtok_usd: 0.0,
+        cache_read_per_mtok_usd: None,
+        cache_write_per_mtok_usd: None,
     });
     let provider = build(&settings, None).unwrap();
     assert!(provider.prices_usage());

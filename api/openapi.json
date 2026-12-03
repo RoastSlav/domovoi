@@ -14570,6 +14570,69 @@
           }
         }
       },
+      "ModelPriceDto": {
+        "type": "object",
+        "description": "What one configured model costs now.",
+        "required": [
+          "slot"
+        ],
+        "properties": {
+          "cache_read_per_mtok_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Dollars per million prompt tokens read from the cache; `None` when it costs what\nfresh input costs or no source knows the model."
+          },
+          "cache_write_per_mtok_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Dollars per million prompt tokens written to the cache; `None` when it costs what\nfresh input costs or no source knows the model."
+          },
+          "input_per_mtok_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Dollars per million prompt tokens; `None` when no source knows the model."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model, or `None` for a CLI that picks its own."
+          },
+          "output_per_mtok_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Dollars per million generated tokens; `None` when no source knows the model."
+          },
+          "slot": {
+            "type": "string",
+            "description": "`primary` or `secondary`."
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceSourceDto",
+                "description": "Where the price came from; `None` when no source knows the model."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ModelsDto": {
         "type": "object",
         "description": "Models available to a candidate provider.",
@@ -16092,6 +16155,16 @@
             "description": "The candidate rules."
           }
         }
+      },
+      "PriceSourceDto": {
+        "type": "string",
+        "description": "Where a price came from, strongest first.",
+        "enum": [
+          "reported",
+          "provider_list",
+          "public_list",
+          "manual"
+        ]
       },
       "ProfileDto": {
         "type": "object",
@@ -18801,7 +18874,9 @@
           "days_in_month",
           "total",
           "days",
-          "models"
+          "models",
+          "prices",
+          "public_prices"
         ],
         "properties": {
           "budget_usd": {
@@ -18842,6 +18917,17 @@
             "type": "string",
             "description": "The UTC calendar month, `YYYY-MM`."
           },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelPriceDto"
+            },
+            "description": "What each configured model costs now, primary first, fallback models included."
+          },
+          "public_prices": {
+            "type": "boolean",
+            "description": "Whether the hub downloads the public price list."
+          },
           "total": {
             "$ref": "#/components/schemas/UsageSliceDto",
             "description": "The month so far."
@@ -18862,6 +18948,17 @@
               "null"
             ],
             "description": "Model name, when it was known."
+          },
+          "priced_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceSourceDto",
+                "description": "Where its latest priced call got its price; `None` when no call had one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provider": {
             "type": "string",
@@ -18909,6 +19006,8 @@
           "failed",
           "tokens_in",
           "tokens_out",
+          "cache_read",
+          "cache_write",
           "cost_usd",
           "unpriced_responses",
           "avg_latency_ms"
@@ -18918,6 +19017,18 @@
             "type": "integer",
             "format": "int64",
             "description": "The average time of one call, in milliseconds; 0 with no calls.",
+            "minimum": 0
+          },
+          "cache_read": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of `tokens_in`, those read from the provider's prompt cache.",
+            "minimum": 0
+          },
+          "cache_write": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of `tokens_in`, those written to the provider's prompt cache.",
             "minimum": 0
           },
           "calls": {

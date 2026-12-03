@@ -599,7 +599,7 @@ async fn main() -> Result<()> {
         profiles: Some(profile_deps.clone()),
         clock: clock.clone(),
         journal: store.clone(),
-        config,
+        config: config.clone(),
         notifier: None,
         metrics: None,
         store_health: store.clone(),
@@ -609,6 +609,7 @@ async fn main() -> Result<()> {
         logs: Some(Arc::new(CannedLogSource::new(dev_logs()))),
         redactor: Arc::new(PatternRedactor::default()),
         update,
+        prices: domovoi_hub::runtime::prices::PriceWatch::new(&config, store.clone()),
     };
     let state = ApiState::new(deps, auth.clone());
     let app = router(state, None).into_make_service_with_connect_info::<SocketAddr>();

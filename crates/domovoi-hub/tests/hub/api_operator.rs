@@ -329,6 +329,9 @@ async fn a_spent_budget_is_a_failed_answer() {
             usage_source: Some(domovoi_core::ports::UsageSource::Reported),
             latency_ms: 1,
             at: t0(),
+            cost_source: None,
+            cache_read: 0,
+            cache_write: 0,
         },
     )
     .await
@@ -394,6 +397,9 @@ async fn unverifiable_limits_are_a_failed_answer_and_a_follow_up_503() {
             usage_source: Some(UsageSource::Unknown),
             latency_ms: 1,
             at: t0(),
+            cost_source: None,
+            cache_read: 0,
+            cache_write: 0,
         },
     )
     .await

@@ -476,7 +476,7 @@ expression: "HubConfig::json_schema()"
           "default": null
         },
         "price": {
-          "description": "Prices used for the monthly budget. Optional.",
+          "description": "The price used when the call reports no cost and no price list knows the model, in\ndollars per million tokens. Optional.",
           "anyOf": [
             {
               "$ref": "#/$defs/Price"
@@ -517,6 +517,11 @@ expression: "HubConfig::json_schema()"
               "type": "null"
             }
           ]
+        },
+        "public_prices": {
+          "description": "Download the public LiteLLM price list from GitHub once a day, to price models whose\nprovider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own\nprices and a cost the call reports come first; `price` is the last resort. Default\n`true`.",
+          "type": "boolean",
+          "default": true
         },
         "secondary": {
           "description": "A fallback used when the primary fails. Optional.",
@@ -765,6 +770,24 @@ expression: "HubConfig::json_schema()"
       "description": "`price = { .. }`: what a provider charges, in US dollars per million tokens.",
       "type": "object",
       "properties": {
+        "cache_read_per_mtok_usd": {
+          "description": "Dollars per million prompt tokens read from the provider's cache. Optional; the\ninput price when unset.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "cache_write_per_mtok_usd": {
+          "description": "Dollars per million prompt tokens written to the provider's cache. Optional; the\ninput price when unset.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
         "input_per_mtok_usd": {
           "description": "Dollars per million input tokens.",
           "type": "number",

@@ -39,6 +39,9 @@ fn calls(list: &[(&str, &str, Value)]) -> LlmResponse {
             output_tokens: 5,
             cost_micros: Some(10),
             source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     }
 }

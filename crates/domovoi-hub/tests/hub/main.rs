@@ -95,6 +95,8 @@ mod preferences;
 #[cfg(test)]
 mod presence;
 #[cfg(test)]
+mod prices;
+#[cfg(test)]
 mod profile;
 mod profile_backfill;
 #[cfg(test)]

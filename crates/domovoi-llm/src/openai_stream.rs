@@ -108,6 +108,12 @@ pub(crate) async fn assemble(
             if chunk_usage.completion_tokens.is_some() {
                 merged.completion_tokens = chunk_usage.completion_tokens;
             }
+            if chunk_usage.cost.is_some() {
+                merged.cost = chunk_usage.cost;
+            }
+            if chunk_usage.prompt_tokens_details.is_some() {
+                merged.prompt_tokens_details = chunk_usage.prompt_tokens_details;
+            }
         }
         for choice in chunk.choices {
             if let Some(text) = choice.delta.content {
@@ -156,6 +162,7 @@ pub(crate) async fn assemble(
             finish_reason,
         }],
         usage,
+        header_cost: None,
         reasoning,
     })
 }

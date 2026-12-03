@@ -103,7 +103,7 @@ table install_jobs: id TEXT pk not null, kind TEXT not null, name TEXT not null,
 table journal: seq INTEGER pk, aggregate_type TEXT not null, aggregate_id TEXT not null, kind TEXT not null, payload_v INTEGER not null, payload TEXT not null, actor TEXT not null, occurred_at INTEGER not null, incident_event_seq INTEGER
 table journal_floor: id INTEGER pk, pruned_through_seq INTEGER not null
 table llm_admission: id INTEGER pk, purpose TEXT not null, started_at INTEGER not null
-table llm_usage: id INTEGER pk, provider TEXT not null, model TEXT, outcome TEXT not null, tokens_in INTEGER not null, tokens_out INTEGER not null, cost_micros INTEGER, usage_source TEXT, latency_ms INTEGER, at INTEGER not null
+table llm_usage: id INTEGER pk, provider TEXT not null, model TEXT, outcome TEXT not null, tokens_in INTEGER not null, tokens_out INTEGER not null, cost_micros INTEGER, usage_source TEXT, latency_ms INTEGER, at INTEGER not null, cost_source TEXT, cache_read_tokens INTEGER not null, cache_write_tokens INTEGER not null
 table maintenance_windows: host_id TEXT not null, starts_at INTEGER not null, ends_at INTEGER not null, note TEXT not null
 table management_path_confirmations: fact_id TEXT pk not null, host_id TEXT not null, confirmed_by TEXT not null, confirmed_at INTEGER not null, evidence TEXT not null
 table messages: id TEXT pk not null, conversation_id TEXT not null, ordinal INTEGER not null, role TEXT not null, status TEXT not null, turn_id TEXT not null, text TEXT not null, failure TEXT, failure_detail TEXT, tools TEXT not null, created_at INTEGER not null, completed_at INTEGER

@@ -84,9 +84,9 @@ impl HubRuntime {
             let primary = config.llm.primary.as_ref().ok_or_else(|| {
                 RuntimeError::Chat("triage is enabled without a primary provider".to_owned())
             })?;
-            settings::chain_for(primary, executor.clone(), clock)?;
+            settings::chain_for(primary, executor.clone(), clock, &Default::default())?;
             if let Some(secondary) = &config.llm.secondary {
-                settings::chain_for(secondary, executor.clone(), clock)?;
+                settings::chain_for(secondary, executor.clone(), clock, &Default::default())?;
             }
         }
         Ok(())

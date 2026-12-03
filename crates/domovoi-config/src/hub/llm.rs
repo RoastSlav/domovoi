@@ -10,7 +10,7 @@ use crate::duration::Duration;
 use crate::secret::Secret;
 
 /// `[llm]`.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LlmSection {
     /// The provider tried first. Required when triage is enabled.
@@ -19,6 +19,26 @@ pub struct LlmSection {
     /// A fallback used when the primary fails. Optional.
     #[serde(default)]
     pub secondary: Option<LlmProvider>,
+    /// Download the public LiteLLM price list from GitHub once a day, to price models whose
+    /// provider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own
+    /// prices and a cost the call reports come first; `price` is the last resort. Default
+    /// `true`.
+    #[serde(default = "default_public_prices")]
+    pub public_prices: bool,
+}
+
+impl Default for LlmSection {
+    fn default() -> Self {
+        Self {
+            primary: None,
+            secondary: None,
+            public_prices: default_public_prices(),
+        }
+    }
+}
+
+fn default_public_prices() -> bool {
+    true
 }
 
 /// `[llm.primary]` or `[llm.secondary]`.
@@ -42,7 +62,8 @@ pub struct LlmProvider {
     /// How to run a local CLI. Required for `cli`.
     #[serde(default)]
     pub cli: Option<CliConfig>,
-    /// Prices used for the monthly budget. Optional.
+    /// The price used when the call reports no cost and no price list knows the model, in
+    /// dollars per million tokens. Optional.
     #[serde(default)]
     pub price: Option<Price>,
     /// The longest the model may stay silent, such as `2m`. Answers are streamed, so the
@@ -102,6 +123,14 @@ pub struct Price {
     pub input_per_mtok_usd: f64,
     /// Dollars per million output tokens.
     pub output_per_mtok_usd: f64,
+    /// Dollars per million prompt tokens read from the provider's cache. Optional; the
+    /// input price when unset.
+    #[serde(default)]
+    pub cache_read_per_mtok_usd: Option<f64>,
+    /// Dollars per million prompt tokens written to the provider's cache. Optional; the
+    /// input price when unset.
+    #[serde(default)]
+    pub cache_write_per_mtok_usd: Option<f64>,
 }
 
 /// `[triage]`.

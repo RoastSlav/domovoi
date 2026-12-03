@@ -124,7 +124,10 @@ pub(crate) fn provider(config: &LlmProvider) -> ProviderSettings {
         price: config.price.map(|price| Price {
             input_per_mtok_usd: price.input_per_mtok_usd,
             output_per_mtok_usd: price.output_per_mtok_usd,
+            cache_read_per_mtok_usd: price.cache_read_per_mtok_usd,
+            cache_write_per_mtok_usd: price.cache_write_per_mtok_usd,
         }),
+        prices: domovoi_llm::PriceBook::default(),
         timeout: config
             .timeout
             .map_or(domovoi_llm::DEFAULT_TIMEOUT, |timeout| timeout.as_signed()),
@@ -162,8 +165,10 @@ pub(crate) fn chain_for(
     config: &LlmProvider,
     executor: Option<Arc<dyn domovoi_core::ports::ProcessExecutor>>,
     clock: &Arc<dyn Clock>,
+    prices: &domovoi_llm::PriceBook,
 ) -> Result<Vec<Arc<dyn domovoi_core::ports::LlmProvider>>, super::RuntimeError> {
-    let base = provider(config);
+    let mut base = provider(config);
+    base.prices = prices.clone();
     let all: Vec<ProviderSettings> = std::iter::chain(
         std::iter::once(base.clone()),
         config.fallback_models.iter().map(|model| {
@@ -193,8 +198,10 @@ pub(crate) fn fallback_models_for(
     config: &LlmProvider,
     executor: Option<Arc<dyn domovoi_core::ports::ProcessExecutor>>,
     clock: &Arc<dyn Clock>,
+    prices: &domovoi_llm::PriceBook,
 ) -> Result<Vec<Arc<dyn domovoi_core::ports::LlmProvider>>, super::RuntimeError> {
-    let base = provider(config);
+    let mut base = provider(config);
+    base.prices = prices.clone();
     let mut chain: Vec<Arc<dyn domovoi_core::ports::LlmProvider>> = Vec::new();
     for model in config.fallback_models.iter() {
         let mut settings = base.clone();

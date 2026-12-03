@@ -908,7 +908,7 @@ fn chain_for_builds_one_provider_per_fallback_model() {
     };
     let clock: Arc<dyn Clock> =
         Arc::new(domovoi_testkit::FakeClock::new(at("2026-01-01T00:00:00Z")));
-    let chain = super::settings::chain_for(&config, None, &clock).unwrap();
+    let chain = super::settings::chain_for(&config, None, &clock, &Default::default()).unwrap();
     assert_eq!(
         chain.len(),
         3,

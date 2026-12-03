@@ -484,6 +484,9 @@ async fn every_retry_is_recorded_as_usage() {
             output_tokens: 30,
             cost_micros: Some(0),
             source: domovoi_core::ports::UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
     w.primary.push_ok(LlmResponse {
@@ -494,6 +497,9 @@ async fn every_retry_is_recorded_as_usage() {
             output_tokens: 70,
             cost_micros: Some(0),
             source: domovoi_core::ports::UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
 
@@ -814,6 +820,9 @@ async fn an_unpriced_provider_without_a_budget_runs_and_records_no_cost() {
             output_tokens: 5,
             cost_micros: None,
             source: domovoi_core::ports::UsageSource::Estimated,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
     let w = world(Setup {

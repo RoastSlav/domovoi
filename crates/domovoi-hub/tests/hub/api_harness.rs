@@ -766,7 +766,7 @@ async fn assemble(
         profiles: profile_deps,
         clock: clock.clone(),
         journal: store.clone(),
-        config,
+        config: config.clone(),
         notifier,
         metrics: Some(Arc::new(|| "domovoi_up 1\n".to_owned())),
         store_health: store.clone(),
@@ -774,6 +774,7 @@ async fn assemble(
         audit: store.clone(),
         audit_inspect: store.clone(),
         update,
+        prices: domovoi_hub::runtime::prices::PriceWatch::new(&config, store.clone()),
     };
     let state = ApiState::new(deps, auth);
     let app = router(state.clone(), None).layer(MockConnectInfo(peer()));

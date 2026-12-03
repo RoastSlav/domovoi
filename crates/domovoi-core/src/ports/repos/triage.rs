@@ -6,7 +6,7 @@ use jiff::civil::Date;
 
 use super::StoreError;
 use crate::fingerprint::Fingerprint;
-use crate::ports::llm::{LlmError, UsageSource};
+use crate::ports::llm::{CostSource, LlmError, UsageSource};
 use crate::triage::TriageReport;
 
 /// Cached triage reports, so an unchanged incident is not triaged twice.
@@ -58,6 +58,10 @@ pub struct UsageSlice {
     pub tokens_in: u64,
     /// Generated tokens.
     pub tokens_out: u64,
+    /// Of `tokens_in`, those read from the prompt cache.
+    pub cache_read: u64,
+    /// Of `tokens_in`, those written to the prompt cache.
+    pub cache_write: u64,
     /// Cost in millionths of a US dollar, summing only the known prices.
     pub cost_micros: u64,
     /// Responses whose price is unknown, so their cost is not in `cost_micros`.
@@ -73,6 +77,8 @@ pub struct ModelUsage {
     pub provider: String,
     /// Configured model name, when the adapter knew it.
     pub model: Option<String>,
+    /// Where the month's latest priced call to this model got its price.
+    pub priced_by: Option<CostSource>,
     /// What its calls added up to.
     pub usage: UsageSlice,
 }
@@ -158,6 +164,12 @@ pub struct UsageEntry<'a> {
     /// `Some` exactly when the call produced a response; `None` for a failed call that
     /// produced none. A failed call is never labelled `Reported`.
     pub usage_source: Option<UsageSource>,
+    /// Where `cost_micros` came from, when it is known.
+    pub cost_source: Option<CostSource>,
+    /// Of `tokens_in`, those read from the prompt cache.
+    pub cache_read: u64,
+    /// Of `tokens_in`, those written to the prompt cache.
+    pub cache_write: u64,
     /// How long the call took, in milliseconds.
     pub latency_ms: u64,
     /// When the call started.
@@ -188,6 +200,9 @@ pub trait UsageRepo: Send + Sync {
             tokens_out,
             cost_micros: Some(cost_micros),
             usage_source: Some(UsageSource::Reported),
+            cost_source: Some(CostSource::Reported),
+            cache_read: 0,
+            cache_write: 0,
             latency_ms: 0,
             at,
         })

@@ -172,6 +172,9 @@ pub fn answer_with_usage(text: String, input: u32, output: u32) -> LlmResponse {
             output_tokens: output,
             cost_micros: Some(40),
             source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     }
 }

@@ -519,6 +519,9 @@ pub fn calls(list: &[(&str, &str, Value)]) -> LlmResponse {
             output_tokens: 10,
             cost_micros: Some(50),
             source: domovoi_core::ports::UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     }
 }

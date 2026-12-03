@@ -395,6 +395,9 @@ mod tests {
             output_tokens: output,
             cost_micros: cost,
             source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         }
     }
 

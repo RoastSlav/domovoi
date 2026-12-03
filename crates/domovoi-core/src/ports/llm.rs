@@ -133,10 +133,49 @@ impl UsageSource {
     }
 }
 
+/// Where the price of a turn came from, strongest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CostSource {
+    /// The provider said what this call cost, as OpenRouter and the Claude CLI do.
+    Reported,
+    /// The provider's own model list carries the model's price.
+    ProviderList,
+    /// The public price list the hub downloads knows the model.
+    PublicList,
+    /// The price an admin set for the provider, used when nothing else knows the model.
+    Manual,
+}
+
+impl CostSource {
+    /// The stored name: `reported`, `provider_list`, `public_list` or `manual`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reported => "reported",
+            Self::ProviderList => "provider_list",
+            Self::PublicList => "public_list",
+            Self::Manual => "manual",
+        }
+    }
+
+    /// The source a stored name stands for; `None` for a name this version does not know.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "reported" => Some(Self::Reported),
+            "provider_list" => Some(Self::ProviderList),
+            "public_list" => Some(Self::PublicList),
+            "manual" => Some(Self::Manual),
+            _ => None,
+        }
+    }
+}
+
 /// Tokens used by one turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {
-    /// Prompt tokens.
+    /// Prompt tokens, all of them: fresh, read from the provider's prompt cache and written
+    /// to it.
     pub input_tokens: u32,
     /// Generated tokens.
     pub output_tokens: u32,
@@ -144,6 +183,12 @@ pub struct Usage {
     pub cost_micros: Option<u64>,
     /// Whether the totals were reported, inferred or are unknown.
     pub source: UsageSource,
+    /// Where `cost_micros` came from; `None` when the cost is unknown or not looked up.
+    pub cost_source: Option<CostSource>,
+    /// Of `input_tokens`, those read from the prompt cache, which are billed cheaper.
+    pub cache_read_tokens: u32,
+    /// Of `input_tokens`, those written to the prompt cache, which some providers bill dearer.
+    pub cache_write_tokens: u32,
 }
 
 impl Default for Usage {
@@ -156,6 +201,9 @@ impl Default for Usage {
             output_tokens: 0,
             cost_micros: Some(0),
             source: UsageSource::Reported,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         }
     }
 }

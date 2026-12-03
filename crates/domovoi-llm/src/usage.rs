@@ -1,9 +1,54 @@
 //! Usage totals when a provider does not report them: the same shape as a reported total,
 //! marked as estimated and priced when the provider has a price.
 
-use domovoi_core::ports::{LlmRequest, Part, StopReason, Usage, UsageSource};
+use domovoi_core::ports::{CostSource, LlmRequest, Part, StopReason, Usage, UsageSource};
 
-use crate::settings::{Price, cost_micros};
+use crate::pricing::PriceTag;
+use crate::settings::cost_micros;
+
+/// Sets the cost of `usage` from `price`, and where that price came from.
+fn charge(usage: &mut Usage, price: Option<&PriceTag>) {
+    usage.cost_micros = cost_micros(price.map(|tag| &tag.price), usage);
+    usage.cost_source = usage.cost_micros.and(price.map(|tag| tag.source));
+}
+
+/// `usage` with the prompt tokens the provider read from and wrote to its cache, priced again
+/// so each kind is charged at its own price. `outside_input` is true for providers that
+/// count cached tokens apart from the prompt total (Anthropic), false for those whose prompt
+/// total already includes them (OpenAI-compatible servers).
+pub(crate) fn with_cache(
+    mut usage: Usage,
+    read: u32,
+    write: u32,
+    outside_input: bool,
+    price: Option<&PriceTag>,
+) -> Usage {
+    if read == 0 && write == 0 {
+        return usage;
+    }
+    if outside_input {
+        usage.input_tokens = usage
+            .input_tokens
+            .saturating_add(read)
+            .saturating_add(write);
+    }
+    usage.cache_read_tokens = read.min(usage.input_tokens);
+    usage.cache_write_tokens = write.min(usage.input_tokens - usage.cache_read_tokens);
+    charge(&mut usage, price);
+    usage
+}
+
+/// `usage`, charged what the provider said the call cost, in dollars, when it said so. A
+/// reported cost is what the account was billed, so it replaces any price-list estimate.
+/// A negative or non-finite amount is no report.
+pub(crate) fn with_reported_cost(mut usage: Usage, cost_usd: Option<f64>) -> Usage {
+    if let Some(cost) = cost_usd.filter(|cost| cost.is_finite() && *cost >= 0.0) {
+        // `as` saturates, and a cost beyond u64 micros is not a real bill.
+        usage.cost_micros = Some((cost * 1_000_000.0).round() as u64);
+        usage.cost_source = Some(CostSource::Reported);
+    }
+    usage
+}
 
 /// Tokens in `text`, at the usual four characters per token, and never zero for text that
 /// has any.
@@ -51,14 +96,17 @@ pub(crate) fn answer_tokens(parts: &[Part]) -> u32 {
 }
 
 /// A usage total this crate inferred, priced when `price` is known.
-pub(crate) fn estimated(input_tokens: u32, output_tokens: u32, price: Option<&Price>) -> Usage {
+pub(crate) fn estimated(input_tokens: u32, output_tokens: u32, price: Option<&PriceTag>) -> Usage {
     let mut usage = Usage {
         input_tokens,
         output_tokens,
         cost_micros: None,
         source: UsageSource::Estimated,
+        cost_source: None,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
     };
-    usage.cost_micros = cost_micros(price, &usage);
+    charge(&mut usage, price);
     usage
 }
 
@@ -90,7 +138,7 @@ pub(crate) struct Answer<'a> {
 pub(crate) fn estimated_answer(
     input_tokens: u32,
     answer: &Answer<'_>,
-    price: Option<&Price>,
+    price: Option<&PriceTag>,
 ) -> Usage {
     let output = if answer.redacted_thinking || *answer.stop == StopReason::MaxTokens {
         answer.allowance
@@ -103,8 +151,11 @@ pub(crate) fn estimated_answer(
             output_tokens: answer.allowance,
             cost_micros: None,
             source: UsageSource::Unknown,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         };
-        usage.cost_micros = cost_micros(price, &usage);
+        charge(&mut usage, price);
         return usage;
     }
     estimated(input_tokens, output, price)
@@ -119,7 +170,7 @@ pub(crate) fn partial_or_estimated(
     reported_output: Option<u32>,
     request_input: u32,
     answer: &Answer<'_>,
-    price: Option<&Price>,
+    price: Option<&PriceTag>,
 ) -> Usage {
     let input = reported_input.unwrap_or(request_input);
     match reported_output {
@@ -129,13 +180,16 @@ pub(crate) fn partial_or_estimated(
 }
 
 /// A usage total the provider reported, priced when `price` is known.
-pub(crate) fn reported(input_tokens: u32, output_tokens: u32, price: Option<&Price>) -> Usage {
+pub(crate) fn reported(input_tokens: u32, output_tokens: u32, price: Option<&PriceTag>) -> Usage {
     let mut usage = Usage {
         input_tokens,
         output_tokens,
         cost_micros: None,
         source: UsageSource::Reported,
+        cost_source: None,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
     };
-    usage.cost_micros = cost_micros(price, &usage);
+    charge(&mut usage, price);
     usage
 }

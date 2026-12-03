@@ -86,6 +86,10 @@ How signals become incidents.
 
 Language model providers used by triage.
 
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `public_prices` | boolean | Download the public LiteLLM price list from GitHub once a day, to price models whose provider lists no prices, such as the Anthropic and OpenAI APIs. A provider's own prices and a cost the call reports come first; `price` is the last resort. Default `true`. |
+
 #### `[llm.primary]`
 
 The provider tried first. Required when triage is enabled.
@@ -112,10 +116,12 @@ How to run a local CLI. Required for `cli`.
 
 ##### `[llm.primary.price]`
 
-Prices used for the monthly budget. Optional.
+The price used when the call reports no cost and no price list knows the model, in dollars per million tokens. Optional.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `cache_read_per_mtok_usd` | number | Dollars per million prompt tokens read from the provider's cache. Optional; the input price when unset. |
+| `cache_write_per_mtok_usd` | number | Dollars per million prompt tokens written to the provider's cache. Optional; the input price when unset. |
 | `input_per_mtok_usd` | number | Dollars per million input tokens. |
 | `output_per_mtok_usd` | number | Dollars per million output tokens. |
 
@@ -145,10 +151,12 @@ How to run a local CLI. Required for `cli`.
 
 ##### `[llm.secondary.price]`
 
-Prices used for the monthly budget. Optional.
+The price used when the call reports no cost and no price list knows the model, in dollars per million tokens. Optional.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `cache_read_per_mtok_usd` | number | Dollars per million prompt tokens read from the provider's cache. Optional; the input price when unset. |
+| `cache_write_per_mtok_usd` | number | Dollars per million prompt tokens written to the provider's cache. Optional; the input price when unset. |
 | `input_per_mtok_usd` | number | Dollars per million input tokens. |
 | `output_per_mtok_usd` | number | Dollars per million output tokens. |
 

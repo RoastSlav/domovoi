@@ -56,6 +56,9 @@ impl UsageRepo for InMemoryStore {
             tokens_out: entry.tokens_out,
             cost_micros: entry.cost_micros,
             usage_source: entry.usage_source,
+            cost_source: entry.cost_source,
+            cache_read: entry.cache_read,
+            cache_write: entry.cache_write,
             latency_ms: entry.latency_ms,
             at: entry.at,
         });
@@ -100,8 +103,17 @@ impl UsageRepo for InMemoryStore {
                 models.push(ModelUsage {
                     provider: row.provider.clone(),
                     model: row.model.clone(),
+                    priced_by: None,
                     usage,
                 });
+            }
+            // Rows are in the order they were recorded, so the last priced one wins.
+            if let Some(source) = row.cost_source
+                && let Some(seen) = models
+                    .iter_mut()
+                    .find(|m| m.provider == row.provider && m.model == row.model)
+            {
+                seen.priced_by = Some(source);
             }
         }
         models.sort_by(|a, b| {
@@ -122,6 +134,8 @@ fn add(slice: &mut UsageSlice, row: &UsageRow) {
     slice.failed += u64::from(row.outcome != CallOutcome::Ok);
     slice.tokens_in += row.tokens_in;
     slice.tokens_out += row.tokens_out;
+    slice.cache_read += row.cache_read;
+    slice.cache_write += row.cache_write;
     slice.cost_micros += row.cost_micros.unwrap_or(0);
     slice.unpriced_responses += u64::from(row.usage_source.is_some() && row.cost_micros.is_none());
     slice.latency_ms += row.latency_ms;

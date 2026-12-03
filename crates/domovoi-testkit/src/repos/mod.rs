@@ -31,8 +31,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 
 use domovoi_core::ports::{
-    AdmissionPurpose, AggregateRef, AuditEvent, CallOutcome, EffectRecord, EnrollmentToken,
-    IncidentTimelineEntry, JournalEntry, Page, Paged, StoreError, UsageSource,
+    AdmissionPurpose, AggregateRef, AuditEvent, CallOutcome, CostSource, EffectRecord,
+    EnrollmentToken, IncidentTimelineEntry, JournalEntry, Page, Paged, StoreError, UsageSource,
 };
 use domovoi_core::{
     AckRule, AckRuleId, Advisory, AdvisoryId, AgentId, AgentIdentity, AgentReport, BaselineEntry,
@@ -63,6 +63,12 @@ pub struct UsageRow {
     /// Whether the response's usage was reported, estimated or unknown; `None` for a call
     /// that produced no response.
     pub usage_source: Option<UsageSource>,
+    /// Where the cost came from, when it is known.
+    pub cost_source: Option<CostSource>,
+    /// Of `tokens_in`, those read from the prompt cache.
+    pub cache_read: u64,
+    /// Of `tokens_in`, those written to the prompt cache.
+    pub cache_write: u64,
     /// How long the call took, in milliseconds.
     pub latency_ms: u64,
     /// When the call started.

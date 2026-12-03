@@ -181,6 +181,8 @@ pub struct ApiDeps {
     pub redactor: Arc<dyn Redactor>,
     /// The last release check, and the button that runs one now.
     pub update: crate::runtime::updates::UpdateChecker,
+    /// What the configured models cost, from the price lists and the admin's prices.
+    pub prices: crate::runtime::prices::PriceWatch,
 }
 
 /// The state every handler gets.

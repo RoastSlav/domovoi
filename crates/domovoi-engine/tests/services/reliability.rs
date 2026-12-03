@@ -533,6 +533,9 @@ async fn unknown_cost_is_recorded_as_unknown_not_free() {
             output_tokens: 5,
             cost_micros: None,
             source: UsageSource::Unknown,
+            cost_source: None,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
     });
     let provider_dyn: Arc<dyn LlmProvider> = provider;

@@ -36,6 +36,8 @@ fn priced_provider(base: &str) -> Arc<dyn LlmProvider> {
         Some(domovoi_llm::Price {
             input_per_mtok_usd: 1.0,
             output_per_mtok_usd: 2.0,
+            cache_read_per_mtok_usd: None,
+            cache_write_per_mtok_usd: None,
         }),
     )
 }

@@ -5012,6 +5012,69 @@ expression: spec
         ],
         "type": "object"
       },
+      "ModelPriceDto": {
+        "description": "What one configured model costs now.",
+        "properties": {
+          "cache_read_per_mtok_usd": {
+            "description": "Dollars per million prompt tokens read from the cache; `None` when it costs what\nfresh input costs or no source knows the model.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cache_write_per_mtok_usd": {
+            "description": "Dollars per million prompt tokens written to the cache; `None` when it costs what\nfresh input costs or no source knows the model.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "input_per_mtok_usd": {
+            "description": "Dollars per million prompt tokens; `None` when no source knows the model.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model, or `None` for a CLI that picks its own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output_per_mtok_usd": {
+            "description": "Dollars per million generated tokens; `None` when no source knows the model.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "slot": {
+            "description": "`primary` or `secondary`.",
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceSourceDto",
+                "description": "Where the price came from; `None` when no source knows the model."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slot"
+        ],
+        "type": "object"
+      },
       "ModelsDto": {
         "description": "Models available to a candidate provider.",
         "properties": {
@@ -6534,6 +6597,16 @@ expression: spec
           "rules"
         ],
         "type": "object"
+      },
+      "PriceSourceDto": {
+        "description": "Where a price came from, strongest first.",
+        "enum": [
+          "reported",
+          "provider_list",
+          "public_list",
+          "manual"
+        ],
+        "type": "string"
       },
       "ProfileDto": {
         "description": "What the hub knows about one machine, as its agent reported it.",
@@ -9216,6 +9289,129 @@ expression: spec
         ],
         "type": "object"
       },
+      "UsageDayDto": {
+        "description": "One UTC day of the month that had calls.",
+        "properties": {
+          "date": {
+            "description": "The day, `YYYY-MM-DD` (UTC).",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "Its calls."
+          }
+        },
+        "required": [
+          "date",
+          "usage"
+        ],
+        "type": "object"
+      },
+      "UsageDto": {
+        "description": "This month's model usage.",
+        "properties": {
+          "budget_usd": {
+            "description": "The monthly triage budget in US dollars, when one is set.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "days": {
+            "description": "Each day that had calls, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/UsageDayDto"
+            },
+            "type": "array"
+          },
+          "days_elapsed": {
+            "description": "Days of the month so far, today included: what averages are taken over.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "days_in_month": {
+            "description": "Days in the month, for a projection to its end.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "models": {
+            "description": "Each provider and model, most expensive first, then most called.",
+            "items": {
+              "$ref": "#/components/schemas/UsageModelDto"
+            },
+            "type": "array"
+          },
+          "month": {
+            "description": "The UTC calendar month, `YYYY-MM`.",
+            "type": "string"
+          },
+          "prices": {
+            "description": "What each configured model costs now, primary first, fallback models included.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPriceDto"
+            },
+            "type": "array"
+          },
+          "public_prices": {
+            "description": "Whether the hub downloads the public price list.",
+            "type": "boolean"
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "The month so far."
+          }
+        },
+        "required": [
+          "month",
+          "days_elapsed",
+          "days_in_month",
+          "total",
+          "days",
+          "models",
+          "prices",
+          "public_prices"
+        ],
+        "type": "object"
+      },
+      "UsageModelDto": {
+        "description": "One provider and model called this month.",
+        "properties": {
+          "model": {
+            "description": "Model name, when it was known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priced_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceSourceDto",
+                "description": "Where its latest priced call got its price; `None` when no call had one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "description": "Provider id, as configured.",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "Its calls."
+          }
+        },
+        "required": [
+          "provider",
+          "usage"
+        ],
+        "type": "object"
+      },
       "UsageSettings": {
         "description": "Model usage this calendar month (UTC).",
         "properties": {
@@ -9241,6 +9437,76 @@ expression: spec
           "tokens_in",
           "tokens_out",
           "cost_usd"
+        ],
+        "type": "object"
+      },
+      "UsageSliceDto": {
+        "description": "What a set of model calls added up to.",
+        "properties": {
+          "avg_latency_ms": {
+            "description": "The average time of one call, in milliseconds; 0 with no calls.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cache_read": {
+            "description": "Of `tokens_in`, those read from the provider's prompt cache.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cache_write": {
+            "description": "Of `tokens_in`, those written to the provider's prompt cache.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "calls": {
+            "description": "Model calls, whatever their outcome.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cost_usd": {
+            "description": "Cost in US dollars, of the calls whose price is known.",
+            "format": "double",
+            "type": "number"
+          },
+          "failed": {
+            "description": "Calls that ended without a response (refused, timed out, rate limited).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tokens_in": {
+            "description": "Prompt tokens.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tokens_out": {
+            "description": "Generated tokens.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unpriced_responses": {
+            "description": "Responses whose price is unknown, so their cost is not in `cost_usd`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "tokens_in",
+          "tokens_out",
+          "cache_read",
+          "cache_write",
+          "cost_usd",
+          "unpriced_responses",
+          "avg_latency_ms"
         ],
         "type": "object"
       },
@@ -18855,6 +19121,37 @@ expression: spec
           }
         },
         "summary": "One minimal call to the candidate model provider of the requested slot.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/settings/usage": {
+      "get": {
+        "operationId": "get_usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageDto"
+                }
+              }
+            },
+            "description": "This month's model usage"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          }
+        },
+        "summary": "This month's model usage, by day and by model.",
         "tags": [
           "system"
         ]

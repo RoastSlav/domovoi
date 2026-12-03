@@ -111,6 +111,9 @@ fn usage(input: u32, output: u32) -> Usage {
         output_tokens: output,
         cost_micros: None,
         source: domovoi_core::ports::UsageSource::Reported,
+        cost_source: None,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
     }
 }
 

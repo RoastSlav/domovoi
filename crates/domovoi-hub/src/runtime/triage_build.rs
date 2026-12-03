@@ -32,6 +32,8 @@ pub(super) struct TriageBuild<'a> {
     pub(super) overrides: &'a AdapterOverrides,
     /// How a unit is resolved through the host's helper.
     pub(super) units: domovoi_core::ports::UnitCaps,
+    /// The price lists the providers look their models up in.
+    pub(super) prices: domovoi_llm::PriceBook,
 }
 
 /// Starts triage when it is enabled, with the primary provider and every fallback the
@@ -53,6 +55,7 @@ pub(super) async fn build(
         shutdown,
         overrides,
         units,
+        prices,
     } = input;
     if !config.triage.enabled {
         return Ok((None, None));
@@ -60,11 +63,11 @@ pub(super) async fn build(
     let (primary, configured_fallbacks) = match (&overrides.primary, &config.llm.primary) {
         (Some(provider), Some(primary_config)) => (
             provider.clone(),
-            settings::fallback_models_for(primary_config, executor.clone(), clock)?,
+            settings::fallback_models_for(primary_config, executor.clone(), clock, &prices)?,
         ),
         (Some(provider), None) => (provider.clone(), Vec::new()),
         (None, Some(primary_config)) => {
-            let chain = settings::chain_for(primary_config, executor.clone(), clock)?;
+            let chain = settings::chain_for(primary_config, executor.clone(), clock, &prices)?;
             let head: Arc<dyn domovoi_core::ports::LlmProvider> =
                 chain.iter().map(Arc::clone).next().ok_or_else(|| {
                     RuntimeError::Chat("triage is enabled without a primary provider".to_owned())
@@ -81,12 +84,14 @@ pub(super) async fn build(
         (Some(provider), None) => vec![provider.clone()],
         (Some(provider), Some(secondary)) => std::iter::chain(
             std::iter::once(provider.clone()),
-            settings::fallback_models_for(secondary, executor.clone(), clock)?
+            settings::fallback_models_for(secondary, executor.clone(), clock, &prices)?
                 .iter()
                 .map(Arc::clone),
         )
         .collect(),
-        (None, Some(secondary)) => settings::chain_for(secondary, executor.clone(), clock)?,
+        (None, Some(secondary)) => {
+            settings::chain_for(secondary, executor.clone(), clock, &prices)?
+        }
         (None, None) => Vec::new(),
     };
     let fallbacks = std::iter::chain(configured_fallbacks, tail).collect();

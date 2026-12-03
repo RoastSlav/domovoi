@@ -61,6 +61,15 @@ pub(crate) async fn send_streaming<T: DeserializeOwned>(
     request: RequestBuilder,
     secret: Option<&SecretString>,
 ) -> Result<Reply<T>, LlmError> {
+    Ok(send_streaming_with_headers(request, secret).await?.0)
+}
+
+/// Like [`send_streaming`], also handing back the response headers, where some gateways
+/// put what the call cost.
+pub(crate) async fn send_streaming_with_headers<T: DeserializeOwned>(
+    request: RequestBuilder,
+    secret: Option<&SecretString>,
+) -> Result<(Reply<T>, HeaderMap), LlmError> {
     let response = request.send().await.map_err(|e| send_error(&e, secret))?;
     let status = response.status();
     let headers = response.headers().clone();
@@ -70,10 +79,11 @@ pub(crate) async fn send_streaming<T: DeserializeOwned>(
         .is_some_and(|v| v.contains("text/event-stream"));
     if status.is_success() && streamed {
         tracing::debug!(status = status.as_u16(), "llm response streaming");
-        return Ok(Reply::Stream(Box::new(Events::new(response))));
+        return Ok((Reply::Stream(Box::new(Events::new(response))), headers));
     }
     let body = response.bytes().await.map_err(|e| send_error(&e, secret))?;
-    decode(status, &headers, &body, secret).map(Reply::Whole)
+    let reply = decode(status, &headers, &body, secret).map(Reply::Whole)?;
+    Ok((reply, headers))
 }
 
 fn decode<T: DeserializeOwned>(

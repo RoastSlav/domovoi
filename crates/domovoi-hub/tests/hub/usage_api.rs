@@ -20,6 +20,9 @@ async fn call(a: &Api, model: &str, outcome: CallOutcome, cost: Option<u64>, at:
             usage_source: ok.then_some(UsageSource::Reported),
             latency_ms: 2_000,
             at,
+            cost_source: None,
+            cache_read: 0,
+            cache_write: 0,
         },
     )
     .await

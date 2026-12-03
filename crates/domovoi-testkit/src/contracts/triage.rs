@@ -1,8 +1,8 @@
 //! Contracts for [`TriageCacheRepo`] and [`UsageRepo`], including the month's breakdown.
 
 use domovoi_core::ports::{
-    CallOutcome, ModelUsage, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo, UsageSlice,
-    UsageSource, UsageTotal,
+    CallOutcome, CostSource, ModelUsage, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo,
+    UsageSlice, UsageSource, UsageTotal,
 };
 use domovoi_core::{HostId, TriageReport, Verdict};
 use jiff::Timestamp;
@@ -112,7 +112,8 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
                  tokens_in: u64,
                  tokens_out: u64,
                  cost_micros: Option<u64>,
-                 usage_source: Option<UsageSource>| UsageEntry {
+                 usage_source: Option<UsageSource>,
+                 cost_source: Option<CostSource>| UsageEntry {
         provider,
         model: Some("test-model"),
         outcome,
@@ -120,8 +121,11 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
         tokens_out,
         cost_micros,
         usage_source,
+        cost_source,
         latency_ms: 12,
         at: may,
+        cache_read: if tokens_in == 10 { 4 } else { 0 },
+        cache_write: if tokens_in == 10 { 2 } else { 0 },
     };
     for row in [
         entry(
@@ -131,6 +135,7 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
             5,
             Some(1_000),
             Some(UsageSource::Reported),
+            Some(CostSource::Manual),
         ),
         entry(
             "anthropic",
@@ -139,6 +144,7 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
             7,
             Some(2_000),
             Some(UsageSource::Estimated),
+            Some(CostSource::PublicList),
         ),
         entry(
             "openai",
@@ -147,8 +153,9 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
             9,
             None,
             Some(UsageSource::Unknown),
+            None,
         ),
-        entry("openai", CallOutcome::Timeout, 0, 0, None, None),
+        entry("openai", CallOutcome::Timeout, 0, 0, None, None, None),
         entry(
             "openai",
             CallOutcome::Ok,
@@ -156,6 +163,7 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
             1,
             Some(0),
             Some(UsageSource::Reported),
+            Some(CostSource::Reported),
         ),
     ] {
         repo.record_call(&row).await?;
@@ -174,8 +182,11 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
     let may = repo.month_breakdown(date(2026, 5, 20)).await?;
     assert_eq!(
         may.days,
-        vec![(date(2026, 5, 2), slice([5, 1, 61, 22, 3_000, 1, 60]))],
-        "one day, every call counted, the timeout as failed"
+        vec![(
+            date(2026, 5, 2),
+            cached(slice([5, 1, 61, 22, 3_000, 1, 60]), 4, 2)
+        )],
+        "one day, every call counted, the timeout as failed, cache tokens summed"
     );
     assert_eq!(
         may.models,
@@ -183,15 +194,17 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
             ModelUsage {
                 provider: "anthropic".to_owned(),
                 model: Some("test-model".to_owned()),
-                usage: slice([2, 0, 30, 12, 3_000, 0, 24]),
+                priced_by: Some(CostSource::PublicList),
+                usage: cached(slice([2, 0, 30, 12, 3_000, 0, 24]), 4, 2),
             },
             ModelUsage {
                 provider: "openai".to_owned(),
                 model: Some("test-model".to_owned()),
+                priced_by: Some(CostSource::Reported),
                 usage: slice([3, 1, 31, 10, 0, 1, 36]),
             },
         ],
-        "by provider and model, most expensive first"
+        "by provider and model, most expensive first, each priced by its latest priced call"
     );
 
     let march = repo.month_breakdown(date(2026, 3, 9)).await?;
@@ -222,6 +235,15 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
 }
 
 /// A slice from calls, failed, tokens in, tokens out, cost, unpriced and summed latency.
+/// `slice` with `read` and `write` of its prompt tokens from and to the cache.
+fn cached(slice: UsageSlice, read: u64, write: u64) -> UsageSlice {
+    UsageSlice {
+        cache_read: read,
+        cache_write: write,
+        ..slice
+    }
+}
+
 fn slice(
     [
         calls,
@@ -241,5 +263,7 @@ fn slice(
         cost_micros,
         unpriced_responses: unpriced,
         latency_ms,
+        cache_read: 0,
+        cache_write: 0,
     }
 }

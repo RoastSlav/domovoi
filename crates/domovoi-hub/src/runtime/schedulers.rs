@@ -49,6 +49,7 @@ pub(crate) struct Schedulers {
     digest_retry_at: Arc<Mutex<Option<Timestamp>>>,
     /// Removes configured secrets from text before it is logged or stored.
     pub(crate) redactor: Arc<dyn Redactor>,
+    prices: super::prices::PriceWatch,
 }
 
 /// What every job shares beyond the configuration: time, the store, and the redactor.
@@ -59,6 +60,8 @@ pub(crate) struct RuntimeContext {
     pub(crate) store: Arc<Store>,
     /// Removes configured secrets from text before it is logged or stored.
     pub(crate) redactor: Arc<dyn Redactor>,
+    /// The model price lists, refreshed once a day.
+    pub(crate) prices: super::prices::PriceWatch,
 }
 
 impl Schedulers {
@@ -74,6 +77,7 @@ impl Schedulers {
             clock,
             store,
             redactor,
+            prices,
         } = context;
         let heartbeat = HeartbeatStatus {
             configured: config.heartbeat.is_some(),
@@ -97,6 +101,7 @@ impl Schedulers {
             updates,
             digest_retry_at: Arc::new(Mutex::new(None)),
             redactor,
+            prices,
         }
     }
 
@@ -120,6 +125,11 @@ impl Schedulers {
         if self.config.heartbeat.is_some() {
             tasks.push(spawn_heartbeat(self.clone(), shutdown.clone()));
         }
+        tasks.extend(
+            self.prices
+                .clone()
+                .spawn(self.clock.clone(), shutdown.clone()),
+        );
         if self.config.updates.check {
             tasks.push(updates::spawn(
                 self.updates.clone(),
