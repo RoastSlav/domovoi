@@ -163,6 +163,7 @@ Operator conversations are read-only questions about the hosts. See [Operator](.
 - `POST /api/v1/conversations` starts one and answers `201` with the conversation. The body is `{"scope": {"kind": "global"}}` or `{"scope": {"kind": "host", "host": "nas"}}`, with an optional `operation_id`. `scope` is required: there is no implicit "all hosts". `400` when it is missing or malformed, `404` for an unknown host or operation.
 - `GET /api/v1/conversations/{id}` returns the summary fields with `messages` (oldest first), `turn_in_progress` (`{"turn", "message"}` while an answer is being written, else `null`) and `as_of_seq`.
 - `DELETE /api/v1/conversations/{id}` answers `204`. `409` while an answer is being written: stop it first.
+- `PUT /api/v1/conversations/{id}/host` with `{"host": "nas"}` moves an all-hosts conversation to one host, keeping its messages. Answers the updated summary. `404` for an unknown conversation or host, `409` when the conversation is already about a host or an answer is being written.
 - `PUT /api/v1/conversations/{id}/operation` with `{"operation_id": "<uuid>"}` attaches an operation, or `{"operation_id": null}` detaches it. Answers the updated summary.
 - `POST /api/v1/conversations/{id}/messages` with `{"turn": "<uuid>", "text": "…"}` asks a question. `turn` is a client-generated uuid, and sending the same turn again changes nothing. The question is 1 to 1000 characters. A new turn answers `202` with `{"user", "assistant", "as_of_seq"}`: the committed question and the pending answer. A turn that was already sent answers `200` with the stored pair, whatever state the answer is in. `409` while another answer is being written or the conversation is full.
 - `POST /api/v1/conversations/{id}/turns/{turn}/cancel` stops an answer that is being written. It answers `200 {"status": "cancelled"}` when this call stopped it; the status is otherwise the answer's current state.
@@ -520,6 +521,7 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 | GET | `/api/v1/conversations/{id}` | A conversation with all its kept messages. |
 | POST | `/api/v1/conversations/{id}/messages` | Asks a question. The question and a pending answer are committed together and the call answers at once; the answer is written in the background and arrives as a journal event, preceded by `live.*` events on the event stream. Sending the same `turn` again returns the stored pair and asks the model nothing. |
 | POST | `/api/v1/conversations/{id}/messages/{message}/retry` | Asks the last failed or stopped question again, under a new turn. |
+| PUT | `/api/v1/conversations/{id}/host` | Moves an all-hosts conversation to one host, keeping its messages. Refused for a conversation already about a host, and while an answer is being written. |
 | PUT | `/api/v1/conversations/{id}/operation` | Attaches an operation to a conversation, or detaches it with `null`. The Operator only reads a short summary of it. |
 | POST | `/api/v1/conversations/{id}/turns/{turn}/cancel` | Stops the answer of a turn. A turn that already settled is left as it is. |
 

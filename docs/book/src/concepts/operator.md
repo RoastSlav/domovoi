@@ -16,14 +16,37 @@ Answers stream in live as they are written. **Stop** cancels an answer that is s
 
 Every conversation has a scope, chosen under "What is this chat about?" when you start it with **New chat**:
 
-- **All hosts**: the answer is built from a summary of every host and its open incidents. The Operator calls no host tools.
+- **All hosts**: the answer is built from a summary of every host, its active incidents with the operations of each, and the recent operations. The Operator has no tools at all here, not even read-only ones: it cannot read logs, ports, services or containers.
 - **One host**: each host is listed with whether its agent is connected. The model may use that host's read-only tools and read skills while the host is connected. The answer also gets that host's profile. If the host is offline, the answer falls back to the summary of every host and calls no tools.
 
-The scope is shown on the conversation. It does not follow the host selector at the top of the page, so changing the selector never changes which hosts a conversation covers. To ask about another host, start a new conversation.
+The scope is shown on the conversation. It does not follow the host selector at the top of the page, so changing the selector never changes which hosts a conversation covers.
+
+### Moving an all-hosts chat to a host
+
+An all-hosts chat says above the question box that it has no tools, with a host picker and **Move to** *host*. Moving keeps every earlier message and gives the chat that host's read tools from the next question on. A move goes one way, from all hosts to one host; a chat about a host cannot move. It is refused while an answer is being written. The notice can be closed with its close button; it then stays closed in every all-hosts chat on that browser, and **Move to a host** under the question box brings it back.
 
 ## Attaching an operation
 
 A conversation can have one [operation](operations.md) attached. The model then sees a read-only summary of that operation with each question. Attaching or detaching an operation changes only what the model is shown; it does not change the operation.
+
+## What an answer read
+
+Under each answer, a row shows the reads it made. Repeated reads of the same tool are grouped as one chip with a count. Hover, focus or tap a chip to see what each read asked for (such as `unit=nginx`) and, for a read that failed, why. An answer that read nothing shows one quiet **No host read** chip instead, which explains the same way that the answer comes from what Domovoi already had.
+
+An answer that comes back with no words (most often because the model tried to read a host in an all-hosts chat) says that it could not answer, and in an all-hosts chat suggests moving the chat to a host.
+
+## Links to incidents, operations and hosts
+
+When an answer mentions an incident, an operation or a host, it shows a card for it under the text: what it is, the end of its id (such as `#452ee5`, to tell an incident from its operation), its name, its current status, a line of context and **Open**. An incident card also says when one of its operations waits for your approval or answer. The first three things an answer mentions get cards; any more stay in the text as small links. A card reads the thing live, so its status is current, and a thing deleted since shows no card.
+
+How the links are kept honest:
+
+- The summary the model gets lists each host, incident and operation with a reference, and the model is told to cite what it mentions with it.
+- When the answer is finished, the hub keeps only references the model was shown in this question, or that an earlier answer in the conversation cited. Anything else, including a reference it made up or garbled, is removed before the answer is stored.
+- When the question or the answer is about an investigation, an operation or an approval, a cited incident that has an operation is replaced with its newest operation, so the card opens the operation.
+- While an answer is still being written, its references are hidden: none has been checked yet.
+
+If the model names something without citing it, no card appears.
 
 ## What it can and cannot do
 
