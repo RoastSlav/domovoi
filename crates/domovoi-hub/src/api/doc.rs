@@ -21,6 +21,7 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
         (name = "audit", description = "The audit log and its verification"),
         (name = "hosts", description = "Hosts, enrollment and skills"),
         (name = "notes", description = "Host and global notes"),
+        (name = "search", description = "One search over hosts, incidents, operations, notes, facts, chats, packages and rules"),
         (name = "packages", description = "Signed packages: import, install jobs and what hosts report"),
         (name = "containment", description = "Timed blocks of one external source: status, refresh, approval and early release"),
         (name = "helper", description = "A host's privileged helper: its key, the owner's pin and the verified attestation"),

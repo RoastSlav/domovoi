@@ -1115,9 +1115,11 @@ fn policy_publish_is_a_registered_step_up_action() {
     assert!(STEP_UP_ACTIONS.iter().all(|a| a.id != "policy.publish"));
 }
 
-/// Past operations are searched across hosts only by the owner's search endpoint: the one
-/// hub source that builds the global scope is `src/api/experience.rs`, once. Every other
-/// path (the model's tool, chat, the context sources) stays on one host.
+/// Past operations are searched across hosts only by the owner's search endpoints: the hub
+/// sources that build the global scope are `src/api/experience.rs` (the past-operations
+/// search) and `src/api/search_sources.rs` (the search over everything), once each. Both sit
+/// behind the owner's session. Every other path (the model's tool, chat, the context
+/// sources) stays on one host.
 #[test]
 fn experience_global_scope_is_built_only_by_the_owner_search_endpoint() {
     let sites: Vec<(String, usize)> = hub_sources()
@@ -1127,8 +1129,11 @@ fn experience_global_scope_is_built_only_by_the_owner_search_endpoint() {
         .collect();
     assert_eq!(
         sites,
-        [(crate_path("api/experience.rs"), 1)],
-        "the global scope has one production builder"
+        [
+            (crate_path("api/experience.rs"), 1),
+            (crate_path("api/search_sources.rs"), 1)
+        ],
+        "the global scope is built only by the owner's two search endpoints"
     );
 }
 

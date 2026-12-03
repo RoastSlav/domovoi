@@ -26,6 +26,7 @@ mod api_operator_live;
 mod api_overview;
 #[cfg(test)]
 mod api_routes;
+mod api_search;
 #[cfg(test)]
 mod api_updates;
 #[cfg(test)]

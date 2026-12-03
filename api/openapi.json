@@ -8904,6 +8904,97 @@
         }
       }
     },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Searches everything the owner can open.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The search text, 1 to 200 characters. Words match the start of words, ignoring case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "description": "Only these kinds, comma separated (see the `kind` of a hit). Default: every kind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Only things about this host, by name. Hosts, packages and rules are left out of a\nhost search except the host itself.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most hits per kind, 1 to 50. Default 5.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The hits, grouped by kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No search text, text that is too long, or an unknown kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/session": {
       "get": {
         "tags": [
@@ -17217,6 +17308,175 @@
           }
         }
       },
+      "SearchGroupDto": {
+        "type": "object",
+        "description": "The hits of one kind, best first.",
+        "required": [
+          "kind",
+          "total",
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitDto"
+            },
+            "description": "The best ones, at most the limit."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many matched in all, before the per-kind limit; capped at 200.",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchHitDto": {
+        "type": "object",
+        "description": "One thing that matched.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "title_marks",
+          "snippet_marks",
+          "score"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it last changed."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A second line, when there is something short to say."
+          },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeFactDto",
+                "description": "The fact, for a `fact` hit, so the page words it like the Knowledge page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the host it is about, if one."
+          },
+          "id": {
+            "type": "string",
+            "description": "What opens it: the host's name, the package's name, otherwise the record's id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`host`, `incident`, `operation`, `note`, `fact`, `chat`, `package` or `rule`."
+          },
+          "rule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleDto",
+                "description": "The rule, for a `rule` hit, so the page words it like the Policy page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "The shared ranking; higher is better, comparable across kinds."
+          },
+          "snippet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text around the match in a longer body, when the match was there."
+          },
+          "snippet_marks": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            },
+            "description": "Matched ranges of `snippet`, the same way."
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it stands, in the words of its own list (`open`, `succeeded`, `online`, ...)."
+          },
+          "title": {
+            "type": "string",
+            "description": "The line a person reads first."
+          },
+          "title_marks": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            },
+            "description": "Matched ranges of `title` as `[start, end)` in UTF-16 units, for highlighting."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A package's newest version."
+          }
+        }
+      },
+      "SearchResultDto": {
+        "type": "object",
+        "description": "The answer to a search.",
+        "required": [
+          "query",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchGroupDto"
+            },
+            "description": "Groups that have hits, the group with the best hit first."
+          },
+          "query": {
+            "type": "string",
+            "description": "The text searched for, redacted."
+          }
+        }
+      },
       "SendMessageRequest": {
         "type": "object",
         "description": "A question.",
@@ -19524,6 +19784,10 @@
     {
       "name": "notes",
       "description": "Host and global notes"
+    },
+    {
+      "name": "search",
+      "description": "One search over hosts, incidents, operations, notes, facts, chats, packages and rules"
     },
     {
       "name": "packages",

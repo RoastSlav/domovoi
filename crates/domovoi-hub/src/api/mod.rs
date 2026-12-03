@@ -22,6 +22,7 @@ pub mod dto_policy_query;
 pub mod dto_policy_rule;
 pub mod dto_policy_trace;
 pub mod dto_query;
+pub mod dto_search;
 pub mod dto_trace;
 pub mod error;
 pub mod notes_import;
@@ -68,6 +69,12 @@ pub mod readiness;
 mod rules;
 mod rules_patch;
 mod rules_scope;
+mod search;
+mod search_rank;
+mod search_sources;
+mod search_sources_more;
+mod search_text;
+mod search_words;
 pub(crate) mod settings;
 mod settings_skill;
 mod settings_write;
@@ -412,6 +419,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(system::digest_send))
         .routes(routes!(updates::show, updates::check))
         .routes(routes!(overview::show))
+        .routes(routes!(search::search))
         .routes(routes!(events::stream))
         .routes(routes!(system::healthz))
         .routes(routes!(readiness::readyz))
