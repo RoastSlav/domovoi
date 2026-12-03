@@ -8,7 +8,7 @@ import { Icon } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
 import type { Message } from "./data";
 import type { LiveAnswer } from "./live";
-import { drawRef } from "./Refs";
+import { drawRef, withoutCarded } from "./Refs";
 import { withoutRefs } from "./refData";
 import { WorkingLine } from "./Thread";
 import { toolActivity } from "./tone";
@@ -82,7 +82,7 @@ export function PendingAnswer({
  * just arrived in one piece flow in, as a streamed one does.
  */
 export function SettledAnswer({ text, reveal = false }: { text: string; reveal?: boolean }) {
-  const { answer } = splitNote(text);
+  const answer = withoutCarded(splitNote(text).answer);
   const shown = useSmoothText(answer, reveal);
   const writing = reveal && shown.length < answer.length;
   return (

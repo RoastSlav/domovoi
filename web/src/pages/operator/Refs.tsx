@@ -36,7 +36,36 @@ export function RefChip({ kind, id }: { kind: RefKind; id: string }) {
   );
 }
 
-/** Draws a reference for the answer's Markdown. */
+/** The refs of `text` that get a card under it: the first few, once each. */
+function carded(text: string): Set<string> {
+  return new Set(
+    refsIn(text)
+      .slice(0, MAX_CARDS)
+      .map((r) => `${r.kind}:${r.id}`),
+  );
+}
+
+/**
+ * `text` without the tags its cards already show, and the space or dash that led into each,
+ * so a thing is named once in the prose and opened from its card rather than shown three times.
+ */
+export function withoutCarded(text: string): string {
+  const shown = carded(text);
+  return (
+    text
+      .replace(
+        /(?:[^\S\n]*[—–:])?[^\S\n]*\[(incident|operation|host):([A-Za-z0-9-]{1,64})\]/g,
+        (tag, kind, id) => (shown.has(`${kind}:${id}`) ? "" : tag),
+      )
+      // A tag used as the name leaves its emphasis empty, such as "The incident ** on".
+      .replace(/(^|[^\S\n])(\*\*|__)[^\S\n]*\2(?=[^\S\n]|$|[.,;:!?])/gm, "")
+      // And a dash it trailed, such as "succeeded –" at the end of a line.
+      .replace(/[^\S\n]+[—–][^\S\n]*$/gm, "")
+      .replace(/[^\S\n]+$/gm, "")
+  );
+}
+
+/** Draws a reference left in the text, one past the cards, for the answer's Markdown. */
 export const drawRef = (kind: RefKind, id: string) => <RefChip kind={kind} id={id} />;
 
 function RefCard({ refTo }: { refTo: Ref }) {

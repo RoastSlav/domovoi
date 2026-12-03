@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { OperatorPage } from "./OperatorPage";
 import { refsIn, withoutRefs } from "./refData";
+import { withoutCarded } from "./Refs";
 import {
   CONVERSATION,
   FakeEventSource,
@@ -47,8 +48,29 @@ describe("references in an answer", () => {
     expect(withoutRefs("Check nas [host:h1] and [incident:ab")).toBe("Check nas and");
   });
 
-  it("draws them as named chips and cards that open the thing, and marks a removed one", async () => {
-    const text = `The restart [operation:${OPERATION}] on nas [host:id-nas] closed [incident:gone1].`;
+  it("drops a carded tag with the dash that led into it", () => {
+    expect(withoutCarded("The port on domovoi — [incident:a1].")).toBe("The port on domovoi.");
+  });
+
+  it("keeps two bold phrases side by side as they are", () => {
+    expect(withoutCarded("**nginx** **restarted** [incident:a1].")).toBe(
+      "**nginx** **restarted**.",
+    );
+  });
+
+  it("leaves no empty bold or trailing dash where a tag stood in for the name", () => {
+    // The model puts a narrow no-break space between a dash and the tag.
+    const live =
+      "Yes. The incident **[incident:a1]** on *domovoi* has an associated operation:\n\n" +
+      "* **investigate succeeded** – [operation:o1]  \n\nNo additional operations.";
+    expect(withoutCarded(live)).toBe(
+      "Yes. The incident on *domovoi* has an associated operation:\n\n" +
+        "* **investigate succeeded**\n\nNo additional operations.",
+    );
+  });
+
+  it("shows the first ones as cards only, a later one as a chip, and no removed one", async () => {
+    const text = `The restart [operation:${OPERATION}] on nas [host:id-nas] closed [incident:gone1]; pi [host:id-pi] is fine.`;
     routeCalls(GET, {
       "/api/v1/conversations": () => ok({ items: [summary()], as_of_seq: 1 }),
       "/api/v1/conversations/{id}": () => ok(detail([message({ text })])),
@@ -66,17 +88,17 @@ describe("references in an answer", () => {
     });
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
 
-    const chip = await screen.findByRole("link", {
-      name: "Restart nginx after the out-of-memory kill",
-    });
-    expect(chip).toHaveAttribute("href", `/operations/${OPERATION}`);
-    expect(await screen.findByText("removed incident")).toBeInTheDocument();
-
+    // Named once in the prose: the carded tags leave no trace, not even their space.
+    expect(await screen.findByText(/The restart on nas closed;/)).toBeInTheDocument();
     const cards = screen.getByRole("list", { name: "Mentioned in this answer" });
     const open = await within(cards).findByRole("link", { name: "Open host nas" });
     expect(open).toHaveAttribute("href", "/hosts/nas");
-    expect(within(cards).getByRole("link", { name: /Open operation Restart nginx/ })).toBeVisible();
+    expect(
+      await within(cards).findByRole("link", { name: /Open operation Restart nginx/ }),
+    ).toHaveAttribute("href", `/operations/${OPERATION}`);
     // The removed incident gets no card: only the operation and the host.
     expect(within(cards).getAllByRole("listitem")).toHaveLength(2);
+    // The fourth is past the cards, so it stays in the text as a chip.
+    expect(await screen.findByRole("link", { name: "pi" })).toHaveAttribute("href", "/hosts/pi");
   });
 });
