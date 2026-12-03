@@ -2152,6 +2152,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This month's model usage, by day and by model. */
+        get: operations["get_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/logs": {
         parameters: {
             query?: never;
@@ -5918,6 +5935,48 @@ export interface components {
             /** @description The release's page on GitHub. */
             url?: string | null;
         };
+        /** @description One UTC day of the month that had calls. */
+        UsageDayDto: {
+            /** @description The day, `YYYY-MM-DD` (UTC). */
+            date: string;
+            /** @description Its calls. */
+            usage: components["schemas"]["UsageSliceDto"];
+        };
+        /** @description This month's model usage. */
+        UsageDto: {
+            /**
+             * Format: double
+             * @description The monthly triage budget in US dollars, when one is set.
+             */
+            budget_usd?: number | null;
+            /** @description Each day that had calls, oldest first. */
+            days: components["schemas"]["UsageDayDto"][];
+            /**
+             * Format: int32
+             * @description Days of the month so far, today included: what averages are taken over.
+             */
+            days_elapsed: number;
+            /**
+             * Format: int32
+             * @description Days in the month, for a projection to its end.
+             */
+            days_in_month: number;
+            /** @description Each provider and model, most expensive first, then most called. */
+            models: components["schemas"]["UsageModelDto"][];
+            /** @description The UTC calendar month, `YYYY-MM`. */
+            month: string;
+            /** @description The month so far. */
+            total: components["schemas"]["UsageSliceDto"];
+        };
+        /** @description One provider and model called this month. */
+        UsageModelDto: {
+            /** @description Model name, when it was known. */
+            model?: string | null;
+            /** @description Provider id, as configured. */
+            provider: string;
+            /** @description Its calls. */
+            usage: components["schemas"]["UsageSliceDto"];
+        };
         /** @description Model usage this calendar month (UTC). */
         UsageSettings: {
             /**
@@ -5935,6 +5994,44 @@ export interface components {
              * @description Generated tokens.
              */
             tokens_out: number;
+        };
+        /** @description What a set of model calls added up to. */
+        UsageSliceDto: {
+            /**
+             * Format: int64
+             * @description The average time of one call, in milliseconds; 0 with no calls.
+             */
+            avg_latency_ms: number;
+            /**
+             * Format: int64
+             * @description Model calls, whatever their outcome.
+             */
+            calls: number;
+            /**
+             * Format: double
+             * @description Cost in US dollars, of the calls whose price is known.
+             */
+            cost_usd: number;
+            /**
+             * Format: int64
+             * @description Calls that ended without a response (refused, timed out, rate limited).
+             */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Prompt tokens.
+             */
+            tokens_in: number;
+            /**
+             * Format: int64
+             * @description Generated tokens.
+             */
+            tokens_out: number;
+            /**
+             * Format: int64
+             * @description Responses whose price is unknown, so their cost is not in `cost_usd`.
+             */
+            unpriced_responses: number;
         };
         /** @description The logged-in user. */
         UserDto: {
@@ -13228,6 +13325,35 @@ export interface operations {
             };
             /** @description More than 10 tests a minute */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This month's model usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

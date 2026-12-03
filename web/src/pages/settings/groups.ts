@@ -127,8 +127,15 @@ export const GROUPS: GroupSpec[] = [
     id: "models",
     title: "Models",
     icon: "operatorNav",
-    blurb: "Providers, triage, spending",
+    blurb: "Usage, providers, triage",
     sections: [
+      {
+        id: "usage",
+        title: "This month",
+        intro: "What the model was asked to do and what it cost, by UTC calendar day.",
+        extra: "usage",
+        fields: [],
+      },
       {
         id: "primary",
         title: "Model",
@@ -139,8 +146,6 @@ export const GROUPS: GroupSpec[] = [
         id: "triage",
         title: "Triage and spending",
         intro: "The model reads each new incident and writes what it thinks is wrong.",
-        extra: "usage",
-        extraWhenOff: true,
         toggle: "triage.enabled",
         offNote: "Off. New incidents wait for you without a report from the model.",
         fields: [
@@ -156,7 +161,20 @@ export const GROUPS: GroupSpec[] = [
           { path: "triage.concurrency", label: "Runs at once", kind: "number" },
           { path: "triage.cache_days", label: "Reuse a report for", kind: "number", unit: "days" },
           { path: "triage.per_run.tool_calls", label: "Tool calls per run", kind: "number" },
-          { path: "triage.per_run.seconds", label: "Seconds per run", kind: "number" },
+          {
+            path: "triage.per_run.seconds",
+            label: "Seconds per run",
+            kind: "number",
+            unit: "seconds",
+            help: "The whole run: every model call, tool call and fallback together. Default 600. Each single call also stops at One call at most, on the Model card.",
+          },
+          {
+            path: "triage.per_run.output_tokens",
+            label: "Output tokens per turn",
+            kind: "number",
+            unit: "tokens",
+            help: "The longest answer one model turn may write, reasoning included. Default 2000, at most 16000; a turn that runs out is retried with more.",
+          },
         ],
       },
       {

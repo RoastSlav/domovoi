@@ -23,6 +23,15 @@ export function useSettings(polling = false) {
   });
 }
 
+/** This month's model use by day and by model; read again every minute while shown. */
+export function useUsage() {
+  return useQuery({
+    queryKey: [...settingsKey, "usage"],
+    queryFn: () => unwrap(api.GET("/api/v1/settings/usage")),
+    refetchInterval: 60_000,
+  });
+}
+
 /** The JSON Schema of `hub.toml`: defaults and descriptions. It never changes while running. */
 export function useSchema() {
   return useQuery({

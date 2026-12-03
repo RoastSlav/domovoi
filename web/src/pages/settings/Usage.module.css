@@ -1,0 +1,267 @@
+/* The usage card: four figures, the budget, the days and the models, in one card with no
+   boxes inside it; dashed rules divide them as they divide setting rows. */
+
+.usage {
+  display: grid;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+/* Figures: a row of four, two by two when narrow, one each when narrower. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  container-type: inline-size;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1) var(--space-4);
+  border-left: 1px dashed var(--line);
+}
+
+.stat:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.stat dt {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.stat dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.value {
+  color: var(--text-bright);
+  font-size: var(--size-title);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+/* The tokens figure holds two numbers, so it is a size smaller. */
+.stat:last-child .value {
+  font-size: 20px;
+  line-height: 34px;
+}
+
+.note {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+@media (width <= 1100px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-4);
+  }
+
+  .stat:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (width <= 520px) {
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.caveat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/* The daily chart. */
+.chart {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--line);
+}
+
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.chartTitle {
+  font-weight: 600;
+}
+
+.readout {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.readout strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr));
+  grid-auto-flow: column;
+  align-items: end;
+  height: 120px;
+  padding-top: var(--space-4);
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  outline-offset: 4px;
+}
+
+.scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Each day is a full-height column, so the whole column is the hover target. */
+.day {
+  display: flex;
+  align-items: end;
+  height: 100%;
+  padding: 0 1px;
+  cursor: default;
+}
+
+.bar {
+  width: 100%;
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  background: var(--text-soft);
+  opacity: 0.75;
+  transition:
+    height var(--duration-slow) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.day[data-active] .bar {
+  background: var(--text);
+  opacity: 1;
+}
+
+/* A day still to come: a short mark on the baseline. */
+.day[data-later]::after {
+  content: "";
+  width: 100%;
+  height: 2px;
+  margin: 0 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.day[data-later] .bar {
+  display: none;
+}
+
+.axis {
+  display: grid;
+  grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr));
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.axis span {
+  grid-row: 1;
+  text-align: center;
+}
+
+/* The models. */
+.tableWrap {
+  overflow-x: auto;
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--line);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--text-soft);
+  font-weight: 500;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.table tbody tr + tr > * {
+  border-top: 1px dashed var(--line);
+}
+
+.table tbody th {
+  display: grid;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.table tbody th small {
+  color: var(--text-soft);
+}
+
+.modelName {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.table td[data-tone="ochre"] {
+  color: var(--ochre);
+}
+
+.table tfoot > tr > * {
+  border-top: 1px solid var(--line-strong);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
