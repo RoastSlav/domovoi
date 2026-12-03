@@ -65,6 +65,8 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - Writing at length (telling Domovoi something) opens a `Modal`: a 65% scrim, the box rising in
   and closing faster, page scroll locked. Escape and the close button close it; a click on the
   scrim does not, because it holds unsaved words. A short confirm still hangs from its button.
+  A modal keeps its contents and title until it has faded out (hold what it was opened with;
+  start a fresh form on the next opening); emptying it on close leaves a shrunken box fading.
 - Every host select shows each host with its machine icon (`pages/hosts/options.ts`:
   `hostOption`, `everyHost` for the fleet), in the closed field and the open list, so a host
   reads the same everywhere. The icon is the owner's choice, set from the host's tile, or the
@@ -128,10 +130,12 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   cycle through the gap between cycles; one line per pair of steps.
 - A policy rule is one row on a shared grid under quiet column names: what Domovoi then does (the
   verdict tag, so verdicts read down one column), what it covers, when it applies (one condition a
-  line, or Always) and the rule's name, note and state. Rows sit under their host; within a host,
+  line, or Always) and the rule's name, note and state. The column names stay pinned under the
+  top bar while a long list scrolls. Rows sit under their host; within a host,
   locked prohibitions come first, then never, asks, on its own. The full sentence is read back in
   the rule's editor. A change that alters what Domovoi may do alone is published through a guided
-  flow (changes, findings to acknowledge, replay, password), never in one click.
+  flow (changes, findings to acknowledge, replay, password), never in one click. Lists of names
+  typed by hand accept commas, spaces or semicolons and save only the clean names.
 - A standing state that the page is about (autonomy running or paused, the shadow recorder) is a
   strip above or at the top of the content: thread and tag in its state's colour, one sentence,
   its action at the right end.
@@ -147,7 +151,8 @@ Motion explains what changed; it never decorates. Tokens: `--ease-out` to enter,
 leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 
 - Pages rise in once (`AppShell`); the rail and top bar stay still. A rail click uses the View
-  Transitions API: the old page fades out quickly while the new one fades and rises in. Other links
+  Transitions API: the old page fades out first and the new one fades and rises in after it, so
+  the two never show at once. Other links
   keep the plain rise, and browsers without the API fall back to it.
 - A segmented control or a tab row slides one highlight pill to the chosen option instead of
   repainting each option; the pill re-measures when the row wraps.
@@ -162,6 +167,9 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 - The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
   (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
 - A list's current item is marked by one highlight that slides between items (as tabs do).
+- A row that changes place (a rule removed into "Removed", put back, re-sorted) slides from its
+  old place to its new one (`pages/policy/flip.ts`: mark the list with `useFlip()` and each row
+  with `data-flip`); it never teleports. A list waiting on a save dims (`aria-busy`) until it lands.
 - Something deleted from a list folds away in place before the page moves on: the row stays,
   as it was when the owner decided, collapsing its height (a `1fr` to `0fr` grid row) while the
   hub changes it and the list reloads; a refused change unfolds it again with the reason on the
