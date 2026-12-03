@@ -389,3 +389,7 @@ scrape_configs:
 | `domovoi_incident_write_conflicts_total` | | Incident writes that lost a version race and were retried |
 | `domovoi_sse_resets_total` | `reason` | Event-stream `reset` frames sent (`pruned`, `ahead`, `lagged`) |
 | `domovoi_sse_live_dropped_total` | | Live answer frames dropped for a slow client |
+| `domovoi_auth_failures_total` | `kind` | Refused logins and password checks (`login`, `password_confirm`, `locked_out` for an attempt during a lockout) |
+| `domovoi_auth_lockouts_total` | | Lockouts started by repeated failures |
+| `domovoi_csrf_rejections_total` | `reason` | Unsafe API requests refused by the CSRF guard (`origin`, `token`) |
+| `domovoi_webhook_rejections_total` | `status` | Webhook requests refused, by the HTTP status answered (`401` for a bad signature or token) |

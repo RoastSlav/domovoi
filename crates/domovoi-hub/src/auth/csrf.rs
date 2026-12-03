@@ -17,7 +17,9 @@ pub const HEADER: &str = "x-csrf-token";
 /// matching `Origin`.
 pub const NO_TOKEN_PATHS: [&str; 2] = ["/api/v1/auth/login", "/api/v1/auth/setup"];
 
-fn forbidden(message: &'static str) -> Response {
+/// Refuses the request and counts it by `reason` (`origin` or `token`).
+fn forbidden(reason: &'static str, message: &'static str) -> Response {
+    metrics::counter!("domovoi_csrf_rejections_total", "reason" => reason).increment(1);
     (
         StatusCode::FORBIDDEN,
         axum::Json(serde_json::json!({ "error": "forbidden", "message": message })),
@@ -48,7 +50,7 @@ pub async fn guard(State(auth): State<Arc<AuthState>>, req: Request, next: Next)
     if let Some(origin) = headers.get(header::ORIGIN)
         && origin.to_str().ok() != Some(auth.web().origin().as_str())
     {
-        return forbidden("cross-origin requests are not allowed");
+        return forbidden("origin", "cross-origin requests are not allowed");
     }
     if NO_TOKEN_PATHS.contains(&req.uri().path()) {
         return next.run(req).await;
@@ -59,6 +61,6 @@ pub async fn guard(State(auth): State<Arc<AuthState>>, req: Request, next: Next)
     let token = headers.get(HEADER).and_then(|v| v.to_str().ok());
     match token {
         Some(token) if AuthState::csrf_matches(id, token) => next.run(req).await,
-        _ => forbidden("missing or wrong CSRF token"),
+        _ => forbidden("token", "missing or wrong CSRF token"),
     }
 }

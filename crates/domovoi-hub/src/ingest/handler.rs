@@ -18,8 +18,8 @@ use domovoi_core::log_gate::Gate;
 use super::IngestState;
 use super::auth::{authorized, failure_reason};
 
-/// Logs a refused webhook request (one line per hook and status a while, with the number
-/// held back) and returns the status to answer with.
+/// Counts and logs a refused webhook request (one line per hook and status a while, with
+/// the number held back) and returns the status to answer with.
 fn refuse(
     state: &IngestState,
     hook: &str,
@@ -27,6 +27,9 @@ fn refuse(
     status: StatusCode,
     reason: &str,
 ) -> StatusCode {
+    // Labelled by status only: the hook name is chosen by whoever sends the request.
+    metrics::counter!("domovoi_webhook_rejections_total", "status" => status.as_u16().to_string())
+        .increment(1);
     // An unknown name is whatever the sender typed: one key for all of them, so random
     // names can neither flood the log nor grow the gate.
     let key = if status == StatusCode::NOT_FOUND {

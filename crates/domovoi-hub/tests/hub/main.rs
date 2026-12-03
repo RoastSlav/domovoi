@@ -108,6 +108,8 @@ mod rules_scope;
 #[cfg(test)]
 mod security_events;
 #[cfg(test)]
+mod security_metrics;
+#[cfg(test)]
 mod service_parity;
 #[cfg(test)]
 mod sessions;

@@ -369,6 +369,53 @@ impl Recorder for LagRecorder {
     }
 }
 
+/// Counts `domovoi_webhook_rejections_total` with `status = 401`.
+#[derive(Default)]
+struct RejectRecorder {
+    unauthorized: Arc<AtomicU64>,
+}
+
+impl Recorder for RejectRecorder {
+    fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+    fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+    fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
+        let unauthorized = key.name() == "domovoi_webhook_rejections_total"
+            && key
+                .labels()
+                .any(|l| l.key() == "status" && l.value() == "401");
+        if unauthorized {
+            Counter::from_arc(Arc::new(LagCounter(self.unauthorized.clone())))
+        } else {
+            Counter::noop()
+        }
+    }
+
+    fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+        Gauge::noop()
+    }
+
+    fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+        Histogram::noop()
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_with_a_bad_signature_is_counted_by_status() {
+    let harness = Harness::new("", at("2026-10-31T12:00:00Z")).await;
+    let recorder = RejectRecorder::default();
+    let _metrics = metrics::set_default_local_recorder(&recorder);
+
+    let status = harness
+        .webhook_signed(&firing("web-1", "disk.full"), "sha256=00")
+        .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(recorder.unauthorized.load(Ordering::SeqCst), 1);
+    harness.stop().await;
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn bus_lag_triggers_reload_not_crash() {
     let mut harness = Harness::with_adapters(
