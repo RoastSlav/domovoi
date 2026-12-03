@@ -23,6 +23,9 @@ const GOAL_CHARS: usize = 300;
 /// The most recent operations the overview lists.
 const OVERVIEW_OPERATIONS: u16 = 10;
 
+/// The most operations listed under one incident, newest first.
+const LINKED_OPERATIONS: usize = 3;
+
 /// The longest goal a listed recent operation carries, in characters.
 const LISTED_GOAL_CHARS: usize = 120;
 
@@ -148,6 +151,24 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<Overview, A
             let tag = overview.cite("incident", &incident.id());
             let line = incident_line(incident, &hosts, &tag);
             overview.text.push_str(&line);
+            // Its operations, so "does it have operations?" is answered from the overview.
+            let operations = state
+                .deps
+                .operation_repo
+                .for_incident(incident.id())
+                .await?;
+            for operation in operations.iter().take(LINKED_OPERATIONS) {
+                let tag = overview.cite("operation", &operation.id);
+                let goal: String = operation.goal.chars().take(LISTED_GOAL_CHARS).collect();
+                overview.text.push_str(&format!(
+                    "  - its operation: {} {}{tag}: {goal}\n",
+                    operation.kind.as_str(),
+                    operation.status.name()
+                ));
+            }
+            if operations.is_empty() {
+                overview.text.push_str("  - no operation yet\n");
+            }
         }
     }
     let page = Page {

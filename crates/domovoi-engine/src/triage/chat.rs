@@ -31,9 +31,10 @@ not know. Past experience is an old record whose causes are old model drafts: it
 about the host now, so never repeat its cause unless a read of this turn shows it. A name \
 ending in .service or .timer is a systemd unit: read it with the journal, not a docker tool. Say \"I did not check\" only when no tool applies or the tool \
 failed, and then say which; never guess it from memory. When you name an incident, operation or \
-host that the overview lists with a ref, put that ref right after its name, such as \
-[incident:ID]: it becomes a button that opens it. Use only refs shown to you, never make one \
-up, and cite each thing once.",
+host that the overview lists with a ref, name it in a few words and put that ref right after \
+the name, such as [incident:ID]: Domovoi shows it as a card with its title, status and host \
+and a button that opens it, so do not repeat its id, address or status in your text. Use only \
+refs shown to you, never make one up, and cite each thing once.",
     "
 
 ",
@@ -315,6 +316,17 @@ fn offers_instead_of_running(answer: &str) -> bool {
         || lower.contains("request_evidence")
 }
 
+/// What an answer says when the model wrote nothing: in an all-hosts chat it most often wanted
+/// a read it does not have there.
+pub(crate) fn empty_answer(about_a_host: bool) -> &'static str {
+    if about_a_host {
+        "I could not put an answer together for that. Try asking it another way."
+    } else {
+        "I could not answer that from what Domovoi already has: it likely needs a read of a \
+host, which an all-hosts chat cannot do. Move this chat to a host and ask again."
+    }
+}
+
 /// Appended to an answer that used no tool.
 pub const NO_TOOL_FOOTER: &str = "\n\nNo tool ran for this answer. It comes from what Domovoi already had (earlier drafts, notes and the overview), not from reading the host now.";
 
@@ -453,6 +465,15 @@ pub(crate) async fn answer_with(
     let read_host = host.is_none() || reply.prefetched || read_the_host(&state.used);
     text = claims::review(&text, &state.evidence, read_host).apply(text);
     text = clip(&text, MAX_ANSWER_CHARS);
+    // A model that tries a tool it does not have can return no words at all: say so plainly
+    // rather than store an empty answer.
+    if text.trim().is_empty() {
+        tracing::warn!(
+            raw_chars = reply.text.len(),
+            "the chat model returned no answer text"
+        );
+        text = empty_answer(host.is_some()).to_owned();
+    }
     // An answer without a tool is not a read of the host.
     if state.used.is_empty() {
         text.push_str(NO_TOOL_FOOTER);

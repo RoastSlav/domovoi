@@ -114,6 +114,23 @@ async fn asking_about_all_hosts_sends_the_model_no_tools() {
 }
 
 #[tokio::test]
+async fn an_answer_with_no_words_says_why_instead_of_staying_empty() {
+    let w = world(Setup::default()).await;
+    w.primary.push_text("   ");
+
+    let answer = w
+        .triage
+        .chat(None, "Two hosts.", &Vec::new(), "does it have operations?")
+        .await
+        .unwrap();
+    assert!(
+        answer.starts_with("I could not answer that from what Domovoi already has"),
+        "{answer}"
+    );
+    assert!(answer.contains("Move this chat to a host"), "{answer}");
+}
+
+#[tokio::test]
 async fn the_earlier_chat_comes_back_as_earlier_messages() {
     let w = world(Setup::default()).await;
     let history = vec![
