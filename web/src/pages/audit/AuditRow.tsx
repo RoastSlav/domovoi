@@ -79,51 +79,53 @@ export function AuditRow({ row, hosts }: { row: Row; hosts: HostNames }) {
         <Icon name="chevronDown" className={styles.chevron} />
       </div>
       <Collapse open={open}>
-        <div id={id} className={styles.detail} role="region" aria-label="Entry details">
-          <DetailFields detail={d} raw={row.detail} hosts={hosts} />
-          {row.detail_truncated && (
-            <p className={styles.cut}>
-              <Icon name="info" size={14} /> The hub cut this detail at 4 KB; the full entry is in
-              the hub's database.
-            </p>
-          )}
-          <dl className={styles.record}>
-            <div>
-              <dt>Recorded</dt>
-              <dd>{absolute(row.at)}</dd>
-            </div>
-            <div>
-              <dt>Entry</dt>
-              <dd className={styles.mono}>#{row.seq}</dd>
-            </div>
-            <div>
-              <dt>Kind</dt>
-              <dd className={styles.mono}>{row.kind}</dd>
-            </div>
-            <div>
-              <dt>By</dt>
-              <dd className={styles.mono}>{row.actor}</dd>
-            </div>
-            <div>
-              <dt>About</dt>
-              <dd className={styles.mono}>{row.subject}</dd>
-            </div>
-            <div className={styles.hash}>
-              <dt>Hash</dt>
-              <dd>
-                {row.hash ? (
-                  <>
-                    <span className={styles.mono}>{row.hash.slice(0, 16)}…</span>
-                    <CopyButton text={row.hash} label="Copy the hash" variant="link" />
-                  </>
-                ) : (
-                  <Tag tone="red" icon="alert">
-                    Lost its hash
-                  </Tag>
-                )}
-              </dd>
-            </div>
-          </dl>
+        <div className={styles.detailPad}>
+          <div id={id} className={styles.detail} role="region" aria-label="Entry details">
+            <DetailFields detail={d} raw={row.detail} hosts={hosts} />
+            {row.detail_truncated && (
+              <p className={styles.cut}>
+                <Icon name="info" size={14} /> The hub cut this detail at 4 KB; the full entry is in
+                the hub's database.
+              </p>
+            )}
+            <dl className={styles.record}>
+              <div>
+                <dt>Recorded</dt>
+                <dd>{absolute(row.at)}</dd>
+              </div>
+              <div>
+                <dt>Entry</dt>
+                <dd className={styles.mono}>#{row.seq}</dd>
+              </div>
+              <div>
+                <dt>Kind</dt>
+                <dd className={styles.mono}>{row.kind}</dd>
+              </div>
+              <div>
+                <dt>By</dt>
+                <dd className={styles.mono}>{row.actor}</dd>
+              </div>
+              <div>
+                <dt>About</dt>
+                <dd className={styles.mono}>{row.subject}</dd>
+              </div>
+              <div className={styles.hash}>
+                <dt>Hash</dt>
+                <dd>
+                  {row.hash ? (
+                    <>
+                      <span className={styles.mono}>{row.hash.slice(0, 16)}…</span>
+                      <CopyButton text={row.hash} label="Copy the hash" variant="link" />
+                    </>
+                  ) : (
+                    <Tag tone="red" icon="alert">
+                      Lost its hash
+                    </Tag>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </Collapse>
     </div>

@@ -168,8 +168,16 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
 - A segmented control or a tab row slides one highlight pill to the chosen option instead of
   repainting each option; the pill re-measures when the row wraps.
 - Lists stagger their first five rows on first appearance only. Filter and tab changes keep the
-  current rows (dimmed) until the new ones arrive (`keepPreviousData`), then swap without rising
-  again. The page scrollbar's space is always reserved, so nothing shifts.
+  current rows (dimmed) until the new ones arrive (`keepPreviousData`). The list never goes
+  empty in between: the new rows replace the old at once and settle in from the dimmed look
+  (never from nothing) with the first-rows stagger, while the box glides from the old height to
+  the new (`pages/audit/swap.ts`). "Show older" glides the panel open and its rows settle in the
+  same way. The page scrollbar's space is always reserved, so nothing shifts.
+- Shared keyframes (`rise-in`, `fade-in`, `draw-in`, `shake`, `pop`) live in `styles/base.css`
+  and keep their names inside CSS Modules (`vite.config.ts`); any other keyframe a module needs
+  is declared in that module.
+- An open row is one band: the highlight covers the row and its detail together, and the detail
+  sits inside the band with even spacing, never hanging off the row's bottom edge.
 - Anything that opens inside the page (forms, extra fields) uses `Collapse`, which animates its real
   height both ways, so the content below glides instead of jumping. Its spacing lives inside it.
   While open it also glides when its content changes (one form swapped for another, a view

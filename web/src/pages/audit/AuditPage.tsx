@@ -13,6 +13,7 @@ import { AuditFilters } from "./AuditFilters";
 import { AuditList } from "./AuditList";
 import type { HostNames } from "./AuditRow";
 import { IntegrityStrip } from "./IntegrityStrip";
+import { useSwap } from "./swap";
 import {
   filtered,
   filterFrom,
@@ -43,9 +44,25 @@ export function AuditPage() {
     (next: AuditFilter) => setParams(paramsFor(next), { replace: true }),
     [setParams],
   );
-  const pages = log.data?.pages.map((p) => p.items) ?? [];
-  const empty = pages.every((p) => p.length === 0);
   const any = filtered(filter);
+  // What the hub answered for this filter, as one value: it changes only when the answer does.
+  const answer = useMemo(
+    () =>
+      log.data
+        ? {
+            pages: log.data.pages.map((p) => p.items),
+            unknownHost,
+            any,
+            host: filter.host,
+          }
+        : undefined,
+    [log.data, unknownHost, any, filter.host],
+  );
+  const key = JSON.stringify({ ...filter, q: filter.q.trim(), hostId });
+  const ready = Boolean(log.data) && !log.isPlaceholderData && !waitingForHost;
+  const { shown, box } = useSwap(key, answer, ready);
+  const view = shown?.value;
+  const empty = view ? view.pages.every((p) => p.length === 0) : false;
 
   return (
     <section className={`${list.page} ${styles.page}`} aria-labelledby="audit-title">
@@ -57,42 +74,50 @@ export function AuditPage() {
         <AuditFilters filter={filter} hosts={hosts.data ?? []} onChange={change} />
       </header>
 
-      {log.isError && !log.data ? (
+      {log.isError && !view ? (
         <LoadError error={log.error} onRetry={() => void log.refetch()} />
-      ) : !log.data || waitingForHost ? (
+      ) : !shown || !view ? (
         <Loading label="Reading the record" delay={300} />
-      ) : unknownHost || empty ? (
-        <Panel>
-          <EmptyPanel
-            title={any ? "Nothing matches" : "Nothing recorded yet"}
-            action={
-              any ? (
-                <Button icon="close" onClick={() => change(NO_FILTER)}>
-                  Clear filters
-                </Button>
-              ) : undefined
-            }
-          >
-            {unknownHost
-              ? `No host is called ${filter.host}.`
-              : any
-                ? "No entry fits every filter. Try fewer words, or a longer time."
-                : "Every change you or Domovoi make is written here: who, when, and what exactly."}
-          </EmptyPanel>
-        </Panel>
       ) : (
-        <div className={list.results} data-stale={log.isPlaceholderData || undefined}>
-          <AuditList
-            pages={pages}
-            hosts={names}
-            filtered={any}
-            hasMore={Boolean(log.hasNextPage)}
-            older={{
-              pending: log.isFetchingNextPage,
-              error: log.isFetchNextPageError ? log.error : null,
-            }}
-            more={() => void log.fetchNextPage()}
-          />
+        <div
+          ref={box}
+          className={styles.swap}
+          data-stale={!ready || undefined}
+          aria-busy={!ready || undefined}
+        >
+          {view.unknownHost || empty ? (
+            <Panel key={shown.key} className={styles.fadeIn}>
+              <EmptyPanel
+                title={view.any ? "Nothing matches" : "Nothing recorded yet"}
+                action={
+                  view.any ? (
+                    <Button icon="close" onClick={() => change(NO_FILTER)}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {view.unknownHost
+                  ? `No host is called ${view.host}.`
+                  : view.any
+                    ? "No entry fits every filter. Try fewer words, or a longer time."
+                    : "Every change you or Domovoi make is written here: who, when, and what exactly."}
+              </EmptyPanel>
+            </Panel>
+          ) : (
+            <AuditList
+              key={shown.key}
+              pages={view.pages}
+              hosts={names}
+              filtered={view.any}
+              hasMore={Boolean(log.hasNextPage)}
+              older={{
+                pending: log.isFetchingNextPage,
+                error: log.isFetchNextPageError ? log.error : null,
+              }}
+              more={() => void log.fetchNextPage()}
+            />
+          )}
         </div>
       )}
     </section>

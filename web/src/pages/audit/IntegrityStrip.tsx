@@ -75,7 +75,13 @@ export function IntegrityStrip() {
           )}
         </PopOnChange>
         <span className={styles.stripText} role="status">
-          {words(check)}
+          {/* A new answer (a full check, a break) fades in; a routine re-read does not. */}
+          <span
+            key={`${check.scope}:${status}:${check.chained.checked ?? 0}`}
+            className={styles.fadeIn}
+          >
+            {words(check)}
+          </span>
           {full.isError && (
             <span className={styles.stripError}>
               {" "}

@@ -60,8 +60,26 @@
   flex: 1 1 280px;
 }
 
+/* Keeps its place when hidden, and fades in and out instead of popping. */
+.clear {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
 .clear[data-hidden] {
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition-timing-function: var(--ease-in);
+}
+
+/* ---- Swapping results on a filter change ---- */
+.swap {
+  display: grid;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+/* Waiting on the hub: the old rows stay, dimmed, so the list never goes empty. */
+.swap[data-stale] {
+  opacity: 0.55;
 }
 
 /* Narrower than the five fit on one line: the search gets its row, the selects the next. */
@@ -163,14 +181,30 @@
   border-top: 1px solid var(--line);
 }
 
+.entry,
 .entry > .row {
   transition: background var(--duration-fast) var(--ease-out);
 }
 
 .entry > .row:hover,
-.entry > .row:focus-within,
-.entry[data-open] > .row {
+.entry > .row:focus-within {
   background: var(--surface-hover);
+}
+
+/* An open entry is one band: the row and its detail share the highlight. The row is already
+   highlighted (hovered or focused) when it opens, so the band moves to the entry at once: two
+   half-faded layers crossing over would dip and flicker. Closing fades the band out as usual. */
+.entry[data-open],
+.entry[data-open] > .row {
+  transition: none;
+}
+
+.entry[data-open] {
+  background: var(--surface-hover);
+}
+
+.entry[data-open] > .row {
+  background: transparent;
 }
 
 /* Every row carries its outcome's thread in the 4-12px gutter. */
@@ -361,10 +395,16 @@
 }
 
 /* ---- An opened entry ---- */
+/* The detail's spacing is padding on its wrapper, inside the Collapse: a margin there would
+   escape the collapse once its height returns to auto and show as a strip under the band. */
+.detailPad {
+  padding: 0 var(--space-4) var(--space-4) var(--space-6);
+}
+
 .detail {
   display: grid;
   gap: var(--space-3);
-  margin: 0 var(--space-4) var(--space-3) var(--space-6);
+  margin: 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -432,8 +472,17 @@
 }
 
 /* First rows rise once; an older page fades in below. */
+/* New rows settle into place from the dimmed look the old ones had, never from nothing, so
+   a filter change reads as the list changing rather than vanishing and coming back. */
+@keyframes settle-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(var(--rise));
+  }
+}
+
 .rise {
-  animation: rise-in var(--duration-enter) var(--ease-out) both;
+  animation: settle-in var(--duration-enter) var(--ease-out) both;
 }
 
 .rise:nth-child(2) {
@@ -474,8 +523,8 @@
     grid-row: 1;
   }
 
-  .detail {
-    margin-left: var(--space-4);
+  .detailPad {
+    padding-left: var(--space-4);
   }
 
   .stripLine {

@@ -11,6 +11,7 @@ import { dayLabel } from "../attention/format";
 import { AuditRow, type HostNames } from "./AuditRow";
 import { fold, type Placed } from "./runs";
 import { RunRow } from "./RunRow";
+import { useGlideOnGrow } from "./swap";
 import type { Row } from "./words";
 import styles from "./Audit.module.css";
 
@@ -68,56 +69,62 @@ export function AuditList({
     return () => window.clearTimeout(done);
   }, []);
 
+  // An older page glides the panel open below the rows already there.
+  const grow = useGlideOnGrow(pages.length);
+
   return (
-    <Panel as="section" className={styles.list} aria-label="Audit entries">
-      <Columns />
-      {byDay(pages, now).map((day) => (
-        <section key={day.label} className={styles.day} aria-label={day.label}>
-          <h2 className={styles.dayHead}>
-            <StitchBand className={styles.band} />
-            {day.label}
-          </h2>
-          <ul className={styles.rows}>
-            {fold(day.rows).map((line) => {
-              const first = line.kind === "one" ? line.item : line.items[0];
-              if (!first) return null;
-              const rise = !settled && first.n < 5;
-              return (
-                <li
-                  key={line.kind === "one" ? first.row.seq : `run-${first.row.seq}`}
-                  className={rise ? styles.rise : first.page > 0 ? styles.fadeIn : undefined}
-                >
-                  {line.kind === "one" ? (
-                    <AuditRow row={first.row} hosts={hosts} />
-                  ) : (
-                    <RunRow items={line.items} hosts={hosts} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      <footer className={styles.foot}>
-        {hasMore ? (
-          <Button
-            icon="arrowDown"
-            onClick={more}
-            disabledReason={older.pending ? "Loading older entries…" : undefined}
-          >
-            {older.pending ? "Loading…" : "Show older"}
-          </Button>
-        ) : (
-          <span className={styles.soft}>
-            {filtered ? "That is everything that matches." : "This is where the record starts."}
-          </span>
-        )}
-        {Boolean(older.error) && !older.pending && (
-          <span className={styles.stripError} role="alert">
-            Older entries did not load: {describeError(older.error)}
-          </span>
-        )}
-      </footer>
-    </Panel>
+    <div ref={grow}>
+      <Panel as="section" className={styles.list} aria-label="Audit entries">
+        <Columns />
+        {byDay(pages, now).map((day) => (
+          <section key={day.label} className={styles.day} aria-label={day.label}>
+            <h2 className={styles.dayHead}>
+              <StitchBand className={styles.band} />
+              {day.label}
+            </h2>
+            <ul className={styles.rows}>
+              {fold(day.rows).map((line) => {
+                const first = line.kind === "one" ? line.item : line.items[0];
+                if (!first) return null;
+                // The first rows rise once; an older page's rows rise in as the panel opens for them.
+                const rise = (!settled && first.n < 5) || first.page > 0;
+                return (
+                  <li
+                    key={line.kind === "one" ? first.row.seq : `run-${first.row.seq}`}
+                    className={rise ? styles.rise : undefined}
+                  >
+                    {line.kind === "one" ? (
+                      <AuditRow row={first.row} hosts={hosts} />
+                    ) : (
+                      <RunRow items={line.items} hosts={hosts} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        <footer className={styles.foot}>
+          {hasMore ? (
+            <Button
+              icon="arrowDown"
+              onClick={more}
+              disabledReason={older.pending ? "Loading older entries…" : undefined}
+            >
+              {older.pending ? "Loading…" : "Show older"}
+            </Button>
+          ) : (
+            <span className={`${styles.soft} ${styles.fadeIn}`}>
+              {filtered ? "That is everything that matches." : "This is where the record starts."}
+            </span>
+          )}
+          {Boolean(older.error) && !older.pending && (
+            <span className={styles.stripError} role="alert">
+              Older entries did not load: {describeError(older.error)}
+            </span>
+          )}
+        </footer>
+      </Panel>
+    </div>
   );
 }
