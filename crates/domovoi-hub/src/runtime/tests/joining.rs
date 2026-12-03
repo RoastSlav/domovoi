@@ -50,6 +50,14 @@ enabled = false",
         );
     }
     wait_for_incidents(&harness, 3).await;
+    // Every finding is held before the clock moves on; otherwise a finding the dispatcher has not
+    // held yet misses the summary.
+    guard(async {
+        while NotifyStateRepo::list_held(&*store).await.unwrap().len() < 3 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     assert_eq!(
         harness.webhook(&critical("web-1", "disk.dead")).await,
         StatusCode::ACCEPTED
