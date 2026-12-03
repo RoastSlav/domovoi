@@ -126,6 +126,18 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - The operation graph draws links at right angles on their own tracks and never through a step:
   to the next column through the gap, past a column along a channel under the steps, to another
   cycle through the gap between cycles; one line per pair of steps.
+- A policy rule is one row on a shared grid under quiet column names: what Domovoi then does (the
+  verdict tag, so verdicts read down one column), what it covers, when it applies (one condition a
+  line, or Always) and the rule's name, note and state. Rows sit under their host; within a host,
+  locked prohibitions come first, then never, asks, on its own. The full sentence is read back in
+  the rule's editor. A change that alters what Domovoi may do alone is published through a guided
+  flow (changes, findings to acknowledge, replay, password), never in one click.
+- A standing state that the page is about (autonomy running or paused, the shadow recorder) is a
+  strip above or at the top of the content: thread and tag in its state's colour, one sentence,
+  its action at the right end.
+- Content that opens with an animation closes with one: hand `Collapse` its children
+  unconditionally (it unmounts them itself once closed), and glide a list's space when rows are
+  added or removed.
 - Network access goes only through `src/api/client.ts` (typed from `api/openapi.json`).
 - Source files stay at or under 250 lines.
 
