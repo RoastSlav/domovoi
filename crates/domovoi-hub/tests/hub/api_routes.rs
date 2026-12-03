@@ -432,8 +432,7 @@ async fn digest_send_tells_a_refused_send_from_a_missing_notifier() {
 
 #[test]
 fn openapi_snapshot() {
-    let mut spec: Value = serde_json::from_str(&domovoi_hub::router::openapi_json()).unwrap();
-    spec["info"]["version"] = json!("0.0.0");
+    let spec: Value = serde_json::from_str(&domovoi_hub::router::openapi_json()).unwrap();
     insta::assert_json_snapshot!("openapi", spec);
 }
 

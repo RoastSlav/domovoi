@@ -7,6 +7,8 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 #[openapi(
     info(
         title = "Domovoi hub API",
+        // The API's version, not the crate's: release bumps must not change the committed spec.
+        version = "1",
         description = "The hub's JSON API. Log in with `POST /api/v1/auth/login`; the session is a cookie. Send the session's `csrf_token` as `X-CSRF-Token` on every unsafe request."
     ),
     modifiers(&SessionCookie),
