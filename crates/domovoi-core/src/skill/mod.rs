@@ -2,6 +2,7 @@
 
 mod manifest;
 mod params;
+mod pattern;
 mod validate;
 #[cfg(test)]
 mod validate_tests;
