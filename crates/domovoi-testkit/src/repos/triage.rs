@@ -1,7 +1,12 @@
 //! In-memory triage cache and model usage.
 
 use async_trait::async_trait;
-use domovoi_core::ports::{StoreError, TriageCacheRepo, UsageEntry, UsageRepo, UsageTotal};
+use std::collections::BTreeMap;
+
+use domovoi_core::ports::{
+    CallOutcome, ModelUsage, StoreError, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo,
+    UsageSlice, UsageTotal,
+};
 use domovoi_core::{Fingerprint, TriageReport};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -73,4 +78,51 @@ impl UsageRepo for InMemoryStore {
         }
         Ok(total)
     }
+
+    async fn month_breakdown(&self, month: Date) -> Result<UsageBreakdown, StoreError> {
+        let state = self.begin()?;
+        let mut days: BTreeMap<Date, UsageSlice> = BTreeMap::new();
+        let mut models: Vec<ModelUsage> = Vec::new();
+        for row in &state.usage {
+            let day = row.at.to_zoned(TimeZone::UTC).date();
+            if day.year() != month.year() || day.month() != month.month() {
+                continue;
+            }
+            add(days.entry(day).or_default(), row);
+            if let Some(seen) = models
+                .iter_mut()
+                .find(|m| m.provider == row.provider && m.model == row.model)
+            {
+                add(&mut seen.usage, row);
+            } else {
+                let mut usage = UsageSlice::default();
+                add(&mut usage, row);
+                models.push(ModelUsage {
+                    provider: row.provider.clone(),
+                    model: row.model.clone(),
+                    usage,
+                });
+            }
+        }
+        models.sort_by(|a, b| {
+            (b.usage.cost_micros, b.usage.calls)
+                .cmp(&(a.usage.cost_micros, a.usage.calls))
+                .then_with(|| (&a.provider, &a.model).cmp(&(&b.provider, &b.model)))
+        });
+        Ok(UsageBreakdown {
+            days: days.into_iter().collect(),
+            models,
+        })
+    }
+}
+
+/// Adds one call to a slice.
+fn add(slice: &mut UsageSlice, row: &UsageRow) {
+    slice.calls += 1;
+    slice.failed += u64::from(row.outcome != CallOutcome::Ok);
+    slice.tokens_in += row.tokens_in;
+    slice.tokens_out += row.tokens_out;
+    slice.cost_micros += row.cost_micros.unwrap_or(0);
+    slice.unpriced_responses += u64::from(row.usage_source.is_some() && row.cost_micros.is_none());
+    slice.latency_ms += row.latency_ms;
 }

@@ -44,7 +44,10 @@ pub use notify::NotifyStateRepo;
 pub use operations::{OperationFilter, OperationRepo};
 pub use permit::{AutonomyRow, PermitRepo, RuleFailures, UnresolvedUnknown};
 pub use policy::PolicyRepo;
-pub use triage::{CallOutcome, TriageCacheRepo, UsageEntry, UsageRepo, UsageTotal};
+pub use triage::{
+    CallOutcome, ModelUsage, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo, UsageSlice,
+    UsageTotal,
+};
 
 /// Why a repository call failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

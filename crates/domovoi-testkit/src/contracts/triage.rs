@@ -1,7 +1,8 @@
-//! Contracts for [`TriageCacheRepo`] and [`UsageRepo`].
+//! Contracts for [`TriageCacheRepo`] and [`UsageRepo`], including the month's breakdown.
 
 use domovoi_core::ports::{
-    CallOutcome, TriageCacheRepo, UsageEntry, UsageRepo, UsageSource, UsageTotal,
+    CallOutcome, ModelUsage, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo, UsageSlice,
+    UsageSource, UsageTotal,
 };
 use domovoi_core::{HostId, TriageReport, Verdict};
 use jiff::Timestamp;
@@ -169,5 +170,76 @@ pub async fn usage_repo_contract(repo: &dyn UsageRepo) -> ContractResult {
         },
         "known costs add up, the unknown price is counted apart, and the failed row adds nothing"
     );
+
+    let may = repo.month_breakdown(date(2026, 5, 20)).await?;
+    assert_eq!(
+        may.days,
+        vec![(date(2026, 5, 2), slice([5, 1, 61, 22, 3_000, 1, 60]))],
+        "one day, every call counted, the timeout as failed"
+    );
+    assert_eq!(
+        may.models,
+        vec![
+            ModelUsage {
+                provider: "anthropic".to_owned(),
+                model: Some("test-model".to_owned()),
+                usage: slice([2, 0, 30, 12, 3_000, 0, 24]),
+            },
+            ModelUsage {
+                provider: "openai".to_owned(),
+                model: Some("test-model".to_owned()),
+                usage: slice([3, 1, 31, 10, 0, 1, 36]),
+            },
+        ],
+        "by provider and model, most expensive first"
+    );
+
+    let march = repo.month_breakdown(date(2026, 3, 9)).await?;
+    assert_eq!(
+        march
+            .days
+            .iter()
+            .map(|(d, u)| (*d, u.calls))
+            .collect::<Vec<_>>(),
+        vec![(date(2026, 3, 1), 1), (date(2026, 3, 31), 1)],
+        "UTC days of that month only, oldest first"
+    );
+    assert_eq!(
+        march
+            .models
+            .iter()
+            .map(|m| (m.provider.as_str(), m.usage.cost_micros))
+            .collect::<Vec<_>>(),
+        vec![("openai", 2_000), ("anthropic", 1_000)],
+        "a provider's calls in other months are left out"
+    );
+    assert_eq!(
+        repo.month_breakdown(date(2025, 3, 1)).await?,
+        UsageBreakdown::default(),
+        "an empty month"
+    );
     Ok(())
+}
+
+/// A slice from calls, failed, tokens in, tokens out, cost, unpriced and summed latency.
+fn slice(
+    [
+        calls,
+        failed,
+        tokens_in,
+        tokens_out,
+        cost_micros,
+        unpriced,
+        latency_ms,
+    ]: [u64; 7],
+) -> UsageSlice {
+    UsageSlice {
+        calls,
+        failed,
+        tokens_in,
+        tokens_out,
+        cost_micros,
+        unpriced_responses: unpriced,
+        latency_ms,
+    }
 }

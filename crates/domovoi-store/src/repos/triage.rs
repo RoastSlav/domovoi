@@ -1,7 +1,10 @@
-//! The triage cache and LLM usage totals.
+//! The triage cache and LLM usage totals and breakdowns.
 
 use async_trait::async_trait;
-use domovoi_core::ports::{StoreError, TriageCacheRepo, UsageEntry, UsageRepo, UsageTotal};
+use domovoi_core::ports::{
+    ModelUsage, StoreError, TriageCacheRepo, UsageBreakdown, UsageEntry, UsageRepo, UsageSlice,
+    UsageTotal,
+};
 use domovoi_core::{Fingerprint, TriageReport};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -111,5 +114,80 @@ impl UsageRepo for Store {
             cost_micros: uint(cost),
             unpriced_responses: uint(unpriced),
         })
+    }
+
+    async fn month_breakdown(&self, month: Date) -> Result<UsageBreakdown, StoreError> {
+        const DAYS: &str = "SELECT date(at / 1000, 'unixepoch') AS day, count(*), \
+            coalesce(sum(outcome <> 'ok'), 0), coalesce(sum(tokens_in), 0), \
+            coalesce(sum(tokens_out), 0), coalesce(sum(cost_micros), 0), \
+            coalesce(sum(usage_source IS NOT NULL AND cost_micros IS NULL), 0), \
+            coalesce(sum(latency_ms), 0) \
+            FROM llm_usage WHERE at >= ? AND at < ? GROUP BY day ORDER BY day";
+        const MODELS: &str = "SELECT provider, model, count(*), \
+            coalesce(sum(outcome <> 'ok'), 0), coalesce(sum(tokens_in), 0), \
+            coalesce(sum(tokens_out), 0), coalesce(sum(cost_micros), 0), \
+            coalesce(sum(usage_source IS NOT NULL AND cost_micros IS NULL), 0), \
+            coalesce(sum(latency_ms), 0) \
+            FROM llm_usage WHERE at >= ? AND at < ? GROUP BY provider, model \
+            ORDER BY sum(coalesce(cost_micros, 0)) DESC, count(*) DESC, provider, model";
+        let (start, end) = month_bounds(month)?;
+        type DayRow = (String, i64, i64, i64, i64, i64, i64, i64);
+        let days: Vec<DayRow> = sqlx::query_as(DAYS)
+            .bind(ms(start))
+            .bind(ms(end))
+            .fetch_all(&self.read)
+            .await
+            .map_err(db)?;
+        type ModelRow = (String, Option<String>, i64, i64, i64, i64, i64, i64, i64);
+        let models: Vec<ModelRow> = sqlx::query_as(MODELS)
+            .bind(ms(start))
+            .bind(ms(end))
+            .fetch_all(&self.read)
+            .await
+            .map_err(db)?;
+        let days = days
+            .into_iter()
+            .map(|(day, calls, failed, tin, tout, cost, unpriced, latency)| {
+                let date: Date = day
+                    .parse()
+                    .map_err(|e| StoreError::Backend(format!("usage day {day}: {e}")))?;
+                Ok((
+                    date,
+                    slice(calls, failed, tin, tout, cost, unpriced, latency),
+                ))
+            })
+            .collect::<Result<_, StoreError>>()?;
+        let models = models
+            .into_iter()
+            .map(
+                |(provider, model, calls, failed, tin, tout, cost, unpriced, latency)| ModelUsage {
+                    provider,
+                    model,
+                    usage: slice(calls, failed, tin, tout, cost, unpriced, latency),
+                },
+            )
+            .collect();
+        Ok(UsageBreakdown { days, models })
+    }
+}
+
+/// One slice from a row of sums.
+fn slice(
+    calls: i64,
+    failed: i64,
+    tokens_in: i64,
+    tokens_out: i64,
+    cost: i64,
+    unpriced: i64,
+    latency: i64,
+) -> UsageSlice {
+    UsageSlice {
+        calls: uint(calls),
+        failed: uint(failed),
+        tokens_in: uint(tokens_in),
+        tokens_out: uint(tokens_out),
+        cost_micros: uint(cost),
+        unpriced_responses: uint(unpriced),
+        latency_ms: uint(latency),
     }
 }

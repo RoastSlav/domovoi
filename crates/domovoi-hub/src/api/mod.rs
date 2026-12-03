@@ -75,6 +75,7 @@ mod snapshot;
 pub(crate) mod system;
 mod tool_usage;
 mod updates;
+mod usage;
 
 use std::sync::Arc;
 
@@ -388,6 +389,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(rules::delete, rules_patch::update))
         .routes(routes!(settings::show, settings_write::update))
         .routes(routes!(settings_write::schema))
+        .routes(routes!(usage::show))
         .routes(routes!(settings_write::test_discord))
         .routes(routes!(settings_write::test_llm))
         .routes(routes!(settings_write::list_models))

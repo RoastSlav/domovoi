@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use domovoi_core::ports::{
     AdmissionOutcome, AdmissionPurpose, AdmissionRepo, IncidentRepo, LlmError, LlmProvider,
-    LlmRequest, Part, Usage, UsageEntry, UsageRepo, UsageSource, UsageTotal,
+    LlmRequest, Part, Usage, UsageBreakdown, UsageEntry, UsageRepo, UsageSource, UsageTotal,
 };
 use domovoi_core::ports::{IncidentTimelineEntry, StoreError};
 use domovoi_core::{
@@ -58,6 +58,10 @@ impl UsageRepo for FlakyUsage {
             return Err(StoreError::Backend("disk full".to_owned()));
         }
         UsageRepo::month_total(&*self.inner, month).await
+    }
+
+    async fn month_breakdown(&self, month: Date) -> Result<UsageBreakdown, StoreError> {
+        UsageRepo::month_breakdown(&*self.inner, month).await
     }
 }
 

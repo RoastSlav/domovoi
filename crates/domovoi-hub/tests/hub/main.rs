@@ -124,3 +124,5 @@ mod spa;
 mod sqlite;
 #[cfg(test)]
 mod step_interactions;
+#[cfg(test)]
+mod usage_api;

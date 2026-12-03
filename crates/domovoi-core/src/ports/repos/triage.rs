@@ -47,6 +47,46 @@ pub struct UsageTotal {
     pub unpriced_responses: u64,
 }
 
+/// The calls in one slice of a month: a day, or one provider and model.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UsageSlice {
+    /// Model calls, whatever their outcome.
+    pub calls: u64,
+    /// Calls that ended without a response (refused, timed out, rate limited, ...).
+    pub failed: u64,
+    /// Prompt tokens.
+    pub tokens_in: u64,
+    /// Generated tokens.
+    pub tokens_out: u64,
+    /// Cost in millionths of a US dollar, summing only the known prices.
+    pub cost_micros: u64,
+    /// Responses whose price is unknown, so their cost is not in `cost_micros`.
+    pub unpriced_responses: u64,
+    /// The calls' durations added up, in milliseconds, for an average per call.
+    pub latency_ms: u64,
+}
+
+/// The calls of one provider and model in a month.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelUsage {
+    /// Provider id, as configured.
+    pub provider: String,
+    /// Configured model name, when the adapter knew it.
+    pub model: Option<String>,
+    /// What its calls added up to.
+    pub usage: UsageSlice,
+}
+
+/// A month's model calls by UTC day and by provider and model, for reading how the model is
+/// used and what it costs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UsageBreakdown {
+    /// Each day of the month that had a call, oldest first.
+    pub days: Vec<(Date, UsageSlice)>,
+    /// Each provider and model that was called, most expensive first, then most called.
+    pub models: Vec<ModelUsage>,
+}
+
 /// How a model call ended, as stored in `llm_usage.outcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallOutcome {
@@ -158,4 +198,8 @@ pub trait UsageRepo: Send + Sync {
     /// (any day of the month). Zero when there are none. Unknown costs are counted as
     /// [`UsageTotal::unpriced_responses`], never as zero cost.
     async fn month_total(&self, month: Date) -> Result<UsageTotal, StoreError>;
+
+    /// The UTC calendar month containing `month`, by day and by provider and model. A call
+    /// counts as failed when its outcome is anything but `ok`.
+    async fn month_breakdown(&self, month: Date) -> Result<UsageBreakdown, StoreError>;
 }

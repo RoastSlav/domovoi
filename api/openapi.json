@@ -9298,6 +9298,37 @@
         }
       }
     },
+    "/api/v1/settings/usage": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "This month's model usage, by day and by model.",
+        "operationId": "get_usage",
+        "responses": {
+          "200": {
+            "description": "This month's model usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/logs": {
       "get": {
         "tags": [
@@ -18743,6 +18774,105 @@
           }
         }
       },
+      "UsageDayDto": {
+        "type": "object",
+        "description": "One UTC day of the month that had calls.",
+        "required": [
+          "date",
+          "usage"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD` (UTC)."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "Its calls."
+          }
+        }
+      },
+      "UsageDto": {
+        "type": "object",
+        "description": "This month's model usage.",
+        "required": [
+          "month",
+          "days_elapsed",
+          "days_in_month",
+          "total",
+          "days",
+          "models"
+        ],
+        "properties": {
+          "budget_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The monthly triage budget in US dollars, when one is set."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageDayDto"
+            },
+            "description": "Each day that had calls, oldest first."
+          },
+          "days_elapsed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days of the month so far, today included: what averages are taken over.",
+            "minimum": 0
+          },
+          "days_in_month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days in the month, for a projection to its end.",
+            "minimum": 0
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageModelDto"
+            },
+            "description": "Each provider and model, most expensive first, then most called."
+          },
+          "month": {
+            "type": "string",
+            "description": "The UTC calendar month, `YYYY-MM`."
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "The month so far."
+          }
+        }
+      },
+      "UsageModelDto": {
+        "type": "object",
+        "description": "One provider and model called this month.",
+        "required": [
+          "provider",
+          "usage"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Model name, when it was known."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider id, as configured."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageSliceDto",
+            "description": "Its calls."
+          }
+        }
+      },
       "UsageSettings": {
         "type": "object",
         "description": "Model usage this calendar month (UTC).",
@@ -18767,6 +18897,62 @@
             "type": "integer",
             "format": "int64",
             "description": "Generated tokens.",
+            "minimum": 0
+          }
+        }
+      },
+      "UsageSliceDto": {
+        "type": "object",
+        "description": "What a set of model calls added up to.",
+        "required": [
+          "calls",
+          "failed",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd",
+          "unpriced_responses",
+          "avg_latency_ms"
+        ],
+        "properties": {
+          "avg_latency_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The average time of one call, in milliseconds; 0 with no calls.",
+            "minimum": 0
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Model calls, whatever their outcome.",
+            "minimum": 0
+          },
+          "cost_usd": {
+            "type": "number",
+            "format": "double",
+            "description": "Cost in US dollars, of the calls whose price is known."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Calls that ended without a response (refused, timed out, rate limited).",
+            "minimum": 0
+          },
+          "tokens_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Prompt tokens.",
+            "minimum": 0
+          },
+          "tokens_out": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Generated tokens.",
+            "minimum": 0
+          },
+          "unpriced_responses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Responses whose price is unknown, so their cost is not in `cost_usd`.",
             "minimum": 0
           }
         }
