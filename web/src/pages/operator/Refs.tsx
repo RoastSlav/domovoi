@@ -82,7 +82,10 @@ function RefCard({ refTo }: { refTo: Ref }) {
         <Icon name={info.icon} size={16} />
       </span>
       <span className={styles.text}>
-        <span className={styles.word}>{info.word}</span>
+        <span className={styles.word}>
+          {info.word}
+          {info.short && <span className={styles.short}>{info.short}</span>}
+        </span>
         <span className={styles.name}>{info.name}</span>
         <span className={styles.meta}>
           <StatusText tone={info.status.tone} icon={info.status.icon}>

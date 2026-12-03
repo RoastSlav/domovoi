@@ -64,6 +64,8 @@ export type RefInfo =
       to: string;
       /** For an incident, that one of its operations waits on the owner, in a few words. */
       waiting?: string;
+      /** The end of its id, such as `#2ee5f0`, to tell two alike things apart. */
+      short?: string;
     };
 
 /** That an incident's operation waits on the owner, in a few words. */
@@ -71,6 +73,14 @@ function waitingWords(status: string): string {
   if (status === "waiting_approval") return "Its operation waits for your approval";
   if (status === "waiting_user") return "Its operation waits for your answer";
   return "Its operation is paused";
+}
+
+/**
+ * The last characters of an id. Ids are time-ordered, so things made at the same moment (an
+ * incident and its investigation) share their start: the end tells them apart.
+ */
+export function shortId(id: string): string {
+  return `#${id.replace(/-/g, "").slice(-6)}`;
 }
 
 const ICONS: Record<RefKind, IconName> = {
@@ -110,6 +120,7 @@ export function useRefInfo({ kind, id }: Ref): RefInfo {
       state: "found",
       icon,
       word: "Incident",
+      short: shortId(id),
       name: found.title,
       status: stateLook(found),
       context: host,
@@ -125,6 +136,7 @@ export function useRefInfo({ kind, id }: Ref): RefInfo {
       state: "found",
       icon,
       word: "Operation",
+      short: shortId(id),
       name: found.goal,
       status: operationLook(found.status),
       context: kindWord(found.kind),

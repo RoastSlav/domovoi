@@ -2,7 +2,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { OperatorPage } from "./OperatorPage";
-import { cleanRefs, refsIn, withoutRefs } from "./refData";
+import { cleanRefs, refsIn, shortId, withoutRefs } from "./refData";
 import { withoutCarded } from "./Refs";
 import {
   CONVERSATION,
@@ -91,6 +91,12 @@ describe("references in an answer", () => {
       "/incidents/inc1",
     );
     expect(WAITING).toBeTruthy();
+  });
+
+  it("tells an incident and its operation apart by the end of their ids", () => {
+    // Made at the same moment, they share the start of their ids.
+    expect(shortId("01a23aef-327b-7759-af18-1f3efb452ee5")).toBe("#452ee5");
+    expect(shortId("01a23aef-327d-7245-b0c9-bf31d619d10f")).toBe("#19d10f");
   });
 
   it("drops a bare id the model wrote out next to its card", () => {
