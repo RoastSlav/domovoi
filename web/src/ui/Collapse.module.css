@@ -21,7 +21,8 @@
     translate var(--duration-exit) var(--ease-in);
 }
 
-.collapse[data-open] .inner {
+/* Child, not descendant: a Collapse nested inside an open one keeps its own closed state. */
+.collapse[data-open] > .inner {
   opacity: 1;
   translate: 0 0;
   transition:
