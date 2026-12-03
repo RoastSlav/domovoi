@@ -78,7 +78,7 @@ fn parse_time(tag: u8, text: &[u8]) -> Option<Timestamp> {
         0,
     )
     .ok()?;
-    Some(datetime.to_zoned(TimeZone::UTC).ok()?.timestamp())
+    Some(datetime.to_zoned_datetime(TimeZone::UTC).ok()?.timestamp())
 }
 
 /// The `notAfter` time of a DER-encoded X.509 certificate.

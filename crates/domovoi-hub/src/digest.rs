@@ -43,9 +43,9 @@ pub(crate) enum DigestError {
 pub(crate) async fn build(deps: &DigestDeps) -> Result<RenderedDigest, DigestError> {
     let tz = deps.config.hub.timezone.zone().clone();
     let now = deps.clock.now();
-    let date = now.to_zoned(tz.clone()).date();
+    let date = now.to_zoned_datetime(tz.clone()).date();
     let start = date
-        .to_zoned(tz.clone())
+        .to_zoned_datetime(tz.clone())
         .map_err(|err| DigestError::DayStart(err.to_string()))?
         .timestamp();
     let history_start = start

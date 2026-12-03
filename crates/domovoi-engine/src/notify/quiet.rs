@@ -20,7 +20,7 @@ pub fn in_quiet_hours(now: Timestamp, settings: &NotifySettings) -> bool {
     let Some(quiet) = &settings.quiet_hours else {
         return false;
     };
-    inside(now.to_zoned(settings.tz.clone()).time(), quiet)
+    inside(now.to_zoned_datetime(settings.tz.clone()).time(), quiet)
 }
 
 /// When the quiet hours `now` falls in end, or `None` outside quiet hours.
@@ -31,7 +31,7 @@ pub fn in_quiet_hours(now: Timestamp, settings: &NotifySettings) -> bool {
 #[must_use]
 pub fn quiet_ends_at(now: Timestamp, settings: &NotifySettings) -> Option<Timestamp> {
     let quiet = settings.quiet_hours.as_ref()?;
-    let local = now.to_zoned(settings.tz.clone());
+    let local = now.to_zoned_datetime(settings.tz.clone());
     if !inside(local.time(), quiet) {
         return None;
     }
@@ -41,7 +41,7 @@ pub fn quiet_ends_at(now: Timestamp, settings: &NotifySettings) -> Option<Timest
     }
     let end = day
         .to_datetime(quiet.end)
-        .to_zoned(settings.tz.clone())
+        .to_zoned_datetime(settings.tz.clone())
         .ok()?;
     Some(end.timestamp())
 }

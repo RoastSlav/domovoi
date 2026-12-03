@@ -69,7 +69,7 @@ impl UsageRepo for InMemoryStore {
         let state = self.begin()?;
         let mut total = UsageTotal::default();
         for row in &state.usage {
-            let day = row.at.to_zoned(TimeZone::UTC).date();
+            let day = row.at.to_zoned_datetime(TimeZone::UTC).date();
             if day.year() == month.year() && day.month() == month.month() {
                 total.tokens_in += row.tokens_in;
                 total.tokens_out += row.tokens_out;
@@ -87,7 +87,7 @@ impl UsageRepo for InMemoryStore {
         let mut days: BTreeMap<Date, UsageSlice> = BTreeMap::new();
         let mut models: Vec<ModelUsage> = Vec::new();
         for row in &state.usage {
-            let day = row.at.to_zoned(TimeZone::UTC).date();
+            let day = row.at.to_zoned_datetime(TimeZone::UTC).date();
             if day.year() != month.year() || day.month() != month.month() {
                 continue;
             }

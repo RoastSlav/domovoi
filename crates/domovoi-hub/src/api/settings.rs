@@ -320,7 +320,11 @@ pub(super) async fn show(
     let deps = &state.deps;
     let config = &deps.config;
     let (hub, discord, webhooks) = view(config);
-    let month = deps.clock.now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    let month = deps
+        .clock
+        .now()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date();
     let usage = deps.usage.month_total(month).await?;
     let failing = deps
         .advisories

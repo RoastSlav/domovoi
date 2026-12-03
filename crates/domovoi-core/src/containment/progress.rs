@@ -127,7 +127,7 @@ impl FirewallSelftestState {
 /// `HH:MM` of `at` in UTC.
 #[must_use]
 pub fn clock_text(at: Timestamp) -> String {
-    let zoned = at.to_zoned(TimeZone::UTC);
+    let zoned = at.to_zoned_datetime(TimeZone::UTC);
     format!("{:02}:{:02}", zoned.hour(), zoned.minute())
 }
 

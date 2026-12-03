@@ -128,7 +128,12 @@ fn refuse(refusal: Refusal) -> Refusal {
 /// Whether a task may start now, recording its start when it may.
 pub(crate) async fn admit(shared: &Shared, purpose: Purpose) -> Result<(), Refusal> {
     if let Some(budget) = shared.settings.monthly_budget_micros {
-        let month = shared.deps.clock.now().to_zoned(TimeZone::UTC).date();
+        let month = shared
+            .deps
+            .clock
+            .now()
+            .to_zoned_datetime(TimeZone::UTC)
+            .date();
         match shared.deps.usage.month_total(month).await {
             Ok(total) => {
                 // A response whose price is unknown cannot be counted, so the month's spend

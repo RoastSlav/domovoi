@@ -131,7 +131,8 @@ fn busy_text(retry_at: &Option<jiff::Timestamp>) -> String {
     match retry_at {
         Some(at) => format!(
             "the hourly model limit is reached; try again after {}",
-            at.to_zoned(jiff::tz::TimeZone::UTC).strftime("%H:%M UTC"),
+            at.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .strftime("%H:%M UTC"),
         ),
         None => "another question is being answered; try again in a moment".to_owned(),
     }

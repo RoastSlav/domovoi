@@ -441,22 +441,25 @@ fn spawn_heartbeat(runtime: Schedulers, shutdown: CancellationToken) -> JoinHand
 }
 
 fn next_local(now: Timestamp, time: Time, tz: TimeZone) -> Timestamp {
-    let zoned = now.to_zoned(tz.clone());
+    let zoned = now.to_zoned_datetime(tz.clone());
     let today = zoned.date();
-    let at = today.to_zoned(tz.clone()).ok().and_then(|midnight| {
-        midnight
-            .with()
-            .time(time)
-            .build()
-            .ok()
-            .map(|zoned| zoned.timestamp())
-    });
+    let at = today
+        .to_zoned_datetime(tz.clone())
+        .ok()
+        .and_then(|midnight| {
+            midnight
+                .with()
+                .time(time)
+                .build()
+                .ok()
+                .map(|zoned| zoned.timestamp())
+        });
     match at {
         Some(target) if target > now => target,
         _ => {
             let tomorrow = today.tomorrow().unwrap_or(today);
             tomorrow
-                .to_zoned(tz)
+                .to_zoned_datetime(tz)
                 .ok()
                 .and_then(|midnight| {
                     midnight

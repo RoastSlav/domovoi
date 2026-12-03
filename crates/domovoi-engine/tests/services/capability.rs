@@ -398,7 +398,7 @@ async fn an_uncountable_answer_is_billed_and_the_fallback_is_recorded_once() {
         2,
         "the unusable answer and its repair are both billed"
     );
-    let month = w.now().to_zoned(TimeZone::UTC).date();
+    let month = w.now().to_zoned_datetime(TimeZone::UTC).date();
     let total = w.store.month_total(month).await.expect("usage");
     assert_eq!(
         total.tokens_out, 4000,

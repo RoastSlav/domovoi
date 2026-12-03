@@ -64,8 +64,14 @@ fn month_bounds(day: Date) -> Result<(Timestamp, Timestamp), StoreError> {
     let next = first
         .checked_add(jiff::Span::new().months(1))
         .map_err(bad)?;
-    let start = first.to_zoned(TimeZone::UTC).map_err(bad)?.timestamp();
-    let end = next.to_zoned(TimeZone::UTC).map_err(bad)?.timestamp();
+    let start = first
+        .to_zoned_datetime(TimeZone::UTC)
+        .map_err(bad)?
+        .timestamp();
+    let end = next
+        .to_zoned_datetime(TimeZone::UTC)
+        .map_err(bad)?
+        .timestamp();
     Ok((start, end))
 }
 

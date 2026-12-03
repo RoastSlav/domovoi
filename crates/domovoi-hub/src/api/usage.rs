@@ -159,7 +159,7 @@ pub(super) async fn show(
     _auth: Authed,
 ) -> Result<Json<UsageDto>, ApiError> {
     let deps = &state.deps;
-    let today = deps.clock.now().to_zoned(TimeZone::UTC).date();
+    let today = deps.clock.now().to_zoned_datetime(TimeZone::UTC).date();
     let breakdown = deps.usage.month_breakdown(today).await?;
     let mut total = UsageSlice::default();
     for (_, day) in &breakdown.days {

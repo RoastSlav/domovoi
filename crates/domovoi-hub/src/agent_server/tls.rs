@@ -135,7 +135,7 @@ fn generate(hub_name: &str, now: Timestamp) -> Result<(Vec<u8>, Vec<u8>), String
     let mut subject = rcgen::DistinguishedName::new();
     subject.push(rcgen::DnType::CommonName, hub_name);
     params.distinguished_name = subject;
-    let today = now.to_zoned(TimeZone::UTC).date();
+    let today = now.to_zoned_datetime(TimeZone::UTC).date();
     // Day 28 at most, so the expiry date exists in every month and year.
     let day = today.day().min(28);
     let month = today.month();
