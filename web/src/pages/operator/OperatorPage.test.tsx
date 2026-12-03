@@ -26,6 +26,7 @@ vi.mock("../../api/client", async (original) => ({
 const GET = vi.mocked(api.GET) as unknown as ReturnType<typeof vi.fn>;
 const POST = vi.mocked(api.POST) as unknown as ReturnType<typeof vi.fn>;
 const DELETE = vi.mocked(api.DELETE) as unknown as ReturnType<typeof vi.fn>;
+const PUT = vi.mocked(api.PUT) as unknown as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   FakeEventSource.instances = [];
@@ -87,7 +88,9 @@ describe("OperatorPage", () => {
     expect(await screen.findByRole("button", { name: /docker ps on nas/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /journal on nas/ })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "failed" })).toBeInTheDocument();
-    expect(screen.getByText(/No tool ran for this answer/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No host read/ })).toHaveAccessibleDescription(
+      /No tool ran for this answer/,
+    );
     expect(screen.getAllByRole("link", { name: /Why did nginx restart/ })[0]).toHaveAttribute(
       "aria-current",
       "page",
@@ -209,6 +212,27 @@ describe("OperatorPage", () => {
     expect(sessionStorage.getItem(`domovoi.operator.draft.${CONVERSATION}`)).toBe(
       "Is anything down?",
     );
+  });
+
+  it("moves an all-hosts chat to a connected host so it can read it", async () => {
+    routeCalls(GET, {
+      "/api/v1/conversations": () =>
+        ok({ items: [summary({ scope: { kind: "global" } })], as_of_seq: 1 }),
+      "/api/v1/conversations/{id}": () => ok(detail([], { scope: { kind: "global" } })),
+      ...hostRoutes(),
+    });
+    PUT.mockImplementation(() => ok(summary({ scope: { kind: "host", host_name: "nas" } })));
+    renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
+    const move = await screen.findByRole("button", { name: "Move to nas" });
+    expect(screen.getByRole("option", { name: "pi (offline)" })).toBeInTheDocument();
+    await userEvent.click(move);
+    const [path, options] = PUT.mock.calls[0] as [
+      string,
+      { params: { path: { id: string } }; body: { host: string } },
+    ];
+    expect(path).toBe("/api/v1/conversations/{id}/host");
+    expect(options.params.path.id).toBe(CONVERSATION);
+    expect(options.body.host).toBe("nas");
   });
 
   it("shows the question and the Operator starting at once, before the hub answers", async () => {

@@ -15,8 +15,9 @@
 
 /* A standing warning about what this chat can do, pinned above the field. */
 .notice {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-2);
   max-width: calc(920px - var(--space-6) - var(--space-8));
   margin: 0 auto var(--space-3);
@@ -27,10 +28,29 @@
   color: var(--text);
 }
 
-.notice svg {
-  flex: none;
+.notice > svg {
+  align-self: start;
   margin-top: 2px;
   color: var(--ochre);
+}
+
+/* On a narrow screen the move control goes under the text, lined up with it. */
+@media (max-width: 640px) {
+  .notice {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .notice .move {
+    grid-column: 2;
+  }
+}
+
+/* Moving an all-hosts chat to a host: a picker and a button, beside the notice. */
+.move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* The field and its footer share one framed box, so it reads as one place to write. */

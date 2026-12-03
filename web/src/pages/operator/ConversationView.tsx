@@ -7,6 +7,7 @@ import { SENDING, isAnswering, useCancelTurn, useConversation, useRetryMessage }
 import { useLiveAnswer } from "./live";
 import { memoryOf } from "./memory";
 import { MessageItem } from "./MessageItem";
+import { MoveToHost } from "./MoveToHost";
 import { Suggestions } from "./Suggestions";
 import { Thread } from "./Thread";
 import { scopeHost } from "./tone";
@@ -14,11 +15,11 @@ import styles from "./ConversationView.module.css";
 
 /** Shown in an all-hosts conversation, which has no tools at all, not even read-only ones. */
 export const GLOBAL_NOTE =
-  "An all-hosts chat has no tools, not even read-only ones: it cannot read logs, ports, services or containers. It answers only from what Domovoi already has (incidents, notes and the overview). Start a chat about one host to let it read that host.";
+  "An all-hosts chat has no tools, not even read-only ones: it cannot read logs, ports, services or containers. It answers only from what Domovoi already has (incidents, notes and the overview). To let it read a host, choose that host, or move the chat to it later.";
 
 /** The same, short, pinned above the question field. */
-const GLOBAL_NOTICE =
-  "No tools in an all-hosts chat: it cannot read logs, ports or services. Start a chat about one host to check them.";
+export const GLOBAL_NOTICE =
+  "No tools in an all-hosts chat: it cannot read logs, ports or services. Move it to a host to check them.";
 
 /** Keeps a scroller on its newest content while the reader is at the bottom. */
 function useStickToBottom(resetKey: string) {
@@ -160,7 +161,17 @@ export function ConversationView({ id }: { id: string }) {
         scopeWords={
           host ? `Asking about ${host} · read-only tools` : "Asking about all hosts · no tools"
         }
-        notice={host ? undefined : GLOBAL_NOTICE}
+        notice={
+          host ? undefined : (
+            <>
+              <span>{GLOBAL_NOTICE}</span>
+              <MoveToHost
+                conversationId={id}
+                blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}
+              />
+            </>
+          )
+        }
         onSend={stick}
         blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}
         stop={

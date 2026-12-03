@@ -2,7 +2,7 @@
  * The body of the Operator's answer. While it works: what it is doing now (thinking, reading a
  * tool, writing) with the seconds it has taken, and each read as it starts and finishes. As text
  * streams in it flows in behind a stitched caret, drawn as Markdown. The hub's note that no tool
- * ran is shown apart from the answer, as a note about where the answer came from.
+ * ran is cut off the answer; the reads row shows it as one small chip.
  */
 import { Icon } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
@@ -76,11 +76,11 @@ export function PendingAnswer({
 }
 
 /**
- * A settled answer's text, with the provenance note apart. `reveal` lets an answer that has only
+ * A settled answer's text, without the provenance note. `reveal` lets an answer that has only
  * just arrived in one piece flow in, as a streamed one does.
  */
 export function SettledAnswer({ text, reveal = false }: { text: string; reveal?: boolean }) {
-  const { answer, note } = splitNote(text);
+  const { answer } = splitNote(text);
   const shown = useSmoothText(answer, reveal);
   const writing = reveal && shown.length < answer.length;
   return (
@@ -92,12 +92,6 @@ export function SettledAnswer({ text, reveal = false }: { text: string; reveal?:
             tail={writing ? <span className={styles.caret} aria-hidden="true" /> : undefined}
           />
         </div>
-      )}
-      {note && (
-        <p className={styles.provenance}>
-          <Icon name="info" size={14} />
-          {note}
-        </p>
       )}
     </>
   );

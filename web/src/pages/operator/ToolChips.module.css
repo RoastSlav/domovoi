@@ -42,6 +42,28 @@
   color: var(--sage);
 }
 
+/* An answer that read nothing: quieter than a read, no border until hovered. */
+.chipQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-small);
+  background: none;
+  font: inherit;
+  font-size: var(--size-small);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.chipQuiet:hover,
+.chipQuiet[aria-expanded="true"] {
+  border-color: var(--line-strong);
+}
+
 .chipFailed {
   border-color: var(--red-deep);
   background: var(--red-tint);

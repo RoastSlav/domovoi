@@ -91,14 +91,59 @@ function Chip({ group, host }: { group: ToolGroup; host: string | null }) {
   );
 }
 
-/** The chips, or nothing when the answer read nothing. */
-export function ToolChips({ tools, host }: { tools: Tool[]; host: string | null }) {
-  if (tools.length === 0) return null;
+/** The quiet chip for an answer that read nothing, with where it came from in its details. */
+function NoReads({ note }: { note: string }) {
+  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  return (
+    <li className={styles.item}>
+      <button
+        type="button"
+        className={styles.chipQuiet}
+        aria-expanded={open}
+        aria-describedby={tipId}
+        onClick={() => setOpen((was) => !was)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) {
+            event.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      >
+        <Icon name="info" size={12} />
+        <span className={styles.name}>No host read</span>
+      </button>
+      <span id={tipId} className="visually-hidden">
+        {note}
+      </span>
+      <span aria-hidden="true" className={styles.tip}>
+        {note}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * The chips, or nothing when the answer read nothing and has no note. `note` is the hub's
+ * line saying an answer read nothing; it shows as one quiet chip.
+ */
+export function ToolChips({
+  tools,
+  host,
+  note = null,
+}: {
+  tools: Tool[];
+  host: string | null;
+  note?: string | null;
+}) {
+  if (tools.length === 0 && !note) return null;
   return (
     <ul className={styles.tools} aria-label="Reads made for this answer">
       {groupTools(tools).map((group, index) => (
         <Chip key={`${group.tool.tool}-${index}`} group={group} host={host} />
       ))}
+      {tools.length === 0 && note && <NoReads note={note} />}
     </ul>
   );
 }

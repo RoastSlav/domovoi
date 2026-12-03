@@ -187,6 +187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{id}/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Moves a conversation about all hosts to one host, keeping its messages; later answers
+         *     may read that host with its read-only tools. One way only.
+         */
+        put: operations["move_conversation_to_host"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{id}/messages": {
         parameters: {
             query?: never;
@@ -4313,6 +4333,11 @@ export interface components {
             /** @description Sorted model IDs. */
             models: string[];
         };
+        /** @description The host a conversation about all hosts moves to. */
+        MoveToHostRequest: {
+            /** @description The host's name. */
+            host: string;
+        };
         /** @description Muting an incident. */
         MuteRequest: {
             /**
@@ -6864,6 +6889,60 @@ export interface operations {
                 };
             };
             /** @description An answer is being written; stop it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_conversation_to_host: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveToHostRequest"];
+            };
+        };
+        responses: {
+            /** @description The moved conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSummaryDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such conversation or host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already about one host, or an answer is being written */
             409: {
                 headers: {
                     [name: string]: unknown;

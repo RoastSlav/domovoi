@@ -6,7 +6,7 @@
 import { Icon } from "../../ui/icons";
 import { Button, Tag } from "../../ui/kit";
 import { describeError } from "../../ui/states";
-import { PendingAnswer, SettledAnswer } from "./AnswerBody";
+import { PendingAnswer, SettledAnswer, splitNote } from "./AnswerBody";
 import { When } from "./bits";
 import { ToolChips } from "./ToolChips";
 import type { Message } from "./data";
@@ -66,7 +66,9 @@ export function MessageItem({ message, host, live, retry, fresh = false, sending
           <span>{failureText(message)}</span>
         </p>
       )}
-      {!pending && <ToolChips tools={message.tools} host={host} />}
+      {!pending && (
+        <ToolChips tools={message.tools} host={host} note={splitNote(message.text).note} />
+      )}
       {retry && (
         <div className={styles.retry}>
           <Button
