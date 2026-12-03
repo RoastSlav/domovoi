@@ -35,6 +35,8 @@ pub(crate) struct StreamGuard(Arc<AtomicUsize>);
 
 impl StreamGuard {
     /// Takes a slot, or `None` when [`MAX_EVENT_STREAMS`] are open.
+    // `fetch_update` is deprecated for `try_update`, which needs Rust 1.95; the MSRV is 1.94.
+    #[allow(deprecated)]
     fn acquire(open: &Arc<AtomicUsize>) -> Option<Self> {
         open.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             (n < MAX_EVENT_STREAMS).then_some(n + 1)

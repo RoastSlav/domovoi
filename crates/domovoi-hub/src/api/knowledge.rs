@@ -314,11 +314,19 @@ impl From<domovoi_engine::knowledge::Recorded> for Stored {
 
 fact_action!(
     /// Makes a fact the owner's own. A safety-critical predicate needs the password.
-    accept, "/api/v1/knowledge/facts/{id}/accept", "accept_fact", "Accepted", accept
+    accept,
+    "/api/v1/knowledge/facts/{id}/accept",
+    "accept_fact",
+    "Accepted",
+    accept
 );
 fact_action!(
     /// Says a fact still holds. A safety-critical predicate needs the password.
-    verify, "/api/v1/knowledge/facts/{id}/verify", "verify_fact", "Verified", verify
+    verify,
+    "/api/v1/knowledge/facts/{id}/verify",
+    "verify_fact",
+    "Verified",
+    verify
 );
 
 /// Withdraws a fact. It only removes trust, so it needs no password.

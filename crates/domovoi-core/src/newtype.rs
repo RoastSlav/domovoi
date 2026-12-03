@@ -101,7 +101,10 @@ mod tests {
             if is_snake(input) {
                 Ok(())
             } else {
-                Err(ValidationError::new("snake", "may contain only a-z, 0-9 and underscore"))
+                Err(ValidationError::new(
+                    "snake",
+                    "may contain only a-z, 0-9 and underscore",
+                ))
             }
         }
     );

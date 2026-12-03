@@ -77,6 +77,8 @@ impl Flaky {
 
 #[async_trait]
 impl UnitOfWork for Flaky {
+    // `fetch_update` is deprecated for `try_update`, which needs Rust 1.95; the MSRV is 1.94.
+    #[allow(deprecated)]
     async fn commit(&self, tx: Transaction) -> Result<CommitReceipt, CommitError> {
         let writes_operation = tx
             .writes
