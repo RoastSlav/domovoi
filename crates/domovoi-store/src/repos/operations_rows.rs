@@ -34,22 +34,23 @@ macro_rules! step_columns {
 }
 pub(super) use step_columns;
 
-/// The columns of an execution row, in [`ExecutionRow`] order.
+/// The columns of an execution row, in [`ExecutionRow`] order, with its permit (if any)
+/// joined in. A caller naming `execution_id`, `plan_hash` or `expires_at` qualifies it with
+/// `executions.`, since the permit has columns of the same names.
 macro_rules! execution_columns {
     () => {
-        "SELECT execution_id, operation_id, host_id, contract, contract_version, check_key, \
-         target, args, plan_hash, expires_at, authorization_kind, approved_by, approved_channel, \
+        "SELECT executions.execution_id AS execution_id, operation_id, host_id, contract, \
+         contract_version, check_key, target, args, executions.plan_hash AS plan_hash, \
+         executions.expires_at AS expires_at, authorization_kind, approved_by, approved_channel, \
          approved_at, approved_plan_hash, approval_session_ref, approval_client, waiting_since, \
-         agent_epoch, dispatched_at, settled_at, created_at, updated_at, version, risk, \n         chat_token_hash, \
-         (SELECT decision_id FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_decision_id, \
-         (SELECT policy_version FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_policy_version, \
-         (SELECT ceiling_hash FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_ceiling_hash, \
-         (SELECT plan_hash FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_plan_hash, \
-         (SELECT issued_at FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_issued_at, \
-         (SELECT expires_at FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_expires_at, \
-         (SELECT decision FROM execution_permits p WHERE p.execution_id = executions.execution_id) AS permit_decision, \
-         (SELECT group_concat(rule_id, ',') FROM execution_permit_rules r WHERE r.execution_id = executions.execution_id) AS permit_rules \
-         FROM executions"
+         agent_epoch, dispatched_at, settled_at, created_at, updated_at, version, risk, \
+         chat_token_hash, p.decision_id AS permit_decision_id, \
+         p.policy_version AS permit_policy_version, p.ceiling_hash AS permit_ceiling_hash, \
+         p.plan_hash AS permit_plan_hash, p.issued_at AS permit_issued_at, \
+         p.expires_at AS permit_expires_at, p.decision AS permit_decision, \
+         (SELECT group_concat(rule_id, ',') FROM execution_permit_rules r \
+          WHERE r.execution_id = executions.execution_id) AS permit_rules \
+         FROM executions LEFT JOIN execution_permits p ON p.execution_id = executions.execution_id"
     };
 }
 pub(super) use execution_columns;

@@ -118,7 +118,7 @@ impl OperationRepo for Store {
         &self,
         id: ExecutionId,
     ) -> Result<Option<Versioned<ExecutionRecord>>, StoreError> {
-        const SQL: &str = concat!(execution_columns!(), " WHERE execution_id = ?");
+        const SQL: &str = concat!(execution_columns!(), " WHERE executions.execution_id = ?");
         let row: Option<ExecutionRow> = sqlx::query_as(SQL)
             .bind(id.to_string())
             .fetch_optional(&self.read)
@@ -132,7 +132,7 @@ impl OperationRepo for Store {
             execution_columns!(),
             " WHERE host_id = ? AND \
              (SELECT status FROM steps WHERE steps.id = executions.execution_id) = 'running' \
-             ORDER BY created_at, execution_id"
+             ORDER BY created_at, executions.execution_id"
         );
         let rows: Vec<ExecutionRow> = sqlx::query_as(SQL)
             .bind(host.to_string())
@@ -169,7 +169,7 @@ impl OperationRepo for Store {
         const SQL: &str = concat!(
             execution_columns!(),
             " WHERE host_id = ? AND dispatched_at >= ? AND dispatched_at <= ? \
-             ORDER BY dispatched_at, execution_id"
+             ORDER BY dispatched_at, executions.execution_id"
         );
         let rows: Vec<ExecutionRow> = sqlx::query_as(SQL)
             .bind(host.to_string())
