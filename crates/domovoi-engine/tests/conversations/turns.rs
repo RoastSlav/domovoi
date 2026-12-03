@@ -332,3 +332,31 @@ async fn a_ref_cited_earlier_stays_citable_when_the_overview_drops_it() {
         .await;
     assert_eq!(answer.text, format!("Still laptop2 [{CITABLE}]."));
 }
+
+#[tokio::test]
+async fn asked_about_an_investigation_the_answer_cites_the_operation_not_the_incident() {
+    let rig = Rig::new().await;
+    rig.model
+        .push_text("No, it waits for approval [incident:i1].");
+    let conversation = rig.global().await;
+    let mut send = rig.send(
+        conversation.id,
+        domovoi_core::TurnId::new(),
+        "was it investigated?",
+    );
+    send.context.citable = ["incident:i1".to_owned(), "operation:o1".to_owned()]
+        .into_iter()
+        .collect();
+    send.context.operations_of = [("incident:i1".to_owned(), vec!["operation:o1".to_owned()])]
+        .into_iter()
+        .collect();
+    let started = rig.handle.send(send).await.unwrap();
+    let answer = rig
+        .wait_assistant(
+            conversation.id,
+            started.assistant.turn,
+            MessageStatus::Complete,
+        )
+        .await;
+    assert_eq!(answer.text, "No, it waits for approval [operation:o1].");
+}

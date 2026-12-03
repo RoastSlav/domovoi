@@ -174,6 +174,7 @@ pub fn context() -> ChatContext {
         overview: "overview".to_owned(),
         tool_host: None,
         citable: [CITABLE.to_owned()].into_iter().collect(),
+        operations_of: Default::default(),
     }
 }
 

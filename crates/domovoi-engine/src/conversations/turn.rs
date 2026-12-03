@@ -6,7 +6,8 @@ use std::sync::{Arc, PoisonError};
 
 use domovoi_core::ConversationId;
 use domovoi_core::conversation::{
-    MAX_FAILURE_DETAIL_CHARS, Message, MessageFailure, MessageRole, keep_known, refs_in,
+    MAX_FAILURE_DETAIL_CHARS, Message, MessageFailure, MessageRole, keep_known, prefer_operations,
+    refs_in,
 };
 use domovoi_core::ports::Redactor;
 use tokio::sync::mpsc;
@@ -107,7 +108,7 @@ async fn run(job: TurnJob) {
         host: context.tool_host,
         overview: context.overview,
         history,
-        question: user.text,
+        question: user.text.clone(),
     };
     let result = tokio::select! {
         // Stopped by the person (already committed) or by shutdown (recovered at the next start).
@@ -118,6 +119,8 @@ async fn run(job: TurnJob) {
         // Only what the model was shown, or cited before, may stay cited.
         Ok(mut answer) => {
             answer.text = keep_known(&answer.text, &citable);
+            let about = format!("{}\n{}", user.text, answer.text);
+            answer.text = prefer_operations(&answer.text, &about, &context.operations_of);
             Outcome::Answered(answer)
         }
         Err(error) => {

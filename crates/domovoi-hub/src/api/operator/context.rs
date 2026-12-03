@@ -33,6 +33,7 @@ const LISTED_GOAL_CHARS: usize = 120;
 struct Overview {
     text: String,
     citable: BTreeSet<String>,
+    operations_of: BTreeMap<String, Vec<String>>,
 }
 
 impl Overview {
@@ -70,6 +71,7 @@ pub(crate) async fn chat_context(
         overview: overview.text,
         tool_host,
         citable: overview.citable,
+        operations_of: overview.operations_of,
     })
 }
 
@@ -87,7 +89,7 @@ async fn operation_section(
     let tag = overview.cite("operation", &operation.id);
     let mut text = format!(
         "\nAttached operation{tag} (read-only summary):\n- goal: {goal}\n- status: {}\n",
-        operation.status.name()
+        words(operation.status.name())
     );
     for subject in &operation.pinned {
         let target = subject
@@ -111,6 +113,7 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<Overview, A
     let mut overview = Overview {
         text: String::from("Hosts:\n"),
         citable: BTreeSet::new(),
+        operations_of: BTreeMap::new(),
     };
     for host in &hosts {
         let dto = host_dto(state, host).await?;
@@ -157,13 +160,19 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<Overview, A
                 .operation_repo
                 .for_incident(incident.id())
                 .await?;
+            let incident_key = ref_key("incident", &incident.id());
             for operation in operations.iter().take(LINKED_OPERATIONS) {
                 let tag = overview.cite("operation", &operation.id);
+                overview
+                    .operations_of
+                    .entry(incident_key.clone())
+                    .or_default()
+                    .push(ref_key("operation", &operation.id));
                 let goal: String = operation.goal.chars().take(LISTED_GOAL_CHARS).collect();
                 overview.text.push_str(&format!(
                     "  - its operation: {} {}{tag}: {goal}\n",
-                    operation.kind.as_str(),
-                    operation.status.name()
+                    words(operation.kind.as_str()),
+                    words(operation.status.name())
                 ));
             }
             if operations.is_empty() {
@@ -189,8 +198,8 @@ async fn overview(state: &ApiState, chosen: Option<&Host>) -> Result<Overview, A
             let goal: String = operation.goal.chars().take(LISTED_GOAL_CHARS).collect();
             overview.text.push_str(&format!(
                 "- {} {}{tag}: {goal}, created {}\n",
-                operation.kind.as_str(),
-                operation.status.name(),
+                words(operation.kind.as_str()),
+                words(operation.status.name()),
                 operation.created_at
             ));
         }
@@ -255,4 +264,28 @@ fn fact_lines(facts: &[DigestFact]) -> String {
         ));
     }
     text
+}
+
+/// A stored name in plain words for the model, such as "waiting for approval", so it never
+/// copies a raw name such as `waiting_approval` into an answer.
+fn words(name: &str) -> String {
+    match name {
+        "waiting_approval" => "waiting for approval".to_owned(),
+        "waiting_user" => "waiting for the owner".to_owned(),
+        "waiting_agent" => "waiting for the agent".to_owned(),
+        "waiting_timer" => "waiting for a timer".to_owned(),
+        other => other.replace('_', " "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::words;
+
+    #[test]
+    fn stored_names_read_as_plain_words() {
+        assert_eq!(words("waiting_approval"), "waiting for approval");
+        assert_eq!(words("follow_up"), "follow up");
+        assert_eq!(words("succeeded"), "succeeded");
+    }
 }

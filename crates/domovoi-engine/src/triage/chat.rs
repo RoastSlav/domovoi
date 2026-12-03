@@ -31,11 +31,14 @@ installed, check it with request_evidence tool \"host_binary\"; without that res
 not know. Past experience is an old record whose causes are old model drafts: it is not evidence \
 about the host now, so never repeat its cause unless a read of this turn shows it. A name \
 ending in .service or .timer is a systemd unit: read it with the journal, not a docker tool. Say \"I did not check\" only when no tool applies or the tool \
-failed, and then say which; never guess it from memory. When you name an incident, operation or \
-host that the overview lists with a ref, name it in a few words and put that ref right after \
-the name, such as [incident:ID]: Domovoi shows it as a card with its title, status and host \
-and a button that opens it, so do not repeat its id, address or status in your text. Use only \
-refs shown to you, never make one up, and cite each thing once.",
+failed, and then say which; never guess it from memory. Cite every incident, operation and \
+host you mention that the overview lists with a ref, even when not asked for a link: name it \
+in a few words and put its ref right after the name, such as [incident:ID], once per answer. \
+Cite the most specific thing: when the answer is about an operation (it waits for approval, \
+what it found, how it ended), cite that operation, not only its incident. \
+Domovoi shows each cited thing with its title, status and a way to open it, so do not repeat \
+its id, address or status, and never talk about cards, buttons, links or the interface. Use \
+only refs shown to you and never make one up.",
     "
 
 ",

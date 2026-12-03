@@ -14,7 +14,7 @@ mod sink;
 mod turn;
 mod writer;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use std::sync::Arc;
 
@@ -84,6 +84,9 @@ pub struct ChatContext {
     /// The refs the overview shows, such as `incident:ID`: the only ones an answer may cite,
     /// with those already cited earlier in the conversation.
     pub citable: BTreeSet<String>,
+    /// Each listed incident's operations, newest first, keyed `incident:ID` to `operation:ID`:
+    /// an answer about an investigation cites the operation rather than its incident.
+    pub operations_of: BTreeMap<String, Vec<String>>,
 }
 
 /// A question to ask.
