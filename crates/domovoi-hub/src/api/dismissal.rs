@@ -31,7 +31,7 @@ pub(super) async fn rule_for(
     {
         return Err(ApiError::BadRequest(
             "the target contains `*`, which a rule cannot match exactly; dismiss with no period, \
-             or write the rule yourself on the Known conditions page"
+             or add the rule yourself with POST /api/v1/ack-rules"
                 .to_owned(),
         ));
     }

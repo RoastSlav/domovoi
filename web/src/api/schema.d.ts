@@ -916,7 +916,7 @@ export interface paths {
          *     and when `ignore_for_minutes` is given, creates the rule that keeps the check quiet
          *     (0 means always). The rule is stored before the incident closes, so a check firing in
          *     the moment between the two is already silenced, and a dismiss that fails afterwards
-         *     leaves a rule that a human can see and delete on the Known conditions page. The rule
+         *     leaves a rule that a human can see and delete through `/api/v1/ack-rules`. The rule
          *     matches the incident's host, check and target; `note` is the reason, so a human can
          *     read later what it covers. A target with `*` in it cannot be matched exactly by a rule
          *     pattern, so dismissing such an incident with a period is refused.
@@ -3484,7 +3484,7 @@ export interface components {
             rebaselined: boolean;
             /** @description True once somebody edited the note or marked it expected. */
             reviewed: boolean;
-            /** @description The rule's id, for the Known conditions page. */
+            /** @description The rule's id in `/api/v1/ack-rules`. */
             rule_id: string;
             /** @description The listener or container. */
             target?: string | null;

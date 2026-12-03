@@ -420,7 +420,7 @@ mod tests;
 fn failure_text(code: &str, message: &str) -> String {
     match message.strip_prefix("skill_runner_unavailable:") {
         Some(reason) => format!(
-            "this host cannot run skills: its agent has no usable skill runner ({}). Install one with install.sh (see the Capabilities page for this host)",
+            "this host cannot run skills: its agent has no usable skill runner ({}). Install one with install.sh (see the Skills tab on this host's page)",
             reason.trim()
         ),
         None => format!("{code}: {message}"),

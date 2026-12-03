@@ -55,7 +55,7 @@ pub struct FirstScanGroupDto {
 /// A known condition the hub made for the host from what it found when it started.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct FirstScanKnownDto {
-    /// The rule's id, for the Known conditions page.
+    /// The rule's id in `/api/v1/ack-rules`.
     pub rule_id: String,
     /// The check, `security.new_port` for a listener or `container.new` for a container.
     pub check: String,
