@@ -199,7 +199,14 @@ pub(crate) async fn restore_previous(
         }))
         .write(StateWrite::Admin(AdminWrite::Setting {
             key: LAST_APPLY.to_owned(),
-            value: Some(json!({ "ok": false, "at": clock.now().to_string(), "message": why })),
+            value: Some(json!({
+                "state": "rolled_back",
+                "ok": false,
+                "at": clock.now().to_string(),
+                "revision": restored.revision,
+                "undone_revision": current.revision,
+                "message": why,
+            })),
         }))
         .audit(AuditDraft::new(
             Actor::System("settings".to_owned()),
@@ -227,13 +234,33 @@ pub(crate) async fn restore_previous(
     Ok(())
 }
 
-/// Records a successful apply and clears a previous failure.
+/// Records that revision `revision` passed preflight and the hub is restarting with it.
+/// The outcome replaces this record once the runtime is back ([`applied`]) or the change
+/// is rolled back ([`restore_previous`]).
+pub(crate) async fn restarting(store: &dyn SettingsRepo, clock: &dyn Clock, revision: u64) {
+    let record = json!({
+        "state": "restarting",
+        "at": clock.now().to_string(),
+        "revision": revision,
+    });
+    if let Err(err) = store.set(LAST_APPLY, &record).await {
+        tracing::warn!(%err, "could not record the pending apply");
+    }
+}
+
+/// Records that the runtime is running revision `revision` and clears a previous failure.
 pub(crate) async fn applied(
     store: &dyn SettingsRepo,
     advisories: &dyn AdvisoryRepo,
     clock: &dyn Clock,
+    revision: Option<u64>,
 ) {
-    let record = json!({ "ok": true, "at": clock.now().to_string() });
+    let record = json!({
+        "state": "applied",
+        "ok": true,
+        "at": clock.now().to_string(),
+        "revision": revision,
+    });
     if let Err(err) = store.set(LAST_APPLY, &record).await {
         tracing::warn!(%err, "could not record the apply");
     }

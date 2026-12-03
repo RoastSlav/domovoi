@@ -119,7 +119,8 @@ pub enum ApiError {
     /// Submitted settings are not valid; every issue has its path.
     #[error("the settings are not valid")]
     Invalid(Vec<IssueDto>),
-    /// A refusal with its own status and stable code, for the package endpoints.
+    /// A refusal with its own status and stable code (the package endpoints, a settings
+    /// change that was saved but could not be applied).
     #[error("{message}")]
     Coded {
         /// The HTTP status.

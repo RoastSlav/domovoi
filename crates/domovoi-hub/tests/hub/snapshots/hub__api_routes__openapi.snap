@@ -2214,10 +2214,14 @@ expression: spec
             "type": "array"
           },
           "last_apply": {
-            "description": "How the last apply went: `{ ok, at, message? }`.",
-            "type": [
-              "object",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastApplyDto",
+                "description": "How the last apply went, or that one is still under way."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "revision": {
@@ -4692,6 +4696,65 @@ expression: spec
           "by_enforced_outcome",
           "degraded",
           "differing"
+        ],
+        "type": "object"
+      },
+      "LastApplyDto": {
+        "description": "The result of the last saved settings change.",
+        "properties": {
+          "at": {
+            "description": "When this was recorded (RFC 3339).",
+            "type": "string"
+          },
+          "message": {
+            "description": "Why it was rolled back.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "description": "True once applied, false when rolled back; absent while restarting.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "The revision this record is about: the one restarting or applied, or for a rollback\nthe revision that restored the previous settings.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`restarting` (passed preflight, the hub is starting again with it), `applied`\n(the hub runs it) or `rolled_back` (it could not be used; the previous settings\nare back). Absent in records written by older hubs, which only have `ok`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undone_revision": {
+            "description": "For a rollback: the revision that was undone.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "warnings": {
+            "description": "Applied, but something it configures did not start (a chat gateway).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "at"
         ],
         "type": "object"
       },
@@ -18423,7 +18486,7 @@ expression: spec
                 }
               }
             },
-            "description": "Invalid; `issues` lists each problem with its path"
+            "description": "Invalid (`invalid`; `issues` lists each problem with its path), or saved but not applied (`apply_failed`; the previous settings are back)"
           },
           "401": {
             "content": {

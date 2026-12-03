@@ -108,6 +108,7 @@ pub async fn run(args: RunArgs, logs: Arc<LogRing>) -> anyhow::Result<ExitCode> 
                     "the hub is running the previous settings again; the new settings were not applied"
                 );
             } else {
+                runtime.record_applied().await;
                 tracing::info!(
                     revision = runtime.settings_revision().unwrap_or(0),
                     "the hub is back with the new settings"

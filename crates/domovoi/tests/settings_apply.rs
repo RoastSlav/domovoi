@@ -353,10 +353,23 @@ mod tests {
         assert!(
             body["note"]
                 .as_str()
-                .is_some_and(|n| n.contains("last apply")),
+                .is_some_and(|n| n.contains("last_apply")),
             "the answer says the restart has not reported yet: {body}"
         );
+        let saved = body["revision"].clone();
         wait_restarted(&hub.client, &hub.base).await;
+        let last = eventually("the apply result", || async {
+            let settings = hub.get("/api/v1/settings").await;
+            let last = settings["editable"]["last_apply"].clone();
+            (last["state"] != "restarting").then_some(last)
+        })
+        .await;
+        assert_eq!(last["state"], "applied", "{last}");
+        assert_eq!(last["ok"], true, "{last}");
+        assert_eq!(
+            last["revision"], saved,
+            "the record names the saved revision"
+        );
 
         let hook = hub
             .client
@@ -417,8 +430,13 @@ mod tests {
             "llm": { "primary": { "kind": "cli", "cli": { "preset": "claude" } } },
             "triage": { "enabled": true }
         });
+        let before = hub.revision().await;
         let (status, body) = hub.save(broken, true).await;
         assert_eq!(status, 400, "{body}");
+        assert_eq!(
+            body["error"], "apply_failed",
+            "its own code, not bad_request"
+        );
         assert!(
             body["message"]
                 .as_str()
@@ -435,7 +453,15 @@ mod tests {
             settings["editable"]["values"]["notify"]["digest"]["time"],
             "07:00"
         );
-        assert_eq!(settings["editable"]["last_apply"]["ok"], false);
+        let last = &settings["editable"]["last_apply"];
+        assert_eq!(last["ok"], false, "{last}");
+        assert_eq!(last["state"], "rolled_back", "{last}");
+        assert_eq!(last["undone_revision"], before + 1, "{last}");
+        assert_eq!(last["revision"], before + 2, "{last}");
+        assert!(
+            last["message"].as_str().is_some_and(|m| !m.is_empty()),
+            "{last}"
+        );
         let advisories = hub.get("/api/v1/advisories").await;
         assert!(
             advisories

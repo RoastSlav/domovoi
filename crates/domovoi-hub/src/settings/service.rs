@@ -18,7 +18,7 @@ use secrecy::ExposeSecret;
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
-use super::apply::{ApplyRequest, ConfigSources, applied, restore_previous};
+use super::apply::{ApplyRequest, ConfigSources, restarting, restore_previous};
 use super::crypto::{CryptoError, SecretKey};
 use super::patch::{self, Change, SecretOp, is_sensitive};
 use super::stored::{
@@ -384,7 +384,7 @@ impl SettingsService {
         };
         match outcome {
             Ok(()) => {
-                applied(&*deps.store, &*deps.store, &*deps.clock).await;
+                restarting(&*deps.store, &*deps.clock, revision + 1).await;
                 Ok(Saved {
                     revision: revision + 1,
                     restarting: true,

@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::Json;
 use axum::extract::{ConnectInfo, Path, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use domovoi_core::CheckKey;
 use domovoi_proto::messages::CheckOverride;
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ pub struct SettingsPatch {
 }
 
 /// What a person who just saved a change is told about the restart that follows.
-const APPLY_PENDING_NOTE: &str = "Saved. The hub is restarting to apply the change and has not finished: read the result under Settings (last apply) and in Advisories, where a problem such as a chat token it cannot use is reported.";
+const APPLY_PENDING_NOTE: &str = "Saved. The hub is restarting to apply the change and has not finished: last_apply in the settings names this revision with state applied once the hub is back, or rolled_back with the reason (such as a chat token it cannot use).";
 
 /// A saved change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -161,7 +161,11 @@ pub(crate) fn api_error(err: SettingsError) -> ApiError {
         SettingsError::Invalid(issues) => {
             ApiError::Invalid(issues.iter().map(IssueDto::from).collect())
         }
-        SettingsError::ApplyFailed(_) => ApiError::BadRequest(err.to_string()),
+        SettingsError::ApplyFailed(_) => ApiError::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "apply_failed",
+            message: err.to_string(),
+        },
         SettingsError::Unavailable(m) => ApiError::Unavailable(m),
         SettingsError::Store(e) => ApiError::from(e),
         SettingsError::Crypto(e) => ApiError::internal("settings crypto failed", e),
@@ -174,7 +178,7 @@ pub(crate) fn api_error(err: SettingsError) -> ApiError {
     request_body = SettingsPatch,
     responses(
         (status = 200, description = "Saved; when restarting is true the change is not applied yet", body = SavedDto),
-        (status = 400, description = "Invalid; `issues` lists each problem with its path", body = ErrorBody),
+        (status = 400, description = "Invalid (`invalid`; `issues` lists each problem with its path), or saved but not applied (`apply_failed`; the previous settings are back)", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Password missing or wrong for a sensitive change", body = ErrorBody),
         (status = 409, description = "Stale revision, or a field set in hub.toml or the environment", body = ErrorBody),
@@ -227,7 +231,7 @@ mod tests {
         assert!(
             body["note"]
                 .as_str()
-                .is_some_and(|n| n.contains("last apply"))
+                .is_some_and(|n| n.contains("last_apply"))
         );
     }
 }

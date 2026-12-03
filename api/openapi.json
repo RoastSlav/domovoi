@@ -8921,7 +8921,7 @@
             }
           },
           "400": {
-            "description": "Invalid; `issues` lists each problem with its path",
+            "description": "Invalid (`invalid`; `issues` lists each problem with its path), or saved but not applied (`apply_failed`; the previous settings are back)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11748,11 +11748,15 @@
             "description": "Problems with the current settings, each with its path."
           },
           "last_apply": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How the last apply went: `{ ok, at, message? }`."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastApplyDto",
+                "description": "How the last apply went, or that one is still under way."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "type": "integer",
@@ -14219,6 +14223,65 @@
             "format": "int64",
             "description": "Decisions recorded.",
             "minimum": 0
+          }
+        }
+      },
+      "LastApplyDto": {
+        "type": "object",
+        "description": "The result of the last saved settings change.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When this was recorded (RFC 3339)."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was rolled back."
+          },
+          "ok": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True once applied, false when rolled back; absent while restarting."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The revision this record is about: the one restarting or applied, or for a rollback\nthe revision that restored the previous settings.",
+            "minimum": 0
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`restarting` (passed preflight, the hub is starting again with it), `applied`\n(the hub runs it) or `rolled_back` (it could not be used; the previous settings\nare back). Absent in records written by older hubs, which only have `ok`."
+          },
+          "undone_revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a rollback: the revision that was undone.",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Applied, but something it configures did not start (a chat gateway)."
           }
         }
       },

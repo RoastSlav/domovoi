@@ -6,7 +6,7 @@ use axum::extract::State;
 use domovoi_config::hub::{LlmKind, LlmProvider, WebhookAuth, WebhookKind};
 use domovoi_config::{HubConfig, Secret};
 use domovoi_core::AdvisoryKind;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ErrorBody};
@@ -214,9 +214,36 @@ pub struct EditableSettings {
     pub fields: std::collections::BTreeMap<String, String>,
     /// Problems with the current settings, each with its path.
     pub issues: Vec<super::error::IssueDto>,
-    /// How the last apply went: `{ ok, at, message? }`.
-    #[schema(value_type = Option<Object>)]
-    pub last_apply: Option<serde_json::Value>,
+    /// How the last apply went, or that one is still under way.
+    pub last_apply: Option<LastApplyDto>,
+}
+
+/// The result of the last saved settings change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct LastApplyDto {
+    /// `restarting` (passed preflight, the hub is starting again with it), `applied`
+    /// (the hub runs it) or `rolled_back` (it could not be used; the previous settings
+    /// are back). Absent in records written by older hubs, which only have `ok`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// True once applied, false when rolled back; absent while restarting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+    /// When this was recorded (RFC 3339).
+    pub at: String,
+    /// The revision this record is about: the one restarting or applied, or for a rollback
+    /// the revision that restored the previous settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    /// For a rollback: the revision that was undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_revision: Option<u64>,
+    /// Why it was rolled back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// Applied, but something it configures did not start (a chat gateway).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 fn llm(provider: &LlmProvider) -> LlmSettings {
@@ -316,7 +343,7 @@ pub(super) async fn show(
                     .iter()
                     .map(super::error::IssueDto::from)
                     .collect(),
-                last_apply: view.last_apply,
+                last_apply: view.last_apply.and_then(|v| serde_json::from_value(v).ok()),
             })
         }
         None => None,

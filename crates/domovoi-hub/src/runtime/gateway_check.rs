@@ -42,6 +42,19 @@ impl HubRuntime {
         Ok(())
     }
 
+    /// Records that this runtime came back with the settings a save restarted it for, so
+    /// `last_apply` stops saying "restarting". The supervisor calls it after a restart
+    /// that did not roll back.
+    pub async fn record_applied(&self) {
+        crate::settings::apply::applied(
+            &*self.store,
+            &*self.store,
+            &*self.clock,
+            self.settings_revision(),
+        )
+        .await;
+    }
+
     /// Stops a runtime that was started but will not be used: its tasks end and its store
     /// closes, so the data directory is free again.
     pub async fn discard(self) {

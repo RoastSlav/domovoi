@@ -3155,8 +3155,7 @@ export interface components {
             };
             /** @description Problems with the current settings, each with its path. */
             issues: components["schemas"]["IssueDto"][];
-            /** @description How the last apply went: `{ ok, at, message? }`. */
-            last_apply?: Record<string, never> | null;
+            last_apply?: components["schemas"]["LastApplyDto"] | null;
             /**
              * Format: int64
              * @description The revision a save must name.
@@ -4137,6 +4136,34 @@ export interface components {
              * @description Decisions recorded.
              */
             total: number;
+        };
+        /** @description The result of the last saved settings change. */
+        LastApplyDto: {
+            /** @description When this was recorded (RFC 3339). */
+            at: string;
+            /** @description Why it was rolled back. */
+            message?: string | null;
+            /** @description True once applied, false when rolled back; absent while restarting. */
+            ok?: boolean | null;
+            /**
+             * Format: int64
+             * @description The revision this record is about: the one restarting or applied, or for a rollback
+             *     the revision that restored the previous settings.
+             */
+            revision?: number | null;
+            /**
+             * @description `restarting` (passed preflight, the hub is starting again with it), `applied`
+             *     (the hub runs it) or `rolled_back` (it could not be used; the previous settings
+             *     are back). Absent in records written by older hubs, which only have `ok`.
+             */
+            state?: string | null;
+            /**
+             * Format: int64
+             * @description For a rollback: the revision that was undone.
+             */
+            undone_revision?: number | null;
+            /** @description Applied, but something it configures did not start (a chat gateway). */
+            warnings?: string[];
         };
         /** @description One language model provider. */
         LlmSettings: {
@@ -12885,7 +12912,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedDto"];
                 };
             };
-            /** @description Invalid; `issues` lists each problem with its path */
+            /** @description Invalid (`invalid`; `issues` lists each problem with its path), or saved but not applied (`apply_failed`; the previous settings are back) */
             400: {
                 headers: {
                     [name: string]: unknown;
