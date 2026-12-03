@@ -63,4 +63,6 @@ mod restore;
 #[cfg(test)]
 mod search;
 #[cfg(test)]
+mod signals;
+#[cfg(test)]
 mod uow;

@@ -107,17 +107,9 @@ pub(crate) async fn insert_signal_and_link(
 ) -> Result<(), StoreError> {
     const SIGNAL: &str = "INSERT INTO signals \
         (id, host_id, check_key, target, status, severity, observed_at, body) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
     const LINK: &str = "INSERT INTO incident_signals (incident_id, signal_id) VALUES (?, ?)";
-    let existing: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM signals WHERE id = ?")
-        .bind(signal.id().to_string())
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(db)?;
-    if existing.is_some() {
-        return Err(StoreError::Conflict("signal id exists".to_owned()));
-    }
-    sqlx::query(SIGNAL)
+    let inserted = sqlx::query(SIGNAL)
         .bind(signal.id().to_string())
         .bind(signal.host().to_string())
         .bind(signal.check().to_string())
@@ -129,6 +121,10 @@ pub(crate) async fn insert_signal_and_link(
         .execute(&mut *conn)
         .await
         .map_err(db)?;
+    // Nothing inserted: the id is taken, and the stored signal stays as it was.
+    if inserted.rows_affected() == 0 {
+        return Err(StoreError::Conflict("signal id exists".to_owned()));
+    }
     if let Some(incident) = incident {
         sqlx::query(LINK)
             .bind(incident.to_string())
