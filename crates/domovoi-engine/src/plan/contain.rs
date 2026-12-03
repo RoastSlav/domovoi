@@ -5,17 +5,16 @@
 //! A block can only be proposed for an `ipnet:` subject the owner pinned on the operation. The
 //! approval, the helper's safety checks and the helper's own exclusions come after this.
 
-use domovoi_core::capability::{ContractVersion, TargetQuery};
+use domovoi_core::capability::TargetQuery;
 use domovoi_core::containment::{Net, keys};
 use domovoi_core::meta::{PlanInput, PlanStepInput};
 use domovoi_core::{ContractId, HostId, PinnedSubject};
 
+use super::planned::Checked;
 use super::refusal::PlanRefusalCode as Code;
 use super::resolve::map_error;
 use super::scope::PlanScope;
-use super::validate::{
-    Fail, PlanValidator, PlannedStep, REASON_MAX, RunKey, check_history, fail, plain,
-};
+use super::validate::{Fail, PlanValidator, PlannedStep, fail, plain};
 use crate::containment::STEP_ONE_SECS;
 use crate::containment::input::MAX_TTL_S;
 
@@ -74,36 +73,20 @@ impl PlanValidator<'_> {
             .map_err(|error| plain(map_error(&error, &source)))?;
         let subject = pick_network_subject(scope, host, step, &net)?;
         let note = self.availability(host, id).await?;
-        if let Some(left) = scope.executions_left
-            && staged.len() + accepted.len() >= left as usize
-        {
-            return Err(fail(
-                Code::BudgetSpent,
-                "this operation has no execution budget left",
-            ));
-        }
-        let key = RunKey {
+        Checked {
+            scope,
+            staged,
+            accepted,
+            step,
             contract: id,
             host,
-            check: &subject.check,
-            target: subject.target.as_ref(),
-            args: &args,
-        };
-        let retry_of = check_history(scope, staged, accepted, &key, step)?;
-        Ok(PlannedStep {
-            input: step.clone(),
-            version: ContractVersion::new(1).map_err(|e| fail(Code::UnknownContract, e.reason))?,
-            contract: id.clone(),
-            host,
-            check: subject.check.clone(),
-            target: subject.target.clone(),
+            subject,
             args,
-            reason: step.reason.chars().take(REASON_MAX).collect::<String>(),
             identity: resolved.identity,
-            retry_of,
             note,
             unit: None,
-        })
+        }
+        .plan()
     }
 }
 

@@ -3,17 +3,16 @@
 //! and sentence so the model can say why. The step is only ever a proposal for a person to
 //! approve: nothing here starts it.
 
-use domovoi_core::capability::{ContractVersion, container_id_of, validate_container_name};
+use domovoi_core::capability::{container_id_of, validate_container_name};
 use domovoi_core::meta::{PlanInput, PlanStepInput};
 use domovoi_core::unit::keys;
 use domovoi_core::{ContractId, HostId, PinnedSubject, TargetQuery};
 
+use super::planned::Checked;
 use super::refusal::PlanRefusalCode as Code;
 use super::resolve::map_error;
 use super::scope::PlanScope;
-use super::validate::{
-    Fail, PlanValidator, PlannedStep, REASON_MAX, RunKey, check_history, fail, plain,
-};
+use super::validate::{Fail, PlanValidator, PlannedStep, fail, plain};
 
 impl PlanValidator<'_> {
     /// The checks of a `container.restart` step.
@@ -48,36 +47,20 @@ impl PlanValidator<'_> {
             .unwrap_or_default();
         let subject = pick_container_subject(scope, host, step, &typed, &full_id)?;
         let note = self.availability(host, id).await?;
-        if let Some(left) = scope.executions_left
-            && staged.len() + accepted.len() >= left as usize
-        {
-            return Err(fail(
-                Code::BudgetSpent,
-                "this operation has no execution budget left",
-            ));
-        }
-        let key = RunKey {
+        Checked {
+            scope,
+            staged,
+            accepted,
+            step,
             contract: id,
             host,
-            check: &subject.check,
-            target: subject.target.as_ref(),
-            args: &args,
-        };
-        let retry_of = check_history(scope, staged, accepted, &key, step)?;
-        Ok(PlannedStep {
-            input: step.clone(),
-            version: ContractVersion::new(1).map_err(|e| fail(Code::UnknownContract, e.reason))?,
-            contract: id.clone(),
-            host,
-            check: subject.check.clone(),
-            target: subject.target.clone(),
+            subject,
             args,
-            reason: step.reason.chars().take(REASON_MAX).collect::<String>(),
             identity: resolved.identity,
-            retry_of,
             note,
             unit: None,
-        })
+        }
+        .plan()
     }
 }
 
