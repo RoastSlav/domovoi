@@ -37,6 +37,7 @@ pub mod knowledge;
 pub mod log_gate;
 pub mod log_text;
 pub mod meta;
+mod newtype;
 pub mod note;
 pub mod notify;
 pub mod operation;

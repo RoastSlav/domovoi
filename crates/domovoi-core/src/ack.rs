@@ -1,40 +1,40 @@
 //! Ack rules and maintenance windows: ways to keep known conditions from notifying.
 
-use std::fmt;
-
 use jiff::Timestamp;
 
 use crate::addr::in_cidr;
 use crate::blind::BLIND_TARGET;
 use crate::error::ValidationError;
 use crate::id::{AckRuleId, HostId};
+use crate::newtype::string_newtype;
 use crate::signal::{CheckKey, EvidenceValue, Signal};
 
-/// A target pattern with an optional `*` wildcard at the start and/or end only.
-///
-/// `plex` matches exactly, `plex*` matches by prefix, `*-backup` by suffix, `*cache*` by
-/// substring, and `*` matches any target.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct TargetPattern(String);
+string_newtype!(
+    /// A target pattern with an optional `*` wildcard at the start and/or end only.
+    ///
+    /// `plex` matches exactly, `plex*` matches by prefix, `*-backup` by suffix, `*cache*` by
+    /// substring, and `*` matches any target.
+    TargetPattern,
+    check = check_target_pattern
+);
+
+/// Checks `input` is non-empty, with `*` only as the first and/or last character.
+fn check_target_pattern(input: &str) -> Result<(), ValidationError> {
+    if input.is_empty() {
+        return Err(ValidationError::new("target pattern", "must not be empty"));
+    }
+    let inner = input.strip_prefix('*').unwrap_or(input);
+    let inner = inner.strip_suffix('*').unwrap_or(inner);
+    if inner.contains('*') {
+        return Err(ValidationError::new(
+            "target pattern",
+            "`*` is only allowed at the start or end",
+        ));
+    }
+    Ok(())
+}
 
 impl TargetPattern {
-    /// Validates `input`: non-empty, with `*` only as the first and/or last character.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        if input.is_empty() {
-            return Err(ValidationError::new("target pattern", "must not be empty"));
-        }
-        let inner = input.strip_prefix('*').unwrap_or(input);
-        let inner = inner.strip_suffix('*').unwrap_or(inner);
-        if inner.contains('*') {
-            return Err(ValidationError::new(
-                "target pattern",
-                "`*` is only allowed at the start or end",
-            ));
-        }
-        Ok(Self(input.to_owned()))
-    }
-
     /// Whether the pattern is exactly `target`, with no wildcard: it names the target
     /// instead of covering it among others.
     #[must_use]
@@ -60,26 +60,6 @@ impl TargetPattern {
             (false, true) => target.starts_with(core),
             (false, false) => target == core,
         }
-    }
-}
-
-impl fmt::Display for TargetPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl TryFrom<String> for TargetPattern {
-    type Error = ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
-    }
-}
-
-impl From<TargetPattern> for String {
-    fn from(value: TargetPattern) -> Self {
-        value.0
     }
 }
 

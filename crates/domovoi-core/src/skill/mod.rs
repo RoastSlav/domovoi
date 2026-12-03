@@ -17,46 +17,11 @@ pub use view::{AgentRead, HostNeed};
 /// Defines a validated identifier newtype matching `^[a-z][a-z0-9_]{0,MAX-1}$`.
 macro_rules! ident_newtype {
     ($(#[$meta:meta])* $name:ident, $field:literal, $max:literal) => {
-        $(#[$meta])*
-        #[derive(
-            Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-        )]
-        #[serde(try_from = "String", into = "String")]
-        pub struct $name(String);
-
-        impl $name {
-            /// Validates `input`.
-            pub fn parse(input: &str) -> Result<Self, $crate::error::ValidationError> {
-                $crate::skill::check_ident(input, $field, $max)?;
-                Ok(Self(input.to_owned()))
-            }
-
-            /// The identifier as a string slice.
-            #[must_use]
-            pub fn as_str(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl std::fmt::Display for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
-
-        impl TryFrom<String> for $name {
-            type Error = $crate::error::ValidationError;
-
-            fn try_from(value: String) -> Result<Self, Self::Error> {
-                Self::parse(&value)
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(value: $name) -> Self {
-                value.0
-            }
-        }
+        $crate::newtype::string_newtype!(
+            $(#[$meta])*
+            $name,
+            check = |input: &str| $crate::skill::check_ident(input, $field, $max)
+        );
     };
 }
 
@@ -85,10 +50,7 @@ pub(crate) fn check_ident(
             "must start with a lowercase letter",
         ));
     }
-    let rest_ok = bytes
-        .iter()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_');
-    if !rest_ok {
+    if !crate::newtype::is_snake(input) {
         return Err(ValidationError::new(
             field,
             "may contain only a-z, 0-9 and underscore",

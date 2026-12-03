@@ -8,72 +8,41 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::error::ValidationError;
 use crate::id::{AgentId, HostId};
+use crate::newtype::{lower_alnum_or, string_newtype};
 use crate::sha256::sha256_newtype;
 
-/// A validated host slug matching `^[a-z0-9][a-z0-9-]{0,62}$`.
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(try_from = "String", into = "String")]
-pub struct HostName(String);
+string_newtype!(
+    /// A validated host slug matching `^[a-z0-9][a-z0-9-]{0,62}$`.
+    HostName,
+    check = check_host_name
+);
 
-impl HostName {
-    /// Validates `input` as a host slug.
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        let bytes = input.as_bytes();
-        if bytes.is_empty() {
-            return Err(ValidationError::new("host name", "must not be empty"));
-        }
-        if bytes.len() > 63 {
-            return Err(ValidationError::new(
-                "host name",
-                "must be at most 63 characters",
-            ));
-        }
-        let first_ok = bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit();
-        if !first_ok {
-            return Err(ValidationError::new(
-                "host name",
-                "must start with a lowercase letter or digit",
-            ));
-        }
-        let rest_ok = bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-');
-        if !rest_ok {
-            return Err(ValidationError::new(
-                "host name",
-                "may contain only lowercase letters, digits and '-'",
-            ));
-        }
-        Ok(Self(input.to_owned()))
+/// Checks `input` is a host slug.
+fn check_host_name(input: &str) -> Result<(), ValidationError> {
+    let bytes = input.as_bytes();
+    if bytes.is_empty() {
+        return Err(ValidationError::new("host name", "must not be empty"));
     }
-
-    /// The slug as a string slice.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+    if bytes.len() > 63 {
+        return Err(ValidationError::new(
+            "host name",
+            "must be at most 63 characters",
+        ));
     }
-}
-
-impl fmt::Display for HostName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+    let first_ok = bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit();
+    if !first_ok {
+        return Err(ValidationError::new(
+            "host name",
+            "must start with a lowercase letter or digit",
+        ));
     }
-}
-
-impl TryFrom<String> for HostName {
-    type Error = ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
+    if !lower_alnum_or(input, b"-") {
+        return Err(ValidationError::new(
+            "host name",
+            "may contain only lowercase letters, digits and '-'",
+        ));
     }
-}
-
-impl From<HostName> for String {
-    fn from(value: HostName) -> Self {
-        value.0
-    }
+    Ok(())
 }
 
 /// How Domovoi learns about a host.
