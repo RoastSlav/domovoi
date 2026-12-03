@@ -18,7 +18,6 @@ pub struct Backoff {
 }
 
 /// A jitter source drawing uniformly from `[1 - JITTER, 1 + JITTER]`.
-#[must_use]
 pub fn random_jitter() -> Box<dyn FnMut() -> f64 + Send + Sync> {
     Box::new(|| 1.0 - JITTER + 2.0 * JITTER * rand::random::<f64>())
 }

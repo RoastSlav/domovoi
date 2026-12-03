@@ -14,10 +14,10 @@ RUN npm run build
 # The toolchain image with cargo-chef, which splits the build in two: the dependencies are
 # compiled from a recipe that only changes when a Cargo.toml or Cargo.lock does, so that layer is
 # reused while the workspace sources change.
-FROM rust:1.97-alpine AS chef
+FROM rust:1.100-alpine AS chef
 RUN apk add --no-cache musl-dev
 # Use the image's toolchain instead of downloading the one pinned in rust-toolchain.toml.
-ENV RUSTUP_TOOLCHAIN=1.97.0 CARGO_TERM_COLOR=always
+ENV RUSTUP_TOOLCHAIN=1.100.1 CARGO_TERM_COLOR=always
 RUN cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /src
 

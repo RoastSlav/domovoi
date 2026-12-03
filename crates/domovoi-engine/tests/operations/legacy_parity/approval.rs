@@ -471,6 +471,8 @@ impl IncidentRepo for FlakyIncidents {
         self.inner.update(incident).await
     }
 
+    // `fetch_update` is deprecated for `try_update`, which needs Rust 1.95; the MSRV is 1.94.
+    #[allow(deprecated)]
     async fn get(&self, id: IncidentId) -> Result<Option<Incident>, StoreError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         let failing = self

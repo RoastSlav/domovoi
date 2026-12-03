@@ -77,8 +77,8 @@ fn decode_addr(hex: &str) -> Option<IpAddr> {
         8 => Some(IpAddr::V4(Ipv4Addr::from(word(hex)?))),
         32 => {
             let mut bytes = [0_u8; 16];
-            for (i, out) in bytes.chunks_exact_mut(4).enumerate() {
-                out.copy_from_slice(&word(hex.get(i * 8..i * 8 + 8)?)?);
+            for (i, out) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *out = word(hex.get(i * 8..i * 8 + 8)?)?;
             }
             Some(IpAddr::V6(Ipv6Addr::from(bytes)))
         }
