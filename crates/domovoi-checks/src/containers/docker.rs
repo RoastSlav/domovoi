@@ -26,6 +26,14 @@ pub struct DockerSource {
     docker: Docker,
 }
 
+/// The Docker API version every request asks for. Docker 25 introduced it and Docker 29 still
+/// accepts it as its oldest, so it works with every Docker from 25 on. `bollard`'s own default
+/// follows the newest API, which a daemon older than the client refuses.
+const DOCKER_API: &bollard::ClientVersion = &bollard::ClientVersion {
+    major_version: 1,
+    minor_version: 44,
+};
+
 fn error(err: impl std::fmt::Display) -> ContainerError {
     ContainerError(err.to_string())
 }
@@ -36,8 +44,7 @@ impl DockerSource {
     /// Nothing is sent until the first request.
     pub fn connect(endpoint: &str) -> Result<Self, ContainerError> {
         let docker = if endpoint.starts_with("tcp://") || endpoint.starts_with("http://") {
-            Docker::connect_with_http(endpoint, REQUEST_TIMEOUT_SECS, bollard::API_DEFAULT_VERSION)
-                .map_err(error)?
+            Docker::connect_with_http(endpoint, REQUEST_TIMEOUT_SECS, DOCKER_API).map_err(error)?
         } else if endpoint.starts_with("unix://") {
             Self::connect_unix(endpoint)?
         } else {
@@ -50,8 +57,7 @@ impl DockerSource {
 
     #[cfg(unix)]
     fn connect_unix(endpoint: &str) -> Result<Docker, ContainerError> {
-        Docker::connect_with_unix(endpoint, REQUEST_TIMEOUT_SECS, bollard::API_DEFAULT_VERSION)
-            .map_err(error)
+        Docker::connect_with_unix(endpoint, REQUEST_TIMEOUT_SECS, DOCKER_API).map_err(error)
     }
 
     #[cfg(not(unix))]
