@@ -8,6 +8,8 @@ import { Icon } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
 import type { Message } from "./data";
 import type { LiveAnswer } from "./live";
+import { drawRef } from "./Refs";
+import { withoutRefs } from "./refData";
 import { WorkingLine } from "./Thread";
 import { toolActivity } from "./tone";
 import { useSmoothText } from "./useSmoothText";
@@ -60,7 +62,7 @@ export function PendingAnswer({
   live: LiveAnswer | null;
   host: string | null;
 }) {
-  const text = useSmoothText(live?.text ?? "", true);
+  const text = useSmoothText(withoutRefs(live?.text ?? ""), true);
   const caret = <span className={styles.caret} aria-hidden="true" />;
   return (
     <>
@@ -89,6 +91,7 @@ export function SettledAnswer({ text, reveal = false }: { text: string; reveal?:
         <div className={styles.body} aria-busy={writing || undefined}>
           <Markdown
             text={shown}
+            refs={writing ? undefined : drawRef}
             tail={writing ? <span className={styles.caret} aria-hidden="true" /> : undefined}
           />
         </div>

@@ -1,0 +1,127 @@
+/* An inline reference: a small link chip that sits in a line of prose. */
+.chip,
+.chipQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(32ch, 100%);
+  height: 22px;
+  padding: 0 var(--space-2);
+  margin: 0 1px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-inset);
+  font-size: var(--size-small);
+  line-height: 1;
+  vertical-align: 1px;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.chip:hover,
+.chip:focus-visible {
+  border-color: var(--text-soft);
+}
+
+.chip svg,
+.chipQuiet svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipQuiet {
+  border-style: dashed;
+  color: var(--text-soft);
+}
+
+/* Cards under the answer: one row each, the Open button at the end. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 76ch;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+}
+
+.card[data-state="loading"] {
+  border-style: dashed;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-small);
+  color: var(--text-soft);
+}
+
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.word {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--size-small);
+}
+
+.context {
+  color: var(--text-soft);
+}
+
+.open {
+  text-decoration: none;
+}
+
+/* A narrow card puts the Open button under the text. */
+@media (max-width: 480px) {
+  .card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .open {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

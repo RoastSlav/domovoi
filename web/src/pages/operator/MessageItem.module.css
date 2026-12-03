@@ -141,6 +141,7 @@
 }
 
 .body {
+  min-width: 0;
   max-width: 76ch;
 }
 

@@ -8,6 +8,7 @@ import { Button, Tag } from "../../ui/kit";
 import { describeError } from "../../ui/states";
 import { PendingAnswer, SettledAnswer, splitNote } from "./AnswerBody";
 import { When } from "./bits";
+import { RefCards } from "./Refs";
 import { ToolChips } from "./ToolChips";
 import type { Message } from "./data";
 import type { LiveAnswer } from "./live";
@@ -58,7 +59,12 @@ export function MessageItem({ message, host, live, retry, fresh = false, sending
       {pending ? (
         <PendingAnswer message={message} live={live ?? null} host={host} />
       ) : (
-        message.text && <SettledAnswer text={message.text} />
+        message.text && (
+          <>
+            <SettledAnswer text={message.text} />
+            <RefCards text={message.text} />
+          </>
+        )
       )}
       {(message.status === "failed" || message.status === "cancelled") && (
         <p className={styles.failure} role={message.status === "failed" ? "alert" : undefined}>

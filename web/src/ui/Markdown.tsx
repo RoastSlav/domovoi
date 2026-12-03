@@ -4,7 +4,11 @@
  * Links are shown as text with their address, never as links: the text is untrusted. Half-written
  * Markdown (while an answer streams in) draws sensibly: an open code fence runs to the end.
  */
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { inline as inlineOf, type RefRenderer } from "./markdownInline";
+
+export { inline } from "./markdownInline";
+export type { RefRenderer } from "./markdownInline";
 import styles from "./Markdown.module.css";
 
 type Block =
@@ -108,50 +112,6 @@ export function blocksOf(text: string): Block[] {
   return out;
 }
 
-/** Bold, italic and links inside text that holds no code. */
-function emphasis(text: string, key: string): ReactNode[] {
-  const parts: ReactNode[] = [];
-  // An underscore inside a word (a metric such as disk_used_pct) is never emphasis.
-  const re =
-    /(\*\*|(?<![A-Za-z0-9])__)(.+?)\1|(\*|(?<![A-Za-z0-9])_)(?!\s)(.+?)(?<!\s)\3(?![A-Za-z0-9])|\[([^\]]+)\]\(([^)\s]+)\)/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  let n = 0;
-  while ((m = re.exec(text))) {
-    if (m.index > last) parts.push(text.slice(last, m.index));
-    const k = `${key}-${n++}`;
-    if (m[2] !== undefined) parts.push(<strong key={k}>{emphasis(m[2], k)}</strong>);
-    else if (m[4] !== undefined) parts.push(<em key={k}>{m[4]}</em>);
-    else
-      parts.push(
-        <span key={k}>
-          {m[5]} <span className={styles.address}>({m[6]})</span>
-        </span>,
-      );
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return parts;
-}
-
-/** Inline code first (nothing inside it is formatted), then emphasis in the rest. */
-export function inline(text: string, key = "i"): ReactNode[] {
-  // A code span still being written has no closing mark yet: hide its opening one.
-  if ((text.match(/`/g) ?? []).length % 2 === 1) {
-    const at = text.lastIndexOf("`");
-    text = text.slice(0, at) + text.slice(at + 1);
-  }
-  return text.split(/(`[^`\n]+`)/).map((part, i) =>
-    part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
-      <code key={`${key}c${i}`} className={styles.code}>
-        {part.slice(1, -1)}
-      </code>
-    ) : (
-      <Fragment key={`${key}t${i}`}>{emphasis(part, `${key}t${i}`)}</Fragment>
-    ),
-  );
-}
-
 /**
  * Draws `text`. `tail` is placed at the end of the last block, such as a writing caret.
  * `document` draws an owner's note: heading levels in their sizes, framed tables, more air.
@@ -160,12 +120,16 @@ export function Markdown({
   text,
   tail,
   document = false,
+  refs,
 }: {
   text: string;
   tail?: ReactNode;
   document?: boolean;
+  /** Draws a `[kind:id]` reference; without it a reference stays as written. */
+  refs?: RefRenderer;
 }) {
   const blocks = blocksOf(text);
+  const inline = (t: string, key: string) => inlineOf(t, key, refs);
   return (
     <div className={`${styles.md} ${document ? styles.document : ""}`}>
       {blocks.map((b, i) => {
