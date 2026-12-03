@@ -8,6 +8,8 @@
 //! 4. A resolved signal with nothing active to resolve: `Ignore`.
 //! 5. Otherwise: `New`.
 
+use std::sync::Arc;
+
 use domovoi_core::{Fingerprint, Incident, IncidentId, Signal, SignalStatus};
 use jiff::Timestamp;
 
@@ -30,7 +32,7 @@ pub enum Target {
 #[derive(Debug, Clone, Copy)]
 pub struct Candidates<'a> {
     /// Every active incident.
-    pub active: &'a [Incident],
+    pub active: &'a [Arc<Incident>],
     /// The most recently resolved incident with the signal's fingerprint, if any.
     pub recent_resolved: Option<&'a Incident>,
 }
@@ -77,10 +79,10 @@ pub fn correlate_with(
 /// The active incident a firing `signal` from another source joins, newest first.
 fn group_with<'a>(
     signal: &Signal,
-    active: &'a [Incident],
+    active: &'a [Arc<Incident>],
     policy: &EnginePolicy,
     now: Timestamp,
-) -> Option<&'a Incident> {
+) -> Option<&'a Arc<Incident>> {
     let target = normalise_target(signal.target()?.as_str());
     active
         .iter()

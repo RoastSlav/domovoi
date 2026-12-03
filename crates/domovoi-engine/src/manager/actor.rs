@@ -52,7 +52,7 @@ pub struct ManagerDeps {
 /// The single writer for incident state.
 pub struct IncidentManager {
     deps: ManagerDeps,
-    active: Vec<Incident>,
+    active: Vec<Arc<Incident>>,
     versions: Versions,
     flaps: Arc<AtomicU64>,
     flap_log: Arc<FlapLog>,
@@ -136,7 +136,7 @@ impl IncidentManager {
         self.versions.clear();
         for incident in loaded {
             self.versions.set(incident.value.id(), incident.version);
-            self.active.push(incident.value);
+            self.active.push(Arc::new(incident.value));
         }
         Ok(())
     }
@@ -299,7 +299,7 @@ impl IncidentManager {
                 }
                 acks = self.deps.acks.list_rules().await?;
             }
-            Command::Tick => hosts.extend(self.active.iter().map(Incident::host)),
+            Command::Tick => hosts.extend(self.active.iter().map(|i| i.host())),
             Command::Ack { .. }
             | Command::Mute { .. }
             | Command::Unmute { .. }
@@ -371,7 +371,7 @@ impl IncidentManager {
         }
         self.versions.set(incident.id(), read.version);
         if !self.active.iter().any(|i| i.id() == incident.id()) {
-            self.active.push(incident);
+            self.active.push(Arc::new(incident));
         }
         Ok(())
     }
@@ -382,7 +382,7 @@ impl IncidentManager {
             Write::InsertIncident(incident) | Write::UpdateIncident(incident) => {
                 self.active.retain(|i| i.id() != incident.id());
                 if incident.status() != IncidentStatus::Resolved {
-                    self.active.push(incident.clone());
+                    self.active.push(Arc::new(incident.clone()));
                 }
             }
             Write::DiscardPending(id) => {

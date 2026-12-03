@@ -722,6 +722,34 @@ async fn a_batch_mixing_cached_stored_resolved_and_new_signals_is_decided_per_si
     run.shutdown.cancel();
 }
 
+#[tokio::test]
+async fn a_failed_commit_leaves_the_cached_incident_as_it_was() {
+    let mut run = start(EnginePolicy::default());
+    let disk = immediate(HostId::new(), "disk.free", Some("/"));
+    run.handle.ingest(vec![disk.firing(0)]).await.unwrap();
+    let id = active(&run.store).await[0].id();
+    drain(&mut run.events);
+
+    run.watched.fail_writes.store(true, Ordering::SeqCst);
+    let failed = run.handle.ack(id, UserId::new()).await;
+    assert!(matches!(failed, Err(CommandError::Store(_))), "{failed:?}");
+    assert!(drain(&mut run.events).is_empty(), "nothing published");
+    let stored = IncidentRepo::get(&*run.store, id).await.unwrap().unwrap();
+    assert_eq!(
+        stored.status(),
+        IncidentStatus::Open,
+        "the store is unchanged"
+    );
+
+    // The decision's copy never reached the cache: the same command now applies from Open.
+    run.watched.fail_writes.store(false, Ordering::SeqCst);
+    run.handle.ack(id, UserId::new()).await.unwrap();
+    assert_eq!(run.handle.write_conflicts(), 0);
+    let stored = IncidentRepo::get(&*run.store, id).await.unwrap().unwrap();
+    assert_eq!(stored.status(), IncidentStatus::Acked);
+    run.shutdown.cancel();
+}
+
 fn report() -> TriageReport {
     TriageReport {
         headline: "The disk is filling".to_owned(),

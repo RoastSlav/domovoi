@@ -1,6 +1,7 @@
 //! One transaction per manager command: version bookkeeping and the write translation.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use domovoi_core::IncidentId;
 use domovoi_core::ports::{CommitReceipt, Expected, StateWrite, Transaction};
@@ -111,7 +112,7 @@ fn known_version(
 /// entry.
 pub(crate) fn record_versions(
     cache: &mut Versions,
-    active: &[Incident],
+    active: &[Arc<Incident>],
     writes: &[Write],
     receipt: &CommitReceipt,
 ) {
@@ -316,7 +317,8 @@ mod tests {
             Write::InsertIncident(second.clone()),
         ];
 
-        record_versions(&mut cache, std::slice::from_ref(&first), &writes, &receipt);
+        let active = [std::sync::Arc::new(first.clone())];
+        record_versions(&mut cache, &active, &writes, &receipt);
 
         assert_eq!(
             cache.get(first.id()),

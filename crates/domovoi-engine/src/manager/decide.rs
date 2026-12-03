@@ -2,6 +2,7 @@
 //! what to publish. No I/O, no clock, no async (ADR 0011).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use domovoi_core::ports::{IncidentTimelineEntry, JournalDraft};
 use domovoi_core::{
@@ -20,7 +21,7 @@ use crate::policy::EnginePolicy;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct State {
     /// Every active incident.
-    pub active: Vec<Incident>,
+    pub active: Vec<Arc<Incident>>,
     /// The most recently resolved incident per fingerprint, for reopening.
     pub resolved: BTreeMap<Fingerprint, Incident>,
     /// Every ack rule.
@@ -174,7 +175,7 @@ impl Builder<'_> {
             json!({ "signal": signal.id() }),
         );
         self.record(&incident, &changes, Some(signal), notify);
-        self.state.active.push(incident);
+        self.state.active.push(Arc::new(incident));
     }
 
     fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
@@ -184,7 +185,7 @@ impl Builder<'_> {
                 .push(Write::InsertSignal(signal.clone(), None));
             return;
         };
-        let mut incident = self.state.active[pos].clone();
+        let mut incident = Incident::clone(&self.state.active[pos]);
         let firing = signal.status() == SignalStatus::Firing;
         if !incident.is_member(&fingerprint) {
             incident.relate(fingerprint, firing);
@@ -206,7 +207,7 @@ impl Builder<'_> {
             self.out
                 .writes
                 .push(Write::InsertSignal(signal.clone(), Some(id)));
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
             return;
         } else {
             IncidentEvent::Resolved {
@@ -250,7 +251,7 @@ impl Builder<'_> {
             self.state.active.remove(pos);
             self.state.resolved.insert(incident.fingerprint(), incident);
         } else {
-            self.state.active[pos] = incident;
+            self.state.active[pos] = Arc::new(incident);
         }
     }
 
@@ -292,7 +293,7 @@ impl Builder<'_> {
         // After the status change, so the event belongs to the new episode.
         self.security_event(&incident, signal);
         self.state.resolved.remove(&fingerprint);
-        self.state.active.push(incident);
+        self.state.active.push(Arc::new(incident));
     }
 }
 
