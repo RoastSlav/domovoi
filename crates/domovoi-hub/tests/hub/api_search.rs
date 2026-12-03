@@ -1,9 +1,9 @@
 //! The search over everything: what it finds, how it ranks across kinds, and what it refuses.
 
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::api_harness::{Api, Login, api};
+use crate::api_harness::{Api, Login, PASSWORD, api};
 
 async fn search(a: &Api, login: &Login, query: &str) -> crate::api_harness::Reply {
     let mut uri = String::from("/api/v1/search?");
@@ -173,4 +173,66 @@ async fn empty_long_and_unknown_requests_are_refused() {
         search(&a, &login, "q=nas&host=nowhere").await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Publishes `rules` as the active policy.
+async fn publish_rules(a: &Api, login: &Login, rules: Value) {
+    let draft = a
+        .send(
+            Method::PUT,
+            "/api/v1/policy/draft",
+            Some(login),
+            Some(json!({ "rules": rules })),
+        )
+        .await;
+    assert_eq!(draft.status, StatusCode::OK, "{}", draft.text);
+    let preview = a
+        .send(
+            Method::POST,
+            "/api/v1/policy/preview",
+            Some(login),
+            Some(json!({ "rules": rules, "base_revision": null })),
+        )
+        .await;
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.text);
+    let body = json!({
+        "revision": draft.body["draft"]["revision"],
+        "preview_hash": preview.body["preview_hash"],
+        "acknowledged": preview.body["blocking"],
+        "password": PASSWORD,
+    });
+    let published = a
+        .send(
+            Method::POST,
+            "/api/v1/policy/draft/publish",
+            Some(login),
+            Some(body),
+        )
+        .await;
+    assert!(published.status.is_success(), "{}", published.text);
+}
+
+#[tokio::test]
+async fn a_rule_is_found_by_the_words_the_policy_page_shows() {
+    let a = api().await;
+    let login = a.admin().await;
+    let rule = json!({
+        "id": "no-destruction", "enabled": true, "shadow": false, "locked": false,
+        "host": { "kind": "all" }, "capability": { "kind": "effect", "effect": "destructive" },
+        "targets": { "kind": "any" }, "conditions": [], "outcome": "deny", "note": "",
+    });
+    publish_rules(&a, &login, json!([rule])).await;
+    for query in [
+        "anything destructive",
+        "anything destr",
+        "destructive never",
+    ] {
+        let found = search(&a, &login, &format!("q={query}&kinds=rule")).await;
+        assert_eq!(found.status, StatusCode::OK, "{}", found.text);
+        assert_eq!(
+            titles(&found.body, "rule"),
+            ["Anything destructive"],
+            "{query}"
+        );
+    }
 }

@@ -8,9 +8,10 @@ use domovoi_core::knowledge::SubjectRef;
 use domovoi_core::ports::{ConversationFilter, FactFilter};
 
 use super::ApiState;
-use super::dto_policy_rule::{HostScopeDto, PolicyCapabilityDto, RuleDto, TargetsDto};
+use super::dto_policy_rule::{HostScopeDto, RuleDto};
 use super::error::ApiError;
 use super::search_rank::Doc;
+use super::search_rule_words::rule_words;
 use super::search_sources::{Context, Found, STORE_HITS, hit, page};
 
 /// Notes: every note read whole; there are rarely more than a few hundred.
@@ -224,36 +225,6 @@ pub(super) async fn packages(state: &ApiState, ctx: &Context) -> Result<Vec<Foun
         .collect())
 }
 
-/// The words a rule is found by: what it covers, where, and its note.
-fn rule_words(rule: &RuleDto, ctx: &Context) -> (String, String) {
-    let covers = match &rule.capability {
-        PolicyCapabilityDto::Any => "everything".to_owned(),
-        PolicyCapabilityDto::Effect { effect } => effect.clone(),
-        PolicyCapabilityDto::Category { category } => category.clone(),
-        PolicyCapabilityDto::Contract { contract } => contract.clone(),
-    };
-    let host = match &rule.host {
-        HostScopeDto::All => "all hosts".to_owned(),
-        HostScopeDto::Host { host_id } => {
-            host_id.parse().map(|id| ctx.name(id)).unwrap_or_default()
-        }
-    };
-    let targets = match &rule.targets {
-        TargetsDto::Any => String::new(),
-        TargetsDto::Exact { names } => names.join(" "),
-    };
-    let outcome = match rule.outcome.as_str() {
-        "allow" => "allow on its own",
-        "require_approval" => "asks approval",
-        _ if rule.locked => "never locked deny",
-        _ => "never deny",
-    };
-    (
-        format!("{covers} {targets}"),
-        format!("{host} rule policy {outcome}"),
-    )
-}
-
 /// Rules of the active policy.
 pub(super) async fn rules(state: &ApiState, ctx: &Context) -> Result<Vec<Found>, ApiError> {
     let repo = &state.deps.policy;
@@ -273,11 +244,12 @@ pub(super) async fn rules(state: &ApiState, ctx: &Context) -> Result<Vec<Found>,
             (Some(_), HostScopeDto::All) => false,
         })
         .map(|rule| {
-            let (covers, context) = rule_words(&rule, ctx);
-            let title = if rule.note.is_empty() {
-                covers.clone()
+            let words = rule_words(&rule, ctx);
+            // A rule with a note is shown by its note; what it covers is then found as a key.
+            let (title, keys) = if rule.note.is_empty() {
+                (words.title, words.keys)
             } else {
-                rule.note.clone()
+                (rule.note.clone(), format!("{} {}", words.title, words.keys))
             };
             let mut found = hit("rule", rule.id.clone(), &title);
             found.state = Some(if rule.enabled {
@@ -291,8 +263,8 @@ pub(super) async fn rules(state: &ApiState, ctx: &Context) -> Result<Vec<Found>,
                 doc: Doc {
                     kind: "rule",
                     title,
-                    keys: covers,
-                    context,
+                    keys,
+                    context: words.context,
                     prior,
                     ..Doc::default()
                 },

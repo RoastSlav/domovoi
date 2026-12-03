@@ -54,11 +54,23 @@ pub(super) fn is_filler(word: &str) -> bool {
     FILLER.contains(&word)
 }
 
+/// A query's words read two ways.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Split {
+    /// The words to search with once kind words are taken out.
+    pub words: Vec<String>,
+    /// The kinds those kind words narrow to; empty when none narrow.
+    pub kinds: Vec<&'static str>,
+    /// The words without filler but with the kind words kept, for the literal reading:
+    /// "changing packages" may name a rule titled so, not packages about "changing".
+    pub literal: Vec<String>,
+}
+
 /// Splits folded query words into the words to search with and the kinds to narrow to.
 /// Filler goes first, then kind words, each only if words remain after it; so "notes" alone
 /// searches for the word, and "the" alone searches for "the".
 #[must_use]
-pub(super) fn split(words: Vec<String>, typing: bool) -> (Vec<String>, Vec<&'static str>) {
+pub(super) fn split(words: Vec<String>, typing: bool) -> Split {
     let last = words.len().saturating_sub(1);
     // A half-typed last word is never treated as filler or a kind: "no" may become "notes",
     // "a" may become "alerts".
@@ -88,10 +100,19 @@ pub(super) fn split(words: Vec<String>, typing: bool) -> (Vec<String>, Vec<&'sta
         })
         .map(|(_, w)| w.clone())
         .collect();
+    let literal: Vec<String> = content.into_iter().map(|(_, w)| w).collect();
     if rest.is_empty() {
-        return (content.into_iter().map(|(_, w)| w).collect(), Vec::new());
+        return Split {
+            words: literal.clone(),
+            kinds: Vec::new(),
+            literal,
+        };
     }
-    (rest, kinds)
+    Split {
+        words: rest,
+        kinds,
+        literal,
+    }
 }
 
 #[cfg(test)]
@@ -99,7 +120,18 @@ mod tests {
     use super::*;
 
     fn run(text: &[&str], typing: bool) -> (Vec<String>, Vec<&'static str>) {
-        split(text.iter().map(|w| (*w).to_owned()).collect(), typing)
+        let split = split(text.iter().map(|w| (*w).to_owned()).collect(), typing);
+        (split.words, split.kinds)
+    }
+
+    #[test]
+    fn the_literal_reading_keeps_kind_words_and_drops_filler() {
+        let split = split(
+            vec!["the".into(), "changing".into(), "packages".into()],
+            false,
+        );
+        assert_eq!(split.literal, ["changing", "packages"]);
+        assert_eq!(split.kinds, ["package"]);
     }
 
     #[test]

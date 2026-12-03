@@ -71,6 +71,7 @@ mod rules_patch;
 mod rules_scope;
 mod search;
 mod search_rank;
+mod search_rule_words;
 mod search_sources;
 mod search_sources_more;
 mod search_text;

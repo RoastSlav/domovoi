@@ -60,6 +60,9 @@ pub(super) struct Query {
     pub words: Vec<String>,
     /// Kinds the query named ("nas notes" names notes); empty for every kind.
     pub kinds: Vec<&'static str>,
+    /// The words with kind words kept, for reading the query literally as well; empty when
+    /// no kind word narrowed it.
+    pub literal: Vec<String>,
     /// Every word as typed, filler and kind words included, for a title that is the whole
     /// phrase ("How is the battery?").
     pub phrase: Vec<String>,
@@ -77,11 +80,19 @@ impl Query {
         let typing = text.chars().last().is_some_and(char::is_alphanumeric);
         let mut phrase = words.clone();
         phrase.truncate(QUERY_WORDS);
-        let (mut words, kinds) = search_words::split(words, typing);
+        let split = search_words::split(words, typing);
+        let mut words = split.words;
         words.truncate(QUERY_WORDS);
+        let mut literal = if split.kinds.is_empty() {
+            Vec::new()
+        } else {
+            split.literal
+        };
+        literal.truncate(QUERY_WORDS);
         Self {
             words,
-            kinds,
+            kinds: split.kinds,
+            literal,
             phrase,
             typing,
         }
@@ -172,6 +183,36 @@ impl Prepared {
 /// returns together.
 #[must_use]
 pub(super) fn rank(query: &Query, docs: &[Doc], now: Timestamp) -> Vec<Option<Ranked>> {
+    let narrowed = rank_reading(query, docs, now);
+    if query.kinds.is_empty() {
+        return narrowed;
+    }
+    // A kind word may also be part of a name: "changing packages" is a rule's title. A thing of
+    // the named kind is judged by the narrowed reading, where the kind word only says what it
+    // is; anything else is judged literally, the kind word one of the words its name must hold.
+    let literal = Query {
+        words: query.literal.clone(),
+        kinds: Vec::new(),
+        literal: Vec::new(),
+        phrase: query.phrase.clone(),
+        typing: query.typing,
+    };
+    narrowed
+        .into_iter()
+        .zip(rank_reading(&literal, docs, now))
+        .zip(docs)
+        .map(|((narrow, literal), doc)| {
+            if query.kinds.contains(&doc.kind) {
+                narrow
+            } else {
+                literal
+            }
+        })
+        .collect()
+}
+
+/// Scores every document against one reading of the query.
+fn rank_reading(query: &Query, docs: &[Doc], now: Timestamp) -> Vec<Option<Ranked>> {
     if query.words.is_empty() || docs.is_empty() {
         return vec![None; docs.len()];
     }

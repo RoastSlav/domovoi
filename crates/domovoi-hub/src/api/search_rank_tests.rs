@@ -155,6 +155,36 @@ fn a_kind_word_narrows_to_that_kind() {
 }
 
 #[test]
+fn a_kind_word_that_is_part_of_a_name_still_finds_that_name() {
+    let docs = vec![
+        Doc {
+            kind: "rule",
+            ..doc("Changing packages")
+        },
+        Doc {
+            kind: "package",
+            ..doc("nginx-tools")
+        },
+        Doc {
+            kind: "rule",
+            ..doc("Starting and stopping services")
+        },
+    ];
+    for text in [
+        "changing packages",
+        "changing packages ",
+        "chaning packages",
+    ] {
+        let found = search(text, &docs);
+        assert_eq!(
+            found.first().map(|f| f.0.as_str()),
+            Some("Changing packages"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_state_word_finds_things_in_that_state() {
     let found = titles("open disk");
     assert_eq!(found, ["Disk almost full on /srv"]);
