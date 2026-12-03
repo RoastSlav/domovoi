@@ -59,12 +59,14 @@
   animation: none;
 }
 
+/* The old page is gone before the new one shows: it fades fast and front-loaded, and the new page
+   starts rising only once the old one is nearly invisible, so the two are never seen together. */
 :global(::view-transition-new(page)) {
-  animation: page-in var(--duration-enter) var(--ease-out) both;
+  animation: page-in var(--duration-enter) var(--ease-out) calc(var(--duration-fast) * 0.75) both;
 }
 
 :global(::view-transition-old(page)) {
-  animation: page-out var(--duration-exit) var(--ease-in) both;
+  animation: page-out var(--duration-fast) var(--ease-out) both;
 }
 
 @keyframes page-in {
