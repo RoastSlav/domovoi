@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
+use crate::newtype::is_snake;
 
 /// Longest item id, in characters.
 const ITEM_ID_MAX: usize = 120;
@@ -21,7 +22,7 @@ impl ContextSourceId {
         let mut chars = text.chars();
         let ok = text.len() <= 32
             && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+            && is_snake(text);
         if ok {
             Ok(Self(text.to_owned()))
         } else {

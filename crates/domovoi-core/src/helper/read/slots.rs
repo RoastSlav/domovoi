@@ -1,6 +1,7 @@
 //! Validated request slots. A slot holds a string privately and is built only through `parse`,
 //! so a handler never sees an unchecked value.
 
+use crate::newtype::lower_alnum_or;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Why text is not a slot value.
@@ -53,10 +54,7 @@ impl DeviceRef {
     /// Parses a device path.
     pub fn parse(text: &str) -> Result<Self, SlotError> {
         let name = text.strip_prefix("/dev/").ok_or(SlotError::Device)?;
-        let ok = (1..=32).contains(&name.len())
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+        let ok = (1..=32).contains(&name.len()) && lower_alnum_or(name, b"");
         if ok {
             Ok(Self(text.to_owned()))
         } else {

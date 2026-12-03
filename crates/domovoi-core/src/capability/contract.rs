@@ -10,6 +10,7 @@ use super::effect::{
 };
 use super::ids::{ContractCategory, ContractId, ContractVersion, FactId};
 use super::skill::{SkillFloor, effective_effect};
+use crate::newtype::is_snake;
 
 /// The largest output a contract may promise, in bytes.
 const MAX_OUTPUT_LIMIT: u32 = 1_048_576;
@@ -314,9 +315,5 @@ fn valid_arg_key(key: &str) -> bool {
     let Some(first) = bytes.first() else {
         return false;
     };
-    bytes.len() <= 64
-        && first.is_ascii_lowercase()
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+    bytes.len() <= 64 && first.is_ascii_lowercase() && is_snake(key)
 }

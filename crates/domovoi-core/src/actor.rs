@@ -4,6 +4,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::id::{HostId, UserId};
+use crate::newtype::lower_alnum_or;
 
 /// The incidents component, the default journal actor for timeline mirrors.
 pub const SYSTEM_INCIDENTS: &str = "incidents";
@@ -108,10 +109,7 @@ impl From<uuid::Error> for ActorParseError {
 
 /// A system or policy name: 1 to 64 characters from `[a-z0-9._-]`.
 fn valid_name(name: &str) -> bool {
-    (1..=64).contains(&name.len())
-        && name.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
-        })
+    (1..=64).contains(&name.len()) && lower_alnum_or(name, b"._-")
 }
 
 #[cfg(test)]

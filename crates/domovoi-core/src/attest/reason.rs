@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::knowledge::UnverifiableReason;
+use crate::newtype::is_snake;
 
 /// Why text is not an [`UnverifiedReason`] token.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -173,9 +174,7 @@ impl IncompleteReason {
         let valid = !bytes.is_empty()
             && bytes.len() <= 64
             && bytes[0].is_ascii_lowercase()
-            && bytes
-                .iter()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_');
+            && is_snake(token);
         valid.then(|| Self(token.to_owned()))
     }
 

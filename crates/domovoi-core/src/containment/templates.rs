@@ -6,6 +6,7 @@
 //! element without a timeout cannot be rendered.
 
 use super::net::{Family, Net, addr_text};
+use crate::newtype::is_snake;
 
 /// The chain priority: before conntrack and every manager's number (-300, -200, -140, -100,
 /// -90, 0, 10, 100, 110).
@@ -48,11 +49,7 @@ impl TableName {
     /// [`TemplateError::TableName`].
     pub fn parse(name: &str) -> Result<Self, TemplateError> {
         let bytes = name.as_bytes();
-        let ok = (1..=32).contains(&bytes.len())
-            && bytes[0].is_ascii_lowercase()
-            && bytes
-                .iter()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_');
+        let ok = (1..=32).contains(&bytes.len()) && bytes[0].is_ascii_lowercase() && is_snake(name);
         if ok {
             Ok(Self(name.to_owned()))
         } else {

@@ -1,5 +1,6 @@
 //! Why a target did not finish, as stored text.
 
+use crate::newtype::is_snake;
 use crate::package::PackageFailureCode;
 
 /// Failure codes the hub itself produces.
@@ -108,9 +109,7 @@ fn is_agent_code(code: &str) -> bool {
 
 fn is_token(code: &str) -> bool {
     let mut chars = code.chars();
-    code.len() <= 48
-        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    code.len() <= 48 && chars.next().is_some_and(|c| c.is_ascii_lowercase()) && is_snake(code)
 }
 
 fn truncate(text: &str) -> String {
