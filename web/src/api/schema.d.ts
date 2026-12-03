@@ -4274,6 +4274,36 @@ export interface components {
             /** @description A read tool name, or `unknown tool`. */
             tool: string;
         };
+        /** @description What one configured model costs now. */
+        ModelPriceDto: {
+            /**
+             * Format: double
+             * @description Dollars per million prompt tokens read from the cache; `None` when it costs what
+             *     fresh input costs or no source knows the model.
+             */
+            cache_read_per_mtok_usd?: number | null;
+            /**
+             * Format: double
+             * @description Dollars per million prompt tokens written to the cache; `None` when it costs what
+             *     fresh input costs or no source knows the model.
+             */
+            cache_write_per_mtok_usd?: number | null;
+            /**
+             * Format: double
+             * @description Dollars per million prompt tokens; `None` when no source knows the model.
+             */
+            input_per_mtok_usd?: number | null;
+            /** @description The model, or `None` for a CLI that picks its own. */
+            model?: string | null;
+            /**
+             * Format: double
+             * @description Dollars per million generated tokens; `None` when no source knows the model.
+             */
+            output_per_mtok_usd?: number | null;
+            /** @description `primary` or `secondary`. */
+            slot: string;
+            source?: components["schemas"]["PriceSourceDto"] | null;
+        };
         /** @description Models available to a candidate provider. */
         ModelsDto: {
             /** @description Sorted model IDs. */
@@ -4879,6 +4909,11 @@ export interface components {
             /** @description The candidate rules. */
             rules: components["schemas"]["RuleDto"][];
         };
+        /**
+         * @description Where a price came from, strongest first.
+         * @enum {string}
+         */
+        PriceSourceDto: "reported" | "provider_list" | "public_list" | "manual";
         /** @description What the hub knows about one machine, as its agent reported it. */
         ProfileDto: {
             /** @description When the collection started. */
@@ -5965,6 +6000,10 @@ export interface components {
             models: components["schemas"]["UsageModelDto"][];
             /** @description The UTC calendar month, `YYYY-MM`. */
             month: string;
+            /** @description What each configured model costs now, primary first, fallback models included. */
+            prices: components["schemas"]["ModelPriceDto"][];
+            /** @description Whether the hub downloads the public price list. */
+            public_prices: boolean;
             /** @description The month so far. */
             total: components["schemas"]["UsageSliceDto"];
         };
@@ -5972,6 +6011,7 @@ export interface components {
         UsageModelDto: {
             /** @description Model name, when it was known. */
             model?: string | null;
+            priced_by?: components["schemas"]["PriceSourceDto"] | null;
             /** @description Provider id, as configured. */
             provider: string;
             /** @description Its calls. */
@@ -6002,6 +6042,16 @@ export interface components {
              * @description The average time of one call, in milliseconds; 0 with no calls.
              */
             avg_latency_ms: number;
+            /**
+             * Format: int64
+             * @description Of `tokens_in`, those read from the provider's prompt cache.
+             */
+            cache_read: number;
+            /**
+             * Format: int64
+             * @description Of `tokens_in`, those written to the provider's prompt cache.
+             */
+            cache_write: number;
             /**
              * Format: int64
              * @description Model calls, whatever their outcome.

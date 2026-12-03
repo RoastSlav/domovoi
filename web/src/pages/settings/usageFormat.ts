@@ -1,4 +1,5 @@
-/** How the usage card writes money, tokens, durations and days. */
+/** How the usage card writes money, prices, tokens, durations and days. */
+import type { components } from "../../api/schema";
 
 /** Dollars: cents always, a tiny but real cost as "<$0.01", thousands grouped. */
 export function money(usd: number): string {
@@ -19,6 +20,21 @@ export function tokens(n: number): string {
   if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
+
+/** A price per million tokens: $3.00, $0.30, $0.075. */
+export function perMillion(usd: number): string {
+  if (usd === 0) return "free";
+  if (usd >= 0.1) return money(usd);
+  return `$${Number(usd.toPrecision(2))}`;
+}
+
+/** Where a price came from, as the table says it. */
+export const SOURCE: Record<components["schemas"]["PriceSourceDto"], string> = {
+  reported: "the provider's bill",
+  provider_list: "the provider's price list",
+  public_list: "the public price list",
+  manual: "your backup price",
+};
 
 /** Tokens in full, for the table and screen readers. */
 export const fullTokens = (n: number) => n.toLocaleString("en-US");

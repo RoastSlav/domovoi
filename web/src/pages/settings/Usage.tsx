@@ -9,6 +9,7 @@ import { LoadError, Loading } from "../../ui/states";
 import { useUsage } from "./queries";
 import { UsageChart } from "./UsageChart";
 import { UsageModels } from "./UsageModels";
+import { UsagePrices } from "./UsagePrices";
 import { figures } from "./usageFigures";
 import { money } from "./usageFormat";
 import styles from "./Usage.module.css";
@@ -33,7 +34,12 @@ export function Usage() {
   const usage = query.data;
   const { total, budget_usd: budget } = usage;
   if (total.calls === 0) {
-    return <p className={styles.empty}>No model calls yet this month.</p>;
+    return (
+      <div className={styles.usage}>
+        <p className={styles.empty}>No model calls yet this month.</p>
+        <UsagePrices usage={usage} />
+      </div>
+    );
   }
   const share = budget ? total.cost_usd / budget : null;
   const tone = share === null ? "soft" : share >= 1 ? "red" : share >= 0.8 ? "ochre" : "sage";
@@ -63,6 +69,7 @@ export function Usage() {
       )}
       <UsageChart usage={usage} />
       <UsageModels usage={usage} />
+      <UsagePrices usage={usage} />
     </div>
   );
 }

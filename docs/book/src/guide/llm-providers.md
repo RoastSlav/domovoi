@@ -132,19 +132,47 @@ The CLI runs with an empty environment apart from what Domovoi sets for it. A CL
 
 ## Prices and cost
 
-To track spending against `monthly_budget_usd`, give each paid provider its price in US dollars per million tokens:
+Each model call is priced from the strongest source that knows it:
+
+1. **The cost the call reports.** OpenRouter and Requesty put the call's cost in its
+   `usage`, a LiteLLM proxy sends it in the `x-litellm-response-cost` header, and the Claude
+   CLI reports `total_cost_usd`. This is what the call was billed, so it wins.
+2. **The provider's own price list.** For an OpenAI-compatible gateway that publishes
+   prices in its model list (OpenRouter, Requesty, Vercel AI Gateway), the hub reads that
+   list once a day.
+3. **The public price list.** The Anthropic and OpenAI APIs publish no prices of their own,
+   so the hub downloads LiteLLM's public list from GitHub once a day. Turn it off with
+   `public_prices = false` under `[llm]`, or with **Download the public price list** in
+   Settings → Models.
+4. **Your backup price** on the model, in US dollars per million tokens:
 
 ```toml
-price = { input_per_mtok_usd = 3.0, output_per_mtok_usd = 15.0 }
+price = { input_per_mtok_usd = 3.0, output_per_mtok_usd = 15.0, cache_read_per_mtok_usd = 0.3, cache_write_per_mtok_usd = 3.75 }
 ```
 
-Domovoi has no built-in price list. Without `price`, the cost of a turn is unknown. Unknown cost is not the same as free: if a model genuinely costs nothing, give it an explicit zero price.
+The lists are kept in the database, so a hub that cannot reach them keeps the last prices
+it read. Each recorded call keeps which source priced it, and the usage card in Settings →
+Models shows each model's current price and where it came from.
 
-When `monthly_budget_usd` is set, every provider in the chain — the primary, its fallbacks and its fallback models — must have a price before any request is made, because a turn that cannot be priced cannot be counted. A provider with no price is refused with a message naming it, and nothing is sent to it. A local model that costs nothing is configured with both parts set to `0`.
+Prompt tokens read from or written to the provider's prompt cache are counted apart and
+priced at their own rates when the source gives them; without one they cost what fresh
+input costs. Anthropic counts cached tokens outside `input_tokens` and OpenAI-compatible
+APIs inside `prompt_tokens`; the hub reads both so the prompt total is the same either way.
 
-Without a monthly budget, turns from an unpriced provider still run. Their tokens are counted and estimated, but their cost cannot be included in a monthly total.
+Without any price, the cost of a turn is unknown. Unknown cost is not the same as free: if
+a model genuinely costs nothing and no list knows it, give it an explicit zero price.
 
-A CLI provider is not inherently free. With a `price` it is billed from its estimated usage; when its JSON output reports complete totals, those are priced directly, and a partial report keeps the reported half and estimates the other.
+When `monthly_budget_usd` is set, every provider in the chain — the primary, its fallbacks
+and its fallback models — must be priced by one of the sources above before any request is
+made, because a turn that cannot be priced cannot be counted. A provider with no price is
+refused with a message naming it, and nothing is sent to it.
+
+Without a monthly budget, turns from an unpriced provider still run. Their tokens are
+counted and estimated, but their cost cannot be included in a monthly total.
+
+A CLI provider is not inherently free. When it reports its cost, that is used; otherwise,
+with a price, it is billed from its usage, and a partial usage report keeps the reported
+half and estimates the other.
 
 ## Runs per hour
 

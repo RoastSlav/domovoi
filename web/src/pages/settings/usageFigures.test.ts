@@ -6,6 +6,8 @@ const slice = (o: Partial<Record<string, number>> = {}) => ({
   failed: 1,
   tokens_in: 9_000,
   tokens_out: 900,
+  cache_read: 0,
+  cache_write: 0,
   cost_usd: 0,
   unpriced_responses: 0,
   avg_latency_ms: 1_500,
@@ -20,6 +22,8 @@ const month = (cost: number, budget: number | null = null) => ({
   total: slice({ cost_usd: cost }),
   days: [],
   models: [],
+  prices: [],
+  public_prices: true,
 });
 
 describe("usage figures", () => {

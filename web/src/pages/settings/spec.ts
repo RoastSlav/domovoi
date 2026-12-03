@@ -111,13 +111,40 @@ export function providerFields(slot: "llm.primary" | "llm.secondary"): FieldSpec
       help: "Replace the CLI's own arguments when set. Check them against its --help.",
     },
     { path: `${slot}.fallback_models`, label: "Fallback models", kind: "list", wide: true },
+    {
+      path: `${slot}.price.input_per_mtok_usd`,
+      label: "Backup price, input",
+      kind: "number",
+      unit: "$ / M tokens",
+      help: "Used only when the call reports no cost and no price list knows the model.",
+    },
+    {
+      path: `${slot}.price.output_per_mtok_usd`,
+      label: "Backup price, output",
+      kind: "number",
+      unit: "$ / M tokens",
+    },
+    {
+      path: `${slot}.price.cache_read_per_mtok_usd`,
+      label: "Backup price, cache read",
+      kind: "number",
+      unit: "$ / M tokens",
+      help: "Prompt tokens read from the provider's cache. Empty means the input price.",
+    },
+    {
+      path: `${slot}.price.cache_write_per_mtok_usd`,
+      label: "Backup price, cache write",
+      kind: "number",
+      unit: "$ / M tokens",
+      help: "Prompt tokens written to the provider's cache. Empty means the input price.",
+    },
   ];
 }
 
 /** Which provider fields apply to a provider kind (the rest are hidden, not cleared). */
 export function providerShows(kind: string, path: string): boolean {
   const key = path.split(".").slice(2).join(".");
-  if (key === "kind" || key === "timeout") return true;
+  if (key === "kind" || key === "timeout" || key.startsWith("price.")) return true;
   if (kind === "cli") return key.startsWith("cli.");
   if (key.startsWith("cli.")) return false;
   return true;

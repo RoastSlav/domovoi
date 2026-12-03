@@ -137,6 +137,20 @@ export const GROUPS: GroupSpec[] = [
         fields: [],
       },
       {
+        id: "prices",
+        title: "Prices",
+        intro:
+          "A call is priced by what the provider says it cost, then by the provider's own price list, then by the public list, and last by the backup price on each model.",
+        fields: [
+          {
+            path: "llm.public_prices",
+            label: "Download the public price list",
+            kind: "bool",
+            help: "Once a day from GitHub (LiteLLM's list). It prices the Anthropic and OpenAI APIs, which publish no prices of their own.",
+          },
+        ],
+      },
+      {
         id: "primary",
         title: "Model",
         extra: "test-llm-primary",
