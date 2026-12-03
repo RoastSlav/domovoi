@@ -464,14 +464,19 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Feature-gated checks (clippy, tests, rustdoc)
-        env:
-          RUSTDOCFLAGS: -D warnings
+      # The workspace builds domovoi-checks with every feature (the agent turns them all on), so
+      # the workspace clippy above, the workspace tests and the workspace rustdoc already cover
+      # `--all-features`. This fails if that stops being true; then those runs need adding here.
+      - name: The workspace builds domovoi-checks with every feature
         run: |
-          cargo clippy --package domovoi-checks --all-features --all-targets --locked -- -D warnings
-          cargo test --package domovoi-checks --all-features --locked
-          cargo clippy --package domovoi-checks --no-default-features --features net --all-targets --locked -- -D warnings
-          cargo doc --package domovoi-checks --all-features --no-deps --locked
+          features=$(cargo metadata --locked --format-version 1 \
+            | jq -c '[.resolve.nodes[] | select(.id | test("domovoi-checks")) | .features[]] | sort')
+          [[ "$features" == '["default","host","net","sources"]' ]] || {
+            echo "::error::domovoi-checks resolves with $features in the workspace; check --all-features here again."
+            exit 1
+          }
+      - name: Network probes alone (as the hub could use them)
+        run: cargo clippy --package domovoi-checks --no-default-features --features net --all-targets --locked -- -D warnings
 
   rust-test:
     name: Rust tests
