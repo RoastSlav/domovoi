@@ -232,9 +232,20 @@ async fn handle(
             send(transport, &ack, Some(id)).await
         }
         Message::DigestFacts(digest) => {
-            for fact in digest.facts.iter().filter(|f| f.host == host) {
-                if let Err(err) = inner.deps.facts.record(fact).await {
-                    tracing::warn!(%host, %err, key = fact.key, "could not record a fact");
+            let ours: Vec<_> = digest
+                .facts
+                .iter()
+                .filter(|f| f.host == host)
+                .cloned()
+                .collect();
+            if let Err(err) = inner.deps.facts.record_many(&ours).await {
+                // The batch went in whole or not at all: try each fact on its own, so one bad
+                // fact does not lose the others.
+                tracing::warn!(%host, %err, facts = ours.len(), "could not record a digest in one go");
+                for fact in &ours {
+                    if let Err(err) = inner.deps.facts.record(fact).await {
+                        tracing::warn!(%host, %err, key = fact.key, "could not record a fact");
+                    }
                 }
             }
             super::retire::apply(inner, host, &digest).await;

@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use crate::codec::{from_json, from_ms, from_ms_opt, from_name, json, ms, name, parse};
 use crate::db::Store;
 use crate::error::db;
+use crate::pool_wait::begin_immediate;
 
 fn not_found_if_none(done: sqlx::sqlite::SqliteQueryResult) -> Result<(), StoreError> {
     if done.rows_affected() == 0 {
@@ -315,19 +316,25 @@ impl AdvisoryRepo for Store {
 #[async_trait]
 impl MetricSampleRepo for Store {
     async fn record(&self, fact: &DigestFact) -> Result<(), StoreError> {
-        const SQL: &str = "INSERT INTO metric_samples \
-            (host_id, key, label, value, unit, observed_at) VALUES (?, ?, ?, ?, ?, ?)";
-        sqlx::query(SQL)
-            .bind(fact.host.to_string())
-            .bind(&fact.key)
-            .bind(&fact.label)
-            .bind(json(&fact.value)?)
-            .bind(fact.unit.as_deref())
-            .bind(ms(fact.observed_at))
+        insert_sample(fact)?
             .execute(&self.write)
             .await
             .map_err(db)?;
         Ok(())
+    }
+
+    async fn record_many(&self, facts: &[DigestFact]) -> Result<(), StoreError> {
+        if facts.is_empty() {
+            return Ok(());
+        }
+        // One transaction: one commit (and one fsync) for the whole digest.
+        let mut tx = begin_immediate(&self.write, "recording digest facts")
+            .await
+            .map_err(db)?;
+        for fact in facts {
+            insert_sample(fact)?.execute(&mut *tx).await.map_err(db)?;
+        }
+        tx.commit().await.map_err(db)
     }
 
     async fn list(
@@ -366,4 +373,19 @@ impl MetricSampleRepo for Store {
     async fn retired(&self, host: HostId) -> Result<Vec<(String, Timestamp)>, StoreError> {
         retired_via(self, host).await
     }
+}
+
+/// The insert of one metric sample.
+fn insert_sample(
+    fact: &DigestFact,
+) -> Result<sqlx::query::Query<'_, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>, StoreError> {
+    const SQL: &str = "INSERT INTO metric_samples \
+        (host_id, key, label, value, unit, observed_at) VALUES (?, ?, ?, ?, ?, ?)";
+    Ok(sqlx::query(SQL)
+        .bind(fact.host.to_string())
+        .bind(&fact.key)
+        .bind(&fact.label)
+        .bind(json(&fact.value)?)
+        .bind(fact.unit.as_deref())
+        .bind(ms(fact.observed_at)))
 }

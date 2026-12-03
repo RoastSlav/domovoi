@@ -104,6 +104,16 @@ pub trait MetricSampleRepo: Send + Sync {
     /// Appends a fact. Facts are never replaced; the digest picks the latest per key.
     async fn record(&self, fact: &DigestFact) -> Result<(), StoreError>;
 
+    /// Appends every fact in `facts`, as [`record`](Self::record) does for one. A store that
+    /// can do it in one transaction should, so the batch is all or nothing; the default records
+    /// them one by one and stops at the first error.
+    async fn record_many(&self, facts: &[DigestFact]) -> Result<(), StoreError> {
+        for fact in facts {
+            self.record(fact).await?;
+        }
+        Ok(())
+    }
+
     /// Facts for `host` observed in `[from, until)`, oldest first. The caller computes day
     /// boundaries in its configured time zone.
     async fn list(
