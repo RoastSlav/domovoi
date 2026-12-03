@@ -34,11 +34,18 @@ pub enum TopicError {
     BadId(String),
 }
 
+/// Whether `text` is a UUID in its canonical lowercase hyphenated form.
+fn is_canonical_uuid(text: &str) -> bool {
+    let Ok(parsed) = Uuid::parse_str(text) else {
+        return false;
+    };
+    let mut buf = [0u8; uuid::fmt::Hyphenated::LENGTH];
+    parsed.hyphenated().encode_lower(&mut buf) == text
+}
+
 fn canonical_uuid(text: &str) -> Result<String, TopicError> {
-    let parsed = Uuid::parse_str(text).map_err(|_| TopicError::BadId(text.to_owned()))?;
-    let canonical = parsed.hyphenated().to_string();
-    if canonical == text {
-        Ok(canonical)
+    if is_canonical_uuid(text) {
+        Ok(text.to_owned())
     } else {
         Err(TopicError::BadId(text.to_owned()))
     }
@@ -130,13 +137,33 @@ impl TopicSet {
     /// Whether the set holds the topic of conversation `id` (canonical UUID text).
     #[must_use]
     pub fn contains_conversation(&self, id: &str) -> bool {
-        self.0.contains(&Topic::Conversation(id.to_owned()))
+        self.0
+            .iter()
+            .any(|topic| matches!(topic, Topic::Conversation(held) if held == id))
     }
 
-    /// Whether any topic of `entry` is in the set.
+    /// Whether the set holds the topic of operation `id`.
+    fn contains_operation(&self, id: &str) -> bool {
+        self.0
+            .iter()
+            .any(|topic| matches!(topic, Topic::Operation(held) if held == id))
+    }
+
+    /// Whether any topic of `entry` is in the set: the same answer as checking each of
+    /// [`topics_of`], without building that list.
     #[must_use]
     pub fn matches(&self, entry: &JournalEntry) -> bool {
-        topics_of(entry).iter().any(|topic| self.0.contains(topic))
+        let id = entry.aggregate.id.as_str();
+        match entry.aggregate.kind {
+            AggregateKind::Incident => self.0.contains(&Topic::Incidents),
+            AggregateKind::Operation => {
+                self.0.contains(&Topic::Operations)
+                    || (entry.kind == "operation.execution" && self.0.contains(&Topic::Approvals))
+                    || (self.contains_operation(id) && is_canonical_uuid(id))
+            }
+            AggregateKind::Conversation => self.contains_conversation(id) && is_canonical_uuid(id),
+            _ => false,
+        }
     }
 }
 
@@ -147,7 +174,7 @@ pub fn topics_of(entry: &JournalEntry) -> Vec<Topic> {
         AggregateKind::Incident => vec![Topic::Incidents],
         AggregateKind::Operation => {
             let mut topics = vec![Topic::Operations];
-            if canonical_uuid(&entry.aggregate.id).is_ok() {
+            if is_canonical_uuid(&entry.aggregate.id) {
                 topics.push(Topic::Operation(entry.aggregate.id.clone()));
             }
             if entry.kind == "operation.execution" {
@@ -156,7 +183,7 @@ pub fn topics_of(entry: &JournalEntry) -> Vec<Topic> {
             topics
         }
         AggregateKind::Conversation => {
-            if canonical_uuid(&entry.aggregate.id).is_ok() {
+            if is_canonical_uuid(&entry.aggregate.id) {
                 vec![Topic::Conversation(entry.aggregate.id.clone())]
             } else {
                 vec![]
@@ -284,6 +311,37 @@ mod tests {
         assert_eq!(topics_of(&e), [Topic::Conversation(OP.to_owned())]);
         let bad = entry(AggregateKind::Conversation, "nope", "conversation.message");
         assert!(topics_of(&bad).is_empty());
+    }
+
+    #[test]
+    fn matches_agrees_with_the_topics_of_every_row() {
+        const OTHER: &str = "0190a0a0-0000-7000-8000-0000000000b2";
+        let upper = OP.to_uppercase();
+        let sets = [
+            TopicSet::default_set(),
+            TopicSet::parse_list(Some("incidents")).unwrap(),
+            TopicSet::parse_list(Some("approvals")).unwrap(),
+            TopicSet::parse_list(Some("hosts")).unwrap(),
+            TopicSet::parse_list(Some(&format!("operation:{OP}"))).unwrap(),
+            TopicSet::parse_list(Some(&format!("conversations:{OP},approvals"))).unwrap(),
+        ];
+        let kinds = [
+            AggregateKind::Incident,
+            AggregateKind::Operation,
+            AggregateKind::Conversation,
+            AggregateKind::Note,
+        ];
+        for set in &sets {
+            for kind in kinds {
+                for id in [OP, OTHER, upper.as_str(), "nope"] {
+                    for name in ["operation.execution", "operation.step_finished", "x"] {
+                        let e = entry(kind, id, name);
+                        let expected = topics_of(&e).iter().any(|t| set.0.contains(t));
+                        assert_eq!(set.matches(&e), expected, "{set:?} {kind:?} {id} {name}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
