@@ -171,8 +171,8 @@ pub trait IncidentRepo: Send + Sync {
     ) -> Result<BTreeMap<IncidentId, Vec<IncidentTimelineEntry>>, StoreError> {
         let mut found = BTreeMap::new();
         for &id in ids {
-            if !found.contains_key(&id) {
-                found.insert(id, self.timeline(id).await?);
+            if let std::collections::btree_map::Entry::Vacant(slot) = found.entry(id) {
+                slot.insert(self.timeline(id).await?);
             }
         }
         Ok(found)
