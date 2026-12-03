@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.0](https://github.com/RoastSlav/domovoi/compare/v0.0.11...v0.1.0) - 2026-12-03
+
 The first beta. Domovoi was rebuilt around operations, a privilege boundary on each host and a new web UI. A hub database from before 0.1.0 cannot be upgraded: start the hub with a new data directory and enroll the agents again (see the upgrading guide).
 
 ### Added
