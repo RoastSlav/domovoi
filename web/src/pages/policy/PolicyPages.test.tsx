@@ -244,6 +244,25 @@ describe("PolicyPage", () => {
     expect(sent.password).toBeNull();
   });
 
+  it("accepts target names split by spaces or commas and saves only clean names", async () => {
+    const calls = hub({ draft: [lock, rule()] });
+    renderAt("/policy?tab=draft", routes);
+    const list = await screen.findByRole("region", { name: "Rules in revision 3" });
+    const row = within(list).getByText("allow-restart-web").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const field = await screen.findByLabelText("Only these");
+    await userEvent.clear(field);
+    await userEvent.type(field, "nginx.service  caddy.service,");
+    expect(field).toHaveValue("nginx.service  caddy.service,");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await waitFor(() => expect(calls.put).toHaveBeenCalled());
+    const sent = (calls.put.mock.calls[0]?.[1] as { body: Schemas["SaveDraftRequest"] }).body;
+    expect(sent.rules.find((r) => r.id === "allow-restart-web")?.targets).toEqual({
+      kind: "exact",
+      names: ["nginx.service", "caddy.service"],
+    });
+  });
+
   it("asks for the password before a locked prohibition is removed, and sends the preview's hash", async () => {
     const calls = hub({
       draft: [lock, rule()],

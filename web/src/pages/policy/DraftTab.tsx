@@ -174,6 +174,7 @@ export function DraftTab({
       ) : (
         <RuleList
           label={`Rules in revision ${d.revision}`}
+          busy={save.isPending}
           rules={d.rules}
           names={names}
           hosts={hosts}
@@ -188,7 +189,7 @@ export function DraftTab({
                 <p className={styles.subhead}>Removed in this draft</p>
                 <ul className={styles.lines}>
                   {diff.removed.map((rule) => (
-                    <li key={rule.id} className={styles.removed}>
+                    <li key={rule.id} className={styles.removed} data-flip={rule.id}>
                       <RuleLine
                         rule={rule}
                         names={names}

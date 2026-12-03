@@ -3,7 +3,7 @@
  * level of risk or everything), which things, what Domovoi does, and the switches (locked, trial,
  * on). Actions come from what the hosts report, so the owner picks names, not ids.
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Schemas } from "../../api/client";
 import { Checkbox, Segmented, Select } from "../../ui/fields";
 import { everyHost, hostOption } from "../hosts/options";
@@ -55,7 +55,10 @@ export function RuleFields({
     if (kind === "contract")
       onChange({ ...rule, capability: { kind, contract: here[0]?.contract ?? "unit.restart" } });
   };
-  const names = rule.targets.kind === "exact" ? rule.targets.names.join(", ") : "";
+  // What was typed stays as typed; the rule gets clean names, however they were separated.
+  const [typed, setTyped] = useState(
+    rule.targets.kind === "exact" ? rule.targets.names.join(", ") : "",
+  );
 
   return (
     <div className={styles.form}>
@@ -123,19 +126,21 @@ export function RuleFields({
           <input
             id={`${id}-targets`}
             className={styles.mono}
-            value={names}
+            value={typed}
             placeholder={PLACEHOLDER[action?.targetKind ?? "unit"] ?? "names"}
             aria-describedby={`${id}-targets-why`}
             onChange={(e) => {
-              const list = e.target.value.split(",").map((s) => s.trim());
-              const kept = e.target.value.trim() ? list : [];
+              setTyped(e.target.value);
+              const kept = e.target.value.split(/[\s,;]+/).filter(Boolean);
               onChange({
                 ...rule,
                 targets: kept.length ? { kind: "exact", names: kept } : { kind: "any" },
               });
             }}
           />
-          <small id={`${id}-targets-why`}>Separate names with commas; leave empty for any.</small>
+          <small id={`${id}-targets-why`}>
+            Separate names with commas or spaces; leave empty for any.
+          </small>
         </div>
       )}
 

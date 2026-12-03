@@ -9,6 +9,7 @@ import { StitchedTile } from "../../ui/Stitch";
 import type { Schemas } from "../../api/client";
 import { hostIcon } from "../hosts/tone";
 import type { Rule } from "./queries";
+import { useFlip } from "./flip";
 import { actsAlone, RuleColumns, RuleLine, type Mark } from "./RuleLine";
 import { groupByHost, type Names } from "./words";
 import styles from "./Policy.module.css";
@@ -26,6 +27,7 @@ export function RuleList({
   suspended,
   actions,
   footer,
+  busy,
 }: {
   rules: readonly Rule[];
   names: Names;
@@ -38,10 +40,19 @@ export function RuleList({
   actions?: (rule: Rule) => ReactNode;
   /** Something that closes the panel, such as the rules a draft removed. */
   footer?: ReactNode;
+  /** A change is being saved: the list dims until it lands, so a click answers at once. */
+  busy?: boolean;
 }) {
   const groups = groupByHost(rules, names);
+  const flip = useFlip();
   return (
-    <Panel as="section" className={styles.groups} aria-label={label}>
+    <Panel
+      as="section"
+      className={`${styles.groups} ${styles.fades} ${busy ? styles.dim : ""}`}
+      aria-label={label}
+      aria-busy={busy || undefined}
+      {...flip}
+    >
       <RuleColumns actions={Boolean(actions)} />
       {groups.map((group) => {
         const host = hosts.find((h) => h.id === group.hostId);
@@ -64,7 +75,7 @@ export function RuleList({
             </header>
             <ul className={styles.lines}>
               {group.rules.map((rule) => (
-                <li key={rule.id} className={styles.rise}>
+                <li key={rule.id} className={styles.rise} data-flip={rule.id}>
                   <RuleLine
                     rule={rule}
                     names={names}
