@@ -9,6 +9,7 @@ import { describeError } from "../../ui/states";
 import { PendingAnswer, SettledAnswer, splitNote } from "./AnswerBody";
 import { When } from "./bits";
 import { RefCards } from "./Refs";
+import { cleanRefs } from "./refData";
 import { ToolChips } from "./ToolChips";
 import type { Message } from "./data";
 import type { LiveAnswer } from "./live";
@@ -61,8 +62,8 @@ export function MessageItem({ message, host, live, retry, fresh = false, sending
       ) : (
         message.text && (
           <>
-            <SettledAnswer text={message.text} />
-            <RefCards text={message.text} />
+            <SettledAnswer text={cleanRefs(message.text)} />
+            <RefCards text={cleanRefs(message.text)} />
           </>
         )
       )}

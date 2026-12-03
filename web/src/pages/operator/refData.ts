@@ -10,7 +10,7 @@ import type { IconName } from "../../ui/icons";
 import type { RefKind } from "../../ui/markdownInline";
 import { stateLook } from "../incidents/tone";
 import { kindWord } from "../operations/OperationTable";
-import { operationLook } from "../operations/tone";
+import { operationLook, waitsOnYou } from "../operations/tone";
 
 /** One reference in an answer. */
 export type Ref = { kind: RefKind; id: string };
@@ -31,11 +31,23 @@ export function refsIn(text: string): Ref[] {
   return out;
 }
 
+/**
+ * `text` with each tag's id written plainly: a model may write look-alike hyphens (U+2011) or
+ * spaces in an id. The hub stores tags this way; this mends answers stored before it did.
+ */
+export function cleanRefs(text: string): string {
+  return text.replace(
+    /\[(incident|operation|host):([^\]\n]{1,96})\]/g,
+    (_, kind: string, id: string) =>
+      `[${kind}:${id.replace(/\s/g, "").replace(/[‐-―−﹣－]/g, "-")}]`,
+  );
+}
+
 /** `text` without its tags, for an answer still being written: none is checked yet. */
 export function withoutRefs(text: string): string {
   return text
-    .replace(/[ \t]?\[(incident|operation|host):[A-Za-z0-9-]{0,64}\]?$/, "")
-    .replace(/[ \t]?\[(incident|operation|host):[A-Za-z0-9-]{1,64}\]/g, "");
+    .replace(/[^\S\n]?\[(incident|operation|host):[^\]\n]{0,96}$/, "")
+    .replace(/[^\S\n]?\[(incident|operation|host):[^\]\n]{1,96}\]/g, "");
 }
 
 /** What a reference shows: a name, a status, a line of context and where it opens. */
@@ -50,7 +62,16 @@ export type RefInfo =
       status: { label: string; tone: ReturnType<typeof stateLook>["tone"]; icon: IconName };
       context: string;
       to: string;
+      /** For an incident, that one of its operations waits on the owner, in a few words. */
+      waiting?: string;
     };
+
+/** That an incident's operation waits on the owner, in a few words. */
+function waitingWords(status: string): string {
+  if (status === "waiting_approval") return "Its operation waits for your approval";
+  if (status === "waiting_user") return "Its operation waits for your answer";
+  return "Its operation is paused";
+}
 
 const ICONS: Record<RefKind, IconName> = {
   incident: "incidents",
@@ -83,7 +104,8 @@ export function useRefInfo({ kind, id }: Ref): RefInfo {
   if (kind === "incident") {
     if (incident.isError) return { state: "gone", icon, word: "incident" };
     if (!incident.data) return { state: "loading", icon, word: "incident" };
-    const { incident: found, host } = incident.data;
+    const { incident: found, host, operations } = incident.data;
+    const waiting = operations.find(waitsOnYou);
     return {
       state: "found",
       icon,
@@ -92,6 +114,7 @@ export function useRefInfo({ kind, id }: Ref): RefInfo {
       status: stateLook(found),
       context: host,
       to: `/incidents/${id}`,
+      waiting: waiting && waitingWords(waiting.status),
     };
   }
   if (kind === "operation") {

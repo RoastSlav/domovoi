@@ -112,6 +112,15 @@
 
 .open {
   text-decoration: none;
+  white-space: nowrap;
+}
+
+/* That an incident's operation waits on the owner: said, not a second button. */
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ochre);
 }
 
 /* A narrow card puts the Open button under the text. */

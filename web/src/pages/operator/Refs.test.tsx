@@ -2,7 +2,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { OperatorPage } from "./OperatorPage";
-import { refsIn, withoutRefs } from "./refData";
+import { cleanRefs, refsIn, withoutRefs } from "./refData";
 import { withoutCarded } from "./Refs";
 import {
   CONVERSATION,
@@ -50,6 +50,53 @@ describe("references in an answer", () => {
 
   it("drops a carded tag with the dash that led into it", () => {
     expect(withoutCarded("The port on domovoi — [incident:a1].")).toBe("The port on domovoi.");
+  });
+
+  it("mends an id written with look-alike hyphens, as gpt-oss writes them", () => {
+    const written = "on laptop2 [incident:01a23aef-327b‑7759‑af18]";
+    expect(cleanRefs(written)).toBe("on laptop2 [incident:01a23aef-327b-7759-af18]");
+    expect(refsIn(cleanRefs(written))).toEqual([
+      { kind: "incident", id: "01a23aef-327b-7759-af18" },
+    ]);
+    expect(withoutRefs(written)).toBe("on laptop2");
+  });
+
+  it("says on an incident card that its operation waits for approval, with one Open button", async () => {
+    const WAITING = "0190a0a0-0000-7000-8000-0000000000bb";
+    routeCalls(GET, {
+      "/api/v1/conversations": () => ok({ items: [summary()], as_of_seq: 1 }),
+      "/api/v1/conversations/{id}": () =>
+        ok(detail([message({ text: "Not yet: it waits [incident:inc1]." })])),
+      "/api/v1/incidents/{id}": () =>
+        ok({
+          host: "laptop2",
+          incident: {
+            id: "inc1",
+            title: "Running on battery",
+            status: "open",
+            check: "power.supply",
+          },
+          operations: [{ id: WAITING, status: "waiting_approval", kind: "investigate", goal: "g" }],
+        }),
+      ...hostRoutes(),
+    });
+    renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
+    const cards = await screen.findByRole("list", { name: "Mentioned in this answer" });
+    expect(
+      await within(cards).findByText("Its operation waits for your approval"),
+    ).toBeInTheDocument();
+    expect(within(cards).getAllByRole("link")).toHaveLength(1);
+    expect(within(cards).getByRole("link", { name: /Open incident/ })).toHaveAttribute(
+      "href",
+      "/incidents/inc1",
+    );
+    expect(WAITING).toBeTruthy();
+  });
+
+  it("drops a bare id the model wrote out next to its card", () => {
+    const live =
+      "Its operation is waiting (operation 01a23aef‑327d‑7245‑b0c9‑bf31d619d10f) [operation:o1].";
+    expect(withoutCarded(live)).toBe("Its operation is waiting.");
   });
 
   it("keeps two bold phrases side by side as they are", () => {

@@ -57,6 +57,8 @@ export function withoutCarded(text: string): string {
         /(?:[^\S\n]*[—–:])?[^\S\n]*\[(incident|operation|host):([A-Za-z0-9-]{1,64})\]/g,
         (tag, kind, id) => (shown.has(`${kind}:${id}`) ? "" : tag),
       )
+      // A bare id the model wrote out, such as "(operation 01a23aef‑327d‑…)": the card names it.
+      .replace(/[^\S\n]*\((?:incident|operation|host)?[^\S\n]*[0-9a-f]{8}[0-9a-f‑-]{20,}\)/gi, "")
       // A tag used as the name leaves its emphasis empty, such as "The incident ** on".
       .replace(/(^|[^\S\n])(\*\*|__)[^\S\n]*\2(?=[^\S\n]|$|[.,;:!?])/gm, "")
       // And a dash it trailed, such as "succeeded –" at the end of a line.
@@ -87,6 +89,12 @@ function RefCard({ refTo }: { refTo: Ref }) {
             {info.status.label}
           </StatusText>
           {info.context && <span className={styles.context}>{info.context}</span>}
+          {info.waiting && (
+            <span className={styles.waiting}>
+              <Icon name="approval" size={13} />
+              {info.waiting}
+            </span>
+          )}
         </span>
       </span>
       <Link
