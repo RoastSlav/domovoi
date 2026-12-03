@@ -60,16 +60,13 @@ The same cards arrive in Discord, with buttons to acknowledge, mute, approve or 
 
 ## Ask about your hosts
 
-<table>
-  <tr>
-    <td width="50%"><img alt="The Operator answering 'How is nas doing?' with disk, memory, containers and temperatures, and the quickest fix." src="docs/assets/screens/operator.webp"></td>
-    <td width="50%"><img alt="The Ctrl K palette searching 'var' and finding the incident, its operation, and an option to ask the Operator." src="docs/assets/screens/search.webp"></td>
-  </tr>
-  <tr>
-    <td><strong>The Operator</strong> is a read-only chat: "what is using the disk on <code>nas</code>?" It reads the host when you point it at one, and it is kept across restarts.</td>
-    <td><strong>Ctrl K</strong> searches hosts, incidents, operations, notes, facts, chats, packages and rules from anywhere, or starts a question.</td>
-  </tr>
-</table>
+The **Operator** is a read-only chat for "what is using the disk on `nas`?" It answers from what Domovoi already knows, reads a host when you point it at one, and keeps the conversation across restarts.
+
+<img alt="The Operator answering 'How is nas doing?' with disk, memory, containers and temperatures, and the quickest fix." src="docs/assets/screens/operator.webp">
+
+**Ctrl K** searches hosts, incidents, operations, notes, facts, chats, packages and rules from any page, or turns what you typed into a question.
+
+<img alt="The Ctrl K palette searching 'var' and finding the incident, its operation, and an option to ask the Operator." src="docs/assets/screens/search.webp">
 
 ## What it does for you
 
