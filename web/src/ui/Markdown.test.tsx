@@ -14,6 +14,13 @@ describe("Markdown from a model", () => {
     expect(screen.getByText("/").tagName).toBe("CODE");
   });
 
+  it("keeps underscores inside a word as text, and still reads _word_ as emphasis", () => {
+    const { container } = render(<Markdown text="hidpp_battery_0 is _low_" />);
+    expect(container.textContent).toBe("hidpp_battery_0 is low");
+    expect(container.querySelectorAll("em")).toHaveLength(1);
+    expect(container.querySelector("em")?.textContent).toBe("low");
+  });
+
   it("never turns a link into a link: the text is untrusted", () => {
     const { container } = render(<Markdown text="See [the docs](https://evil.example)" />);
     expect(container.querySelector("a")).toBeNull();

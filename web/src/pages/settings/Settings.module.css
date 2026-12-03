@@ -167,8 +167,9 @@
 }
 
 .navItem {
+  position: relative;
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
@@ -204,14 +205,20 @@
   white-space: nowrap;
 }
 
-/* The unsaved count: always in place so the words never shift; it grows in and shrinks away. */
+/* The unsaved count sits on the tile's corner, like the rail's badges, so it takes no room from
+   the words; it grows in and shrinks away. */
 .navMark {
+  position: absolute;
+  top: 2px;
+  left: calc(var(--space-4) + 24px);
   display: grid;
   place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 var(--space-1);
-  border-radius: 11px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--surface-1);
+  pointer-events: none;
   background: var(--ochre-tint);
   color: var(--ochre);
   font-size: var(--size-small);

@@ -136,10 +136,12 @@ export function PhaseLine({
     default:
       return (
         <span className={styles.phase}>
-          <PopOnChange value={String(count)}>
-            <strong className={styles.count}>{count}</strong>
-          </PopOnChange>
-          {count === 1 ? " unsaved change" : " unsaved changes"} in {group}
+          <span>
+            <PopOnChange value={String(count)}>
+              <strong>{count}</strong>
+            </PopOnChange>
+            {count === 1 ? " unsaved change" : " unsaved changes"} in {group}
+          </span>
         </span>
       );
   }

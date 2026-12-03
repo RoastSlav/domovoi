@@ -111,7 +111,9 @@ export function blocksOf(text: string): Block[] {
 /** Bold, italic and links inside text that holds no code. */
 function emphasis(text: string, key: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const re = /(\*\*|__)(.+?)\1|(\*|_)(?!\s)(.+?)(?<!\s)\3|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  // An underscore inside a word (a metric such as disk_used_pct) is never emphasis.
+  const re =
+    /(\*\*|(?<![A-Za-z0-9])__)(.+?)\1|(\*|(?<![A-Za-z0-9])_)(?!\s)(.+?)(?<!\s)\3(?![A-Za-z0-9])|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let n = 0;
