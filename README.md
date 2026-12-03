@@ -1,52 +1,120 @@
-# Domovoi
+<p align="center">
+  <img src="docs/assets/domovoi.svg" width="96" height="96" alt="">
+</p>
 
-**A self-hosted overseer for your servers.** It watches your hosts, works out what went wrong, tells you in plain language, and changes nothing until you say yes.
+<h1 align="center">Domovoi</h1>
+
+<p align="center">
+  <strong>A self-hosted overseer for your servers.</strong><br>
+  It watches your hosts, works out what went wrong, tells you in plain language,<br>
+  and changes nothing until you say yes.
+</p>
+
+<p align="center">
+  <a href="https://github.com/RoastSlav/domovoi/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RoastSlav/domovoi/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://RoastSlav.github.io/domovoi"><img alt="Docs" src="https://img.shields.io/badge/docs-book-blue"></a>
+  <a href="https://github.com/RoastSlav/domovoi/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/RoastSlav/domovoi?include_prereleases&label=release"></a>
+  <a href="#license"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial--1.0.0-orange"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://RoastSlav.github.io/domovoi">Documentation</a> ·
+  <a href="docs/book/src/security.md">Security model</a> ·
+  <a href="examples/skills">Starter skills</a>
+</p>
+
+<p align="center">
+  <img alt="Domovoi's Home page: three things need you, a plan waiting for approval, two critical incidents, each host's state, and what happened since your last visit." src="docs/assets/screens/home.webp">
+</p>
 
 Named after the Slavic household spirit that quietly keeps a home in order.
 
-[![CI](https://github.com/RoastSlav/domovoi/actions/workflows/ci.yml/badge.svg)](https://github.com/RoastSlav/domovoi/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-book-blue)](https://RoastSlav.github.io/domovoi)
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial--1.0.0-orange)](#license)
-
-**Status: first beta, v0.1.0.** Domovoi is usable and tested, but it is new and has had little time on real servers. Expect rough edges, try it first on machines where a mistake is cheap, and keep backups.
-
-<img alt="Domovoi's Home page: whether anything needs you, a box to ask about your hosts, each host's state, and what happened since your last visit." src="docs/assets/home-dark.png">
+> **First beta, v0.1.0.** Domovoi is usable and tested, but it is new and has had little time on real servers. Expect rough edges, try it first on machines where a mistake is cheap, and keep backups.
 
 ## The problem
 
 It is 3 a.m. and your phone says "disk almost full". It does not say which disk, what filled it, or whether it is safe to clean. You keep a few cron scripts and five dashboards, none of them maintained, and you would never let a chatbot loose on the box, because one wrong `rm -rf` ends the evening.
 
-Domovoi sits in the middle. It watches, groups the noise into one incident per problem, asks a language model of your choice to read the evidence, and posts a short card in Discord: what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. Nothing runs until you approve it.
+Domovoi sits in the middle. It watches, groups the noise into one incident per problem, asks a language model of your choice to read the evidence, and tells you what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. **Nothing runs until you approve it.**
+
+## A bad night, with Domovoi
+
+### 1. Something breaks, and you get one incident with an explanation
+
+`/var` on your NAS crosses 90%. Instead of fifty alerts you get one incident. The investigation has already worked out what grew and why, and what to do next, including the step you should take by hand so it does not happen again.
+
+<img alt="An incident page: /var is 92% full. What happened: /var is filling up with archived journal files, with the evidence, the likely cause, the next step and a step to do by hand." src="docs/assets/screens/incident.webp">
+
+### 2. You see the exact plan, and nothing runs until you approve it
+
+The fix is a plan bound to a hash: this skill, this host, these arguments. Change any of them and it is a new plan that needs a new yes. A step that deletes anything is marked destructive and needs its name typed before it runs, so it can never be one stray tap.
+
+<img alt="An operation waiting for approval: the destructive skill Vacuum journal on nas, keep 14 days, with its plan hash, and a box to type the skill's name before Approve." src="docs/assets/screens/approval.webp">
+
+### 3. It checks its own work
+
+After an approved fix runs, Domovoi runs the original check again. If it passes, the incident resolves itself. If the result of a run was lost, it is shown as unknown and never retried for you.
+
+The same cards arrive in Discord, with buttons to acknowledge, mute, approve or deny, and a thread for follow-up questions. A destructive step has no chat button: it is approved in the web UI only.
+
+## Ask about your hosts
+
+The **Operator** is a read-only chat for "what is using the disk on `nas`?" It answers from what Domovoi already knows, reads a host when you point it at one, and keeps the conversation across restarts.
+
+<img alt="The Operator answering 'How is nas doing?' with disk, memory, containers and temperatures, and the quickest fix." src="docs/assets/screens/operator.webp">
+
+**Ctrl K** searches hosts, incidents, operations, notes, facts, chats, packages and rules from any page, or turns what you typed into a question.
+
+<img alt="The Ctrl K palette searching 'var' and finding the incident, its operation, and an option to ask the Operator." src="docs/assets/screens/search.webp">
 
 ## What it does for you
 
 - **Watches your hosts and the alerts you already have.** Built-in checks cover containers, systemd units, disks, memory, temperatures, SMART, kernel errors, SSH logins and power. Alertmanager, Uptime Kuma and any signed webhook feed the same pipeline.
-- **One incident per problem, not fifty alerts.** Repeats fold into the incident's thread. You get reminders instead of spam, quiet hours, and a daily digest that collapses healthy hosts into one line.
-- **Investigates with read-only tools.** The model reads logs, container state and earlier incidents on the host, and writes the card. It cannot change anything, and it treats log lines and alert text as untrusted data.
-- **Talks to you in Discord threads.** Acknowledge, mute, approve or deny with buttons, and ask follow-up questions in the thread. The same incident is in the web UI with its full timeline.
-- **Runs your own scripts as safe "skills".** A skill is a folder with a manifest: a declared risk, validated parameters and a check to run afterwards. There are [eleven starter skills](examples/skills).
+- **One incident per problem, not fifty alerts.** Repeats fold into the incident. You get reminders instead of spam, quiet hours, and a daily digest that collapses healthy hosts into one line.
+- **Investigates with read-only tools.** The model reads logs, container state and earlier incidents on the host. It cannot change anything, and it treats log lines and alert text as untrusted data.
+- **Runs your own scripts as safe "skills".** A skill is a folder with a manifest: a declared risk, validated parameters and a check to run afterwards. There are [eleven starter skills](examples/skills), and signed packages bring more.
 - **Lets you try automation before it acts.** A policy of rules can run in watch-only mode first, recording what it would have decided. Only restarting a service and blocking a network source can ever run without you, inside limits you set on each host.
 - **Remembers.** Finished investigations become short summaries you can search, so a repeat problem starts with what fixed it last time. You can also record facts about your hosts for the model to use.
-- **Answers questions about a host.** The Operator is a read-only chat for "what is using the disk on `nas`?", kept across restarts.
 - **Keeps what you tell it to keep.** Retention is set per kind of data, and the audit log of who approved what is hash-chained so tampering shows.
 
-## See it in action
+## How it keeps you safe
 
-**A container keeps crash-looping at night.** The `container.restart_loop` check fires and Domovoi opens one incident. The card in your channel reads:
+Each of these is enforced in code and covered by a test or by the architecture checker. The [security model](docs/book/src/security.md) lists them with their tests.
 
-```text
-**[ACTION NEEDED] nas**
-plex is crash-looping after the 1.41 image update
-- restarts: 7 in 10 minutes
-- last error: migration 42 failed
-Next: Pin the previous image tag and restart.
+<img alt="The Audit page: every action, sign-in and decision in order, with a strip saying the newest entries chain back unchanged." src="docs/assets/screens/audit.webp">
+
+- **Only a person approves.** The model's tools are a closed set with no approve tool, and nothing in a log, alert or chat message counts as an approval.
+- **You approve exactly what runs.** An approval is bound to the plan by a hash. If the skill, the arguments, the host or its key change, the run is refused.
+- **The model reads, it does not act.** It has read-only tools, bounded budgets and redacted input.
+- **No shell, ever.** Fixes run as argument lists with validated parameters, and the agent re-checks them on the host right before they run.
+- **Skills are sandboxed.** On a standard install they run as their own unprivileged account, apart from the agent and from the small root helper that does the few privileged reads.
+- **Packages are signed.** The agent verifies them against keys the hub cannot change, a person approves each install with a password, and installing one never enables or runs it.
+- **Destructive means typed.** A destructive step needs its name typed in the web UI and has no chat button.
+- **Automation starts in watch-only mode.** A policy rule records what it would do until you publish it, and even then only a service restart or a network block can run unattended.
+- **Agents dial out over TLS.** A guarded host needs no open port, and a revoked key can never reconnect.
+- **Secrets stay secret.** They are never logged, shown in the API or put into prompts.
+- **The audit log is tamper-evident.** Every row is hash-chained, and `domovoi audit verify` checks it.
+- **Limits on every side.** Rate limits, a ceiling set on each host, sessions with CSRF tokens, a strict CSP, and your password again for risky settings.
+- **It is tested.** Gate tests protect each invariant, an architecture checker forbids new paths around them, and scored drills (prompt injection, decoys, fixes that are only destructive) run on every change.
+
+Domovoi does not protect you from a compromised root account on a host, from you approving something you did not read, or from a hub whose own machine is taken over in full. See [what is not protected](docs/book/src/security.md#what-is-not-protected).
+
+## Quick start
+
+On a Linux machine (x86-64 or 64-bit ARM), install the hub. The installer starts it and prints the setup link:
+
+```sh
+curl -fsSL https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh | sudo sh -s -- --role hub
 ```
 
-The card also shows a plan: the skill `restart_container`, the host, the argument `container=plex` and a short plan code. You tap **Approve**. The hub checks that the plan is unchanged, the agent re-checks it against its own copy of the skill, runs it, and 30 seconds later runs the original check again. If the check passes, the incident resolves itself.
+No config file is needed. Open the setup link to create your account, connect Discord and a model in **Settings**, and enroll your first host with **Add host**. The [quick start](docs/book/src/quick-start.md) goes from there to a first triaged incident in about ten minutes.
 
-**A disk is filling.** The investigation reads the host's disk state and, with the read skill `disk_usage_top`, finds the largest directories, so the card says which one grew. Cleaning up is up to you: a skill that deletes anything is marked destructive and needs its name typed in the web UI before it runs.
+For Docker, see [`deploy/compose`](deploy/compose). For the agent in a container, for example on a NAS, see the [container agent guide](docs/book/src/install/container-agent.md).
 
-**Uptime Kuma reports a service down.** One webhook line is all the setup:
+## Plug in what you already have
+
+Uptime Kuma, Alertmanager or your own scripts feed the same incidents. One webhook block is all the setup:
 
 ```toml
 [webhooks.kuma]
@@ -56,7 +124,8 @@ secret = { env = "DOMOVOI_KUMA_TOKEN" }
 default_host = "nas"
 ```
 
-A skill is as small. This is the whole manifest of the starter skill used above:
+<details>
+<summary><strong>A skill is just as small.</strong> Here is the whole manifest of the starter skill that restarts a container.</summary>
 
 ```toml
 name = "restart_container"
@@ -76,6 +145,10 @@ kind = { type = "string", pattern = '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$', max_le
 recheck = true
 delay = "30s"
 ```
+
+When a container keeps crash-looping, the investigation can propose this skill with `container=plex`. You approve, the hub checks that the plan is unchanged, the agent re-checks it against its own copy of the skill and runs it, and 30 seconds later the original check runs again.
+
+</details>
 
 ## How it works
 
@@ -99,6 +172,9 @@ flowchart LR
   U[You] <--> D
   U <--> H
 ```
+
+<details>
+<summary><strong>Incidents, operations and steps</strong></summary>
 
 An **incident** is one problem on one host, however many alerts it raises:
 
@@ -145,40 +221,12 @@ An operation is queued, running, waiting for an approval, an answer, an agent or
 - **Skill:** a script plus a manifest, run directly (never through a shell) as a separate unprivileged account in a sandbox.
 - **Policy:** the rules that say what, if anything, may run without you.
 
-## How it keeps you safe
-
-Each of these is enforced in code and covered by a test or by the architecture checker. The [security model](docs/book/src/security.md) lists them with their tests.
-
-- **Only a person approves.** The model's tools are a closed set with no approve tool, and nothing in a log, alert or chat message counts as an approval.
-- **You approve exactly what runs.** An approval is bound to the plan by a hash. If the skill, the arguments, the host or its key change, the run is refused.
-- **The model reads, it does not act.** It has read-only tools, bounded budgets and redacted input.
-- **No shell, ever.** Fixes run as argument lists with validated parameters, and the agent re-checks them on the host right before they run.
-- **Skills are sandboxed.** On a standard install they run as their own unprivileged account, apart from the agent and from the small root helper that does the few privileged reads.
-- **Packages are signed.** The agent verifies them against keys the hub cannot change, a person approves each install with a password, and installing one never enables or runs it.
-- **Destructive means typed.** A destructive step needs its name typed in the web UI and has no chat button.
-- **Automation starts in watch-only mode.** A policy rule records what it would do until you publish it, and even then only a service restart or a network block can run unattended.
-- **Agents dial out over TLS.** A revoked key can never reconnect.
-- **Secrets stay secret.** They are never logged, shown in the API or put into prompts.
-- **The audit log is tamper-evident.** Every row is hash-chained, and `domovoi audit verify` checks it.
-- **Limits on every side.** Rate limits, a ceiling set on each host, sessions with CSRF tokens, a strict CSP, and your password again for risky settings.
-- **It is tested.** Gate tests protect each invariant, an architecture checker forbids new paths around them, and scored drills (prompt injection, decoys, fixes that are only destructive) run on every change.
-
-Domovoi does not protect you from a compromised root account on a host, from you approving something you did not read, or from a hub whose own machine is taken over in full. See [what is not protected](docs/book/src/security.md#what-is-not-protected).
-
-## Quick start
-
-On a Linux machine (x86-64 or 64-bit ARM), install the hub (the installer starts it and prints the setup link), then open that link:
-
-```sh
-curl -fsSL https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh | sudo sh -s -- --role hub
-```
-
-No config file is needed. The setup link creates your account; then you connect Discord and a model in Settings and enroll your first host with Add host. The [quick start](docs/book/src/quick-start.md) goes from there to a first triaged card in about ten minutes. For Docker, see [`deploy/compose`](deploy/compose); for the agent in a container, for example on a NAS, see the [container agent guide](docs/book/src/install/container-agent.md).
+</details>
 
 ## Documentation
 
-- User docs: <https://RoastSlav.github.io/domovoi> (sources in [`docs/book`](docs/book)), starting with the [quick start](docs/book/src/quick-start.md) and the [security model](docs/book/src/security.md)
-- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) and the decision records in [`docs/adr`](docs/adr)
+- **User docs:** <https://RoastSlav.github.io/domovoi> (sources in [`docs/book`](docs/book)), starting with the [quick start](docs/book/src/quick-start.md) and the [security model](docs/book/src/security.md)
+- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) and the decision records in [`docs/adr`](docs/adr)
 
 ## Contributing
 
