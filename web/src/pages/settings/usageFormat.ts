@@ -21,11 +21,12 @@ export function tokens(n: number): string {
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-/** A price per million tokens: $3.00, $0.30, $0.075. */
+/** A price per million tokens: $3.00, $0.30, $0.187, $0.075. */
 export function perMillion(usd: number): string {
   if (usd === 0) return "free";
-  if (usd >= 0.1) return money(usd);
-  return `$${Number(usd.toPrecision(2))}`;
+  if (usd >= 1) return money(usd);
+  const [whole, part = ""] = String(Number(usd.toPrecision(3))).split(".");
+  return `$${whole}.${part.padEnd(2, "0")}`;
 }
 
 /** Where a price came from, as the table says it. */

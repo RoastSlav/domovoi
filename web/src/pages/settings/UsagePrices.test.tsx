@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { UsagePrices } from "./UsagePrices";
+import { perMillion } from "./usageFormat";
 
 const slice = {
   calls: 0,
@@ -48,6 +49,8 @@ describe("prices now", () => {
     expect(row).toHaveTextContent("$15.00");
     expect(row).toHaveTextContent("$0.30");
     expect(row).toHaveTextContent("as input");
+    expect(perMillion(0.187)).toBe("$0.187");
+    expect(perMillion(0.075)).toBe("$0.075");
     expect(row).toHaveTextContent("the provider's price list");
   });
 
