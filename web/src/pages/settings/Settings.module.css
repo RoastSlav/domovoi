@@ -747,6 +747,30 @@
   animation: pop var(--duration-enter) var(--ease-out);
 }
 
+/* A chip taken away fades, shrinks and gives up its width, quicker than it came. */
+.token[data-leaving] {
+  /* Lets the width shrink from the chip's own size where the browser can; the cap is a fallback. */
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: token-out var(--duration-exit) var(--ease-in) forwards;
+}
+
+@keyframes token-out {
+  from {
+    max-width: 240px;
+  }
+  to {
+    width: 0;
+    max-width: 0;
+    padding-inline: 0;
+    margin-inline-end: calc(var(--space-1) * -1);
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
 .token code {
   font-family: var(--font-mono);
   font-size: var(--size-small);
@@ -1101,8 +1125,11 @@
   margin-top: calc(-1 * var(--space-4));
 }
 
+.barSpace {
+  padding: var(--space-4) 0;
+}
+
 .saveBar {
-  margin: var(--space-4) 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);

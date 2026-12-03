@@ -72,75 +72,78 @@ export function SaveBar({
   return (
     <div className={styles.saveDock}>
       <Collapse open={visible}>
-        <div className={styles.saveBar} aria-label="Unsaved settings" role="region">
-          <Collapse open={reviewing && count > 0 && !busy}>
-            <form
-              className={styles.review}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!blocked) onSubmit(password);
-              }}
-            >
-              <ul className={styles.reviewList}>
-                {view.rows.map((r) => (
-                  <li key={r.path} className={styles.reviewRow}>
-                    <span className={styles.reviewWhat}>
-                      {r.label}
-                      <small>{r.section}</small>
-                    </span>
-                    <span className={styles.reviewChange}>
-                      <span className={styles.was}>{r.was}</span>
-                      <span aria-hidden="true">→</span>
-                      <span className="visually-hidden">becomes</span>
-                      <strong>{r.becomes}</strong>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {needs.length > 0 && (
-                <div className={styles.passwordRow}>
-                  <label htmlFor={`${id}-pw`} className={styles.label}>
-                    Your password
-                  </label>
-                  <input
-                    id={`${id}-pw`}
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <small>Asked because {why}.</small>
+        {/* The space around the bar is inside the fold, so the page grows and shrinks with it. */}
+        <div className={styles.barSpace}>
+          <div className={styles.saveBar} aria-label="Unsaved settings" role="region">
+            <Collapse open={reviewing && count > 0 && !busy}>
+              <form
+                className={styles.review}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!blocked) onSubmit(password);
+                }}
+              >
+                <ul className={styles.reviewList}>
+                  {view.rows.map((r) => (
+                    <li key={r.path} className={styles.reviewRow}>
+                      <span className={styles.reviewWhat}>
+                        {r.label}
+                        <small>{r.section}</small>
+                      </span>
+                      <span className={styles.reviewChange}>
+                        <span className={styles.was}>{r.was}</span>
+                        <span aria-hidden="true">→</span>
+                        <span className="visually-hidden">becomes</span>
+                        <strong>{r.becomes}</strong>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {needs.length > 0 && (
+                  <div className={styles.passwordRow}>
+                    <label htmlFor={`${id}-pw`} className={styles.label}>
+                      Your password
+                    </label>
+                    <input
+                      id={`${id}-pw`}
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <small>Asked because {why}.</small>
+                  </div>
+                )}
+                <p className={styles.soft}>
+                  Saving restarts the hub with the change; it takes a few seconds and open pages
+                  reconnect by themselves.
+                </p>
+                <div className={styles.formActions}>
+                  <Button onClick={() => setReviewing(false)}>Keep editing</Button>
+                  <Button type="submit" variant="primary" icon="check" disabledReason={blocked}>
+                    Save and restart
+                  </Button>
                 </div>
-              )}
-              <p className={styles.soft}>
-                Saving restarts the hub with the change; it takes a few seconds and open pages
-                reconnect by themselves.
-              </p>
-              <div className={styles.formActions}>
-                <Button onClick={() => setReviewing(false)}>Keep editing</Button>
-                <Button type="submit" variant="primary" icon="check" disabledReason={blocked}>
-                  Save and restart
-                </Button>
-              </div>
-            </form>
-          </Collapse>
-          <div className={styles.barLine}>
-            <PhaseLine phase={view.phase} count={count} group={view.group} onReload={onReload} />
-            <span className={styles.barActions}>
-              {count > 0 && !busy && (
-                <>
-                  <Button onClick={onDiscard}>Discard</Button>
-                  {!reviewing && (
-                    <Button variant="primary" onClick={() => setReviewing(true)}>
-                      Review and save…
-                    </Button>
-                  )}
-                </>
-              )}
-              {count === 0 && !busy && view.phase.at !== "idle" && (
-                <Button onClick={onDone}>Close</Button>
-              )}
-            </span>
+              </form>
+            </Collapse>
+            <div className={styles.barLine}>
+              <PhaseLine phase={view.phase} count={count} group={view.group} onReload={onReload} />
+              <span className={styles.barActions}>
+                {count > 0 && !busy && (
+                  <>
+                    <Button onClick={onDiscard}>Discard</Button>
+                    {!reviewing && (
+                      <Button variant="primary" onClick={() => setReviewing(true)}>
+                        Review and save…
+                      </Button>
+                    )}
+                  </>
+                )}
+                {count === 0 && !busy && view.phase.at !== "idle" && (
+                  <Button onClick={onDone}>Close</Button>
+                )}
+              </span>
+            </div>
           </div>
         </div>
       </Collapse>

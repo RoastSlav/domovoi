@@ -16,6 +16,7 @@ import { GROUPS } from "./groups";
 import { HealthStrip } from "./HealthStrip";
 import { withDraft, type Draft, type Drafts } from "./model";
 import { useSchema, useSettings } from "./queries";
+import { useCardFromHash } from "./useCardFromHash";
 import { groupOf, reviewRows } from "./review";
 import { SaveBar } from "./SaveBar";
 import type { GroupSpec } from "./spec";
@@ -53,6 +54,8 @@ export function SettingsPage() {
     const top = layout.current?.getBoundingClientRect().top;
     if (top !== undefined && top < 0) window.scrollBy({ top: top - 16, behavior: "instant" });
   }, [group.id]);
+
+  useCardFromHash(Boolean(settings.data));
 
   // Leaving the page with unsaved changes asks the browser to confirm.
   const dirty = Object.keys(drafts).length > 0;
