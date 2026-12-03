@@ -13,6 +13,26 @@
   background: repeating-linear-gradient(to right, var(--line-strong) 0 6px, transparent 6px 10px);
 }
 
+/* A standing warning about what this chat can do, pinned above the field. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: calc(920px - var(--space-6) - var(--space-8));
+  margin: 0 auto var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--ochre);
+  border-radius: var(--radius-small);
+  font-size: var(--size-small);
+  color: var(--text);
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}
+
 /* The field and its footer share one framed box, so it reads as one place to write. */
 .box {
   display: grid;

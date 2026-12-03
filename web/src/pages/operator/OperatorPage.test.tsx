@@ -192,8 +192,9 @@ describe("OperatorPage", () => {
     POST.mockImplementation(() => fail(503, "triage_off", "triage is not enabled"));
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
     expect(
-      await screen.findByText(/All-hosts chats answer from the summary of every host/),
+      await screen.findByText(/An all-hosts chat has no tools, not even read-only ones/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/No tools in an all-hosts chat/)).toBeInTheDocument();
     const field = screen.getByLabelText("Your question");
     await userEvent.type(field, "Is anything down?{Enter}");
     const [path, options] = POST.mock.calls[0] as [

@@ -1,5 +1,6 @@
 /** Where the owner writes a question. The unsent draft is kept per conversation for the session. */
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { Icon } from "../../ui/icons";
 import { Button } from "../../ui/kit";
 import { describeError } from "../../ui/states";
 import { useSendMessage } from "./data";
@@ -36,6 +37,8 @@ type Props = {
   initialText?: string;
   /** What the conversation asks about, in words: "Asking about nas". */
   scopeWords?: string;
+  /** A standing warning pinned above the field, such as an all-hosts chat having no tools. */
+  notice?: string;
   /** Called as a question is sent, before the hub answers. */
   onSend?: () => void;
   /** While an answer is written, Stop takes Send's place, so nothing around it moves. */
@@ -51,6 +54,7 @@ export function Composer({
   blockedReason,
   initialText,
   scopeWords,
+  notice,
   onSend,
   stop,
 }: Props) {
@@ -110,6 +114,12 @@ export function Composer({
         submit();
       }}
     >
+      {notice && (
+        <p className={styles.notice} role="note">
+          <Icon name="info" size={14} />
+          {notice}
+        </p>
+      )}
       <div className={styles.box} data-blocked={blockedReason ? "" : undefined}>
         <label className={styles.label} htmlFor={fieldId}>
           Your question
@@ -139,7 +149,7 @@ export function Composer({
             <span className={trimmed.length > MAX ? styles.over : styles.hint}>
               {trimmed.length > MAX * 0.8
                 ? `${trimmed.length} / ${MAX}`
-                : `${scopeWords ?? "Asking"} · read-only · Enter sends, Shift+Enter adds a line`}
+                : `${scopeWords ?? "Asking"} · Enter sends, Shift+Enter adds a line`}
             </span>
           )}
           {stop ? (

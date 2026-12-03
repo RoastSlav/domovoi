@@ -12,9 +12,13 @@ import { Thread } from "./Thread";
 import { scopeHost } from "./tone";
 import styles from "./ConversationView.module.css";
 
-/** Shown in an all-hosts conversation, which has no host tools today. */
+/** Shown in an all-hosts conversation, which has no tools at all, not even read-only ones. */
 export const GLOBAL_NOTE =
-  "All-hosts chats answer from the summary of every host; pick a host to let it read that host.";
+  "An all-hosts chat has no tools, not even read-only ones: it cannot read logs, ports, services or containers. It answers only from what Domovoi already has (incidents, notes and the overview). Start a chat about one host to let it read that host.";
+
+/** The same, short, pinned above the question field. */
+const GLOBAL_NOTICE =
+  "No tools in an all-hosts chat: it cannot read logs, ports or services. Start a chat about one host to check them.";
 
 /** Keeps a scroller on its newest content while the reader is at the bottom. */
 function useStickToBottom(resetKey: string) {
@@ -153,7 +157,10 @@ export function ConversationView({ id }: { id: string }) {
         key={`${id}-${seed.n}`}
         conversationId={id}
         initialText={seed.n ? seed.text : undefined}
-        scopeWords={host ? `Asking about ${host}` : "Asking about all hosts"}
+        scopeWords={
+          host ? `Asking about ${host} · read-only tools` : "Asking about all hosts · no tools"
+        }
+        notice={host ? undefined : GLOBAL_NOTICE}
         onSend={stick}
         blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}
         stop={
