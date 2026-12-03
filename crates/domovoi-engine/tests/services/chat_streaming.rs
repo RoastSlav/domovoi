@@ -113,6 +113,16 @@ async fn chat_streaming_streams_fragments_and_resets_per_request() {
         .rposition(|s| *s == Seen::Attempt)
         .expect("a second attempt");
     assert!(started < finished && finished < second_attempt, "{seen:?}");
+    let (Seen::Tool(start_name, ..), Seen::Tool(finish_name, ..)) =
+        (&seen[started], &seen[finished])
+    else {
+        unreachable!("both positions hold tool events");
+    };
+    assert_eq!(
+        (start_name.as_str(), finish_name.as_str()),
+        ("journal", "journal"),
+        "a read starts and finishes under the read it names, never `request_evidence`",
+    );
     assert_eq!(
         &seen[second_attempt + 1..],
         [

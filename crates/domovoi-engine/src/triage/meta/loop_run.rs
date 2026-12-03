@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::dispatch::{Handled, State, handle};
 use super::finish::{Carrier, accept, asked};
+use super::record;
 use super::{Ctx, EvidenceRecord, ExperienceAccess, LoopOutput, LoopScope, offered_tools};
 use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, text_of};
 use crate::triage::chain::AttemptError;
@@ -289,7 +290,10 @@ pub(crate) async fn converse_read(
             }
             let before = used.len();
             if let Some(sink) = run.sink() {
-                sink.tool(&name, ToolPhase::Started, false);
+                // Announced under the name it will be recorded under (the read a
+                // `request_evidence` names), so its finish closes this same row.
+                let announced = record::recorded(&name, &input, ctx.skills, false, false);
+                sink.tool(&announced.tool, ToolPhase::Started, false);
             }
             let handled = handle(
                 ctx,
