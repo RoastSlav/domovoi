@@ -8,7 +8,7 @@ sudo journalctl -u domovoi-agent -n 100
 docker logs domovoi              # the hub in a container
 ```
 
-The web UI's **Advisories** list problems the hub found with itself: a failing heartbeat, an exposed secret, an outdated agent, a failed settings change.
+Problems the hub finds with itself, such as a failing heartbeat, an exposed secret, an outdated agent or a failed settings change, appear as advisories on the **Attention** page.
 
 ## The setup link
 
@@ -22,9 +22,9 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 ## Agents
 
-**The enroll command fails with a connection error.** The agent dials the address in the command, `wss://<name>:7421` until you set the hub's agent address. Set **Address agents dial** on **Settings → Hub** to an address the agent can reach, then create a new command with **Add host**. Check that port 7421 is open from the agent to the hub.
+**The enroll command fails with a connection error.** The agent dials the address in the command, `wss://<name>:7421` until you set the hub's agent address. Set **Address agents dial** in the **Agents** section of **Settings → Hub** to an address the agent can reach, then create a new command with **Add host** on the **Hosts** page. Check that port 7421 is open from the agent to the hub.
 
-**"the hub refused the enrollment token; it may be used or expired".** Enroll tokens work once, for 15 minutes. Create a new one with **Add host**.
+**"the hub refused the enrollment token; it may be used or expired".** Enroll tokens work once, for 15 minutes. Create a new one with **Add host**, or with **Re-enroll** on the host's page.
 
 **"the hub presented a certificate whose fingerprint is not the pinned one".** The hub's certificate changed, usually because its data directory was lost or replaced. Restore `tls/` from a backup, or enroll the agent again: remove `/var/lib/domovoi-agent/identity.json`, then run a new enroll command.
 
@@ -36,9 +36,9 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 **A check reports "journalctl is not installed" or "systemctl is not installed".** The agent runs in a container, where those tools are not available. Install the agent on the host for unit and journal checks.
 
-### The hub's own host says Hub only
+### The hub's own host says No agent
 
-The host named after the hub is its own machine, shown as "Hub only, no agent" while no agent has ever enrolled there; it is not broken, since the hub records its own problems (like `hub.network_degraded`) against it. An enrolled agent that is merely offline still shows as offline; after a hub restart the hub keeps watching enrolled hosts, so an agent that never reconnects is reported as an `agent.down` incident on that host (see [Host down, agent down, or the hub's own network](guide/agents.md#host-down-agent-down-or-the-hubs-own-network)). If you stopped running the local agent, revoke it with `sudo -u domovoi domovoi hub agent revoke <hub name>` while the hub is stopped, or with **Revoke** on the host's row in the web UI. To also watch that machine's disks, services and containers, enroll a separate agent on it under the hub's name. The hub can instead run the agent inside its own process with `--with-local-agent /etc/domovoi/agent.toml`, but then the two share the hub's unprivileged sandbox, and checks that need root report errors (see [Binary and systemd](install/binary.md)).
+The host named after the hub is its own machine, listed as "This hub's machine" with the state "No agent" while no agent has ever enrolled there; it is not broken, since the hub records its own problems (like `hub.network_degraded`) against it. An enrolled agent that is merely offline still shows as offline; after a hub restart the hub keeps watching enrolled hosts, so an agent that never reconnects is reported as an `agent.down` incident on that host (see [Host down, agent down, or the hub's own network](guide/agents.md#host-down-agent-down-or-the-hubs-own-network)). If you stopped running the local agent, revoke it with `sudo -u domovoi domovoi hub agent revoke <hub name>` while the hub is stopped, or with **Revoke agent** in the header of the host's page in the web UI. To also watch that machine's disks, services and containers, enroll a separate agent on it under the hub's name. The hub can instead run the agent inside its own process with `--with-local-agent /etc/domovoi/agent.toml`, but then the two share the hub's unprivileged sandbox, and checks that need root report errors (see [Binary and systemd](install/binary.md)).
 
 ## Skills
 
@@ -133,7 +133,7 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 
 ## Advisories
 
-**The advisory says a background task failed permanently.** It is kind `effect_dead`: an effect, such as the re-check after an action, used up its attempts and stopped. The advisory's detail names the effect, its aggregate and the last error, and the hub's log carries the same failures. If it was a verification re-check, the action is recorded as verification failed: check the host and the agent, then run the check by hand or run triage again.
+**The advisory says a background task failed permanently.** It is kind `effect_dead`: an effect, such as the re-check after an action, used up its attempts and stopped. The advisory's detail names the effect, its aggregate and the last error, and the hub's log carries the same failures. If it was a verification re-check, the action is recorded as verification failed: check the host and the agent, then run the check by hand. The web UI has no button to investigate again; `POST /api/v1/incidents/{id}/triage` does it (see the [HTTP API](reference/api.md)).
 
 ## Still stuck
 

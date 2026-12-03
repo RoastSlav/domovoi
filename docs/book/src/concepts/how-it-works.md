@@ -24,7 +24,7 @@ Chat delivery plans each change from the notification policy and persisted per-i
 
 ## Operator
 
-The Operator answers general questions about the operator's servers. Its conversations are durable: they are stored on the hub, survive a restart, and can be picked up from any browser. Each conversation has an explicit scope, all hosts or one host, chosen when it is created. The scope never follows the host selector at the top of the page. Answers stream in live while they are written. **Stop** cancels an answer that is still being written, and **Retry** asks the last question again after its answer failed or was stopped.
+The Operator answers general questions about the operator's servers. Its conversations are durable: they are stored on the hub, survive a restart, and can be picked up from any browser. Each conversation has an explicit scope, all hosts or one host, chosen when it is created. The scope never follows the host selector at the top of the page. Answers stream in live while they are written. **Stop** cancels an answer that is still being written, and **Ask again** asks the last question again after its answer failed or was stopped.
 
 The Operator is read-only. It cannot propose, approve or run a step. Everything sent is redacted and size-bounded, and the monthly model budget applies. Conversations are kept for 180 days by default. If the hub restarts while an answer is being written, that answer becomes "not answered"; it is not resumed on its own. See [Operator](operator.md) for the details.
 

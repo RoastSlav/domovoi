@@ -6,7 +6,7 @@ Every request must authenticate. Bodies are limited to 1 MiB and 100 signals; ev
 
 ## Hub configuration
 
-Each `[webhooks.<name>]` table creates `POST /hooks/<name>` on the hub's web listener. Names use lowercase letters, digits, `-` and `_`.
+Each `[webhooks.<name>]` table creates `POST /hooks/<name>` on the hub's web listener. Names use lowercase letters, digits, `-` and `_`. You can also add and edit webhooks in the web UI, under **Settings**, **Alert sources**, **Webhooks**.
 
 ```toml
 [webhooks.alerts]

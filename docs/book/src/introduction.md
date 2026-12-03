@@ -4,7 +4,7 @@ Domovoi is a self-hosted overseer for your servers. It watches hosts with built-
 
 It is named after the domovoi, the Slavic household spirit who quietly keeps a home in order.
 
-> **The web UI is being rebuilt.** The hub currently ships without it. Where these pages describe steps in the web UI, they describe the previous UI; use Discord, the command line or the [HTTP API](reference/api.md) until the new one arrives. Create the first account with `domovoi hub set-password`.
+> **Domovoi 0.1.0 is the first beta.** It is feature-complete for what these pages describe and it is tested, but it has had little time on real servers. Expect rough edges, run it first on machines where a mistake is cheap, and keep backups. Nothing runs on a host without your approval, in the beta as in any later release. Report problems on the [issue tracker](https://github.com/RoastSlav/domovoi/issues).
 
 ## Who it is for
 

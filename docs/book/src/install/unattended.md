@@ -30,7 +30,7 @@ sudo -u domovoi domovoi selftest --offline
 
 ## Another host
 
-On each machine to watch, an agent needs a single-use token (valid 15 minutes), the hub certificate's SHA-256 fingerprint and the agent server address. Get them from the hub's **Hosts**, **Add host** dialog. `domovoi hub token create <host>` prints the same, but it opens the database, so it works only while the hub is stopped (see [the command line](../reference/cli.md#commands-that-need-the-hub-stopped)).
+On each machine to watch, an agent needs a single-use token (valid 15 minutes), the hub certificate's SHA-256 fingerprint and the agent server address. Get them from the hub's **Hosts** page, **Add host**. `domovoi hub token create <host>` prints the same, but it opens the database, so it works only while the hub is stopped (see [the command line](../reference/cli.md#commands-that-need-the-hub-stopped)).
 
 The agent server address is `wss://HOST:7421`, where `HOST` is the one the hub installed with `--agent-url` (by default the host of the public URL). On the agent host, save the token with mode 0600 and run the installer:
 
@@ -126,4 +126,4 @@ The installer cannot do these, and no flag does:
 - Creating the Discord bot and giving Domovoi its token, channel and user id. Do it in the Discord developer portal and under **Settings**; see [Discord](../guide/discord.md).
 - Getting an LLM API key or logging in a Claude Code or Codex tool, and entering it under **Settings**; see [LLM providers](../guide/llm-providers.md).
 - Approving actions. Only an authenticated human approves what Domovoi proposes, from Discord or the web UI. No flag, endpoint or script approves for you, and an automation agent must not try.
-- Installing packages through the Capability Center, which asks for the password and the package name.
+- Installing packages from the **Packages** page, which asks for the password and the package name.

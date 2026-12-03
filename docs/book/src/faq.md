@@ -14,7 +14,7 @@ Any model behind the Anthropic API or an OpenAI-compatible API (OpenAI, OpenRout
 
 ## What does it cost to run?
 
-Domovoi itself is free and open source. Model costs depend on how often things break: triage runs only when an incident opens or comes back, with a capped number of tool calls. Set a monthly budget in **Settings → Models**, under Triage and spending,, and triage pauses when it is spent.
+Domovoi itself is free and open source. Model costs depend on how often things break: triage runs only when an incident opens or comes back, with a capped number of tool calls. Set a monthly budget in **Settings → Models**, under Triage and spending, and triage pauses when it is spent.
 
 ## What leaves my network?
 

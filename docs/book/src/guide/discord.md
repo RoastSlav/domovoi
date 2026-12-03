@@ -37,11 +37,13 @@ Open the link, pick your server, and authorize.
 In Discord, open **User Settings → Advanced** and turn on **Developer Mode**. Then:
 
 - **Channel ID:** right-click the channel incidents should go to, then **Copy Channel ID**.
-- **User IDs:** right-click each person who may act on incidents, then **Copy User ID**. Enter these numeric IDs in **Users who may approve**, separated by commas. Usernames, display names and tags (such as `name#1234`) do not work.
+- **User IDs:** right-click each person who may act on incidents, then **Copy User ID**. Enter these numeric IDs in **Who may press buttons**, separated by commas. Usernames, display names and tags (such as `name#1234`) do not work.
 
 These are Discord's numeric snowflake IDs, not the names shown in the server member list. See Discord's [permissions reference](https://discord.com/developers/docs/topics/permissions) if you need to adjust the bot's access later.
 
 ## Configure
+
+In the web UI, open **Settings**, **Notifications**, **Discord bot** and fill in the token, channel ID and **Who may press buttons**; **Send a test message** checks them. The digest webhook is under **Discord webhook** in the same group. The same settings in `hub.toml`:
 
 ```toml
 [discord]

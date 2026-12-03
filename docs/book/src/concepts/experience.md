@@ -15,43 +15,31 @@ A past approval or success is evidence only. It never lets anything run without 
 | `hosts` | Domovoi | Every host involved. |
 | `problem`, `cause`, `fix` | the model, then you | Short text, at most 1000 characters each. |
 
-The model's text is copied from the report it already wrote, so a summary costs no extra model call. Each narrative field shows its source: **model** for a draft, **user** once you have written or confirmed it.
+The model's text is copied from the report it already wrote, so a summary costs no extra model call. Each narrative field shows its source: **Model's draft** until you act on it, **Confirmed by you** once you have written or confirmed it, and **Written by Domovoi** for the fields Domovoi fills itself.
 
-A summary can take a few seconds to appear after an operation ends. Until then the operation shows no summary.
+A summary can take a few seconds to appear after an operation ends. Until then the operation page says it is written when the operation finishes.
 
 ## Confirm or edit a narrative field
 
-Only `problem`, `cause` and `fix` can be changed, and only after the operation has finished. Submitting the text the model drafted confirms it and records you as its source. Submitting new text adds a new revision. Earlier revisions stay in the history with who wrote them and when.
+Only `problem`, `cause` and `fix` can be changed, and only after the operation has finished. Submitting the text the model drafted confirms it and records you as its source. Submitting new text adds a new revision. Earlier revisions are kept with who wrote them and when; the web UI shows only the current text.
 
 If the field changed since you opened it, the edit is refused and you are asked to reload. An empty text, or one over 1000 characters, is refused too. Every edit is recorded in the audit log without the text.
 
 ## Similar past operations and search
 
-An operation or an incident page can list similar past operations from the same host. A past operation is similar when it concerned the same check or target, ran the same capability, or its text shares words with the current problem. The list shows why each one matched.
+An operation page lists similar past operations from the same host, and an incident page lists similar past fixes (up to five, best match first). A past operation is similar when it concerned the same check or target, ran the same capability, or its text shares words with the current problem. The list shows why each one matched.
 
-The search covers summaries by their words. It looks at one host by default. A search over every host happens only when you ask for it. The model's own search is always limited to the host of the incident it is working on, returns at most five operations and cannot ask for more.
+The search covers summaries by their words. Through the API it looks at one host unless you ask for every host (`scope=global`). In the web UI, Past work covers every host until you pick one in the Host menu. The model's own search is always limited to the host of the incident it is working on, returns at most five operations and cannot ask for more.
 
 Everything shown from past operations is labelled **historical evidence, not authorization**.
 
-## The Experience page and summaries
+## Past work and summaries
 
-**Experience** (under Knowledge in the sidebar) searches finished operations. It looks at the host
-you chose at the top. With no host chosen it asks you to pick one, and searching every host is a
-separate button you press on purpose. An empty search lists the newest finished operations.
+**Past work** is the third tab on the Knowledge page. It lists finished operations, newest first, or best match first when you search by words. The **Host** menu narrows it to one host; it starts on every host. You can filter by how the work ended (succeeded, failed, escalated or cancelled) and sort newest or oldest first.
 
-Each result shows the goal, how it ended, whether the fix was verified, the hosts, what ran and the
-problem, cause and fix with the source of each: "Drafted by the model, not checked" or "Written or
-confirmed by you". The page says at the top that these are historical evidence, not authorization:
-a past approval or success never lets anything run now, and every action still needs its own
-approval.
+Each row shows the goal, how it ended, the hosts, when it ended and whether the fix was checked afterwards, with the problem, cause and fix when they were written. The tab is labelled "evidence, never permission": a past approval or success never lets anything run now, and every action still needs its own approval.
 
-On a finished operation's page, **Resolution summary** shows each field and where it came from.
-Domovoi's own fields have no buttons. For a model draft you can **Confirm** it as written or **Edit**
-it, and you can add a problem, cause or fix that is missing. If someone changed the text while you
-were editing, you see the message from the hub, your text stays and the summary reloads. **Edit
-history** lists every revision with who wrote it. **Similar past operations** appears on the
-operation page and, when an incident has investigations, on the incident page. It loads when you
-open it at the Standard and Essential detail levels.
+On a finished operation's page, **What it learned** shows the problem, cause and fix, each tagged with its source. For a model draft you can **Confirm** it as written or correct it (**Correct...**), and you can write one that is missing (**Edit...**). If someone changed the text while you were editing, the hub refuses the save and asks you to reload. **Similar past operations** sits below it, with the reason each one matched: same check, same target, same action or similar words.
 
 ## Retention
 

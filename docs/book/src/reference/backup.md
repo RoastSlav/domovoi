@@ -15,7 +15,7 @@ A restored database verifies as it was at backup time: `domovoi audit verify` ch
 
 Every nightly copy is checked before it counts as a backup. The hub runs `PRAGMA quick_check` on the new file, reads its migration history and refuses a copy that is damaged, is not a Domovoi database, or was made by a newer release.
 
-- A copy that fails is deleted, older backups stay where they are, and a `backup_failed` advisory appears in the digest and on the Overview page.
+- A copy that fails is deleted, older backups stay where they are, and a `backup_failed` advisory appears in the digest and on the Attention page.
 - The next successful backup clears the advisory and sets `domovoi_backup_last_success_timestamp_seconds`.
 - A failed `VACUUM INTO` (a full disk, for example) raises the same advisory and prunes nothing.
 
@@ -28,7 +28,7 @@ Every nightly copy is checked before it counts as a backup. The hub runs `PRAGMA
 | Nightly, `domovoi-<time>.db` | 7 | `backup.keep` |
 | Before a migration, `pre-migrate-<time>.db` | 3 | `backup.keep_pre_migrate` |
 
-Anything else in the backups folder is never touched.
+Both counts can be changed under **Settings**, in **Data & backups**, which also lists the latest backups and how to restore. Anything else in the backups folder is never touched.
 
 Deleted data stays in the copies that still hold it: resolving an incident or letting retention purge signals removes rows from `hub.db`, not from yesterday's backup. Restoring a backup therefore brings that data back, and retention removes it again at the next purge. Shred anything that must not come back.
 
@@ -105,7 +105,7 @@ If `secret.key` is missing or is a different key, the hub still starts with ever
 
 - a `StoredSecretUnreadable` advisory names them;
 - the settings that need them stay off (a webhook without its secret is not accepted, for example);
-- enter them again on the Settings page, and they are encrypted with the current key.
+- enter them again in Settings, and they are encrypted with the current key.
 
 Secrets taken from files or environment variables (`{ env = .. }`, `{ file = .. }`) are not affected.
 

@@ -11,7 +11,7 @@ Once a day, at `[notify.digest] time` in `[hub] timezone` (09:00 by default), Do
 
 Facts come from checks and skills (disk usage, pool free space, image ages, temperatures).
 
-The **Digest** page in the web UI shows today's digest as it would be sent. **Send now** sends it to Discord straight away, as well as at its usual time; if Discord does not take it, the page says why.
+In the web UI, **Settings**, **Notifications**, **Daily digest** has **Preview the digest**, which shows the digest as it would be sent, built from the saved settings, and **Send it now**, which sends it to Discord straight away. Tomorrow's digest still goes out at its usual time. If Discord does not take it, the page says why. From a terminal, `domovoi digest now` sends it, and the `/digest` Discord command does the same.
 
 ## Advisories
 

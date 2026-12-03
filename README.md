@@ -8,7 +8,7 @@ Named after the Slavic household spirit that quietly keeps a home in order.
 [![Docs](https://img.shields.io/badge/docs-book-blue)](https://RoastSlav.github.io/domovoi)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial--1.0.0-orange)](#license)
 
-Domovoi has not had a tagged release yet. The documentation and the tests describe what is in the repository today.
+**Status: first beta, v0.1.0.** Domovoi is usable and tested, but it is new and has had little time on real servers. Expect rough edges, try it first on machines where a mistake is cheap, and keep backups.
 
 <img alt="Domovoi's Home page: whether anything needs you, a box to ask about your hosts, each host's state, and what happened since your last visit." src="docs/assets/home-dark.png">
 
@@ -173,7 +173,7 @@ On a Linux machine (x86-64 or 64-bit ARM), install the hub (the installer starts
 curl -fsSL https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh | sudo sh -s -- --role hub
 ```
 
-No config file is needed. The guided first run sets up Discord, a model and your first host, and the [quick start](docs/book/src/quick-start.md) goes from there to a first triaged card in about ten minutes. For Docker, see [`deploy/compose`](deploy/compose); for the agent in a container, for example on a NAS, see the [container agent guide](docs/book/src/install/container-agent.md).
+No config file is needed. The setup link creates your account; then you connect Discord and a model in Settings and enroll your first host with Add host. The [quick start](docs/book/src/quick-start.md) goes from there to a first triaged card in about ten minutes. For Docker, see [`deploy/compose`](deploy/compose); for the agent in a container, for example on a NAS, see the [container agent guide](docs/book/src/install/container-agent.md).
 
 ## Documentation
 

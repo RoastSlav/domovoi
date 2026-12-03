@@ -13,10 +13,10 @@ Every time the agent starts it looks for an engine on these sockets, in order, a
 
 Nothing is remembered between starts. If you install an engine later, restart the agent.
 
-The host's page in the web UI, on the **Checks** tab, says what was found and shows a **Containers** switch:
+The host's page in the web UI says what was found and shows a **Watch containers** switch. Find it under **Containers** on the host's **Checks** tab:
 
-- **Automatic** uses the engine when one was found.
-- **Always on** needs a found engine.
+- **Agent decides** uses the engine when one was found.
+- **On** needs a found engine.
 - **Off** stops the four checks and makes the container tools answer that the runtime is switched off for the host.
 
 The choice is sent to the agent at once, or when it reconnects.

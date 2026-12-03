@@ -63,4 +63,4 @@ Why a host is not verified is one of nine reasons: `key_not_pinned`, `key_mismat
 | `PUT /api/v1/hosts/{name}/helper/key` | Pin the received key. Needs the account password again and the full fingerprint typed from `domovoi helper fingerprint`. 409 `no_helper_key`, 422 `fingerprint_mismatch`, 401 `wrong_password`. |
 | `DELETE /api/v1/hosts/{name}/helper/key` | Remove the pin. Needs the password again. Containment stays blocked until a key is pinned again. |
 
-Pinning and unpinning work from the web UI only, never from chat. The pin, the unpin and each change of outcome (key mismatch, revoked, restored, generation regressed) are audited. Deleting a host deletes its pin. The Helper tab of the Capability Center shows all of this per host.
+Pinning and unpinning work from the web UI only, never from chat. The pin, the unpin and each change of outcome (key mismatch, revoked, restored, generation regressed) are audited. Deleting a host deletes its pin. The Safety tab of each host page shows all of this.

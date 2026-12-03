@@ -8,7 +8,15 @@ Packages are off by default. Turn them on with `[packages] enabled = true` in `h
 
 ## In the web UI
 
-Open Capabilities, then the Packages tab. After you turn packages on (Settings, Packages, which asks for your password), import the archive and its signature file there. The result names who signed it and says the hub checked the signature; each host checks it again against its own keys. Then choose Install, pick the package and the hosts, review the plan code shown as `Plan` followed by eight characters, and confirm with your password and the package name typed by you. The progress page shows each host and refreshes while one is working. Retry needs a new password and a typed name, and Check host asks the agent what is really installed. The owner key lists and size limits stay in `hub.toml`.
+Open **Packages** in the rail. The page has these parts:
+
+- **Imported packages**: the archives the hub holds, each with its signature checked. **Import a package...** takes the archive and its signature file. The hub checks the signature against its owner keys and installs nothing.
+- **Installed**: per host, what the hub last saw there. **Check** asks the agent what is really installed.
+- **Running jobs** and **Finished jobs** (the latest 20), each opening a job page.
+
+Packages are off by default. When they are off the page says so and its actions are disabled. Turn them on under **Settings**, **Packages** (**Allow packages**), which asks for your password.
+
+Choose a package to open its page: who signed it, its size and digest, the hosts that have it, its jobs, and **Install on hosts...**, **Uninstall from hosts...** and **Delete from the store...**. Install and uninstall take four steps: **Hosts**, **Review the plan** (the plan code, `Plan` followed by eight characters), **Approve** (your password and the package name typed by you) and **Progress**. The job page shows each host and refreshes while one is working. **Retry...** needs a new password and a typed name, and **Cancel** works only while a target is queued. The owner key lists and size limits stay in `hub.toml`.
 
 A package install needs three things on the host: `[packages] allow_install = true` in `agent.toml`, a trusted owner key on the host, and a signed package. It needs no `[unattended]` ceiling entry: the ceiling limits only what policy may run without a person, and a package install always waits for your password.
 
@@ -29,8 +37,9 @@ Sign the archive with the private key that matches one of your owner keys, and w
 
 ### 2. Import it
 
-Import the pair in one of two ways:
+Import the pair in one of three ways:
 
+- **Web UI**: **Import a package...** on the Packages page.
 - **Upload** the archive and the signature file through the hub's API (`POST /api/v1/packages/import`, multipart fields `archive` and `signature`). This needs a signed-in session.
 - **Command line**, on the hub host while the hub is stopped or with the offline tool:
 
@@ -140,15 +149,15 @@ The hub never retries a target on its own after the request has been sent.
 
 ## Installing does not enable
 
-After a successful install, the package is on disk but not enabled. Nothing in the package runs, and its skills are listed on the host's Skills page as **Disabled**, with the reason ("the package is stored but not enabled"). The job page says "Stored, skills not active" and each host shows "Stored (skills off)".
+After a successful install, the package is on disk but not enabled. Nothing in the package runs, and its skills are not active. The host's **Skills** tab lists the package under **Package skills** with **Skills off**, and the package's own page shows the same for each host.
 
 ## Enabling and disabling a package's skills
 
-A person enables a package per host, from the host's installed list on the Packages tab ("Enable skills…"). The dialog asks for your password and the package name typed out. Then:
+A person enables a package per host, from the package's row under **Installed** on the Packages page, or under **Package skills** on the host's Skills tab (**Switch skills on...**). The dialog asks for your password and the package name typed out. **Switch skills off...** works the same way. Then:
 
 1. The hub sends `agent.package.enable` with a plan hash bound to the host, the package and the version. A chat message, a model or a policy rule cannot send it.
 2. The agent checks that the signer is still trusted and that the files on disk have the same tree digest the agent recorded when it installed them. If either fails it refuses, and the dialog shows its words ("The agent refused: ..."); the audit log keeps the code (`tree_changed`, `untrusted_key`). A package installed by an older agent has no recorded digest, and a package whose files changed no longer matches it: install the same version again. The agent places the files anew from the verified archive, records the digest and leaves the skills off until a person enables them.
-3. The agent writes the decision to its own state (`.enabled.toml` in `packages_dir`, mode 0600) and tells the hub the new skill list on the open connection (`skills_update`), so the host stays connected and requests in flight, including a skill that is running, finish and report as usual. A request for a skill that was just turned off is refused by the agent. They then appear on the Skills page like any other skill and follow the same rules: read, write and destructive skills keep their approvals, and a write skill is available only where a write skill can run at all. The decision survives an agent restart. The hub keeps the last answer, so while the agent is not connected the Packages and Skills pages still show it, marked as the last report, and no skill shows as available.
+3. The agent writes the decision to its own state (`.enabled.toml` in `packages_dir`, mode 0600) and tells the hub the new skill list on the open connection (`skills_update`), so the host stays connected and requests in flight, including a skill that is running, finish and report as usual. A request for a skill that was just turned off is refused by the agent. They then appear on the host's Skills tab like any other skill and follow the same rules: read, write and destructive skills keep their approvals, and a write skill is available only where a write skill can run at all. The decision survives an agent restart. The hub keeps the last answer, so while the agent is not connected the Packages page and the Skills tab still show it, marked as the last report, and no skill shows as available.
 4. The hub writes an audit row `package.enabled` (or `package.disabled`, or `package.enable_refused` with the agent's reason) with your name, the host, the package, the version and the plan hash.
 
 Each time the skills are listed or run, the agent checks the files and the signer again. A changed tree, a missing file or a revoked key switches the skills off by itself and the page says why. An owner skill with the same name always wins. Disabling takes effect at once and keeps the files; uninstalling also forgets the decision.

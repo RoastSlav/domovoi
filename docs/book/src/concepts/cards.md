@@ -18,7 +18,7 @@ Next: Pin the previous image tag and restart.
 - **Every security event is triaged on its own evidence.** A cached report is never used for a `security.*` check, an earlier incident is not evidence, and an incident that reopens starts without a verdict. A stored EXPECTED verdict that no person gave is withdrawn when the hub starts.
 - **Later security events:** when events arrived after the run behind the report, the first bullet says how many the verdict does not cover and what the latest was.
 - **Blind checks:** a card for a check that cannot read the journal says why, and its next step is the fix.
-- **Badge:** the triage verdict (ACTION NEEDED, MONITOR, EXPECTED, FIXED) or, before triage, the severity. A resolved card keeps its badge and is marked as resolved; the web UI shows a Resolved badge instead, with the verdict as secondary text.
+- **Badge:** the triage verdict (ACTION NEEDED, MONITOR, EXPECTED, FIXED) or, before triage, the severity. A resolved card keeps its badge and is marked as resolved; the web UI shows the verdict and the state (such as Resolved) side by side.
 - **Headline:** one line, at most 120 characters.
 - **Up to three bullets:** evidence from triage, or from the latest signal when there is no triage yet.
 - **One next step,** when triage suggests one.
@@ -40,7 +40,7 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 
 ## A new host's first ten minutes
 
-A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where the buttons are. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary.
+A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where you can acknowledge or mute it. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary.
 
 A finding told only in that summary is not forgotten: if it is still open after the usual reminder interval (24 hours for a warning) it gets a card, and if it resolves first a card says so.
 
@@ -62,4 +62,4 @@ Delivery is at least once. The hub records that a card was sent only after the c
 
 ## Not notified
 
-Incidents in a maintenance window, or matched by an ack rule, still change and are still stored, but nothing is posted about them.
+Incidents in a maintenance window, or matched by a known condition (an ack rule), still change and are still stored, but nothing is posted about them.

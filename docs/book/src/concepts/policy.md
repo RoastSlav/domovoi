@@ -41,9 +41,9 @@ Some changes need more than a click:
 - Publishing always needs the admin password and the echoed `preview_hash`.
 - Publishing also stores the **acknowledgements** given with it. They are kept with the version and cannot be changed afterwards.
 
-## The simulator
+## Replay
 
-The simulator takes a description of a step (a capability, a host and its arguments) and shows what the draft and the published version would decide for it. It records nothing and enforces nothing. Use it to check a rule before you publish it, and to understand a row from shadow mode.
+A replay takes the draft or a published version and re-runs it over the decisions the hub recorded. It shows how many would stay the same and how many would change, and which ones. It records nothing and enforces nothing. Use it to check a rule before you publish it, and to understand a row from shadow mode. The Policy page offers it on the Shadow tab and again as a step of publishing. The API also has a simulator that can replay against current inputs (`POST /api/v1/policy/simulate`); the web UI replays recorded decisions only.
 
 ## Enforcement
 
@@ -70,78 +70,70 @@ One kind of input is not produced, so every decision uses the safe value for it:
 
 The unattended ceiling is reported by each agent, and the pause switch and the circuit breaker are read from the hub's own records, so none of those shows as a gap. Other inputs are modelled conservatively: the root account of the agent is assumed to be root unless the hub knows otherwise, and contracts that need the containment helper are marked incomplete. Each of these shows as a gap in the decision rows.
 
-## The Policy pages
+## The Policy page
 
-The **Policy** page shows what is in force, what is being drafted and what was recorded. It has three tabs: **Rules** (the active version), **Versions** (every published version, with the conflicts acknowledged when it was published) and **Decisions** (the recorded decisions, see [Reading a decision](#reading-a-decision)).
+The Policy page answers four questions, one tab each: what is in force (**Rules**), what you are changing (**Draft**), what was published before (**History**) and what the rules would have decided (**Shadow**). The tab is part of the address, so you can link to one (`/policy?tab=draft`). Publishing has its own page, `/policy/publish`.
 
-### Overview and recording status
+### Acting on its own
 
-The top of the page shows the active version with its rule counts, the draft if one exists, and the recording card. Recorded decisions are for comparison and are not applied themselves. Nothing on this page blocks or allows a step; the answers are there so you can compare them before you rely on a rule.
+Above every tab, a strip says whether Domovoi acts on its own right now:
 
-- When recording is on, the card shows how many decisions were recorded in the last 24 hours, how many are degraded, how many differ between the active rules and the shadow rules, how many could not be evaluated, and when the last recording pass ran.
-- When recording is off, the page says so. To turn it on, set `shadow = true` under `[policy]` in `hub.toml` and restart the hub (see [Configuration](../reference/configuration.md)).
-- A failed recording pass is shown in red with its error. It never stops an operation.
+- **Acting on its own** when at least one published rule lets it act without asking, and **Asks you for everything** when none does.
+- **Paused** when the pause switch is on, with who paused it, when and why. Nothing runs unattended while it is paused. Actions you approve still run.
+- **On hold** for each rule whose circuit breaker tripped. It names the rule and how many times it failed. Matching actions ask you until you reset the rule.
 
-### Writing a draft
+**Pause...** asks for a reason and no password, so stopping is never slower than starting. **Resume...** and **Reset...** widen what may run unattended, so they ask for your password.
 
-Choose **Start a draft** to copy the active version's rules into a draft. Only the draft is edited. Saving the draft stores your edits, but nothing runs with them until you publish. **Edit draft** returns to it later, and **Discard draft** under **More** throws the draft away after asking.
+### Rules
 
-Each rule matches a capability, a host or a target, and gives one outcome: **Deny**, **Ask for approval** or **Allow** (see [What a rule is](#what-a-rule-is)). Two marks can sit on a rule:
+The Rules tab shows the version in force: who published it, when, and how many rules it has, how many of them locked. Rules are grouped by host and each one reads as a sentence. A rule on hold is marked in red. Under **Good to know** the hub lists what policy can and cannot do. With nothing published the tab says so, and Domovoi reads freely and asks you before every change.
 
-- **Shadow** rules are recorded for comparison and never acted on. Use one to see what a rule would have done on recorded decisions before you make it real.
-- **Locked Deny** rules carry a lock icon and the words "Locked Deny". No narrower rule can override them. Only a Deny can be locked.
+**Change rules** starts a draft from the version in force and opens it. When a draft exists, the button reads **Open the draft**. The Draft tab has a dot while a draft is open.
 
-Changing a locked rule needs your admin password, because a locked rule is the one part of a policy that must not be weakened quietly. Saving a draft that edits, unlocks or removes a locked rule opens **Change a locked rule**. It lists each locked change and what it would do to recorded decisions, then asks for the password. Nothing is stored until you confirm. Removing a locked rule from the draft asks first, for the same reason.
+### Draft
 
-### Check rules
+Rules change in the draft first. Until you publish, the hub keeps doing what the version in force says. **Start from version N** (or **Start a draft** when nothing is published) copies those rules into a draft.
 
-**Check rules** compares the draft with the active version and changes nothing. It reports:
+The draft says what it is based on and how it differs: new and changed rules are marked, and removed rules stay under **Removed in this draft**, each with **Put back**. If a newer version was published after the draft began, a **Behind** note offers **Save again** to build on it.
 
-- the problems that stop a save or publish, each linked to its rule;
-- the conflicts between rules, and what the safer outcome is when neither rule is more specific;
-- the locked rules that would change;
-- how many recorded decisions would change.
+**Add rule** and **Edit** open a dialog that saves into the draft:
 
-If the rules have no conflicts, the check says so. Checking, saving and publishing are three separate steps.
+- **Where**: all hosts or one host.
+- **Covers**: one action, everything at a level of risk, or every action. A target filter (**Only these**) narrows a rule to named units, containers or sources.
+- **Then Domovoi**: **Does it on its own** (Allow), **Asks you first** (RequireApproval) or **Never does it** (Deny).
+- **Lock it**, for a Never rule only: it beats every other rule and every limit.
+- **Trial only**: the rule is recorded next to the real decision and never enforced.
+- Whether the rule is switched on. A rule switched off is kept but ignored.
+- **Only when** conditions: a time window, an hourly limit, an argument limit, a fact that must be known, and how long a permission lasts.
+- A **Name** and a **Note**, so the history can say what the rule is for.
+
+Changing or removing a locked rule asks for your admin password, in the dialog or on **Remove...**. **Discard draft...** throws the whole draft away after asking.
+
+**Review and publish** is disabled while the draft is behind ("Save the draft again first.") or nothing differs from the version in force.
 
 ### Publishing
 
-**Review and publish** is available once the draft is saved. While there are unsaved edits it stays disabled, with the reason "Save the draft first.".
+**Review and publish** opens a page with four steps, and the draft is bound to what you review:
 
-The publish page shows what will become version N, with its rule, locked and shadow counts. It lists:
+1. **Changes**: every new, changed and removed rule, and the locked rules touched. Problems that stop a publish are listed with a link back to the draft.
+2. **Findings**: the hub's review of the rules. Each conflict or blocking finding needs a tick ("I understand and want to publish anyway"), and says what the safer outcome is. The acknowledgements are stored with the version and cannot be changed later.
+3. **Replay**: how many of the recent recorded decisions would change, such as how many would now run on their own, ask you or never run. **Show which** lists them.
+4. **Publish**: your admin password and **Publish version N**.
 
-- the **conflicts** that must be acknowledged. Tick each one before publishing. The acknowledgement is stored with the version and cannot be changed later;
-- the **locked rules** that are added, changed, unlocked or removed;
-- the **simulation** over recent recorded decisions, including how many would become Allow automatically.
+If the draft or the version in force changed meanwhile, the hub refuses and offers **Review again**. This is the `preview_hash` check described above. After publishing, the page links to the rules and to the History tab.
 
-Problems must be fixed first, and every conflict acknowledged, before **Publish version N** is enabled. Publishing then asks for your admin password. The version you publish is the one you reviewed: if the draft changed after the review, the hub refuses and the page asks you to review it again. A published version never changes, and a decision keeps the version that was current when it was made.
+### History
 
-### Reading a decision
+Every published version, newest first, with who published it, when and how many rules. The one in force is tagged. Open a row to see what changed from the version before it (or all its rules), and the findings acknowledged when it went out.
 
-Open a row in **Decisions** to see one recorded decision. It shows:
+### Shadow
 
-- **The outcome**: Allow automatically, Ask for approval, Deny, Cannot decide, or Could not evaluate. A Deny is never offered for approval; to allow it, change the policy. Cannot decide means nothing runs and nothing is offered.
-- **Why it won**: the reason in plain words (for example, "Most specific rule" or "A locked rule applies"), the rules that won, and any broader rule they overrode. A locked Deny is marked as locked, and the page says what the rules alone would have decided.
-- **Hard limits**: the limits that applied after the rules, in their own card. They are not rules and cannot be edited on this page. When the answer with the limits differs from the answer with the rules alone, both are shown.
-- **Missing inputs**: any input the decision could not read is listed as a gap. The result then uses the safe reading of that input, so it can be stricter than the real answer. Read it as "at least this strict".
-- **Part of this explanation could not be read**: if the hub recorded something this page does not know, a warning says so and **Unread details** lists what was skipped. Do not treat that explanation as complete.
-- **Not enforced**: the answer on this page is a record. It is never applied itself. A rule that allows a service restart or a block is acted on only when a new permit is issued for a live request, as described under Enforcement above.
+The Shadow tab is where you see what rules would do before you trust them.
 
-**Simulate this step** opens the simulator for the same step.
-
-### The simulator
-
-The simulator re-runs decisions against rules you pick. It records nothing and enforces nothing.
-
-1. Choose the rules: the draft, or a numbered version.
-2. Choose which answers to compare: **Active policy**, **Shadow rules** or **Both**.
-3. Choose the inputs: **Recorded** or **Current**.
-4. Narrow the decisions by host, capability, status or date, and set how many to show (up to 500).
-
-Nothing is sent until you choose **Run simulation**. With **Recorded** inputs, a decision is re-run with the host state, facts and ceiling that were recorded when it was made, wherever that information was recorded, and any gap is shown. Some decisions cannot be replayed: records that were skipped or could not be evaluated, and records whose inputs are missing. A degraded record keeps the limits it had when it was made, so a replay of it is only as complete as the original. With **Current** inputs, each step is re-run with today's clock and host state. That is a what-if, not a record of what happened, so use recorded inputs when you want to explain a past decision.
-
-Each result is marked **Same**, **Changed** or **Cannot replay**.
+- The recorder strip says whether recording is on, when it last ran and, for the last 24 hours, how many decisions were recorded, how many differ under the trial rules and how many have something missing. A failed sweep is shown in red with its error and never stops an operation. When recording is off, turn it on in **Settings** under **Shadow rules** (**Record decisions**), or set `shadow = true` under `[policy]` in `hub.toml` (see [Configuration](../reference/configuration.md)).
+- **Replay** re-runs the draft or a published version over the last 200 recorded decisions. It reports how many stay the same, how many change and how, and how many could not be re-run because what they were decided on was not kept.
+- **Recorded decisions** lists them newest first. Filter by host, by status (**Judged**, **Inputs missing**, **Skipped**) or **Only where trial rules differ**. Open a row to see what the rules in force decided and what the trial rules would have decided, what was missing, and a link to its operation. A Deny is never offered for approval; to allow it, change the policy. Nothing on this tab is enforced. A rule that allows a restart or a block is acted on only when a permit is issued for a live request, as described under [Enforcement](#enforcement).
 
 ### Time zones
 
-The hub evaluates time windows in UTC. Every time window on a rule, such as "Start" and "End" for a time of day, shows its time zone beside it, for example "Start (UTC)". The pages read the zone from the policy overview and label it, so they follow the hub's zone. A window that ends before it starts runs overnight. If the hub does not report a zone, the time fields are read-only and say so.
+The hub evaluates time windows in UTC. A time window on a rule shows its zone beside it, read from the policy overview, and a window that ends before it starts runs overnight.

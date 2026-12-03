@@ -43,16 +43,9 @@ Each skill is a folder under the agent's skills directory, `/etc/domovoi/skills`
 - The folder must not be world-writable. Keep the whole tree owned by root.
 - The agent reads the folder when it starts. After adding or changing a skill, run `domovoi check skills /etc/domovoi/skills`, then restart the agent.
 
-The Skills page lists the skills of the host chosen in the host selector. Under **All hosts** it asks you to pick one. The skills are grouped by risk, the harmless first, and each group is a table with:
+A host's **Skills** tab (**Hosts**, then the host) lists the skills it reports. Each row has the skill's name and description, a risk tag, the checks it applies to ("for ..." when the manifest names any) and a switch. A skill that comes from a package says which one. When every skill that cannot run now shares one reason, the tab says it once above the list; otherwise the switch of an unavailable skill is disabled with its reason. The web UI does not show a skill's timeout, manifest hash or parameters: read them in the skill's `skill.toml` on the host, or run `domovoi check skills /etc/domovoi/skills`.
 
-- the skill's name, tagged "Disabled" when it is switched off, and its description,
-- its **Timeout**, how long one run may take before the agent stops it,
-- **Applies to**, the checks the skill is suggested for, or "Any check" when it names none,
-- an **Enabled** switch.
-
-Choose a skill's name (also on the Overview tab of a host's page) to open its details: its risk, timeout, what it applies to, its verification and its manifest hash, then a **Parameters** table with the type, constraints and description of every parameter, and the folder's `README.md` when it has one.
-
-You can also turn a skill off without touching the host. Switch **Enabled** off in its row: the skill stays on the host and in the list, shown greyed and tagged "Disabled", and the hub stops running it and stops offering it to triage. The switch is saved per host, so it survives a hub restart, and switching it on again turns the skill back on. The Capabilities page shows the same state for every skill on that host.
+You can also turn a skill off without touching the host. Switch its row off: the skill stays on the host and in the list, and the hub stops running it and stops offering it to triage. The switch is saved per host, so it survives a hub restart, and switching it on again turns the skill back on. The switch only narrows: it never makes a skill run, and every run still needs its approval. The same tab shows what the host can do and what it lets run without you, see [Capabilities](../concepts/capabilities.md).
 
 Editing a manifest changes its hash, which cancels any pending approval for that skill: you always approve exactly what runs.
 
@@ -204,4 +197,4 @@ sudo systemctl restart domovoi-agent
 
 ## Packages
 
-A package bundles skills into one signed archive that the hub can install on an agent. Installing a package does not run its skills. They are inert until the skill runner that executes packaged skills is available, and they are not offered to triage or listed with the skills above. See [Packages](../reference/agent.md#packages) for the layout and trust rules.
+A package bundles skills into one signed archive that the hub can install on an agent. Installing a package does not run its skills. They stay off until a person switches them on for a host, and then they appear on the host's Skills tab with the others. See the [Packages guide](packages.md), and [Packages](../reference/agent.md#packages) for the layout and trust rules.

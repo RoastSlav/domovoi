@@ -253,8 +253,8 @@ Reads the `ssh.service` and `sshd.service` journal since the last run (with a cu
 - The local network covers RFC 1918, loopback, link-local, CGNAT (100.64.0.0/10) and unique-local IPv6 (fc00::/7). IPv4-mapped IPv6 addresses are judged as IPv4.
 - **Target:** the user.
 - **Evidence:** `ip`, `method`, `port`, `network` (`lan` or `wan`) of the latest internet login, else of the latest login; `count`.
-- **Expected logins:** the host page lists the logins you expect — a user, where the login comes from, and how long the expectation lasts. A matching login is recorded as an incident and never alerts. The conditions are `network` equals `lan` for the local network, and `ip` with `in_network`, whose value is one address, such as `192.168.1.20`, or a range in CIDR form, such as `192.168.1.0/24`. A condition with a malformed range matches nothing, and an address never matches a range of the other family. An IPv4-mapped IPv6 address is compared as the IPv4 address it maps, so it matches IPv4 ranges, the way the `network` classification judges it.
-- **Logging in now:** the host page opens a window of one hour, in which logins on that host by anyone are expected. It asks first, and by default covers logins from the local network; logins from the internet are included only when you tick the box.
+- **Expected logins:** a login you expect is a [known condition](../concepts/incidents.md#known-conditions) on `security.ssh_login`: the target is the user, and the conditions can test the evidence. A matching login is stored as history and never alerts. The conditions are `network` equals `lan` for the local network, and `ip` with `in_network`, whose value is one address, such as `192.168.1.20`, or a range in CIDR form, such as `192.168.1.0/24`. A condition with a malformed range matches nothing, and an address never matches a range of the other family. An IPv4-mapped IPv6 address is compared as the IPv4 address it maps, so it matches IPv4 ranges, the way the `network` classification judges it. The web UI does not have a page for these rules: make one with **Dismiss as expected** on a login incident, or with `POST /api/v1/ack-rules`.
+- **First scan:** logins that already happened before the agent arrived are history. They are never muted or marked known by themselves.
 
 ## `security.sudo_failure`
 
@@ -287,9 +287,9 @@ Watches listening sockets in `/proc/1/net/{tcp,tcp6,udp,udp6}`, which is the hos
 
 The check keeps no list of its own and learns nothing. It reports every non-loopback listener on every run, and the hub decides what is fine, in its [known conditions](../concepts/incidents.md#known-conditions):
 
-- A listener with no known condition opens an incident and notifies, with warning severity. The incident never resolves by itself, not when a later run reports it again and not when the listener stops. Acknowledging it keeps it open; dismissing it closes it. Dismiss with **always** (or a chosen period) to add the listener to the known conditions, with who dismissed it and why. A shorter period or none adds nothing.
+- A listener with no known condition opens an incident and notifies, with warning severity. The incident never resolves by itself, not when a later run reports it again and not when the listener stops. Acknowledging it keeps it open; dismissing it closes it. Dismiss as expected and tick **Also make it a known condition** to add the listener to the known conditions for a chosen period or always, with who dismissed it and why. Dismissing without the rule adds nothing.
 - A listener that matches a known condition opens no notification and no triage. Its signals are still stored, and shown in the history as quiet.
-- On its first run an agent marks what it finds with `first_run`. The hub records those listeners as known conditions with the note "Found on first run (not reviewed)" in one step, with one audit entry, and opens no incident for them. The Known conditions page counts them. Edit one to review it, or remove it.
+- On its first run an agent marks what it finds with `first_run`. The hub treats those listeners as first-scan findings: each is an incident marked **First scan**, and you decide on each whether it is a problem or expected (see [known conditions](../concepts/incidents.md#known-conditions)). `POST /api/v1/hosts/{name}/first-scan/accept-known` accepts a host's unreviewed listeners and containers in one step, as known conditions with the note "Found on first run (not reviewed)".
 
 `expiry_days` is still accepted in an existing config and has no effect.
 
@@ -302,7 +302,7 @@ Tells the hub that a listener the agent saw before is no longer there. The check
 
 - **Target:** the listener, such as `0.0.0.0:22/tcp`. **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`.
 - A read failure is never "gone": when none of the listener tables can be read, the run fails and the check keeps what it remembered.
-- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, remove or edit its known condition (Known conditions page); dismissing with **always** instead silences future "gone" reports for it.
+- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
 - A listener nobody expected going away opens nothing and tells nobody, but the signal is stored with the reason (`not_raised`), so it stays in the host's history.
 
 ## Network probes

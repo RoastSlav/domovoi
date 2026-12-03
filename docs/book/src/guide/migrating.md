@@ -47,7 +47,7 @@ Fixes that delete data are `destructive`: they can only be approved in the web U
 
 ## 4. Bring your notes
 
-Runbooks help the triage agent: it searches your notes while it investigates. On **Notes**, choose **Import** and select a folder of Markdown files, optionally for one host. Each file's first `# ` heading becomes its title. Importing the same folder again adds nothing. The API equivalent is `POST /api/v1/notes/import`; see [HTTP API](../reference/api.md#importing-notes).
+Runbooks help the triage agent: it searches your notes while it investigates. On **Knowledge**, open the **Notes** tab, choose **Import .md files...** and select your Markdown files (up to 200 at once), for every host or one. Each file's first `# ` heading becomes its title. Importing the same files again adds nothing, because a title that already exists is skipped. The API equivalent is `POST /api/v1/notes/import`; see [HTTP API](../reference/api.md#importing-notes).
 
 ## 5. Run both side by side
 

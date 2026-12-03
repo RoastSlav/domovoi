@@ -19,17 +19,17 @@ The installer ends with an address to open and a single-use setup link. Open the
 
 To skip the link, put the password in a file (mode 0600) and add `--admin-password-file FILE` to the install command; the account is `admin`.
 
-## 3. Follow the guided first run
+## 3. Configure the hub in Settings
 
-The first run walks through the rest. Each step can be skipped and done later on **Settings**:
+The web UI has no guided first run. Home says "Add your first host" until a host exists, and the rest is done under **Settings**. Each group has its own save bar, and a test button on a section checks a connection before you rely on it.
 
-1. **Hub:** a name, a time zone and the public URL people open. The address agents dial is **Agent server URL** under **Settings**, **Hub**. Until you set it, the enroll command uses `wss://<hub name>:7421`; you can set it at install time with `--agent-url`.
-2. **Discord:** create the bot, invite it and paste its token, the channel id and your user id. The [Discord guide](guide/discord.md) has the clicks.
-3. **Model:** pick a provider and paste its key. **Test** sends one short request. See [LLM providers](guide/llm-providers.md).
-4. **Digest and quiet hours:** the time of the daily summary, and the hours when only critical alerts get through.
-5. **First host:** choose **Add a host** here, or continue with the next section.
+1. **Hub:** under **Hub**, **This hub** sets the name and time zone, and **Web address** sets the public URL people open. **Agents** sets **Address agents dial**. Until you set it, the enroll command uses `wss://<hub name>:7421`; you can set it at install time with `--agent-url`.
+2. **Discord:** under **Notifications**, **Discord bot**: create the bot, invite it and paste its token, the channel id and the user ids that may press buttons. **Send a test message** checks it. The [Discord guide](guide/discord.md) has the clicks.
+3. **Model:** under **Models**, **Model**: pick a provider and paste its key. **Ask the model** sends one short request. See [LLM providers](guide/llm-providers.md).
+4. **Digest and quiet hours:** under **Notifications**, **Daily digest** sets the time of the daily summary, and **Quiet hours and reminders** sets the hours when only critical alerts get through.
+5. **First host:** choose **Add host** on **Hosts**, or continue with the next section.
 
-The bar above the steps shows where you are and which steps you finished or skipped. **Test** on a step checks the connection before you go on. If the page says the hub did not answer, the hub is unreachable: check that it is running and choose **Retry**. The last page lists what you set up and what you skipped, each with a link to its section of **Settings**.
+If a page says it cannot be loaded, the hub is unreachable: check that it is running and choose **Retry**.
 
 ## 4. Check the agent
 

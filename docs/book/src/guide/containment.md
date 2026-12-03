@@ -51,12 +51,12 @@ A passing self-test is weak evidence. It does not cover a physical network card,
 
 ## What you see
 
-Each block shows its phase: applying, applied, confirming, confirmed until a time, expired, rolled back, lost or unknown. It also shows two facts about the host:
+A host's **Safety** tab lists its blocks with the source, the phase (applying, applied, confirming, confirmed until a time, expired, rolled back, lost or unknown), whether the block came from you or from policy, and a link to its operation. The hub API also reports two facts about the host for each block:
 
 - `existing_flows`: `cut` means connections that were already open were removed; `n/a` means the host has no nftables flowtable, so the drop itself ends them; `may_persist` means a flowtable exists and the connections could not be removed. A block with `may_persist` is not reported as contained.
 - `bridge_gap`: a physical interface is a port of a bridge, and traffic the bridge forwards does not pass the table.
 
-Hardware offload is not covered. **Release block** on a step removes a block early; it asks for your password and the source network typed again.
+Hardware offload is not covered. The web UI has no button to release a block early. The API does: `POST /api/v1/operations/{id}/steps/{step}/containment/release` asks for your password and the source network typed again.
 
 **Refresh** asks the helper for the blocks it holds. It is only ever started by you; the hub does not poll.
 

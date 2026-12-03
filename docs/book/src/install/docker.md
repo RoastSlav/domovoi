@@ -21,7 +21,7 @@ Replace `<docker-host>` with the name or address other machines use to reach the
 
 The hub does not print the setup link to its output, because in a container the output is the log and the link is a credential until the first account exists. It writes the link to `setup-link.txt` in its data directory, readable only by the hub's account, and logs only that path. The image has no shell, so copy the file out with `docker cp` as above and open it (on Linux or macOS, `docker cp domovoi:/var/lib/domovoi/setup-link.txt - | tar -xO` prints it). A hub started with `docker run -t` is still logged, so it too writes the file. The file is removed at the next start after the account exists.
 
-Open the setup link, create the admin account, and follow the guided first run. The link points at `http://127.0.0.1:7420`.
+Open the setup link and create the admin account, then continue with the [quick start](../quick-start.md). The link points at `http://127.0.0.1:7420`.
 
 The hub only accepts requests from the address it was told is its own, so the address in the browser must be exactly `http://127.0.0.1:7420` unless you set `DOMOVOI_WEB__PUBLIC_URL`. That matters whenever you publish the web port on something other than 7420, or open the link from another machine. Add the browser's address to the run command, for example for host port 8080:
 

@@ -24,7 +24,7 @@ domovoi hub run
 domovoi hub run --config /etc/domovoi/hub.toml
 ```
 
-On a new hub with no account yet, it hands out a setup link valid for 24 hours: printed on a terminal outside a container, otherwise written to `setup-link.txt` in the data directory (mode 0600) with only the path printed. Open the link to create the admin account and go through the guided first run.
+On a new hub with no account yet, it hands out a setup link valid for 24 hours: printed on a terminal outside a container, otherwise written to `setup-link.txt` in the data directory (mode 0600) with only the path printed. Open the link to create the admin account.
 
 When settings are saved in the web UI, `hub run` checks them, answers the page, and then restarts the hub in the same process on the same data directory. The restart takes a few seconds; agents reconnect and flush what they queued. If the hub does not start with the new settings, it goes back to the previous ones and raises a `SettingsApplyFailed` advisory. The secret key for settings entered in the UI is created at first start as `<data_dir>/secret.key` (mode 0600); the hub refuses to start if others can read it.
 
@@ -186,7 +186,7 @@ printf '%s\n' "$NEW_PASSWORD" | domovoi hub set-password --password-stdin
 error: a hub is already running on /var/lib/domovoi; stop it or use the web UI instead
 ```
 
-The web UI does all of these while the hub runs. The lock is released when the hub exits, crash included.
+While the hub runs, the web UI covers most of them: **Add host** and **Revoke agent** on **Hosts**, **Send it now** under **Settings**, and the integrity strip on **Audit**. It has no way to set the password or print the audit head, so stop the hub for those two. The lock is released when the hub exits, crash included.
 
 ## Checking an installation
 
@@ -240,7 +240,7 @@ The run uses a temporary data directory, so it never touches the hub's database 
 
 ### `domovoi digest now`
 
-Builds today's digest and sends it to every notifier: the `[discord] webhook_url` if set, otherwise the bot. The hub must be stopped; with it running, use **Send now** on the web UI's Digest page.
+Builds today's digest and sends it to every notifier: the `[discord] webhook_url` if set, otherwise the bot. The hub must be stopped; with it running, use **Send it now** under **Settings**, **Notifications**, **Daily digest**.
 
 ```sh
 domovoi digest now --config /etc/domovoi/hub.toml
