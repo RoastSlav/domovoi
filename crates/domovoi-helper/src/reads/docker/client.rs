@@ -29,6 +29,14 @@ use super::sanitize::strip_env;
 /// The system sockets tried, in order, when no endpoint is configured.
 pub const DEFAULT_SOCKETS: [&str; 2] = ["/var/run/docker.sock", "/run/podman/podman.sock"];
 
+/// The Docker API version every request asks for. Docker 25 introduced it and Docker 29 still
+/// accepts it as its oldest, so it works with every Docker from 25 on. `bollard`'s own default
+/// follows the newest API, which a daemon older than the client refuses.
+const DOCKER_API: &bollard::ClientVersion = &bollard::ClientVersion {
+    major_version: 1,
+    minor_version: 44,
+};
+
 /// Reads containers from a Docker or Podman socket without any way to change them.
 #[derive(Debug, Clone)]
 pub struct BollardDockerRead {
@@ -150,7 +158,7 @@ impl BollardDockerRead {
         Docker::connect_with_unix(
             &format!("unix://{}", found.path),
             DOCKER_CALL_TIMEOUT_SECS,
-            bollard::API_DEFAULT_VERSION,
+            DOCKER_API,
         )
         .map_err(|e| map_error(&e))
     }
@@ -165,7 +173,10 @@ impl BollardDockerRead {
         }
         let created = match DockerCall::inspect_image(image_id) {
             Some(_) => docker
-                .inspect_image(image_id)
+                .inspect_image(
+                    image_id,
+                    None::<bollard::query_parameters::InspectImageOptions>,
+                )
                 .await
                 .ok()
                 .and_then(|image| image.created.as_deref().and_then(parse_time)),
