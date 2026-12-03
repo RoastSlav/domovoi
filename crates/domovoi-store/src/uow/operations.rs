@@ -10,10 +10,13 @@ use domovoi_core::ports::{
 use domovoi_core::{
     IncidentId, Operation, OperationId, Step, StepEdge, StepId, StepOutcome, StepProgress,
 };
-use sqlx::SqliteConnection;
+use sqlx::query::Query;
+use sqlx::sqlite::SqliteArguments;
+use sqlx::{Sqlite, SqliteConnection};
 
 use crate::codec::{int, json, ms, uint};
 
+use super::expected::{Next, check};
 use super::operation_executions::apply_execution;
 use super::{backend, map_store};
 
@@ -90,33 +93,13 @@ async fn apply_operation(
         .map_err(|e| CommitError::Constraint(e.to_string()))?;
     let stored = operation_version(conn, operation.id).await?;
     let aggregate = AggregateRef::operation(operation.id);
-    match (expected, stored) {
-        (Expected::New, Some(version)) => Err(conflict(
-            operation.id,
-            Expectation::New,
-            Observed::Version(version),
-        )),
-        (Expected::New, None) => {
-            insert_operation(conn, operation).await?;
-            receipt.versions.push((aggregate, 1));
-            Ok(())
-        }
-        (Expected::Version(n), None) => Err(conflict(
-            operation.id,
-            Expectation::Version(n),
-            Observed::Missing,
-        )),
-        (Expected::Version(n), Some(version)) if version != n => Err(conflict(
-            operation.id,
-            Expectation::Version(n),
-            Observed::Version(version),
-        )),
-        (Expected::Version(n), Some(_)) => {
-            update_operation(conn, operation, n).await?;
-            receipt.versions.push((aggregate, n + 1));
-            Ok(())
-        }
+    let next = check(&aggregate, expected, stored)?;
+    match next {
+        Next::Insert => insert_operation(conn, operation).await?,
+        Next::Update(n) => update_operation(conn, operation, n).await?,
     }
+    receipt.versions.push((aggregate, next.written()));
+    Ok(())
 }
 
 /// The columns of an operation row after `id`, encoded.
@@ -145,16 +128,14 @@ fn encode_operation(operation: &Operation) -> Result<OperationColumns, CommitErr
     })
 }
 
-async fn insert_operation(
-    conn: &mut SqliteConnection,
-    operation: &Operation,
-) -> Result<(), CommitError> {
-    const SQL: &str = "INSERT INTO operations (id, kind, goal, status, pause_reason, cycle, \
-        budgets, pinned, parent_id, created_at, started_at, ended_at, updated_at) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+/// `query` with the operation's columns after `id` bound in table order: kind, goal, status,
+/// pause reason, cycle, budgets, pinned, parent, then the four timestamps.
+fn bind_columns<'q>(
+    query: Query<'q, Sqlite, SqliteArguments>,
+    operation: &'q Operation,
+) -> Result<Query<'q, Sqlite, SqliteArguments>, CommitError> {
     let c = encode_operation(operation)?;
-    sqlx::query(SQL)
-        .bind(operation.id.to_string())
+    Ok(query
         .bind(c.kind)
         .bind(&operation.goal)
         .bind(c.status)
@@ -166,7 +147,18 @@ async fn insert_operation(
         .bind(ms(operation.created_at))
         .bind(operation.started_at.map(ms))
         .bind(operation.ended_at.map(ms))
-        .bind(ms(operation.updated_at))
+        .bind(ms(operation.updated_at)))
+}
+
+async fn insert_operation(
+    conn: &mut SqliteConnection,
+    operation: &Operation,
+) -> Result<(), CommitError> {
+    const SQL: &str = "INSERT INTO operations (kind, goal, status, pause_reason, cycle, \
+        budgets, pinned, parent_id, created_at, started_at, ended_at, updated_at, id) \
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    bind_columns(sqlx::query(SQL), operation)?
+        .bind(operation.id.to_string())
         .execute(&mut *conn)
         .await
         .map_err(backend)?;
@@ -181,20 +173,7 @@ async fn update_operation(
     const SQL: &str = "UPDATE operations SET kind = ?, goal = ?, status = ?, pause_reason = ?, \
         cycle = ?, budgets = ?, pinned = ?, parent_id = ?, created_at = ?, started_at = ?, \
         ended_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?";
-    let c = encode_operation(operation)?;
-    sqlx::query(SQL)
-        .bind(c.kind)
-        .bind(&operation.goal)
-        .bind(c.status)
-        .bind(c.pause_reason)
-        .bind(i64::from(operation.cycle))
-        .bind(c.budgets)
-        .bind(c.pinned)
-        .bind(c.parent)
-        .bind(ms(operation.created_at))
-        .bind(operation.started_at.map(ms))
-        .bind(operation.ended_at.map(ms))
-        .bind(ms(operation.updated_at))
+    bind_columns(sqlx::query(SQL), operation)?
         .bind(operation.id.to_string())
         .bind(int(version))
         .execute(&mut *conn)

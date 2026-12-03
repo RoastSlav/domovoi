@@ -2,6 +2,7 @@
 
 mod conversations;
 mod effects;
+mod expected;
 mod feed;
 mod journal;
 mod operation_executions;

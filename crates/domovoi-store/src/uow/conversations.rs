@@ -10,6 +10,7 @@ use sqlx::SqliteConnection;
 
 use crate::codec::{int, json, ms, uint};
 
+use super::expected::{Next, check};
 use super::{backend, map_store};
 
 fn conflict(id: ConversationId, expected: Expectation, found: Observed) -> CommitError {
@@ -59,25 +60,13 @@ async fn apply_conversation(
     let id = conversation.id;
     let stored = stored_version(conn, id).await?;
     let aggregate = AggregateRef::conversation(id);
-    match (expected, stored) {
-        (Expected::New, Some(v)) => Err(conflict(id, Expectation::New, Observed::Version(v))),
-        (Expected::New, None) => {
-            insert_conversation(conn, conversation).await?;
-            receipt.versions.push((aggregate, 1));
-            Ok(())
-        }
-        (Expected::Version(n), None) => {
-            Err(conflict(id, Expectation::Version(n), Observed::Missing))
-        }
-        (Expected::Version(n), Some(v)) if v != n => {
-            Err(conflict(id, Expectation::Version(n), Observed::Version(v)))
-        }
-        (Expected::Version(n), Some(_)) => {
-            update_conversation(conn, conversation, n).await?;
-            receipt.versions.push((aggregate, n + 1));
-            Ok(())
-        }
+    let next = check(&aggregate, expected, stored)?;
+    match next {
+        Next::Insert => insert_conversation(conn, conversation).await?,
+        Next::Update(n) => update_conversation(conn, conversation, n).await?,
     }
+    receipt.versions.push((aggregate, next.written()));
+    Ok(())
 }
 
 async fn insert_conversation(

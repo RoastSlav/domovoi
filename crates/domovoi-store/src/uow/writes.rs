@@ -12,6 +12,7 @@ use crate::repos::{
     insert_signal_and_link, update_incident, update_note,
 };
 
+use super::expected::{Next, check};
 use super::{backend, map_store};
 
 /// Stores the version of an incident, or `None` when it does not exist.
@@ -117,39 +118,17 @@ async fn apply_incident(
 ) -> Result<(), CommitError> {
     let aggregate = AggregateRef::incident(incident.id());
     let stored = incident_version(conn, incident.id()).await?;
-    match (expected, stored) {
-        (Expected::New, Some(version)) => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::New,
-            found: Observed::Version(version),
-        }),
-        (Expected::New, None) => {
-            ensure_one_active(conn, incident).await?;
-            insert_incident(&mut *conn, incident)
-                .await
-                .map_err(map_store)?;
-            receipt.versions.push((aggregate, 1));
-            Ok(())
-        }
-        (Expected::Version(n), None) => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::Version(n),
-            found: Observed::Missing,
-        }),
-        (Expected::Version(n), Some(version)) if version != n => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::Version(n),
-            found: Observed::Version(version),
-        }),
-        (Expected::Version(n), Some(_)) => {
-            ensure_one_active(conn, incident).await?;
-            update_incident(&mut *conn, incident, Some(n))
-                .await
-                .map_err(map_store)?;
-            receipt.versions.push((aggregate, n + 1));
-            Ok(())
-        }
+    let next = check(&aggregate, expected, stored)?;
+    ensure_one_active(conn, incident).await?;
+    match next {
+        Next::Insert => insert_incident(&mut *conn, incident).await,
+        Next::Update(n) => update_incident(&mut *conn, incident, Some(n))
+            .await
+            .map(|_| ()),
     }
+    .map_err(map_store)?;
+    receipt.versions.push((aggregate, next.written()));
+    Ok(())
 }
 
 async fn apply_discard(
@@ -199,35 +178,14 @@ async fn apply_note(
 ) -> Result<(), CommitError> {
     let aggregate = AggregateRef::note(note.id);
     let stored = note_version(conn, note.id).await?;
-    match (expected, stored) {
-        (Expected::New, Some(version)) => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::New,
-            found: Observed::Version(version),
-        }),
-        (Expected::New, None) => {
-            insert_note(&mut *conn, note).await.map_err(map_store)?;
-            receipt.versions.push((aggregate, 1));
-            Ok(())
-        }
-        (Expected::Version(n), None) => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::Version(n),
-            found: Observed::Missing,
-        }),
-        (Expected::Version(n), Some(version)) if version != n => Err(CommitError::Conflict {
-            aggregate,
-            expected: Expectation::Version(n),
-            found: Observed::Version(version),
-        }),
-        (Expected::Version(n), Some(_)) => {
-            update_note(&mut *conn, note, Some(n))
-                .await
-                .map_err(map_store)?;
-            receipt.versions.push((aggregate, n + 1));
-            Ok(())
-        }
+    let next = check(&aggregate, expected, stored)?;
+    match next {
+        Next::Insert => insert_note(&mut *conn, note).await,
+        Next::Update(n) => update_note(&mut *conn, note, Some(n)).await.map(|_| ()),
     }
+    .map_err(map_store)?;
+    receipt.versions.push((aggregate, next.written()));
+    Ok(())
 }
 
 /// Rejects an effect draft before anything is written.
