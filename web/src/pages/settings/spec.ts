@@ -1,0 +1,93 @@
+/**
+ * What the settings page edits: groups in the left list, each holding sections of fields. A
+ * field names its `hub.toml` path; its default and long description come from the hub's schema,
+ * so only the words a person reads first live here.
+ */
+import type { IconName } from "../../ui/icons";
+
+/** How a field is edited. */
+export type FieldKind =
+  "text" | "number" | "bool" | "duration" | "time" | "url" | "secret" | "list" | "ids" | "select";
+
+/** One setting. */
+export type FieldSpec = {
+  path: string;
+  label: string;
+  kind: FieldKind;
+  /** One plain line under the field; the schema's description is used when absent. */
+  help?: string;
+  placeholder?: string;
+  unit?: string;
+  options?: ReadonlyArray<{ value: string; label: string }>;
+  /** Takes the whole row (lists, URLs). */
+  wide?: boolean;
+};
+
+/** Something a section offers besides its fields. */
+export type SectionExtra =
+  | "test-discord"
+  | "test-heartbeat"
+  | "test-llm-primary"
+  | "test-llm-secondary"
+  | "digest"
+  | "webhooks"
+  | "probes"
+  | "usage"
+  | "retention"
+  | "backups"
+  | "updates";
+
+/** A heading and its fields. */
+export type SectionSpec = {
+  id: string;
+  title: string;
+  /** One line under the heading. */
+  intro?: string;
+  fields: FieldSpec[];
+  extra?: SectionExtra;
+};
+
+/** One entry in the left list. */
+export type GroupSpec = {
+  id: string;
+  title: string;
+  icon: IconName;
+  /** What is in it, for the list's second line. */
+  blurb: string;
+  sections: SectionSpec[];
+};
+
+export const PROVIDERS = [
+  { value: "anthropic", label: "Anthropic" },
+  { value: "openai_compatible", label: "OpenAI-compatible" },
+  { value: "cli", label: "Local CLI (Claude Code, Codex)" },
+] as const;
+
+const PRESETS = [
+  { value: "claude", label: "Claude Code" },
+  { value: "codex", label: "Codex" },
+] as const;
+
+/** The fields of one model provider slot. */
+export function providerFields(slot: "llm.primary" | "llm.secondary"): FieldSpec[] {
+  return [
+    { path: `${slot}.kind`, label: "Provider", kind: "select", options: PROVIDERS },
+    { path: `${slot}.model`, label: "Model", kind: "text", placeholder: "claude-sonnet-5-5" },
+    { path: `${slot}.base_url`, label: "Base URL", kind: "url", wide: true },
+    { path: `${slot}.api_key`, label: "API key", kind: "secret" },
+    { path: `${slot}.timeout`, label: "Silent for at most", kind: "duration" },
+    { path: `${slot}.call_deadline`, label: "One call at most", kind: "duration" },
+    { path: `${slot}.cli.preset`, label: "CLI", kind: "select", options: PRESETS },
+    { path: `${slot}.cli.command`, label: "Program (absolute path)", kind: "text", wide: true },
+    { path: `${slot}.fallback_models`, label: "Fallback models", kind: "list", wide: true },
+  ];
+}
+
+/** Which provider fields apply to a provider kind (the rest are hidden, not cleared). */
+export function providerShows(kind: string, path: string): boolean {
+  const key = path.split(".").slice(2).join(".");
+  if (key === "kind" || key === "timeout") return true;
+  if (kind === "cli") return key.startsWith("cli.");
+  if (key.startsWith("cli.")) return false;
+  return true;
+}

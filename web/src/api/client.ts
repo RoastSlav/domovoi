@@ -35,6 +35,8 @@ export class ApiError extends Error {
     /** The hub's error code, such as `not_found` or `wrong_password`. */
     readonly code: string,
     message: string,
+    /** For `invalid`: each problem with the path of the field it is about. */
+    readonly issues: ReadonlyArray<{ path: string; message: string; severity?: string }> = [],
   ) {
     super(message);
   }
@@ -48,6 +50,15 @@ export async function unwrap<T>(
   if (response.ok) {
     return data as T;
   }
-  const body = (error ?? {}) as { error?: string; message?: string };
-  throw new ApiError(response.status, body.error ?? "unknown", body.message ?? response.statusText);
+  const body = (error ?? {}) as {
+    error?: string;
+    message?: string;
+    issues?: Array<{ path: string; message: string; severity?: string }>;
+  };
+  throw new ApiError(
+    response.status,
+    body.error ?? "unknown",
+    body.message ?? response.statusText,
+    body.issues ?? [],
+  );
 }
