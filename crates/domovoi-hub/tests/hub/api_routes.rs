@@ -245,9 +245,13 @@ async fn the_inline_scripts_of_the_served_page_match_the_policy() {
     let page = a.send(Method::GET, "/incidents", None, None).await;
     let csp = page.headers["content-security-policy"].to_str().unwrap();
     let hashes = domovoi_hub::csp::inline_script_hashes(&page.text);
-    // The built page carries the theme script; without the UI there is nothing to allow.
+    // The built page has no inline script, so the page gets the strict policy; any inline script
+    // added later must have its hash in the policy, which the loop below checks.
     #[cfg(feature = "embed-ui")]
-    assert_eq!(hashes.len(), 1, "{csp}");
+    {
+        assert!(hashes.is_empty(), "{csp}");
+        assert_eq!(csp, domovoi_hub::csp::SCRIPTS_FROM_SELF_POLICY);
+    }
     for hash in hashes {
         assert!(csp.contains(&hash), "{hash} missing from {csp}");
     }
