@@ -244,6 +244,10 @@ pub struct ToolUse {
     pub refused: bool,
     /// The model-supplied name or target, cut short, that matched nothing.
     pub raw: Option<String>,
+    /// What the call asked for (its arguments), redacted and cut short.
+    pub detail: Option<String>,
+    /// Why a failed or refused call gave nothing, redacted and cut short.
+    pub reason: Option<String>,
 }
 
 /// The text parts of `parts`, joined.

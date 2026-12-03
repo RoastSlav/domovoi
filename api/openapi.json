@@ -14560,9 +14560,23 @@
           "failed"
         ],
         "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the call asked for, such as `unit=nginx, since=3h`."
+          },
           "failed": {
             "type": "boolean",
             "description": "Whether the call failed or was refused."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a failed or refused call gave nothing."
           },
           "tool": {
             "type": "string",

@@ -60,6 +60,12 @@ pub struct MessageTool {
     pub tool: String,
     /// Whether the call failed or was refused.
     pub failed: bool,
+    /// What the call asked for, such as `unit=nginx, since=3h`: redacted and cut short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Why a failed or refused call gave nothing: redacted and cut short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// One message of a conversation.

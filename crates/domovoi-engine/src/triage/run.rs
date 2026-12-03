@@ -355,6 +355,8 @@ async fn opening(
                 failed: result.is_error,
                 refused: false,
                 raw: None,
+                detail: None,
+                reason: None,
             });
             text.push_str(&format!("\n### {name}\n\n{}\n", result.content));
         }

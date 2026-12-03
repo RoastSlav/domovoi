@@ -78,6 +78,10 @@ pub struct MessageToolDto {
     pub tool: String,
     /// Whether the call failed or was refused.
     pub failed: bool,
+    /// What the call asked for, such as `unit=nginx, since=3h`.
+    pub detail: Option<String>,
+    /// Why a failed or refused call gave nothing.
+    pub reason: Option<String>,
 }
 
 /// One message of a conversation.
@@ -124,6 +128,8 @@ impl From<&Message> for MessageDto {
                 .map(|t| MessageToolDto {
                     tool: t.tool.clone(),
                     failed: t.failed,
+                    detail: t.detail.clone(),
+                    reason: t.reason.clone(),
                 })
                 .collect(),
             created_at: message.created_at.to_string(),

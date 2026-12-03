@@ -4997,9 +4997,23 @@ expression: spec
       "MessageToolDto": {
         "description": "One tool the model used.",
         "properties": {
+          "detail": {
+            "description": "What the call asked for, such as `unit=nginx, since=3h`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "failed": {
             "description": "Whether the call failed or was refused.",
             "type": "boolean"
+          },
+          "reason": {
+            "description": "Why a failed or refused call gave nothing.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tool": {
             "description": "A read tool name, or `unknown tool`.",

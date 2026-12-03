@@ -63,8 +63,11 @@ async fn connected(w: &crate::harness::World) {
 async fn chat_streaming_returns_the_text_and_the_tools_used() {
     let w = world(Setup::default()).await;
     connected(&w).await;
-    w.primary
-        .push_ok(read_calls(&[("c1", "journal", json!({"unit": "nginx"}))]));
+    w.primary.push_ok(read_calls(&[(
+        "c1",
+        "journal",
+        json!({"lines": 50, "unit": "nginx"}),
+    )]));
     w.primary.push_text("Two restarts.");
     let sink = Arc::new(Recorder::default());
 
@@ -78,6 +81,42 @@ async fn chat_streaming_returns_the_text_and_the_tools_used() {
     assert_eq!(answer.tools.len(), 1, "{:?}", answer.tools);
     assert_eq!(answer.tools[0].tool, "journal");
     assert!(!answer.tools[0].failed);
+    assert_eq!(
+        answer.tools[0].detail.as_deref(),
+        Some("unit=nginx, lines=50"),
+        "what the read is about comes before its limits"
+    );
+    assert_eq!(answer.tools[0].reason, None);
+}
+
+#[tokio::test]
+async fn a_failed_read_keeps_what_it_asked_and_why_it_failed() {
+    let w = world(Setup::default()).await;
+    connected(&w).await;
+    w.primary
+        .push_ok(read_calls(&[("c1", "no_such_read", json!({"port": 1900}))]));
+    w.primary.push_text("I could not read it.");
+
+    let answer = w
+        .triage
+        .chat_streaming(
+            Some(host_id()),
+            "One host.",
+            &[],
+            "Why?",
+            Arc::new(Recorder::default()),
+        )
+        .await
+        .unwrap();
+
+    let tool = &answer.tools[0];
+    assert!(tool.failed, "{tool:?}");
+    assert_eq!(tool.detail.as_deref(), Some("port=1900"));
+    let reason = tool.reason.as_deref().unwrap_or_default();
+    assert!(
+        !reason.is_empty() && !reason.starts_with("error:"),
+        "a reason without the tool-result prefix: {reason:?}"
+    );
 }
 
 #[tokio::test]

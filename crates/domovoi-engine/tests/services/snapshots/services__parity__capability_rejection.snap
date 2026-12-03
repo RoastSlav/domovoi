@@ -1,6 +1,6 @@
 ---
 source: crates/domovoi-engine/tests/services/parity.rs
-expression: legacy
+expression: result
 ---
 (
     Seen {
@@ -29,29 +29,37 @@ expression: legacy
                 "during": String("triage"),
                 "tools": Array [
                     Object {
+                        "detail": Null,
                         "failed": Bool(false),
                         "raw": Null,
+                        "reason": Null,
                         "refused": Bool(false),
                         "skill": Null,
                         "tool": String("docker_ps"),
                     },
                     Object {
+                        "detail": Null,
                         "failed": Bool(false),
                         "raw": Null,
+                        "reason": Null,
                         "refused": Bool(false),
                         "skill": Null,
                         "tool": String("docker_logs"),
                     },
                     Object {
+                        "detail": Null,
                         "failed": Bool(false),
                         "raw": Null,
+                        "reason": Null,
                         "refused": Bool(false),
                         "skill": Null,
                         "tool": String("journal"),
                     },
                     Object {
+                        "detail": Null,
                         "failed": Bool(false),
                         "raw": Null,
+                        "reason": Null,
                         "refused": Bool(false),
                         "skill": Null,
                         "tool": String("host_overview"),

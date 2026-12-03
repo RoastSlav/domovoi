@@ -17,6 +17,8 @@ fn tool(name: &str, failed: bool) -> ToolUse {
         failed,
         refused: false,
         raw: None,
+        detail: None,
+        reason: None,
     }
 }
 

@@ -158,6 +158,8 @@ mod guard_tests {
             failed,
             refused: false,
             raw: None,
+            detail: None,
+            reason: None,
         }
     }
 
@@ -327,6 +329,8 @@ mod attribution_tests {
             failed: false,
             refused: false,
             raw: None,
+            detail: None,
+            reason: None,
         }]
     }
 

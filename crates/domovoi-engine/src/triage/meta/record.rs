@@ -21,6 +21,8 @@ pub(super) fn unknown(name: &str, refused: bool) -> ToolUse {
         failed: !refused,
         refused,
         raw: Some(cut(name)),
+        detail: None,
+        reason: None,
     }
 }
 
@@ -57,6 +59,8 @@ pub(super) fn recorded(
         failed,
         refused,
         raw,
+        detail: None,
+        reason: None,
     }
 }
 
@@ -82,4 +86,81 @@ fn read_target(
 
 fn cut(text: &str) -> String {
     text.chars().take(MAX_RAW_TOOL_USE).collect()
+}
+
+/// Arguments that name what a read is about, shown before limits such as `lines`.
+const SUBJECT_KEYS: [&str; 10] = [
+    "tool",
+    "unit",
+    "container",
+    "service",
+    "skill",
+    "query",
+    "path",
+    "port",
+    "name",
+    "contract",
+];
+
+/// Longest detail or reason kept with a recorded call, in characters.
+const MAX_NOTE: usize = 160;
+
+/// What a call asked for, as `key=value` pairs: the arguments of the read a
+/// `request_evidence` names, or the call's own input. `None` when it asked for nothing.
+/// `redact` runs over the result, since the values are model-supplied.
+pub(super) fn detail(name: &str, input: &Value, redact: impl Fn(&str) -> String) -> Option<String> {
+    let args = if name == MetaTool::RequestEvidence.name() {
+        input.get("args")
+    } else {
+        Some(input)
+    };
+    let mut pairs: Vec<(usize, String)> = args
+        .and_then(Value::as_object)?
+        .iter()
+        .filter_map(|(key, value)| {
+            let value = match value {
+                Value::Null => return None,
+                Value::String(text) if text.trim().is_empty() => return None,
+                Value::String(text) => text.clone(),
+                Value::Array(items) => items
+                    .iter()
+                    .map(|item| {
+                        item.as_str()
+                            .map_or_else(|| item.to_string(), str::to_owned)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                other => other.to_string(),
+            };
+            let rank = SUBJECT_KEYS
+                .iter()
+                .position(|subject| subject == key)
+                .unwrap_or(SUBJECT_KEYS.len());
+            Some((rank, format!("{key}={value}")))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return None;
+    }
+    // What the read is about comes first, so a short view tells two reads apart.
+    pairs.sort_by_key(|(rank, _)| *rank);
+    let text: Vec<String> = pairs.into_iter().map(|(_, pair)| pair).collect();
+    Some(note(&redact(&text.join(", "))))
+}
+
+/// Why a call gave nothing, from the text the model was handed: its first line, without the
+/// `error: ` prefix the tool results carry.
+pub(super) fn reason(result: &str) -> String {
+    let first = result.lines().next().unwrap_or_default();
+    note(first.strip_prefix("error: ").unwrap_or(first))
+}
+
+/// `text` cut to [`MAX_NOTE`] characters, with an ellipsis when cut.
+fn note(text: &str) -> String {
+    if text.chars().count() <= MAX_NOTE {
+        return text.to_owned();
+    }
+    let mut cut: String = text.chars().take(MAX_NOTE - 1).collect();
+    cut.push('…');
+    cut
 }

@@ -124,7 +124,9 @@ pub(super) async fn handle(
 ) -> Handled {
     let tool = MetaTool::from_name(name);
     if tool.is_some_and(|tool| !state.tools.offers(tool)) {
-        used.push(record::unknown(name, false));
+        let mut recorded = record::unknown(name, false);
+        recorded.reason = Some("this tool is not offered here".to_owned());
+        used.push(recorded);
         return Handled::Result(error(ctx, &format!("error: unknown tool `{name}`")));
     }
     let call = match MetaToolCall::from_json(name, input.clone()) {
@@ -134,7 +136,6 @@ pub(super) async fn handle(
                 used.push(record::recorded(name, &input, ctx.skills, true, false));
                 return Handled::FinishRejected(ctx.shared.deps.redactor.redact(&err.to_string()));
             }
-            used.push(record::recorded(name, &input, ctx.skills, true, false));
             let mut text = match &err {
                 // A read's own argument error reads exactly as it always did.
                 MetaArgError::InvalidArgs { tool, reason }
@@ -147,7 +148,13 @@ pub(super) async fn handle(
             if matches!(err, MetaArgError::UnknownTool(_)) && ReadTool::from_name(name).is_some() {
                 text.push_str(&format!("\nuse request_evidence with tool \"{name}\""));
             }
-            return Handled::Result(error(ctx, &text));
+            let result = error(ctx, &text);
+            let mut recorded = record::recorded(name, &input, ctx.skills, true, false);
+            recorded.detail =
+                record::detail(name, &input, |text| ctx.shared.deps.redactor.redact(text));
+            recorded.reason = Some(record::reason(&result.content));
+            used.push(recorded);
+            return Handled::Result(result);
         }
     };
     let call = match call {
@@ -160,7 +167,9 @@ pub(super) async fn handle(
     };
     let max = state.max_calls(ctx.shared.settings.budget.max_tool_calls);
     if state.told || state.calls_used >= max {
-        used.push(record::recorded(name, &input, ctx.skills, false, true));
+        let mut recorded = record::recorded(name, &input, ctx.skills, false, true);
+        recorded.reason = Some(record::reason(NO_CALLS_LEFT));
+        used.push(recorded);
         if let MetaToolCall::RequestEvidence(read) = call {
             records.push(evidence::refused(read, evidence::CALLS_SPENT));
         }
@@ -193,13 +202,12 @@ pub(super) async fn handle(
         MetaToolCall::AskUser { question } => ask(ctx, state, &question),
         MetaToolCall::Finish(report) => return Handled::Finish(report),
     };
-    used.push(record::recorded(
-        name,
-        &input,
-        ctx.skills,
-        result.is_error,
-        false,
-    ));
+    let mut recorded = record::recorded(name, &input, ctx.skills, result.is_error, false);
+    recorded.detail = record::detail(name, &input, |text| ctx.shared.deps.redactor.redact(text));
+    if result.is_error {
+        recorded.reason = Some(record::reason(&result.content));
+    }
+    used.push(recorded);
     match asked {
         Some(question) => Handled::Asked(question),
         None => Handled::Result(result),

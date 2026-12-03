@@ -96,6 +96,8 @@ impl Writer {
                     .map(|tool| MessageTool {
                         tool: tool.tool.clone(),
                         failed: tool.failed || tool.refused,
+                        detail: tool.detail.clone(),
+                        reason: tool.reason.clone(),
                     })
                     .collect(),
                 failure: None,

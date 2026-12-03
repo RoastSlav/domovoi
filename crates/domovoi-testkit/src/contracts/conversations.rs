@@ -209,6 +209,8 @@ where
     done.tools = vec![MessageTool {
         tool: "journal".to_owned(),
         failed: false,
+        detail: None,
+        reason: None,
     }];
     done.completed_at = Some(at(40));
     commit(
