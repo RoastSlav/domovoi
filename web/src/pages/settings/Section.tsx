@@ -6,11 +6,11 @@
  * to the chosen provider are hidden, never cleared.
  */
 import { Collapse } from "../../ui/Collapse";
-import { Icon } from "../../ui/icons";
 import { Panel, SectionHeading } from "../../ui/kit";
 import { Backups } from "./Backups";
 import { isOn, Master } from "./Master";
 import { isSecretOp } from "./model";
+import { StatusLine, type Status } from "./StatusLine";
 import { ConnectionTest } from "./ConnectionTest";
 import { currentAt, fieldState, useSettingsState, type SettingsState } from "./context";
 import { DigestPreview } from "./DigestPreview";
@@ -98,7 +98,7 @@ function missing(state: SettingsState, spec: FieldSpec): boolean {
 }
 
 /** The line under a switched section's heading: what off means, or what on still needs. */
-function statusLine(state: SettingsState, section: SectionSpec, on: boolean) {
+function statusLine(state: SettingsState, section: SectionSpec, on: boolean): Status | null {
   if (!on) return section.offNote ? { tone: "off", text: section.offNote } : null;
   const lacking = (section.needs ?? [])
     .map((path) => section.fields.find((f) => f.path === path))
@@ -144,12 +144,7 @@ export function Section({ section }: { section: SectionSpec }) {
         <div className={styles.sectionTitle}>
           <SectionHeading id={headingId}>{section.title}</SectionHeading>
           {section.intro && <p className={styles.intro}>{section.intro}</p>}
-          {status && (
-            <p key={status.text} className={styles.status} data-tone={status.tone} role="status">
-              <Icon name={status.tone === "needs" ? "alert" : "info"} size={13} />
-              {status.text}
-            </p>
-          )}
+          {toggle && <StatusLine status={status} />}
         </div>
         {toggle && master && (
           <Master

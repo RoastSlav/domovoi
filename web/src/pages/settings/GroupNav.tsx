@@ -4,8 +4,10 @@
  * group with unsaved changes carries an ochre stitch and one with problems a red one, each with
  * words for assistive technology.
  */
+import { useState } from "react";
 import { Link } from "react-router";
 import { Icon } from "../../ui/icons";
+import { PopOnChange } from "../../ui/PopOnChange";
 import { StitchedTile } from "../../ui/Stitch";
 import { useSlidingIndicator } from "../../ui/useSlidingIndicator";
 import type { GroupSpec } from "./spec";
@@ -48,21 +50,31 @@ export function GroupNav({
                   <span className={styles.navTitle}>{g.title}</span>
                   <small>{g.blurb}</small>
                 </span>
-                {mark && mark.unsaved > 0 && (
-                  <span className={styles.navMark} data-tone="ochre">
-                    <span aria-hidden="true">{mark.unsaved}</span>
-                    <span className="visually-hidden">
-                      {mark.unsaved === 1
-                        ? "one unsaved change"
-                        : `${mark.unsaved} unsaved changes`}
-                    </span>
-                  </span>
-                )}
+                <NavMark count={mark?.unsaved ?? 0} />
               </Link>
             </li>
           );
         })}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * The unsaved count beside a group. It is always there so the words never shift: it grows in,
+ * pops when the number changes, and shrinks away still showing the last number.
+ */
+function NavMark({ count }: { count: number }) {
+  const [shown, setShown] = useState(count);
+  if (count > 0 && count !== shown) setShown(count);
+  return (
+    <span className={styles.navMark} data-shown={count > 0 || undefined} aria-hidden={count === 0}>
+      <PopOnChange value={String(shown)}>
+        <span aria-hidden="true">{shown || ""}</span>
+      </PopOnChange>
+      <span className="visually-hidden">
+        {count === 1 ? "one unsaved change" : count > 1 ? `${count} unsaved changes` : ""}
+      </span>
+    </span>
   );
 }

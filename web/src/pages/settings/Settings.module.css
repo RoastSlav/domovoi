@@ -204,6 +204,7 @@
   white-space: nowrap;
 }
 
+/* The unsaved count: always in place so the words never shift; it grows in and shrinks away. */
 .navMark {
   display: grid;
   place-items: center;
@@ -216,7 +217,19 @@
   font-size: var(--size-small);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  animation: pop var(--duration-enter) var(--ease-out);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    scale var(--duration-exit) var(--ease-in);
+}
+
+.navMark[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity var(--duration) var(--ease-out),
+    scale var(--duration-enter) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .pane {
@@ -267,8 +280,11 @@
 
 .sectionTitle {
   display: grid;
-  gap: var(--space-1);
   min-width: 0;
+}
+
+.sectionTitle .intro {
+  margin-top: var(--space-1);
 }
 
 .sectionTitle h2 {
@@ -283,11 +299,12 @@
 
 /* What off means, or what on still needs; it changes in place with a fade. */
 .status {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
   max-width: 70ch;
   margin: 0;
+  padding-top: var(--space-1);
   color: var(--text-soft);
   animation: fade-in var(--duration) var(--ease-out);
 }
@@ -422,6 +439,24 @@
   padding: 0;
 }
 
+/* Both share the slot's one cell and cross-fade: in with a small grow, out quicker. */
+.slotItem {
+  grid-area: 1 / 1;
+  opacity: 0;
+  scale: 0.8;
+  transition:
+    opacity var(--duration-exit) var(--ease-in),
+    scale var(--duration-exit) var(--ease-in);
+}
+
+.slotItem[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity var(--duration) var(--ease-out),
+    scale var(--duration) var(--ease-out);
+}
+
 /* The one box every control is drawn in: text, number, list, switch, secret. */
 .box {
   display: flex;
@@ -520,6 +555,13 @@
 
 .secretVerb {
   font-weight: 600;
+}
+
+/* The secret box turning into its password field, and back, fades its contents. */
+.secretState,
+.secretVerb,
+.box input[type="password"] {
+  animation: fade-in var(--duration) var(--ease-out);
 }
 
 /* A changed setting turns ochre, the colour of "not saved yet". */

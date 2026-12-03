@@ -7,7 +7,7 @@
 import { useId } from "react";
 import { Select, Switch } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
-import { Button } from "../../ui/kit";
+import { Slot } from "./Slot";
 import { isSecretOp, lockedBy, shortHelp, statedDefault, type Draft, type Json } from "./model";
 import { SecretControl, secretIsSet } from "./SecretControl";
 import type { FieldSpec } from "./spec";
@@ -138,23 +138,7 @@ export function Field({
     }
   })();
 
-  const slot = changed ? (
-    <Button
-      icon="undo"
-      className={styles.slotButton}
-      aria-label="Undo"
-      title="Undo"
-      onClick={onUndo}
-    />
-  ) : spec.kind === "secret" && secretIsSet(saved) && !locked ? (
-    <Button
-      icon="trash"
-      className={styles.slotButton}
-      aria-label="Clear the saved value"
-      title="Clear the saved value"
-      onClick={() => onChange({ clear: true })}
-    />
-  ) : null;
+  const clearable = spec.kind === "secret" && secretIsSet(saved) && !locked;
 
   return (
     <div
@@ -177,7 +161,10 @@ export function Field({
         </small>
       </div>
       <div className={styles.settingControl}>{control}</div>
-      <div className={styles.settingSlot}>{slot}</div>
+      <Slot
+        onUndo={changed ? onUndo : undefined}
+        onClear={clearable ? () => onChange({ clear: true }) : undefined}
+      />
     </div>
   );
 }

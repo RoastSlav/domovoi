@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../ui/icons";
 import { Button, StatusText } from "../../ui/kit";
+import { PopOnChange } from "../../ui/PopOnChange";
 import type { Phase } from "./apply";
 import styles from "./Settings.module.css";
 
@@ -135,7 +136,10 @@ export function PhaseLine({
     default:
       return (
         <span className={styles.phase}>
-          {changes(count)} in {group}
+          <PopOnChange value={String(count)}>
+            <strong className={styles.count}>{count}</strong>
+          </PopOnChange>
+          {count === 1 ? " unsaved change" : " unsaved changes"} in {group}
         </span>
       );
   }

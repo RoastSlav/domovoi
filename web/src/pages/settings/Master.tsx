@@ -6,7 +6,7 @@
 import { useId } from "react";
 import { Switch } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
-import { Button } from "../../ui/kit";
+import { Slot } from "./Slot";
 import type { FieldState } from "./Field";
 import { lockedBy, type Draft } from "./model";
 import styles from "./Settings.module.css";
@@ -52,17 +52,7 @@ export function Master({
           onChange={(checked) => onChange(checked)}
         />
       </div>
-      <div className={styles.settingSlot}>
-        {changed && (
-          <Button
-            icon="undo"
-            className={styles.slotButton}
-            aria-label="Undo"
-            title="Undo"
-            onClick={onUndo}
-          />
-        )}
-      </div>
+      <Slot onUndo={changed ? onUndo : undefined} />
     </div>
   );
 }

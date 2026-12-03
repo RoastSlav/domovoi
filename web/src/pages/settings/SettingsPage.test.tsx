@@ -117,7 +117,7 @@ describe("Settings page", () => {
     renderAt("/settings/hub", routes);
     await user.type(await screen.findByLabelText("Name"), "attic");
     const bar = screen.getByRole("region", { name: "Unsaved settings" });
-    expect(within(bar).getByText(/1 unsaved change in Hub/)).toBeInTheDocument();
+    expect(bar).toHaveTextContent("1 unsaved change in Hub");
     await user.click(within(bar).getByRole("button", { name: "Review and save…" }));
     expect(within(bar).getByText("attic")).toBeInTheDocument();
     expect(within(bar).queryByLabelText("Your password")).not.toBeInTheDocument();
@@ -204,7 +204,9 @@ describe("Settings page", () => {
     expect(
       screen.getByText("Set Bot token, Channel ID and Who may press buttons before it can run."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/1 unsaved change in Notifications/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Unsaved settings" })).toHaveTextContent(
+      "1 unsaved change in Notifications",
+    );
     await user.click(bot);
     expect(screen.getByText(/Nothing is posted to Discord/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Notifications/ })).not.toHaveTextContent(/unsaved/);
