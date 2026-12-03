@@ -53,7 +53,7 @@ WSL notes:
 
 ## Web UI
 
-The web UI in `web/` is being rebuilt with the maintainer (ADR 0047). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents, Operations, Hosts (with the guided Add host flow), Packages (with the guided install), Knowledge, Policy (with the guided publish), Audit, Settings and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
+The web UI in `web/` is being rebuilt with the maintainer (ADR 0047). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents, Operations, Hosts (with the guided Add host flow), Packages (with the guided install), Knowledge, Policy (with the guided publish), Audit, Settings, Search (the Ctrl K palette and the search page) and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
 
 - Checks, from `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, `npm run build`.
 - Run it against a dev hub: `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`.

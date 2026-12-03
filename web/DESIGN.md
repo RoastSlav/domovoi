@@ -165,6 +165,22 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 - Content that opens with an animation closes with one: hand `Collapse` its children
   unconditionally (it unmounts them itself once closed), and glide a list's space when rows are
   added or removed.
+- Search has two faces. Ctrl K (or Search in the top bar) opens a palette over the current
+  page: a field, then the best few results of each kind under its name and count, the group with
+  the best result first, and last a row that asks the Operator the text. Before anything is typed
+  it offers what was opened from it lately, then places to go. Arrows move one sliding highlight,
+  Tab jumps a group, Enter opens, Ctrl Enter (or "See all N results") opens `/search`, which shows
+  every result grouped, with the kinds as tabs with counts and a host select, all in the address.
+  On `/search` Ctrl K focuses its own field.
+- A result reads as on its own page: the thing's stitched tile and thread in its state's tone,
+  its name with the matched letters set brighter over a short run of red stitches, one quiet line
+  of where and when, the text around a match further down, and its state in that page's words.
+  It opens the exact place: an incident, a note, a setting's row (`?field=` rings it), a rule's
+  line (`?rule=` rings it).
+- The hub ranks everything it stores in one order (`GET /api/v1/search`); the page ranks its own
+  catalogue (pages, actions, settings) on the same scale (`pages/search/rank.ts`) and merges the
+  two. A word that names a kind ("notes") narrows to that kind but still counts as a word of any
+  other thing's name, so "Changing packages" finds the rule called that.
 - Network access goes only through `src/api/client.ts` (typed from `api/openapi.json`).
 - Source files stay at or under 250 lines.
 
@@ -220,6 +236,10 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
   state tag pops once.
 - The Operator panel slides in (280ms) and out faster (140ms). Dropdown lists grow from their
   control.
+- The search palette, opened many times a day, carries no flourish: it fades and drops 6px into
+  place in 150ms and leaves in 90ms. Its results' box glides to each new height instead of
+  jumping with every letter; an answer still on its way keeps the last results, dimmed only after
+  150ms, and three stitches sew beside the field only after 300ms.
 - Everything honours `prefers-reduced-motion`: movement becomes an instant change.
 
 ## Checks
