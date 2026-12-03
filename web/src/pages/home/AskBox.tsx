@@ -1,44 +1,19 @@
 /** Ask the Operator from Home: starts an all-hosts conversation and opens it. */
-import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
-import { api, unwrap } from "../../api/client";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Button, Chip } from "../../ui/kit";
 import { StitchWriting } from "../../ui/Stitch";
 import { describeError } from "../../ui/states";
-import { useTransitionNavigate } from "../../shell/transition";
+import { useAskOperator } from "../operator/ask";
 import styles from "./AskBox.module.css";
 
 /** The question box under the status sentence. */
 export function AskBox() {
   const [text, setText] = useState("");
-  // Into the conversation with the page-change animation, where it shows the Operator at work.
-  const navigate = useTransitionNavigate();
   const errorId = useId();
 
-  const ask = useMutation({
-    mutationFn: async (question: string) => {
-      const conversation = await unwrap(
-        api.POST("/api/v1/conversations", { body: { scope: { kind: "global" } } }),
-      );
-      const path = { params: { path: { id: conversation.id } } };
-      try {
-        await unwrap(
-          api.POST("/api/v1/conversations/{id}/messages", {
-            ...path,
-            body: { turn: crypto.randomUUID(), text: question },
-          }),
-        );
-      } catch (error) {
-        // The question never arrived: do not leave an empty conversation behind for every try.
-        await api.DELETE("/api/v1/conversations/{id}", path).catch(() => undefined);
-        throw error;
-      }
-      return conversation.id;
-    },
-    onSuccess: (id) => navigate(`/operator/${id}`),
-  });
+  const ask = useAskOperator();
 
   // The error line keeps its last words while it closes, so it can glide shut.
   const error = ask.isError ? describeError(ask.error) : null;

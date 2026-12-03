@@ -23,6 +23,7 @@ import { SettingsPage } from "./pages/settings/SettingsPage";
 import { PublishPage } from "./pages/policy/PublishPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
 import { Placeholder } from "./pages/Placeholder";
+import { SearchPage } from "./pages/search/SearchPage";
 import { SignInPage } from "./pages/signin/SignInPage";
 import { AppShell } from "./shell/AppShell";
 import { LoadError, Loading } from "./ui/states";
@@ -80,7 +81,7 @@ export function App() {
         <Route path="audit" element={<AuditPage />} />
         {/* One route, so changing group keeps the page and its unsaved changes mounted. */}
         <Route path="settings/:group?" element={<SettingsPage />} />
-        <Route path="search" element={<Placeholder title="Search" />} />
+        <Route path="search" element={<SearchPage />} />
         <Route path="setup" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Placeholder title="Not found" />} />
       </Route>

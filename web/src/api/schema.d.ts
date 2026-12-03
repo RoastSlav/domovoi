@@ -2052,6 +2052,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches everything the owner can open. */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -5311,6 +5328,60 @@ export interface components {
             host?: string | null;
             /** @description `global` or `host`. */
             kind: string;
+        };
+        /** @description The hits of one kind, best first. */
+        SearchGroupDto: {
+            /** @description The best ones, at most the limit. */
+            hits: components["schemas"]["SearchHitDto"][];
+            /** @description The kind. */
+            kind: string;
+            /**
+             * Format: int32
+             * @description How many matched in all, before the per-kind limit; capped at 200.
+             */
+            total: number;
+        };
+        /** @description One thing that matched. */
+        SearchHitDto: {
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            at?: string | null;
+            /** @description A second line, when there is something short to say. */
+            detail?: string | null;
+            fact?: components["schemas"]["KnowledgeFactDto"] | null;
+            /** @description The name of the host it is about, if one. */
+            host?: string | null;
+            /** @description What opens it: the host's name, the package's name, otherwise the record's id. */
+            id: string;
+            /** @description `host`, `incident`, `operation`, `note`, `fact`, `chat`, `package` or `rule`. */
+            kind: string;
+            rule?: components["schemas"]["RuleDto"] | null;
+            /**
+             * Format: double
+             * @description The shared ranking; higher is better, comparable across kinds.
+             */
+            score: number;
+            /** @description Text around the match in a longer body, when the match was there. */
+            snippet?: string | null;
+            /** @description Matched ranges of `snippet`, the same way. */
+            snippet_marks: number[][];
+            /** @description Where it stands, in the words of its own list (`open`, `succeeded`, `online`, ...). */
+            state?: string | null;
+            /** @description The line a person reads first. */
+            title: string;
+            /** @description Matched ranges of `title` as `[start, end)` in UTF-16 units, for highlighting. */
+            title_marks: number[][];
+            /** @description A package's newest version. */
+            version?: string | null;
+        };
+        /** @description The answer to a search. */
+        SearchResultDto: {
+            /** @description Groups that have hits, the group with the best hit first. */
+            groups: components["schemas"]["SearchGroupDto"][];
+            /** @description The text searched for, redacted. */
+            query: string;
         };
         /** @description A question. */
         SendMessageRequest: {
@@ -13052,6 +13123,65 @@ export interface operations {
                 };
             };
             /** @description No such version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                /** @description The search text, 1 to 200 characters. Words match the start of words, ignoring case. */
+                q?: string;
+                /** @description Only these kinds, comma separated (see the `kind` of a hit). Default: every kind. */
+                kinds?: string;
+                /**
+                 * @description Only things about this host, by name. Hosts, packages and rules are left out of a
+                 *     host search except the host itself.
+                 */
+                host?: string;
+                /** @description The most hits per kind, 1 to 50. Default 5. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hits, grouped by kind */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResultDto"];
+                };
+            };
+            /** @description No search text, text that is too long, or an unknown kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such host */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -43,5 +43,8 @@ export const NAV_GROUPS: NavGroup[] = [
 /** Settings sits apart, at the bottom of the rail. */
 export const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Settings", icon: "settings" };
 
+/** The search page: not in the rail (the top bar opens it), but it names the page it is on. */
+export const SEARCH_ITEM: NavItem = { to: "/search", label: "Search", icon: "search" };
+
 /** Every rail item, for looking up the current page's title and icon. */
 export const ALL_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM];

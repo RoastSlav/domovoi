@@ -1,10 +1,11 @@
 /** The signed-in frame: rail, top bar and the current page, plus the Operator panel. */
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { api, unwrap } from "../api/client";
 import { keys } from "../api/events";
 import { OperatorPanel } from "../pages/operator/OperatorPanel";
+import { Palette } from "../pages/search/Palette";
 import { Rail } from "./Rail";
 import { TopBar } from "./TopBar";
 import { pageRendered } from "./transition";
@@ -14,6 +15,7 @@ import styles from "./AppShell.module.css";
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [operator, setOperator] = useState<"closed" | "open" | "closing">("closed");
+  const [searching, setSearching] = useState(false);
   const { pathname } = useLocation();
   // The Operator and Settings animate their own switches (a conversation, a group) and keep state
   // across them (Settings holds unsaved changes for every group), so their routes are one page.
@@ -22,7 +24,6 @@ export function AppShell() {
     : pathname.startsWith("/settings")
       ? "/settings"
       : pathname;
-  const navigate = useNavigate();
   const overview = useQuery({
     queryKey: keys.overview,
     queryFn: () => unwrap(api.GET("/api/v1/overview")),
@@ -34,7 +35,14 @@ export function AppShell() {
     return () => window.clearTimeout(timer);
   }, [operator]);
 
-  const openSearch = useCallback(() => navigate("/search"), [navigate]);
+  // On the search page its own field takes the shortcut; everywhere else the palette opens.
+  const openSearch = useCallback(() => {
+    if (pathname === "/search") {
+      document.querySelector<HTMLInputElement>("[data-search-field] input")?.focus();
+    } else {
+      setSearching(true);
+    }
+  }, [pathname]);
 
   // Releases a rail click's view transition once the new page has committed (see transition.ts).
   useLayoutEffect(() => pageRendered(), [pathname]);
@@ -43,7 +51,8 @@ export function AppShell() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        openSearch();
+        if (searching) setSearching(false);
+        else openSearch();
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") {
         event.preventDefault();
@@ -52,7 +61,7 @@ export function AppShell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openSearch]);
+  }, [openSearch, searching]);
 
   return (
     <div className={styles.shell}>
@@ -75,6 +84,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <Palette open={searching} onClose={() => setSearching(false)} />
       {operator !== "closed" && (
         <OperatorPanel closing={operator === "closing"} onClose={() => setOperator("closing")} />
       )}

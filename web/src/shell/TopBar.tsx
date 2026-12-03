@@ -5,7 +5,7 @@ import { DomovoiMark } from "../ui/Domovoi";
 import { Icon } from "../ui/icons";
 import { StitchRhombus } from "../ui/Stitch";
 import { Button, Kbd } from "../ui/kit";
-import { ALL_ITEMS } from "./nav";
+import { ALL_ITEMS, SEARCH_ITEM } from "./nav";
 import styles from "./TopBar.module.css";
 
 const LIVE_LABEL = {
@@ -28,7 +28,7 @@ export function TopBar({ onOpenMenu, onOpenSearch, onToggleOperator, operatorOpe
   const { pathname } = useLocation();
   const live = useLiveState();
   const current =
-    ALL_ITEMS.find((item) => item.to !== "/" && pathname.startsWith(item.to)) ??
+    [...ALL_ITEMS, SEARCH_ITEM].find((item) => item.to !== "/" && pathname.startsWith(item.to)) ??
     ALL_ITEMS.find((item) => item.to === "/");
 
   return (

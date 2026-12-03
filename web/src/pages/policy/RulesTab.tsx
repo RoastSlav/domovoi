@@ -10,6 +10,7 @@ import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { Time } from "../incidents/Time";
 import { useAutonomy, useVersion } from "./queries";
 import { RuleList } from "./RuleList";
+import { useRuleFromParam } from "./useRuleFromParam";
 import { actorWords, type Names } from "./words";
 import styles from "./Policy.module.css";
 
@@ -30,6 +31,7 @@ export function RulesTab({
   const version = useVersion(active?.number ?? null);
   const autonomy = useAutonomy();
   const suspended = new Set((autonomy.data?.suspended_rules ?? []).map((s) => s.rule));
+  useRuleFromParam(Boolean(version.data));
 
   return (
     <>

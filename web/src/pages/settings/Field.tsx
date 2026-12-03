@@ -151,6 +151,7 @@ export function Field({
   return (
     <div
       className={styles.setting}
+      data-path={spec.path}
       data-changed={changed || undefined}
       data-locked={locked || undefined}
     >
