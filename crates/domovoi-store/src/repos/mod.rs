@@ -8,6 +8,8 @@ mod conversations;
 mod conversations_rows;
 mod hosts;
 mod incidents;
+mod incidents_batch;
+mod incidents_list;
 mod install;
 mod knowledge;
 mod notes;

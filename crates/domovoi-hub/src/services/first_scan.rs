@@ -56,9 +56,16 @@ pub async fn findings(
     let page = incidents
         .list(&filter, &Page::first(Page::MAX_LIMIT))
         .await?;
+    let scanned: Vec<Incident> = page
+        .items
+        .into_iter()
+        .filter(Incident::first_scan)
+        .collect();
+    let ids: Vec<_> = scanned.iter().map(Incident::id).collect();
+    let mut timelines = incidents.timelines(&ids).await?;
     let mut found = Vec::new();
-    for incident in page.items.into_iter().filter(Incident::first_scan) {
-        let timeline = incidents.timeline(incident.id()).await?;
+    for incident in scanned {
+        let timeline = timelines.remove(&incident.id()).unwrap_or_default();
         let mut finding = Finding {
             class: first_scan_class(incident.check()),
             incident,
