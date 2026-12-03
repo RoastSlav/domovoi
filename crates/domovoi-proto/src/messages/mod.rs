@@ -77,9 +77,9 @@ macro_rules! messages {
                 }
             }
 
-            pub(crate) fn from_payload(kind: &str, payload: Value) -> Result<Self, serde_json::Error> {
+            pub(crate) fn from_payload(kind: &str, payload: &str) -> Result<Self, serde_json::Error> {
                 match kind {
-                    $( $kind => serde_json::from_value(payload).map(Self::$variant), )*
+                    $( $kind => serde_json::from_str(payload).map(Self::$variant), )*
                     other => Ok(Self::Unknown { kind: other.to_owned() }),
                 }
             }
