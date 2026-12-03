@@ -99,6 +99,7 @@ Errors are JSON, with an HTTP status to match:
 | --- | --- | --- |
 | 400 | `bad_request` | invalid input |
 | 400 | `invalid` | a settings change failed validation; the body has an `issues` list |
+| 400 | `apply_failed` | a settings change was saved but the hub could not use it; the previous settings are back |
 | 401 | `setup_required` | no account exists yet; open the setup link |
 | 401 | `unauthorized` | not logged in |
 | 401 | `bad_credentials` | wrong username or password |
@@ -175,13 +176,14 @@ A message is `{"id", "ordinal", "role", "status", "turn", "text", "failure", "fa
 
 - the merged settings as `values`, shaped like `hub.toml`, with every secret shown as `"[set]"`;
 - the `revision` a save must name;
-- `fields`, mapping each field some layer set to `ui`, `file` or `env:<VAR>`.
+- `fields`, mapping each field some layer set to `ui`, `file` or `env:<VAR>`;
+- `last_apply`, how the last saved change went: `state` is `restarting` (the hub is starting again with `revision`), `applied` (the hub runs `revision`) or `rolled_back` (it could not be used: `message` says why, `undone_revision` is the change that was undone and `revision` the one that put the previous settings back). `warnings` lists anything an applied change configures that did not start, such as a chat gateway. Records from older hubs have only `ok`.
 
 `GET /api/v1/settings/schema` is the JSON schema with every field's description and default.
 
 The settings answer also includes a `retention` block: the nine periods, each with `days`, `default_days`, `applies` (`now` or `later`) and `applies_once`, plus `backups_keep` and `backups_keep_pre_migrate`.
 
-`PATCH /api/v1/settings` saves a change and restarts the hub with it. A triage that is running when the hub restarts is stopped, and the hub starts it again after the restart (it waits a few seconds first so agents can reconnect). The settings page says so beside the Save button.
+`PATCH /api/v1/settings` saves a change and restarts the hub with it. A triage that is running when the hub restarts is stopped, and the hub starts it again after the restart (it waits a few seconds first so agents can reconnect). The Settings page's review says that saving restarts the hub.
 
 The body:
 
@@ -197,8 +199,8 @@ The body:
 - A secret takes `{ "keep": true }`, `{ "set": "…" }` or `{ "clear": true }`. No response ever contains a secret.
 - The password is needed when the change touches `discord.allowed_user_ids`, `web.trusted_proxies`, `webhooks` or any secret. Wrong passwords count against the login limit.
 - Answers:
-  - `200 { revision, applied, note? }`; `note` is present when the hub is restarting with the change, and says the restart reports its result under `last_apply` and in Advisories.
-  - `400` with error `invalid` and an `issues` list of `{ path, message, severity }`.
+  - `200 { revision, restarting, note? }`; while `restarting` is true the change is saved but not yet in use, and `last_apply` names this revision with `applied` once the hub is back, or `rolled_back` with the reason.
+  - `400` with error `invalid` and an `issues` list of `{ path, message, severity }`, or with error `apply_failed` when the change was saved but could not be applied and the previous settings are back.
   - `403` when the password is missing or wrong.
   - `409` for a stale revision, or a field set in `hub.toml` or the environment.
 

@@ -31,7 +31,7 @@ sudo sh install.sh --role hub --admin-password-file /root/admin.pw
 
 The file must be a regular file with mode 0600 or 0400, owned by you, and its first line is the password (at least 12 characters). `--admin-password-stdin` reads the first line of standard input instead (not with `curl | sh`, which uses standard input for the script).
 
-Sign in. The guided first run then sets up the hub's name, time zone and public URL, Discord, a model, the daily digest and your first host. The address agents dial is **Agent server URL** under **Settings**, **Hub**. Every step except the first can be skipped and done later on the Settings page.
+Sign in. The guided first run then sets up the hub's name, time zone and public URL, Discord, a model, the daily digest and your first host. The address agents dial is **Address agents dial** on **Settings → Hub**. Every step except the first can be skipped and done later on the Settings page.
 
 If the installer cannot reach the setup link or you started the hub by hand (`--no-start`), read the link from the file the hub writes in its data directory (mode 0600, so use `sudo`):
 

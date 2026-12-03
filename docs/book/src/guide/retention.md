@@ -1,6 +1,6 @@
 # Retention
 
-Domovoi keeps raw data for a limited time and keeps the records that explain what happened. Every period below is a setting in `[retention]`, in **Settings → Retention**, in `hub.toml`, or through a `DOMOVOI_RETENTION__<KEY>` variable. The defaults are the owner's decision.
+Domovoi keeps raw data for a limited time and keeps the records that explain what happened. Every period below is a setting in `[retention]`, in **Settings → Data & backups**, in `hub.toml`, or through a `DOMOVOI_RETENTION__<KEY>` variable. The defaults are the owner's decision.
 
 | Setting | Default | Removed after | Kept |
 | --- | --- | --- | --- |

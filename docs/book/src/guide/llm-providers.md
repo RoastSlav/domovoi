@@ -8,7 +8,7 @@ Triage needs a language model. Domovoi talks to it through one of three adapters
 
 Configure one provider as `[llm.primary]` and, optionally, a fallback as `[llm.secondary]` in `hub.toml`. Keep API keys in an environment variable or a file, never inline.
 
-In the web setup and **Settings → Models and triage**, choose the provider first. API providers show the model, base URL and API key fields; CLI providers show only the CLI options. **Fetch models** asks the provider for model IDs using the values and key currently in the form without saving them. You can also enter a model ID manually, which is useful when a compatible server has no model-list endpoint.
+In the web setup and on **Settings → Models**, choose the provider first. API providers show the model, base URL and API key fields; CLI providers show only the CLI options. **Show its models** asks the provider for its model IDs with the values on the page, saved or not, and lists them; **Use** on one fills the Model field. You can also enter a model ID manually, which is useful when a compatible server has no model-list endpoint.
 
 ## Fallback models
 
@@ -26,8 +26,8 @@ fallback_models = ["gpt-5-mini", "gpt-4.1-mini"]
 
 Fallback models work only with the `anthropic` and `openai_compatible` kinds; a `cli`
 provider always runs the same program. In the web UI they are the **Fallback models**
-rows under **Settings → Models and triage** and **Settings → Fallback model**, entered
-comma-separated.
+field of the Model and Fallback model cards on **Settings → Models**; Enter or a comma
+adds each one.
 
 Triage tries every model of a provider before moving to the other provider: the primary
 model, its fallback models, then the secondary model and its fallback models. The first
@@ -35,7 +35,7 @@ provider that answers wins.
 
 ## Fallback provider
 
-The **Settings → Fallback model** section, or `[llm.secondary]` in `hub.toml`, sets up a second, optional provider:
+The Fallback model card on **Settings → Models**, or `[llm.secondary]` in `hub.toml`, sets up a second, optional provider:
 
 ```toml
 [llm.secondary]

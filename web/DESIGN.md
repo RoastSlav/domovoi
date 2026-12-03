@@ -40,7 +40,7 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
 ## Building pages
 
 - Use the kit: `src/ui/kit.tsx` (Button, RowButton for a whole row or tile the page styles
-  itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox), `src/ui/Collapse.tsx`,
+  itself, Tag, StatusText, SectionHeading, Panel, Kbd, Chip, HostName), `src/ui/fields.tsx` (Select, SearchField, Segmented, Checkbox, Switch), `src/ui/Collapse.tsx`,
   `src/ui/Stitch.tsx`, `src/ui/Domovoi.tsx`, `src/ui/icons.tsx`, `src/ui/states.tsx`,
   `src/ui/Meter.tsx` (a reading against its warning and critical levels), `src/ui/Hanging.tsx` (a
   confirm hanging from its button), `src/ui/Stepper.tsx` (the steps of a guided flow), `src/ui/PopOnChange.tsx` (a state tag that
@@ -195,6 +195,12 @@ leave (and faster: `--duration-exit`), `--ease-in-out` to move across.
   While open it also glides when its content changes (one form swapped for another, a view
   switched), so wrap any region whose height changes on a choice in `Collapse open`.
 - Content swapped in place (a different step in the same panel) fades in; it does not rise again.
+- A small mark that comes and goes beside something (an Undo button, an unsaved count) keeps its
+  place and fades and scales in and out, so nothing beside it moves. A chip taken out of a field
+  shrinks out from its own width, and the chips after it slide over.
+- A page whose sub-routes animate their own switch and share state (the Operator's
+  conversations, the Settings groups) is one page to the shell (`pageKey` in `AppShell`), so
+  switching never remounts it or drops what is unsaved.
 - The operation graph pans 1:1 under a drag with no easing; fit, zoom and follow glide
   (`--duration-slow`). Hovering, focusing or opening a step lights its threads and fades the rest.
 - A list's current item is marked by one highlight that slides between items (as tabs do).

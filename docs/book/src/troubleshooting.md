@@ -22,7 +22,7 @@ The web UI's **Advisories** list problems the hub found with itself: a failing h
 
 ## Agents
 
-**The enroll command fails with a connection error.** The agent dials the address in the command, `wss://<name>:7421` until you set the hub's agent address. Set it on **Settings → Hub** to an address the agent can reach, then create a new command with **Add host**. Check that port 7421 is open from the agent to the hub.
+**The enroll command fails with a connection error.** The agent dials the address in the command, `wss://<name>:7421` until you set the hub's agent address. Set **Address agents dial** on **Settings → Hub** to an address the agent can reach, then create a new command with **Add host**. Check that port 7421 is open from the agent to the hub.
 
 **"the hub refused the enrollment token; it may be used or expired".** Enroll tokens work once, for 15 minutes. Create a new one with **Add host**.
 
@@ -115,7 +115,7 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 
 **Nothing is posted.** Run `sudo -u domovoi domovoi notify test`. It reports PASS or FAIL for each gateway with the reason. Check the bot was invited with the permissions in the [Discord guide](guide/discord.md), and the channel id is right.
 
-**Buttons answer "Not allowed".** Your Discord user id is not in the allowlist. Add it on **Settings → Discord**.
+**Buttons answer "Not allowed".** Your Discord user id is not in the allowlist. Add it to **Who may press buttons** on **Settings → Notifications**.
 
 **The bot ignores questions in threads.** Turn on **Message Content Intent** for the bot in the Discord developer portal.
 
@@ -125,9 +125,9 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 
 ## Triage
 
-**Cards have no verdict.** Triage failed or is off, or `[orchestration] enabled` is `false`, which stops automatic investigation (it is on by default). The card still goes out, so you never miss an alert. Use **Test** on **Settings → Models and triage**, and look in the hub's log for the provider's error.
+**Cards have no verdict.** Triage failed or is off, or `[orchestration] enabled` is `false`, which stops automatic investigation (it is on by default). The card still goes out, so you never miss an alert. Use **Ask the model** on **Settings → Models**, and look in the hub's log for the provider's error.
 
-**Triage stopped for the month.** The monthly budget is spent. Raise it on **Settings → Models and triage**, or wait for the next month.
+**Triage stopped for the month.** The monthly budget is spent. Raise it on **Settings → Models**, under Triage and spending, or wait for the next month.
 
 **A `cli` provider fails under systemd.** The CLI runs as the `domovoi` user and needs its own login: `sudo -u domovoi -H claude login`. Claude Code also needs `MemoryDenyWriteExecute=no`; see [Binary and systemd](install/binary.md#the-units).
 
