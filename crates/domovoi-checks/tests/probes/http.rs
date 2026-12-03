@@ -17,7 +17,7 @@ use url::Url;
 use crate::harness::{Harness, number, only, text};
 
 fn ymd(at: Timestamp) -> (i32, u8, u8) {
-    let date = at.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let date = at.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     (
         i32::from(date.year()),
         u8::try_from(date.month()).unwrap(),

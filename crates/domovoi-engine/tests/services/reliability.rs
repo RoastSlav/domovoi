@@ -550,7 +550,7 @@ async fn unknown_cost_is_recorded_as_unknown_not_free() {
     assert_eq!(unknown.usage_source, Some(UsageSource::Unknown));
     assert_eq!((unknown.tokens_in, unknown.tokens_out), (10, 5));
 
-    let month = w.now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    let month = w.now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let total = domovoi_core::ports::UsageRepo::month_total(&*w.store, month)
         .await
         .unwrap();

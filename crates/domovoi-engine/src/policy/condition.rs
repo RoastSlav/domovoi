@@ -139,7 +139,7 @@ impl Condition {
                 .and_then(|text| text.parse::<i64>().ok())
                 .is_some_and(|n| satisfied(*op, n, *value)),
             Self::TimeWindow { start, end } => {
-                let zoned = request.now.to_zoned(TimeZone::UTC);
+                let zoned = request.now.to_zoned_datetime(TimeZone::UTC);
                 let t = u16::try_from(zoned.hour()).unwrap_or(0) * 60
                     + u16::try_from(zoned.minute()).unwrap_or(0);
                 let (s, e) = (start.minutes(), end.minutes());

@@ -57,7 +57,7 @@ fn number(fact: &DigestFact) -> Option<f64> {
 }
 
 fn day_start(date: Date, tz: &TimeZone) -> Timestamp {
-    date.to_zoned(tz.clone())
+    date.to_zoned_datetime(tz.clone())
         .map(|z| z.timestamp())
         .unwrap_or(Timestamp::MIN)
 }

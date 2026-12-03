@@ -31,11 +31,11 @@ impl DigestService {
         if !self.enabled {
             return false;
         }
-        let local = now.to_zoned(self.tz.clone());
+        let local = now.to_zoned_datetime(self.tz.clone());
         if local.time() < self.time {
             return false;
         }
-        last_sent.is_none_or(|last| last.to_zoned(self.tz.clone()).date() < local.date())
+        last_sent.is_none_or(|last| last.to_zoned_datetime(self.tz.clone()).date() < local.date())
     }
 
     /// The next moment the digest is due after `now`: today at the local time if it has
@@ -46,13 +46,13 @@ impl DigestService {
         if !self.enabled {
             return None;
         }
-        let local = now.to_zoned(self.tz.clone());
+        let local = now.to_zoned_datetime(self.tz.clone());
         let mut day = local.date();
         if local.time() >= self.time {
             day = day.tomorrow().ok()?;
         }
         day.to_datetime(self.time)
-            .to_zoned(self.tz.clone())
+            .to_zoned_datetime(self.tz.clone())
             .ok()
             .map(|at| at.timestamp())
     }

@@ -79,7 +79,7 @@ fn digest(
 ) -> domovoi_core::Digest {
     let tz = TimeZone::UTC;
     build_digest(&DigestInputs {
-        date: now.to_zoned(tz.clone()).date(),
+        date: now.to_zoned_datetime(tz.clone()).date(),
         hosts,
         facts_today: today,
         facts_history: history,

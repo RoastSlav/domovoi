@@ -505,7 +505,7 @@ async fn every_retry_is_recorded_as_usage() {
 
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
 
-    let month = w.now().to_zoned(TimeZone::UTC).date();
+    let month = w.now().to_zoned_datetime(TimeZone::UTC).date();
     let total = w.store.month_total(month).await.expect("usage");
     assert_eq!(
         total.tokens_out, 100,
@@ -757,7 +757,7 @@ async fn an_unpriced_provider_is_refused_before_any_request() {
         0,
         "no model request is made for an unpriced provider"
     );
-    let month = w.now().to_zoned(TimeZone::UTC).date();
+    let month = w.now().to_zoned_datetime(TimeZone::UTC).date();
     let total = w.store.month_total(month).await.expect("usage");
     assert_eq!(
         total.tokens_out, 0,
@@ -832,7 +832,7 @@ async fn an_unpriced_provider_without_a_budget_runs_and_records_no_cost() {
     .await;
 
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
-    let month = w.now().to_zoned(TimeZone::UTC).date();
+    let month = w.now().to_zoned_datetime(TimeZone::UTC).date();
     let total = w.store.month_total(month).await.expect("usage");
     assert_eq!(
         total.tokens_out, 5,
