@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-You are working on **Domovoi**, a self-hosted server overseer written in Rust with an embedded React UI. Most of the code is written by coding agents executing the prompts in [`docs/build-plan/prompts`](docs/build-plan/prompts), one prompt per branch and pull request. These rules apply to every session.
+You are working on **Domovoi**, a self-hosted server overseer written in Rust with an embedded React UI. Most of the code is written by coding agents, one change per branch and pull request. These rules apply to every session.
 
 ## Read before you write
 
@@ -53,7 +53,7 @@ WSL notes:
 
 ## Web UI
 
-The web UI in `web/` is being rebuilt with the maintainer (ADR 0047). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents, Operations, Hosts (with the guided Add host flow), Packages (with the guided install), Knowledge, Policy (with the guided publish), Audit, Settings, Search (the Ctrl K palette and the search page) and the Operator are built; every other page is a placeholder until it is designed with the maintainer.
+The web UI lives in `web/` (ADR 0006). Read [`web/DESIGN.md`](web/DESIGN.md) before changing anything under `web/`; it holds the look, the kit, the layout and motion rules and the checks. Home, Attention, Incidents, Operations, Hosts (with the guided Add host flow), Packages (with the guided install), Knowledge, Policy (with the guided publish), Audit, Settings, Search (the Ctrl K palette and the search page) and the Operator are built. A new page is designed with the maintainer before it is built.
 
 - Checks, from `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, `npm run build`.
 - Run it against a dev hub: `cargo run -p domovoi-hub --example dev_hub`, then `cd web && npm run dev`.

@@ -25,7 +25,7 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0003](0003-hub-agent-split.md) | Hub and agent roles; the agent dials out over mutually authenticated TLS |
 | [0004](0004-runner-is-the-only-process-spawner.md) | Only `domovoi-runner` spawns processes; argv only, never a shell |
 | [0005](0005-sqlite-with-sqlx.md) | SQLite via sqlx, runtime-checked queries, append-only migrations |
-| [0006](0006-embedded-react-spa.md) | React SPA embedded in the hub; OpenAPI-generated client |
+| [0006](0006-embedded-react-spa.md) | React SPA embedded in the hub; OpenAPI-generated client; how the UI is built, checked and shipped |
 | [0007](0007-human-only-approvals.md) | Only authenticated humans approve actions |
 | [0008](0008-release-pipeline.md) | release-plz, native musl builds, GHCR images; crates.io deferred |
 | [0009](0009-llm-provider-port.md) | LLM providers behind one port; the CLI provider runs through an injected executor |
@@ -60,6 +60,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0043](0043-firewall-selftest-after-enrollment.md) | The firewall self-test runs after enrollment, in the background |
 | [0044](0044-helper-sees-home-read-only.md) | The helper unit sees the home directories read-only |
 | [0045](0045-container-restart-through-the-helper.md) | A person can approve restarting one container, done by the helper |
-| [0046](0046-web-ui-removed-for-rebuild.md) | The web UI is removed for a rebuild; the API contract moves to `api/` |
-| [0047](0047-web-ui-rebuilt.md) | The rebuilt web UI returns to `web/`, its checks and the release builds |
 | [0048](0048-hand-a-host-chat-to-an-investigation.md) | A person may hand a host chat to an investigation; the Operator itself stays read-only |
