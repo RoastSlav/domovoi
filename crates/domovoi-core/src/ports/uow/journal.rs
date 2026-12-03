@@ -7,108 +7,54 @@ use serde_json::Value;
 
 use crate::actor::{Actor, SYSTEM_INCIDENTS};
 use crate::ports::repos::{AuditEvent, IncidentTimelineEntry, StoreError};
+use crate::wire_enum::wire_enum;
 
 use super::AggregateRef;
 
-/// Typed journal kinds. Closed on purpose; later releases add variants.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JournalKind {
-    /// A line in an incident's timeline.
-    IncidentTimeline,
-    /// An action changed status.
-    ActionTransition,
-    /// An operation was created.
-    OperationCreated,
-    /// An operation changed status.
-    OperationStatus,
-    /// A step was added to an operation.
-    StepCreated,
-    /// A step started.
-    StepStarted,
-    /// A step finished.
-    StepFinished,
-    /// An execution moved to another state.
-    ExecutionTransition,
-    /// A signal folded into an existing incident.
-    IncidentFolded,
-    /// A policy version was published.
-    PolicyPublished,
-    /// A knowledge fact changed.
-    FactChange,
-    /// A knowledge relation changed.
-    RelationChange,
-    /// A knowledge entity changed.
-    EntityChange,
-    /// A field of an operation's resolution summary got a new revision.
-    OperationSummary,
-    /// An Operator conversation was created.
-    ConversationCreated,
-    /// An Operator message was created or changed status.
-    ConversationMessage,
-    /// An Operator conversation changed (operation attached or detached).
-    ConversationUpdated,
-    /// An Operator conversation was deleted.
-    ConversationDeleted,
-    /// An install target changed status.
-    InstallTarget,
-    /// A containment block moved to another phase.
-    Containment,
-}
-
-impl JournalKind {
-    /// Stable dotted name stored in the database.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::IncidentTimeline => "incident.timeline",
-            Self::ActionTransition => "action.transition",
-            Self::OperationCreated => "operation.created",
-            Self::OperationStatus => "operation.status",
-            Self::StepCreated => "operation.step_created",
-            Self::StepStarted => "operation.step_started",
-            Self::StepFinished => "operation.step_finished",
-            Self::ExecutionTransition => "operation.execution",
-            Self::IncidentFolded => "incident.folded",
-            Self::PolicyPublished => "policy.published",
-            Self::FactChange => "fact.changed",
-            Self::RelationChange => "relation.changed",
-            Self::EntityChange => "entity.changed",
-            Self::OperationSummary => "operation.summary",
-            Self::ConversationCreated => "conversation.created",
-            Self::ConversationMessage => "conversation.message",
-            Self::ConversationUpdated => "conversation.updated",
-            Self::ConversationDeleted => "conversation.deleted",
-            Self::InstallTarget => "install.target",
-            Self::Containment => "containment.phase",
-        }
-    }
-
-    /// Reads [`JournalKind::as_str`] back; `None` for anything else.
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "incident.timeline" => Some(Self::IncidentTimeline),
-            "action.transition" => Some(Self::ActionTransition),
-            "operation.created" => Some(Self::OperationCreated),
-            "operation.status" => Some(Self::OperationStatus),
-            "operation.step_created" => Some(Self::StepCreated),
-            "operation.step_started" => Some(Self::StepStarted),
-            "operation.step_finished" => Some(Self::StepFinished),
-            "operation.execution" => Some(Self::ExecutionTransition),
-            "incident.folded" => Some(Self::IncidentFolded),
-            "policy.published" => Some(Self::PolicyPublished),
-            "fact.changed" => Some(Self::FactChange),
-            "relation.changed" => Some(Self::RelationChange),
-            "entity.changed" => Some(Self::EntityChange),
-            "operation.summary" => Some(Self::OperationSummary),
-            "conversation.created" => Some(Self::ConversationCreated),
-            "conversation.message" => Some(Self::ConversationMessage),
-            "conversation.updated" => Some(Self::ConversationUpdated),
-            "conversation.deleted" => Some(Self::ConversationDeleted),
-            "install.target" => Some(Self::InstallTarget),
-            "containment.phase" => Some(Self::Containment),
-            _ => None,
-        }
+wire_enum! {
+    /// Typed journal kinds. Closed on purpose; later releases add variants.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    JournalKind {
+        /// A line in an incident's timeline.
+        IncidentTimeline => "incident.timeline",
+        /// An action changed status.
+        ActionTransition => "action.transition",
+        /// An operation was created.
+        OperationCreated => "operation.created",
+        /// An operation changed status.
+        OperationStatus => "operation.status",
+        /// A step was added to an operation.
+        StepCreated => "operation.step_created",
+        /// A step started.
+        StepStarted => "operation.step_started",
+        /// A step finished.
+        StepFinished => "operation.step_finished",
+        /// An execution moved to another state.
+        ExecutionTransition => "operation.execution",
+        /// A signal folded into an existing incident.
+        IncidentFolded => "incident.folded",
+        /// A policy version was published.
+        PolicyPublished => "policy.published",
+        /// A knowledge fact changed.
+        FactChange => "fact.changed",
+        /// A knowledge relation changed.
+        RelationChange => "relation.changed",
+        /// A knowledge entity changed.
+        EntityChange => "entity.changed",
+        /// A field of an operation's resolution summary got a new revision.
+        OperationSummary => "operation.summary",
+        /// An Operator conversation was created.
+        ConversationCreated => "conversation.created",
+        /// An Operator message was created or changed status.
+        ConversationMessage => "conversation.message",
+        /// An Operator conversation changed (operation attached or detached).
+        ConversationUpdated => "conversation.updated",
+        /// An Operator conversation was deleted.
+        ConversationDeleted => "conversation.deleted",
+        /// An install target changed status.
+        InstallTarget => "install.target",
+        /// A containment block moved to another phase.
+        Containment => "containment.phase",
     }
 }
 

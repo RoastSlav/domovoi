@@ -54,6 +54,7 @@ pub mod triage;
 pub mod unit;
 pub mod user;
 pub mod verdict;
+mod wire_enum;
 
 pub use ack::{
     AckRule, EvidencePredicate, MATCHED_RULE_KEY, MaintenanceWindow, TargetPattern,
