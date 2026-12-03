@@ -30,6 +30,18 @@ pub struct Envelope {
     pub payload: Value,
 }
 
+/// The outgoing form of [`Envelope`]: the same fields in the same order, borrowing the kind
+/// and payload instead of copying them.
+#[derive(serde::Serialize)]
+struct EnvelopeOut<'a> {
+    v: u16,
+    id: RequestId,
+    kind: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_to: Option<RequestId>,
+    payload: &'a Value,
+}
+
 /// A decoded frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -53,12 +65,12 @@ pub fn encode(
     let payload = message
         .payload()
         .map_err(|err| ProtoError::Encode(err.to_string()))?;
-    let envelope = Envelope {
+    let envelope = EnvelopeOut {
         v: PROTOCOL_VERSION.major,
         id,
-        kind: message.kind().to_owned(),
+        kind: message.kind(),
         reply_to,
-        payload,
+        payload: &payload,
     };
     let frame =
         serde_json::to_string(&envelope).map_err(|err| ProtoError::Encode(err.to_string()))?;
