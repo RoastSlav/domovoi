@@ -1,18 +1,35 @@
 # Audit log
 
-The audit log records who did what: approvals, actions, setting changes, the first-run setup, sign-ins, failed sign-ins (with the address, never the password) and sign-outs, acknowledged, muted and unmuted incidents, enrollment invites, agent enrollments and revokes, changes to notes (the title, never the text), known conditions (made, edited, deleted) and the hub's own housekeeping. The **Audit log** page in the web UI lets you read it and check it. It only reads: nothing on the page changes, approves or deletes an entry.
+The audit log records who did what: approvals, actions, setting changes, the first-run setup, sign-ins, failed sign-ins (with the address, never the password) and sign-outs, acknowledged, muted and unmuted incidents, enrollment invites, agent enrollments and revokes, changes to notes (the title, never the text), known conditions (made, edited, deleted) and the hub's own housekeeping. The **Audit** page in the web UI lets you read it and check it. It only reads: nothing on the page changes, approves or deletes an entry.
 
 ## What the page shows
 
-The page reports one status for the log's hash chain: `empty`, `intact` or `broken`. When it is broken, the page names the first entry that fails and says why. See [Audit chain](../reference/data-model.md#audit-chain).
+A strip at the top of the page always shows whether the log's hash chain is unchanged: **Unchanged**, **Changed** or **Empty**. When it has changed, the strip turns red, names the first entry that does not match and says why. See [Audit chain](../reference/data-model.md#audit-chain).
 
-Besides the status the page shows:
+The strip checks the newest 10,000 entries every time the page reads the log. **Check everything** walks every retained entry on request. On a large log that takes longer, which is why it does not run by itself.
 
-- the **head hash**, the hash of the newest entry, with a button to copy it;
-- the **anchor**: the install id and the anchor hash the first entry points at;
-- the entries, newest first, filterable by kind. Open an entry to read its details. Details are redacted and cut at 4096 bytes; a cut entry says so.
+Below the strip the entries are listed newest first, grouped by day, in four columns:
 
-By default the page checks the newest 10,000 entries. **Check the whole log** walks every retained entry on request. On a large log it takes longer, which is why it does not run by itself.
+- **When**: the time of day;
+- **Who**: you, you through a chat platform, or Domovoi (with the part of Domovoi that acted);
+- **What happened**: a plain sentence, with a tag for the area it belongs to;
+- **About**: the host, operation, incident, package or note the entry concerns, as a link where there is a page for it.
+
+Four or more entries in a row from the same area and the same actor fold into one line, such as "13 policy entries", with a summary of what they were. Open the line to see each entry.
+
+Open an entry to read its details: the fields it recorded, then its time, sequence number, kind, actor, subject and hash, with a button to copy the hash. Details are redacted and cut at 4096 bytes; a cut entry says so.
+
+## Finding an entry
+
+The filters above the list narrow it down:
+
+- **Search the record** matches words in an entry's kind, subject or detail;
+- **Who**: anyone, you, you in chat, or Domovoi;
+- **Area**: one part of Domovoi, such as Packages, Policy or Sign-in;
+- **Host**: entries about one host, including operations that ran a step on it;
+- **When**: today, the last 7 days, the last 30 days, or any time.
+
+Filters combine, and they are kept in the page's address, so a filtered view can be bookmarked or shared. **Clear filters** puts them back. **Show older** loads the next 50 entries.
 
 ## What the check can and cannot tell you
 
@@ -28,7 +45,7 @@ It does not detect:
 - someone who rewrites the whole database and recomputes every hash. The result verifies, because it is a consistent chain;
 - removal of the newest rows, unless the head hash was kept somewhere else. The remaining rows still form an intact chain that ends earlier.
 
-So copy the head hash and keep it off the host, after a backup or on a schedule. Comparing it with the head the page shows later is what reveals missing newest rows.
+So copy the head hash, the hash of the newest entry, and keep it off the host, after a backup or on a schedule. Open the newest entry on the page and copy its hash, or run `domovoi audit head`. Comparing the copy with the newest entry later is what reveals missing newest rows.
 
 ## The command line
 

@@ -212,7 +212,12 @@ Both routes only read. See [Audit log](../guide/audit.md) for what the check can
 
 `GET /api/v1/audit` lists entries, newest first.
 
-- `kind` filters on the entry kind.
+- `kind` keeps one exact entry kind.
+- `group` keeps a kind group: the kind itself or any kind under `<group>.`, such as `package` or `knowledge.fact`.
+- `who` keeps entries by `person` (a signed-in person), `chat` (a person through a chat platform) or `domovoi` (Domovoi itself).
+- `since` and `until` keep entries at or after, and before, an RFC 3339 instant.
+- `host` keeps entries about one host id: its `host:<id>` subject, the id in the detail, or an operation that ran a step on it.
+- `q` keeps entries whose kind, subject or detail contains the text, ignoring case for ASCII letters.
 - `cursor` is a `next_cursor` from an earlier answer.
 - `limit` defaults to 50 and is at most 200.
 
@@ -220,7 +225,7 @@ Both routes only read. See [Audit log](../guide/audit.md) for what the check can
 { "items": [{ "seq": 1515, "at": "2026-01-01T09:00:00Z", "actor": "admin", "kind": "setting.changed", "subject": "notify", "detail": "{…}", "detail_truncated": false, "hash": "9f0e…" }], "next_cursor": null }
 ```
 
-`detail` is redacted compact JSON text, cut at 4096 bytes, and `detail_truncated` says whether it was cut. `hash` is 64 hex characters. `400` with `kind is too long`.
+`detail` is redacted compact JSON text, cut at 4096 bytes, and `detail_truncated` says whether it was cut. `hash` is 64 hex characters. Filters combine, and a blank value counts as unset. `400` with `kind is too long` or `group is too long` (over 100 characters), `q is too long` (over 200), or `who`, `since`, `until` or `host is not valid`.
 
 `GET /api/v1/audit/verification?scope=recent|full` checks the log. `recent` checks the newest 10,000 entries. `full` checks every retained entry.
 
