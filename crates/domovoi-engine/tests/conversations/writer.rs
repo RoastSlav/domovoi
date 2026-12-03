@@ -356,3 +356,54 @@ async fn cancelling_one_conversation_does_not_stop_another_using_the_same_turn_i
     rig.wait_assistant(second.id, turn, MessageStatus::Complete)
         .await;
 }
+
+#[tokio::test]
+async fn an_all_hosts_conversation_moves_to_one_host_once() {
+    let rig = Rig::new().await;
+    let conversation = rig.global().await;
+    let started = rig.ask(conversation.id, "q").await;
+    rig.wait_assistant(conversation.id, started.user.turn, MessageStatus::Complete)
+        .await;
+    let host = HostId::new();
+
+    let moved = rig
+        .handle
+        .move_to_host(conversation.id, host, person())
+        .await
+        .unwrap();
+    assert_eq!(moved.scope, ConversationScope::Host(host));
+    let stored = rig.store.get(conversation.id).await.unwrap().unwrap().value;
+    assert_eq!(stored.scope, ConversationScope::Host(host));
+    assert_eq!(
+        rig.messages(conversation.id).await.len(),
+        2,
+        "the earlier question and answer stay"
+    );
+    let rows = rig.journal_of("conversation.updated").await;
+    assert_eq!(rows.last().unwrap().payload["change"], "moved_to_host");
+
+    let again = rig
+        .handle
+        .move_to_host(conversation.id, HostId::new(), person())
+        .await;
+    assert!(
+        matches!(again, Err(ConversationError::NotGlobal)),
+        "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_conversation_does_not_move_while_an_answer_is_written() {
+    let rig = Rig::new().await;
+    rig.model.hold();
+    let conversation = rig.global().await;
+    rig.ask(conversation.id, "q").await;
+    let refused = rig
+        .handle
+        .move_to_host(conversation.id, HostId::new(), person())
+        .await;
+    assert!(
+        matches!(refused, Err(ConversationError::TurnInProgress)),
+        "{refused:?}"
+    );
+}

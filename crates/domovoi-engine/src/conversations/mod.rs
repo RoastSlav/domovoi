@@ -135,6 +135,9 @@ pub enum ConversationError {
     /// The message is not the last answer, or did not fail or stop.
     #[error("only the last answer can be retried, and only after it failed or was stopped")]
     NotRetryable,
+    /// Only a conversation about all hosts can be moved to one host.
+    #[error("only a conversation about all hosts can move to a host")]
+    NotGlobal,
     /// The question is empty or too long.
     #[error("the question must have 1 to {MAX_QUESTION_CHARS} characters")]
     BadQuestion,

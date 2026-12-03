@@ -853,6 +853,78 @@
         }
       }
     },
+    "/api/v1/conversations/{id}/host": {
+      "put": {
+        "tags": [
+          "operator"
+        ],
+        "summary": "Moves a conversation about all hosts to one host, keeping its messages; later answers\nmay read that host with its read-only tools. One way only.",
+        "operationId": "move_conversation_to_host",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Conversation id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveToHostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The moved conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such conversation or host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already about one host, or an answer is being written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{id}/messages": {
       "post": {
         "tags": [
@@ -14660,6 +14732,19 @@
               "type": "string"
             },
             "description": "Sorted model IDs."
+          }
+        }
+      },
+      "MoveToHostRequest": {
+        "type": "object",
+        "description": "The host a conversation about all hosts moves to.",
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The host's name."
           }
         }
       },

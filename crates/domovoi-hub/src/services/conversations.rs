@@ -4,7 +4,7 @@
 //! The Operator is read-only: nothing here proposes, approves or runs anything.
 
 use domovoi_core::conversation::{Conversation, ConversationScope, MessageStatus};
-use domovoi_core::{ConversationId, MessageId, OperationId, TurnId};
+use domovoi_core::{ConversationId, HostId, MessageId, OperationId, TurnId};
 use domovoi_engine::conversations::{
     ChatContext, ConversationError, ConversationHandle, NewConversation, RetryTurn, SendMessage,
     TurnStarted,
@@ -98,6 +98,18 @@ impl ConversationCommands {
     ) -> Result<Conversation, ConversationError> {
         self.handle
             .set_operation(conversation, operation, caller.actor())
+            .await
+    }
+
+    /// Moves a conversation about all hosts to one host.
+    pub async fn move_to_host(
+        &self,
+        caller: &Caller,
+        conversation: ConversationId,
+        host: HostId,
+    ) -> Result<Conversation, ConversationError> {
+        self.handle
+            .move_to_host(conversation, host, caller.actor())
             .await
     }
 

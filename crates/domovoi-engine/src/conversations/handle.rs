@@ -2,7 +2,7 @@
 
 use domovoi_core::actor::Actor;
 use domovoi_core::conversation::{Conversation, MessageStatus};
-use domovoi_core::{ConversationId, OperationId, TurnId};
+use domovoi_core::{ConversationId, HostId, OperationId, TurnId};
 use tokio::sync::{mpsc, oneshot};
 
 use super::{ConversationError, NewConversation, Outcome, RetryTurn, SendMessage, TurnStarted};
@@ -21,6 +21,7 @@ pub(crate) enum Command {
         Actor,
         Reply<Conversation>,
     ),
+    MoveToHost(ConversationId, HostId, Actor, Reply<Conversation>),
     Delete(ConversationId, Actor, Reply<()>),
     /// A background turn finished; nothing waits for the answer.
     Settle(ConversationId, TurnId, Outcome),
@@ -85,6 +86,18 @@ impl ConversationHandle {
         actor: Actor,
     ) -> Result<Conversation, ConversationError> {
         self.call(|reply| Command::SetOperation(conversation, operation, actor, reply))
+            .await
+    }
+
+    /// Moves a conversation about all hosts to one host, so later answers may read it.
+    /// Refused for a conversation already about one host, and while an answer is pending.
+    pub async fn move_to_host(
+        &self,
+        conversation: ConversationId,
+        host: HostId,
+        actor: Actor,
+    ) -> Result<Conversation, ConversationError> {
+        self.call(|reply| Command::MoveToHost(conversation, host, actor, reply))
             .await
     }
 

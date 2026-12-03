@@ -5105,6 +5105,19 @@ expression: spec
         ],
         "type": "object"
       },
+      "MoveToHostRequest": {
+        "description": "The host a conversation about all hosts moves to.",
+        "properties": {
+          "host": {
+            "description": "The host's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
       "MuteRequest": {
         "description": "Muting an incident.",
         "properties": {
@@ -10690,6 +10703,78 @@ expression: spec
           }
         },
         "summary": "A conversation with all its kept messages.",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/host": {
+      "put": {
+        "operationId": "move_conversation_to_host",
+        "parameters": [
+          {
+            "description": "Conversation id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveToHostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSummaryDto"
+                }
+              }
+            },
+            "description": "The moved conversation"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such conversation or host"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Already about one host, or an answer is being written"
+          }
+        },
+        "summary": "Moves a conversation about all hosts to one host, keeping its messages; later answers\nmay read that host with its read-only tools. One way only.",
         "tags": [
           "operator"
         ]

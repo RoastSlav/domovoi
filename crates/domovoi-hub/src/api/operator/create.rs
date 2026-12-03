@@ -8,7 +8,7 @@ use domovoi_core::ports::ConversationFilter;
 
 use super::dto::{
     ConversationDetailDto, ConversationListQuery, ConversationPage, ConversationSummaryDto,
-    CreateConversationRequest, ScopeRequest, SetOperationRequest,
+    CreateConversationRequest, MoveToHostRequest, ScopeRequest, SetOperationRequest,
 };
 use super::{
     conversation_error, conversation_id, host_names, operation_id, require_operation, stored,
@@ -180,6 +180,46 @@ pub(in crate::api) async fn set_conversation_operation(
         .services()
         .conversations
         .set_operation(&auth.caller(), id, operation)
+        .await
+        .map_err(conversation_error)?;
+    let stored = stored(&state, id).await?;
+    let count =
+        u32::try_from(state.deps.conversations.messages(id).await?.len()).unwrap_or(u32::MAX);
+    let names = host_names(&state).await?;
+    Ok(Json(ConversationSummaryDto::of(
+        &stored.value,
+        stored.version,
+        count,
+        &names,
+    )))
+}
+
+/// Moves a conversation about all hosts to one host, keeping its messages; later answers
+/// may read that host with its read-only tools. One way only.
+#[utoipa::path(
+    put, path = "/api/v1/conversations/{id}/host", operation_id = "move_conversation_to_host",
+    tag = "operator",
+    params(("id" = String, Path, description = "Conversation id")),
+    request_body = MoveToHostRequest,
+    responses(
+        (status = 200, description = "The moved conversation", body = ConversationSummaryDto),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "No such conversation or host", body = ErrorBody),
+        (status = 409, description = "Already about one host, or an answer is being written", body = ErrorBody),
+    )
+)]
+pub(in crate::api) async fn move_conversation_to_host(
+    State(state): State<ApiState>,
+    auth: Authed,
+    Path(id): Path<String>,
+    Json(req): Json<MoveToHostRequest>,
+) -> Result<Json<ConversationSummaryDto>, ApiError> {
+    let id = conversation_id(&id)?;
+    let host = host_named(&state, &req.host).await?;
+    state
+        .services()
+        .conversations
+        .move_to_host(&auth.caller(), id, host.id)
         .await
         .map_err(conversation_error)?;
     let stored = stored(&state, id).await?;

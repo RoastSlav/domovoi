@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use domovoi_core::actor::Actor;
 use domovoi_core::conversation::{
-    Conversation, MAX_MESSAGES, MAX_QUESTION_CHARS, Message, MessageFailure, MessageRole,
-    MessageStatus,
+    Conversation, ConversationScope, MAX_MESSAGES, MAX_QUESTION_CHARS, Message, MessageFailure,
+    MessageRole, MessageStatus,
 };
 use domovoi_core::ports::{CommitError, LiveEnd, LiveEvent, StoreError, Transaction};
-use domovoi_core::{ConversationId, OperationId, TurnId};
+use domovoi_core::{ConversationId, HostId, OperationId, TurnId};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -106,6 +106,9 @@ impl Writer {
             }
             Command::SetOperation(conversation, operation, actor, reply) => {
                 let _ = reply.send(self.set_operation(conversation, operation, actor).await);
+            }
+            Command::MoveToHost(conversation, host, actor, reply) => {
+                let _ = reply.send(self.move_to_host(conversation, host, actor).await);
             }
             Command::Delete(conversation, actor, reply) => {
                 let _ = reply.send(self.delete(conversation, actor).await);
@@ -356,6 +359,34 @@ impl Writer {
                 &current,
                 version,
                 operation,
+                self.deps.clock.now(),
+                actor.clone(),
+            );
+            self.commit(tx).await?;
+            Ok(next)
+        })
+        .await
+    }
+
+    async fn move_to_host(
+        &self,
+        conversation: ConversationId,
+        host: HostId,
+        actor: Actor,
+    ) -> Result<Conversation, ConversationError> {
+        self.retried(ConversationError::TurnInProgress, || async {
+            let (current, version) = self.load(conversation).await?;
+            if current.scope != ConversationScope::Global {
+                return Err(Step::Fail(ConversationError::NotGlobal));
+            }
+            let messages = self.messages(conversation).await?;
+            if messages.iter().any(|m| m.status == MessageStatus::Pending) {
+                return Err(Step::Fail(ConversationError::TurnInProgress));
+            }
+            let (tx, next) = commit::move_to_host(
+                &current,
+                version,
+                host,
                 self.deps.clock.now(),
                 actor.clone(),
             );

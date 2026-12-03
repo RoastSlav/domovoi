@@ -2,12 +2,12 @@
 
 use domovoi_core::actor::Actor;
 use domovoi_core::conversation::{
-    Conversation, Message, MessageFailure, MessageStatus, MessageTool,
+    Conversation, ConversationScope, Message, MessageFailure, MessageStatus, MessageTool,
 };
 use domovoi_core::ports::{
     AuditDraft, ConversationWrite, Expected, MessageGuard, StateWrite, Transaction,
 };
-use domovoi_core::{ConversationId, OperationId, TurnId};
+use domovoi_core::{ConversationId, HostId, OperationId, TurnId};
 use jiff::Timestamp;
 use serde_json::json;
 
@@ -169,6 +169,22 @@ pub(super) fn set_operation(
         actor,
         now,
     ));
+    (tx, next)
+}
+
+/// Moves a conversation about all hosts to `host`.
+pub(super) fn move_to_host(
+    conversation: &Conversation,
+    version: u64,
+    host: HostId,
+    now: Timestamp,
+    actor: Actor,
+) -> (Transaction, Conversation) {
+    let mut next = bump(conversation, now);
+    next.scope = ConversationScope::Host(host);
+    let mut tx = Transaction::new().write(conversation_write(next.clone(), version));
+    tx.journal
+        .push(journal::moved_to_host(conversation.id, host, actor, now));
     (tx, next)
 }
 

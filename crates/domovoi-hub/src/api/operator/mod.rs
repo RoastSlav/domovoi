@@ -31,6 +31,7 @@ pub(super) fn conversation_error(err: ConversationError) -> ApiError {
         }
         ConversationError::Full => ApiError::Conflict(err.to_string()),
         ConversationError::NotRetryable => ApiError::Conflict(err.to_string()),
+        ConversationError::NotGlobal => ApiError::Conflict(err.to_string()),
         ConversationError::BadQuestion => ApiError::BadRequest(err.to_string()),
         ConversationError::Store(detail) => ApiError::internal("conversation failed", detail),
         ConversationError::Unavailable => ApiError::Unavailable("the hub is stopping".to_owned()),

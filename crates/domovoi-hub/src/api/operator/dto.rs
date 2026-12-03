@@ -46,6 +46,13 @@ pub struct SetOperationRequest {
     pub operation_id: Option<String>,
 }
 
+/// The host a conversation about all hosts moves to.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct MoveToHostRequest {
+    /// The host's name.
+    pub host: String,
+}
+
 /// Filters for the conversation list.
 #[derive(Debug, Clone, Deserialize, IntoParams)]
 pub struct ConversationListQuery {

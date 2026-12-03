@@ -5,7 +5,7 @@
 use domovoi_core::actor::{Actor, SYSTEM_OPERATOR};
 use domovoi_core::conversation::{Conversation, ConversationScope, Message};
 use domovoi_core::ports::{AggregateRef, JournalDraft, JournalKind};
-use domovoi_core::{ConversationId, OperationId};
+use domovoi_core::{ConversationId, HostId, OperationId};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -96,6 +96,27 @@ pub fn operation_changed(
         payload["operation"] = json!(operation.to_string());
     }
     draft(id, JournalKind::ConversationUpdated, payload, actor, at)
+}
+
+/// The `conversation.updated` row for a conversation about all hosts moved to one host.
+#[must_use]
+pub fn moved_to_host(
+    id: ConversationId,
+    host: HostId,
+    actor: Actor,
+    at: Timestamp,
+) -> JournalDraft {
+    draft(
+        id,
+        JournalKind::ConversationUpdated,
+        json!({
+            "conversation": id.to_string(),
+            "change": "moved_to_host",
+            "host": host.to_string(),
+        }),
+        actor,
+        at,
+    )
 }
 
 /// The `conversation.deleted` row.

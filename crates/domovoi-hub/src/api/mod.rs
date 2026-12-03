@@ -334,6 +334,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(operator::cancel_turn))
         .routes(routes!(operator::retry_message))
         .routes(routes!(operator::set_conversation_operation))
+        .routes(routes!(operator::move_conversation_to_host))
         .routes(routes!(followups::history, followups::clear))
         .routes(routes!(incidents::retry_triage))
         .routes(routes!(operations::list))

@@ -727,3 +727,67 @@ async fn openapi_document_lists_the_conversation_routes() {
     }
     assert!(!text.contains("\"operationId\":\"chat\""));
 }
+
+#[tokio::test]
+async fn an_all_hosts_conversation_moves_to_a_host_and_then_reads_it() {
+    let a = api_with_triage().await;
+    let login = a.admin().await;
+    a.link.set_presence(
+        a.nas.id,
+        Presence::Connected {
+            since: t0(),
+            version: "0.1.0".to_owned(),
+        },
+    );
+    let id = conversation(&a, &login, global()).await;
+    a.llm.push_text("From the overview.");
+    ask(&a, &login, &id, &turn(), "Is anything down?").await;
+    settled(&a, &login, &id).await;
+    assert!(a.llm.requests()[0].tools.is_empty(), "all hosts: no tools");
+
+    let path = format!("/api/v1/conversations/{id}/host");
+    let unknown = a
+        .send(
+            Method::PUT,
+            &path,
+            Some(&login),
+            Some(json!({ "host": "nope" })),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{}", unknown.text);
+
+    let moved = a
+        .send(
+            Method::PUT,
+            &path,
+            Some(&login),
+            Some(json!({ "host": "nas" })),
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::OK, "{}", moved.text);
+    assert_eq!(moved.body["scope"]["kind"], "host", "{}", moved.text);
+    assert_eq!(moved.body["scope"]["host_name"], "nas", "{}", moved.text);
+
+    a.llm.push_text("Looks fine.");
+    ask(&a, &login, &id, &turn(), "Check it now.").await;
+    let detail = settled(&a, &login, &id).await;
+    assert_eq!(
+        detail["messages"].as_array().map(Vec::len),
+        Some(4),
+        "earlier messages stay"
+    );
+    assert!(
+        !a.llm.requests()[1].tools.is_empty(),
+        "after the move the host's read tools are offered"
+    );
+
+    let again = a
+        .send(
+            Method::PUT,
+            &path,
+            Some(&login),
+            Some(json!({ "host": "nas" })),
+        )
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.text);
+}
