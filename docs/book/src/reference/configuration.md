@@ -343,6 +343,7 @@ Inbound webhooks, keyed by the name used in their URL.
 | `default_host` | string | Host used when the payload names none. Optional. |
 | `host_label` | string | For Alertmanager, the label that names the host. Default: `host`, then `instance` without its port. |
 | `kind` | `"generic"` or `"alertmanager"` or `"uptime_kuma"` | The payload format. |
+| `require_timestamp` | boolean | For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a captured request cannot be sent again later. Default `false`, which still accepts the older body-only signature; turn it on once every sender signs the timestamp. |
 | `secret` | secret | The HMAC key or bearer token. |
 
 ## `agent.toml`

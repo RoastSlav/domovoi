@@ -158,6 +158,9 @@ auth = "bearer"
 secret = { env = "DOMOVOI_ALERTS_TOKEN" }
 # Host used when the payload names none (optional).
 default_host = "nas"
+# For auth = "hmac": refuse requests without a signed X-Domovoi-Timestamp, so a captured
+# request cannot be replayed (optional, default false).
+require_timestamp = false
 # For Alertmanager, the label naming the host (default: "host", then "instance" without port).
 host_label = "host"
 

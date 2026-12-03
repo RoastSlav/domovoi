@@ -19,6 +19,8 @@ use secrecy::SecretString;
 use sha2::Sha256;
 use tower::ServiceExt;
 
+mod replay;
+
 const BODY: &str = r#"{"host":"web-1","check":"backup.nightly","summary":"Backup failed"}"#;
 const SECRET: &str = "test-secret";
 
@@ -84,6 +86,7 @@ fn config(auth: WebhookAuth, default_host: Option<&str>) -> WebhookConfig {
         ),
         default_host: default_host.map(|name| HostName::parse(name).unwrap()),
         host_label: None,
+        require_timestamp: false,
     }
 }
 

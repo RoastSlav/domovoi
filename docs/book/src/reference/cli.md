@@ -392,4 +392,4 @@ scrape_configs:
 | `domovoi_auth_failures_total` | `kind` | Refused logins and password checks (`login`, `password_confirm`, `locked_out` for an attempt during a lockout) |
 | `domovoi_auth_lockouts_total` | | Lockouts started by repeated failures |
 | `domovoi_csrf_rejections_total` | `reason` | Unsafe API requests refused by the CSRF guard (`origin`, `token`) |
-| `domovoi_webhook_rejections_total` | `status` | Webhook requests refused, by the HTTP status answered (`401` for a bad signature or token) |
+| `domovoi_webhook_rejections_total` | `status` | Webhook requests refused, by the HTTP status answered (`401` for a bad signature, token or timestamp, `409` for a signed request sent again) |

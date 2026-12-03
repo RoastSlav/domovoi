@@ -16,7 +16,7 @@ use domovoi_core::{Host, HostId, HostKind, HostName, SourceKind};
 use domovoi_core::log_gate::Gate;
 
 use super::IngestState;
-use super::auth::{authorized, failure_reason};
+use super::auth::check;
 
 /// Counts and logs a refused webhook request (one line per hook and status a while, with
 /// the number held back) and returns the status to answer with.
@@ -90,16 +90,44 @@ pub(super) async fn receive(
     // Authenticate before charging the bucket: the bucket protects the monitor's own alerts,
     // so traffic that cannot sign in must not be able to spend it (the body is already capped
     // at 1 MiB, which bounds what a bad request costs to check).
-    if !authorized(&webhook.config, headers, &body) {
-        let reason = failure_reason(&webhook.config, headers);
-        return refuse(&state, &name, &source, StatusCode::UNAUTHORIZED, reason);
-    }
     let now = state.deps.clock.now();
-    let allowed = webhook
-        .limit
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take(now);
+    let signed = match check(&webhook.config, headers, &body, now) {
+        Ok(signed) => signed,
+        Err(refusal) => {
+            return refuse(&state, &name, &source, refusal.status, refusal.reason);
+        }
+    };
+    // A repeat is refused before it can spend the bucket, and a request is remembered only
+    // once the bucket accepts it, so a sender may retry after a 429. One lock for both, so
+    // two copies sent at once cannot both get through.
+    let allowed = {
+        let mut seen = webhook
+            .seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if signed.is_some_and(|s| seen.contains(&s.mac, now)) {
+            None
+        } else {
+            let allowed = webhook
+                .limit
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take(now);
+            if let Some(s) = signed.filter(|_| allowed) {
+                seen.insert(s.mac, s.expires, now);
+            }
+            Some(allowed)
+        }
+    };
+    let Some(allowed) = allowed else {
+        return refuse(
+            &state,
+            &name,
+            &source,
+            StatusCode::CONFLICT,
+            "this signed request was already received",
+        );
+    };
     if !allowed {
         state.note_rate_limited(&name).await;
         return refuse(

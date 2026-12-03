@@ -264,6 +264,23 @@ fn webhook_default_host_must_parse() {
 }
 
 #[test]
+fn require_timestamp_needs_hmac() {
+    let hook = |auth: &str| {
+        format!(
+            "[webhooks.alerts]\nkind = \"generic\"\nauth = \"{auth}\"\nsecret = {{ env = \"S\" }}\nrequire_timestamp = true\n"
+        )
+    };
+    let errors = hub_errors(&hook("bearer"));
+    assert_issue(&errors, "webhooks.alerts.require_timestamp", "hmac");
+    let errors = hub_errors(&hook("hmac"));
+    assert!(
+        errors
+            .iter()
+            .all(|e| e.path != "webhooks.alerts.require_timestamp")
+    );
+}
+
+#[test]
 fn webhook_host_label_parses() {
     let text =
         "[webhooks.alerts]\nkind = \"alertmanager\"\nauth = \"hmac\"\nsecret = { env = \"S\" }\n";

@@ -4,6 +4,7 @@ pub(crate) mod auth;
 mod handler;
 mod limit;
 mod refusals;
+mod replay;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicU64;
@@ -32,6 +33,8 @@ struct Webhook {
     limit: Mutex<TokenBucket>,
     /// Requests this webhook has refused with 429 since the hub started.
     refused: AtomicU64,
+    /// Timestamped requests already accepted, refused if sent again.
+    seen: Mutex<replay::Seen>,
 }
 
 /// The configured webhooks and their adapters.
@@ -60,6 +63,7 @@ impl IngestState {
                         config,
                         limit: Mutex::new(TokenBucket::new(now)),
                         refused: AtomicU64::new(0),
+                        seen: Mutex::new(replay::Seen::default()),
                     },
                 )
             })
