@@ -1,9 +1,15 @@
 //! Wire shapes for the audit log routes and the mappers that build them.
 
+use std::str::FromStr;
+
 use domovoi_core::audit_chain::{AuditAnchor, BreakReason, ChainRow, ChainStatus, VerifyReport};
-use domovoi_core::ports::Redactor;
+use domovoi_core::id::HostId;
+use domovoi_core::ports::{ActorClass, AuditFilter, AuditRowFilter, Redactor};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
+
+use super::error::ApiError;
 
 /// The most bytes of an entry's detail text one response carries.
 pub const MAX_DETAIL_BYTES: usize = 4096;
@@ -14,10 +20,82 @@ pub const MAX_DETAIL_BYTES: usize = 4096;
 pub struct AuditQuery {
     /// Only entries of this exact kind, at most 100 characters.
     pub kind: Option<String>,
+    /// Only entries in this kind group: the kind itself or any kind under `<group>.`, for
+    /// example `package` or `knowledge.fact`. At most 100 characters.
+    pub group: Option<String>,
+    /// Only entries by `person` (you, signed in), `chat` (you, through a chat platform) or
+    /// `domovoi` (Domovoi itself).
+    pub who: Option<String>,
+    /// Only entries at or after this instant, RFC 3339.
+    pub since: Option<String>,
+    /// Only entries before this instant, RFC 3339.
+    pub until: Option<String>,
+    /// Only entries about this host id: its `host:<id>` subject, the id in the detail, or an
+    /// operation that ran a step on it.
+    pub host: Option<String>,
+    /// Only entries whose kind, subject or detail contains this text, ignoring case for
+    /// ASCII letters. At most 200 characters.
+    pub q: Option<String>,
     /// Where the previous page ended.
     pub cursor: Option<String>,
     /// Entries per page, 1 to 200; default 50.
     pub limit: Option<u16>,
+}
+
+/// The longest `kind` or `group` filter accepted.
+const MAX_KIND: usize = 100;
+/// The longest `q` accepted.
+const MAX_TEXT: usize = 200;
+
+impl AuditQuery {
+    /// The store filter these query values ask for. Blank text values count as unset.
+    ///
+    /// # Errors
+    /// `BadRequest` naming the value that is too long or not valid.
+    pub fn filter(&self) -> Result<AuditRowFilter, ApiError> {
+        let bad = |what: &str| ApiError::BadRequest(format!("{what} is not valid"));
+        let long = |what: &str| ApiError::BadRequest(format!("{what} is too long"));
+        let set = |v: &Option<String>| {
+            v.as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+        };
+        let at_most = |what: &str, v: Option<String>, max: usize| match v {
+            Some(t) if t.chars().count() > max => Err(long(what)),
+            other => Ok(other),
+        };
+        let time = |what: &str, v: Option<String>| {
+            v.map(|t| Timestamp::from_str(&t).map_err(|_| bad(what)))
+                .transpose()
+        };
+        let who = match set(&self.who).as_deref() {
+            None => None,
+            Some("person") => Some(ActorClass::Person),
+            Some("chat") => Some(ActorClass::Chat),
+            Some("domovoi") => Some(ActorClass::Domovoi),
+            Some(_) => return Err(bad("who")),
+        };
+        let host = set(&self.host)
+            .map(|t| {
+                HostId::from_str(&t)
+                    .map(|id| id.to_string())
+                    .map_err(|_| bad("host"))
+            })
+            .transpose()?;
+        Ok(AuditRowFilter {
+            events: AuditFilter {
+                kind: at_most("kind", set(&self.kind), MAX_KIND)?,
+                since: time("since", set(&self.since))?,
+                ..AuditFilter::default()
+            },
+            kind_group: at_most("group", set(&self.group), MAX_KIND)?,
+            who,
+            until: time("until", set(&self.until))?,
+            host,
+            text: at_most("q", set(&self.q), MAX_TEXT)?,
+        })
+    }
 }
 
 /// Which check to run.
@@ -237,6 +315,38 @@ mod tests {
                 install_id: "i".to_owned(),
             },
         }
+    }
+
+    fn query(set: impl FnOnce(&mut AuditQuery)) -> Result<AuditRowFilter, ApiError> {
+        let mut q = AuditQuery::default();
+        set(&mut q);
+        q.filter()
+    }
+
+    #[test]
+    fn audit_query_parses_every_filter_and_rejects_bad_values() {
+        let host = "01a233f7-0053-75d8-88e8-be110575a95d";
+        let f = query(|q| {
+            q.group = Some("package".to_owned());
+            q.who = Some("domovoi".to_owned());
+            q.since = Some("2026-12-01T00:00:00Z".to_owned());
+            q.until = Some("2026-12-02T00:00:00Z".to_owned());
+            q.host = Some(host.to_owned());
+            q.q = Some("  nginx ".to_owned());
+            q.kind = Some("  ".to_owned());
+        })
+        .expect("valid");
+        assert_eq!(f.kind_group.as_deref(), Some("package"));
+        assert_eq!(f.who, Some(ActorClass::Domovoi));
+        assert!(f.events.since.is_some() && f.until.is_some());
+        assert_eq!(f.host.as_deref(), Some(host));
+        assert_eq!(f.text.as_deref(), Some("nginx"));
+        assert_eq!(f.events.kind, None);
+        assert!(query(|q| q.who = Some("robot".to_owned())).is_err());
+        assert!(query(|q| q.host = Some("nas".to_owned())).is_err());
+        assert!(query(|q| q.since = Some("yesterday".to_owned())).is_err());
+        assert!(query(|q| q.q = Some("x".repeat(201))).is_err());
+        assert!(query(|q| q.group = Some("x".repeat(101))).is_err());
     }
 
     #[test]

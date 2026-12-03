@@ -300,6 +300,60 @@
             }
           },
           {
+            "name": "group",
+            "in": "query",
+            "description": "Only entries in this kind group: the kind itself or any kind under `<group>.`, for\nexample `package` or `knowledge.fact`. At most 100 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "who",
+            "in": "query",
+            "description": "Only entries by `person` (you, signed in), `chat` (you, through a chat platform) or\n`domovoi` (Domovoi itself).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Only entries at or after this instant, RFC 3339.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Only entries before this instant, RFC 3339.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Only entries about this host id: its `host:<id>` subject, the id in the detail, or an\noperation that ran a step on it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only entries whose kind, subject or detail contains this text, ignoring case for\nASCII letters. At most 200 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "Where the previous page ended.",
@@ -332,7 +386,7 @@
             }
           },
           "400": {
-            "description": "A kind that is too long",
+            "description": "A filter value that is too long or not valid",
             "content": {
               "application/json": {
                 "schema": {

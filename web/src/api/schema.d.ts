@@ -6281,6 +6281,30 @@ export interface operations {
             query?: {
                 /** @description Only entries of this exact kind, at most 100 characters. */
                 kind?: string;
+                /**
+                 * @description Only entries in this kind group: the kind itself or any kind under `<group>.`, for
+                 *     example `package` or `knowledge.fact`. At most 100 characters.
+                 */
+                group?: string;
+                /**
+                 * @description Only entries by `person` (you, signed in), `chat` (you, through a chat platform) or
+                 *     `domovoi` (Domovoi itself).
+                 */
+                who?: string;
+                /** @description Only entries at or after this instant, RFC 3339. */
+                since?: string;
+                /** @description Only entries before this instant, RFC 3339. */
+                until?: string;
+                /**
+                 * @description Only entries about this host id: its `host:<id>` subject, the id in the detail, or an
+                 *     operation that ran a step on it.
+                 */
+                host?: string;
+                /**
+                 * @description Only entries whose kind, subject or detail contains this text, ignoring case for
+                 *     ASCII letters. At most 200 characters.
+                 */
+                q?: string;
                 /** @description Where the previous page ended. */
                 cursor?: string;
                 /** @description Entries per page, 1 to 200; default 50. */
@@ -6301,7 +6325,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditPageDto"];
                 };
             };
-            /** @description A kind that is too long */
+            /** @description A filter value that is too long or not valid */
             400: {
                 headers: {
                     [name: string]: unknown;

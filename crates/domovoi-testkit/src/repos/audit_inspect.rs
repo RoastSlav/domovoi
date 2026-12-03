@@ -20,7 +20,7 @@ impl AuditInspect for InMemoryStore {
             .audit
             .iter()
             .zip(1_u64..)
-            .filter(|(event, _)| matches(&filter.events, event))
+            .filter(|(event, _)| matches(&filter.events, event) && filter.matches_event(event))
             .map(|(event, seq)| {
                 (
                     (i128::from(seq), String::new()),

@@ -96,6 +96,7 @@ async fn kind_filter_narrows_the_rows() {
             kind: Some("new.b".to_owned()),
             ..AuditFilter::default()
         },
+        ..AuditRowFilter::default()
     };
     let out = f.store.rows(&filter, &Page::first(50)).await.unwrap();
     assert_eq!(seqs(&out.items), [b]);
@@ -196,4 +197,110 @@ async fn reading_the_audit_rows_writes_nothing() {
     f.store.verify(VerifyScope::Full).await.unwrap();
     f.store.verify(VerifyScope::Last(5)).await.unwrap();
     assert_eq!(count().await, before);
+}
+
+async fn append_event(
+    store: &Store,
+    second: i64,
+    actor: &str,
+    kind: &str,
+    subject: &str,
+    detail: Value,
+) -> u64 {
+    let event = AuditEvent {
+        at: at(second),
+        actor: actor.to_owned(),
+        kind: kind.to_owned(),
+        subject: subject.to_owned(),
+        detail,
+    };
+    AuditLog::append(store, &event).await.unwrap()
+}
+
+async fn filtered(store: &Store, filter: AuditRowFilter) -> Vec<u64> {
+    seqs(&store.rows(&filter, &Page::first(50)).await.unwrap().items)
+}
+
+#[tokio::test]
+async fn page_filters_narrow_by_group_who_time_host_and_text() {
+    use domovoi_core::ports::ActorClass;
+    use serde_json::json;
+    let f = Fresh::new().await;
+    let s = &f.store;
+    let fact = append_event(
+        s,
+        100,
+        "user:1",
+        "knowledge.fact.asserted",
+        "fact:1",
+        json!({"subject": "host:h1"}),
+    )
+    .await;
+    let icon = append_event(
+        s,
+        200,
+        "system:hub",
+        "host.icon_set",
+        "host:h2",
+        Value::Null,
+    )
+    .await;
+    let chat = append_event(
+        s,
+        300,
+        "chat:discord:9",
+        "chat.ack",
+        "incident:7",
+        json!({"note": "Disk FULL on nas"}),
+    )
+    .await;
+    let near = append_event(
+        s,
+        400,
+        "hub:known-condition",
+        "knowledgex.other",
+        "x",
+        Value::Null,
+    )
+    .await;
+    let none = AuditRowFilter::default;
+    let group = AuditRowFilter {
+        kind_group: Some("knowledge".to_owned()),
+        ..none()
+    };
+    assert_eq!(filtered(s, group).await, [fact]);
+    let domovoi = AuditRowFilter {
+        who: Some(ActorClass::Domovoi),
+        ..none()
+    };
+    assert_eq!(filtered(s, domovoi).await, [near, icon]);
+    let person = AuditRowFilter {
+        who: Some(ActorClass::Person),
+        ..none()
+    };
+    assert_eq!(filtered(s, person).await, [fact]);
+    let window = AuditRowFilter {
+        events: AuditFilter {
+            since: Some(at(200)),
+            ..AuditFilter::default()
+        },
+        until: Some(at(400)),
+        ..none()
+    };
+    assert_eq!(filtered(s, window).await, [chat, icon]);
+    let h1 = AuditRowFilter {
+        host: Some("h1".to_owned()),
+        ..none()
+    };
+    assert_eq!(filtered(s, h1).await, [fact]);
+    let h2 = AuditRowFilter {
+        host: Some("h2".to_owned()),
+        ..none()
+    };
+    assert_eq!(filtered(s, h2).await, [icon]);
+    let text = AuditRowFilter {
+        text: Some("disk full".to_owned()),
+        ..none()
+    };
+    assert_eq!(filtered(s, text).await, [chat]);
 }

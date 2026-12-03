@@ -5,7 +5,6 @@ use axum::Json;
 use axum::extract::{Query, State};
 
 use domovoi_core::audit_chain::VerifyScope;
-use domovoi_core::ports::{AuditFilter, AuditRowFilter};
 
 use super::dto_audit::{
     AuditPageDto, AuditQuery, AuditVerificationDto, VerificationQuery, row_dto, verification_dto,
@@ -16,9 +15,6 @@ use super::{ApiState, Authed, page};
 /// How many of the newest entries a `recent` check covers: the same bound the hub
 /// uses when it starts.
 pub const RECENT_ROWS: u64 = 10_000;
-
-/// The longest `kind` filter accepted.
-const MAX_KIND: usize = 100;
 
 fn shown(text: &str) -> String {
     text.chars().take(40).collect()
@@ -33,7 +29,7 @@ fn shown(text: &str) -> String {
     params(AuditQuery),
     responses(
         (status = 200, description = "A page of audit entries", body = AuditPageDto),
-        (status = 400, description = "A kind that is too long", body = ErrorBody),
+        (status = 400, description = "A filter value that is too long or not valid", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -42,20 +38,8 @@ pub(super) async fn list(
     _auth: Authed,
     Query(query): Query<AuditQuery>,
 ) -> Result<Json<AuditPageDto>, ApiError> {
-    if query
-        .kind
-        .as_deref()
-        .is_some_and(|k| k.chars().count() > MAX_KIND)
-    {
-        return Err(ApiError::BadRequest("kind is too long".to_owned()));
-    }
+    let filter = query.filter()?;
     let inspect = &state.deps.audit_inspect;
-    let filter = AuditRowFilter {
-        events: AuditFilter {
-            kind: query.kind,
-            ..AuditFilter::default()
-        },
-    };
     let rows = inspect
         .rows(&filter, &page(query.cursor, query.limit))
         .await
