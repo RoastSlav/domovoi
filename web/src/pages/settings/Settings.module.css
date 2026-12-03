@@ -802,10 +802,112 @@
   animation: fade-in var(--duration) var(--ease-out) both;
 }
 
-.modelList {
-  display: flex;
-  flex-wrap: wrap;
+/* The provider's models: an inset well like the digest preview, one row per model. */
+.modelsSlot {
+  padding-top: var(--space-1);
+}
+
+.models {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+}
+
+.modelsHead {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.modelRows {
+  display: grid;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.modelRows > li {
+  animation: rise-in var(--duration-enter) var(--ease-out) backwards;
+}
+
+.modelRows > li + li {
+  border-top: 1px dashed var(--line);
+}
+
+.modelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.modelRow:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.modelRow:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.modelRow:disabled {
+  cursor: default;
+}
+
+.modelName {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelVerb {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.modelRow:hover .modelVerb,
+.modelRow:focus-visible .modelVerb,
+.modelRow[data-current] .modelVerb {
+  opacity: 1;
+}
+
+.modelRow[data-current] {
+  background: var(--surface-current);
+}
+
+.modelRow[data-current] .modelVerb {
+  color: var(--sage);
+}
+
+@media (hover: none) {
+  .modelVerb {
+    opacity: 1;
+  }
 }
 
 .preview {

@@ -1,14 +1,17 @@
 /**
  * Tries a connection with the section's values as edited, saved or not: posts a test message,
- * pings the heartbeat or asks the model. For a model it can also list the provider's models, and
- * a click on one fills the Model field. A test of a changed local CLI runs a program, so it asks
+ * pings the heartbeat or asks the model. For a model it can also fold open the provider's models,
+ * where Use fills the Model field. A test of a changed local CLI runs a program, so it asks
  * for the password first.
  */
+import { useState } from "react";
+import { Collapse } from "../../ui/Collapse";
 import { Button, StatusText } from "../../ui/kit";
 import { describeError } from "../../ui/states";
 import { PasswordConfirm } from "../policy/PasswordConfirm";
 import { useSettingsState } from "./context";
 import { patchOf, type Drafts } from "./model";
+import { ModelList } from "./ModelList";
 import { useConnectionTest, useModelList } from "./queries";
 import styles from "./Settings.module.css";
 
@@ -27,13 +30,24 @@ export function ConnectionTest({
   const state = useSettingsState();
   const test = useConnectionTest(kind);
   const models = useModelList();
+  const [listOpen, setListOpen] = useState(false);
+  // The last answer stays on screen while a new one is asked for, so reopening never flashes.
+  const [offered, setOffered] = useState<readonly string[] | null>(null);
   const mine: Drafts = Object.fromEntries(
     Object.entries(state.drafts).filter(([p]) => p === prefix || p.startsWith(`${prefix}.`)),
   );
   const changes = patchOf(mine);
   const runsProgram = Object.keys(mine).some((p) => /^llm\.[^.]+\.cli(\.|$)/.test(p));
   const run = (password?: string) => test.mutate({ changes, slot, password });
-  const list = (password?: string) => models.mutate({ changes, slot: slot ?? "primary", password });
+  const list = () =>
+    models.mutate(
+      { changes, slot: slot ?? "primary" },
+      { onSuccess: (answer) => setOffered(answer.models) },
+    );
+  const toggleList = () => {
+    if (!listOpen) list();
+    setListOpen(!listOpen);
+  };
   const configured =
     kind === "llm"
       ? Boolean(
@@ -67,11 +81,12 @@ export function ConnectionTest({
         )}
         {kind === "llm" && !runsProgram && (
           <Button
-            icon="menu"
-            onClick={() => list()}
-            disabledReason={models.isPending ? "Asking for the list…" : why}
+            icon={listOpen ? "chevronDown" : "chevron"}
+            aria-expanded={listOpen}
+            onClick={toggleList}
+            disabledReason={why}
           >
-            Show its models
+            {listOpen ? "Hide its models" : "Show its models"}
           </Button>
         )}
         <span role="status" className={styles.testResult}>
@@ -94,22 +109,17 @@ export function ConnectionTest({
           )}
         </span>
       </div>
-      {models.isError && <p className={styles.problem}>{describeError(models.error)}</p>}
-      {models.data && (
-        <div className={styles.modelList} aria-label="Models this provider offers">
-          {models.data.models.length === 0 && <span className={styles.soft}>It offers none.</span>}
-          {models.data.models.slice(0, 40).map((m) => (
-            <Button
-              key={m}
-              size="small"
-              variant="plain"
-              onClick={() => state.set(`${prefix}.model`, m)}
-            >
-              {m}
-            </Button>
-          ))}
+      <Collapse open={listOpen && !runsProgram}>
+        <div className={styles.modelsSlot}>
+          {models.isPending && offered === null && (
+            <p className={styles.modelsHead}>Asking the provider for its list…</p>
+          )}
+          {models.isError && <p className={styles.problem}>{describeError(models.error)}</p>}
+          {offered !== null && !models.isError && (
+            <ModelList path={`${prefix}.model`} models={offered} />
+          )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
