@@ -22,6 +22,8 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 /// How long a connection waits for another writer before giving up.
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a task waits for a free pooled connection before the read or write fails.
+pub(crate) const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(15);
 /// Connections in the read pool.
 pub const READ_CONNECTIONS: u32 = 4;
 
@@ -234,6 +236,7 @@ impl Store {
         }
         let write = SqlitePoolOptions::new()
             .max_connections(1)
+            .acquire_timeout(ACQUIRE_TIMEOUT)
             .connect_with(connect_options(path))
             .await
             .map_err(database)?;
@@ -253,6 +256,10 @@ impl Store {
         integrity::quick_check(&write).await?;
         let read = SqlitePoolOptions::new()
             .max_connections(READ_CONNECTIONS)
+            // One reader stays open, so the first read after a quiet spell does not pay for a
+            // new connection and its pragmas.
+            .min_connections(1)
+            .acquire_timeout(ACQUIRE_TIMEOUT)
             .connect_with(connect_options(path))
             .await
             .map_err(database)?;
