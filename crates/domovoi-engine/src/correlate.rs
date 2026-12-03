@@ -8,7 +8,7 @@
 //! 4. A resolved signal with nothing active to resolve: `Ignore`.
 //! 5. Otherwise: `New`.
 
-use domovoi_core::{Incident, IncidentId, Signal, SignalStatus};
+use domovoi_core::{Fingerprint, Incident, IncidentId, Signal, SignalStatus};
 use jiff::Timestamp;
 
 use crate::policy::EnginePolicy;
@@ -43,14 +43,25 @@ pub fn correlate(
     policy: &EnginePolicy,
     now: Timestamp,
 ) -> Target {
-    let fingerprint = signal.fingerprint();
-    if let Some(incident) = candidates.active.iter().find(|i| i.is_member(&fingerprint)) {
+    correlate_with(signal, &signal.fingerprint(), candidates, policy, now)
+}
+
+/// Like [`correlate`], for a caller that already computed `signal`'s fingerprint.
+#[must_use]
+pub fn correlate_with(
+    signal: &Signal,
+    fingerprint: &Fingerprint,
+    candidates: &Candidates<'_>,
+    policy: &EnginePolicy,
+    now: Timestamp,
+) -> Target {
+    if let Some(incident) = candidates.active.iter().find(|i| i.is_member(fingerprint)) {
         return Target::Existing(incident.id());
     }
     let firing = signal.status() == SignalStatus::Firing;
     if firing
         && let Some(resolved) = candidates.recent_resolved
-        && resolved.fingerprint() == fingerprint
+        && resolved.fingerprint() == *fingerprint
         && resolved
             .resolved_at()
             .is_some_and(|at| now.duration_since(at) <= policy.incident.reopen_window)

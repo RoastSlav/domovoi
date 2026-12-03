@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use serde_json::json;
 
 use super::command::{Command, CommandError};
-use crate::correlate::{Candidates, Target, correlate};
+use crate::correlate::{Candidates, Target, correlate_with};
 use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
 
@@ -111,7 +111,7 @@ impl Builder<'_> {
                 active: &self.state.active,
                 recent_resolved: self.state.resolved.get(&fingerprint),
             };
-            correlate(signal, &candidates, self.policy, self.now)
+            correlate_with(signal, &fingerprint, &candidates, self.policy, self.now)
         };
         if matches!(target, Target::New | Target::Reopen(_))
             && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
@@ -138,8 +138,8 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) => self.fold_into(signal, id),
-            Target::Reopen(id) => self.reopen(signal, id),
+            Target::Existing(id) => self.fold_into(signal, fingerprint, id),
+            Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
 
@@ -177,7 +177,7 @@ impl Builder<'_> {
         self.state.active.push(incident);
     }
 
-    fn fold_into(&mut self, signal: &Signal, id: IncidentId) {
+    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(pos) = self.state.active.iter().position(|i| i.id() == id) else {
             self.out
                 .writes
@@ -185,7 +185,6 @@ impl Builder<'_> {
             return;
         };
         let mut incident = self.state.active[pos].clone();
-        let fingerprint = signal.fingerprint();
         let firing = signal.status() == SignalStatus::Firing;
         if !incident.is_member(&fingerprint) {
             incident.relate(fingerprint, firing);
@@ -255,8 +254,7 @@ impl Builder<'_> {
         }
     }
 
-    fn reopen(&mut self, signal: &Signal, id: IncidentId) {
-        let fingerprint = signal.fingerprint();
+    fn reopen(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
         let Some(mut incident) = self.state.resolved.get(&fingerprint).cloned() else {
             self.open_new(signal);
             return;
