@@ -230,10 +230,18 @@
 }
 
 /* A group swapped in place fades in; it does not rise again. */
+/* A group swapped in arrives with a short, quick rise; the list and strip beside it stay still. */
 .sections {
   display: grid;
   gap: var(--space-4);
-  animation: fade-in var(--duration-enter) var(--ease-out);
+  animation: pane-in var(--duration-enter) var(--ease-out);
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
 
 /* No gap of its own: the body carries its top space, so a folded body leaves none behind. */

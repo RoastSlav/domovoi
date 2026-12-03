@@ -5,7 +5,7 @@
  * restart to the real result. Unsaved changes in other groups stay and are marked in the list.
  * On a phone the list and a group are two views.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Icon } from "../../ui/icons";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
@@ -42,6 +42,17 @@ export function SettingsPage() {
   );
   const restore = useCallback((sent: Drafts) => setDrafts((d) => ({ ...sent, ...d })), []);
   const apply = useApply({ editable, onSent: drop, onRestore: restore, onProblems: setProblems });
+
+  // A group opened while scrolled down starts at its top, not halfway down another group's
+  // height. Runs before paint, so the old scroll position is never drawn with the new group.
+  const layout = useRef<HTMLDivElement>(null);
+  const shownGroup = useRef(group.id);
+  useLayoutEffect(() => {
+    if (shownGroup.current === group.id) return;
+    shownGroup.current = group.id;
+    const top = layout.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 0) window.scrollBy({ top: top - 16, behavior: "instant" });
+  }, [group.id]);
 
   // Leaving the page with unsaved changes asks the browser to confirm.
   const dirty = Object.keys(drafts).length > 0;
@@ -112,7 +123,7 @@ export function SettingsPage() {
         </EmptyPanel>
       ) : (
         <SettingsContext.Provider value={state}>
-          <div className={styles.layout}>
+          <div ref={layout} className={styles.layout}>
             <GroupNav groups={GROUPS} selected={group.id} marks={marks} />
             <div className={styles.pane}>
               <Link to="/settings" className={styles.back}>

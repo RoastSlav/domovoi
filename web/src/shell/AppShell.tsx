@@ -15,8 +15,13 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [operator, setOperator] = useState<"closed" | "open" | "closing">("closed");
   const { pathname } = useLocation();
-  // The Operator animates its own conversation switches, so its routes are one page here.
-  const pageKey = pathname.startsWith("/operator") ? "/operator" : pathname;
+  // The Operator and Settings animate their own switches (a conversation, a group) and keep state
+  // across them (Settings holds unsaved changes for every group), so their routes are one page.
+  const pageKey = pathname.startsWith("/operator")
+    ? "/operator"
+    : pathname.startsWith("/settings")
+      ? "/settings"
+      : pathname;
   const navigate = useNavigate();
   const overview = useQuery({
     queryKey: keys.overview,
