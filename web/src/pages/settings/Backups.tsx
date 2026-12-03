@@ -71,7 +71,7 @@ export function Backups() {
         To restore, stop the hub and run <code>domovoi restore &lt;file&gt;</code>. Saved secrets
         need this hub's own <code>secret.key</code>, which backups do not hold.
       </p>
-      <CopyButton text="domovoi restore <file>" label="Copy the command" variant="link" />
+      <CopyButton text="domovoi restore <file>" label="Copy the command" />
     </div>
   );
 }

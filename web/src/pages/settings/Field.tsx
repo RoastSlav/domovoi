@@ -1,13 +1,15 @@
 /**
- * One setting: its label, the control for its kind, and one line saying what it does, its
- * default, or why it cannot be changed here (set in `hub.toml` or the environment). A changed
- * field reads stronger and offers Undo; a secret is never shown, only set, replaced or cleared.
+ * One setting as one row: its name and a line on what it does on the left, its control on the
+ * right, and a slot at the end for Undo (or Clear, for a saved secret). Every control is the same
+ * box, whatever its kind, so the rows line up. A setting from `hub.toml` or the environment is
+ * read-only, with a lock and where it is set beside its name. A changed setting turns ochre.
  */
-import { useId, useState } from "react";
-import { Checkbox, Select } from "../../ui/fields";
+import { useId } from "react";
+import { Select, Switch } from "../../ui/fields";
 import { Icon } from "../../ui/icons";
-import { Button, Tag } from "../../ui/kit";
-import { isSecretOp, lockedBy, type Draft, type Json } from "./model";
+import { Button } from "../../ui/kit";
+import { isSecretOp, lockedBy, shortHelp, statedDefault, type Draft, type Json } from "./model";
+import { SecretControl, secretIsSet } from "./SecretControl";
 import type { FieldSpec } from "./spec";
 import { TokenField } from "./TokenField";
 import styles from "./Settings.module.css";
@@ -26,11 +28,16 @@ export type FieldState = {
 const shown = (v: Json | undefined) =>
   v === null || v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v);
 
-function hint({ spec, fallback, description, origin }: FieldState): string {
-  const lock = lockedBy(origin);
-  if (lock === "file") return "Set in hub.toml. Change it there and restart the hub.";
-  if (lock === "env") return `Set by the environment variable ${origin.slice(4)}.`;
-  return spec.help ?? description ?? (fallback !== null ? `Default ${shown(fallback)}.` : "");
+function hint({ spec, fallback, description }: FieldState): string {
+  return (
+    spec.help ?? shortHelp(description) ?? (fallback !== null ? `Default ${shown(fallback)}.` : "")
+  );
+}
+
+function parse(kind: FieldSpec["kind"], text: string): Draft {
+  if (text.trim() === "") return null;
+  if (kind === "number" && /^-?\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
+  return text;
 }
 
 /** The field. `onChange` gets the new value; `null` means "back to the default". */
@@ -44,28 +51,41 @@ export function Field({
   onUndo: () => void;
 }) {
   const id = useId();
+  const hintId = `${id}-hint`;
+  const labelId = `${id}-label`;
   const { spec, saved, draft, fallback, problem } = state;
-  const locked = lockedBy(state.origin) !== null;
+  const lock = lockedBy(state.origin);
+  const locked = lock !== null;
   const changed = draft !== undefined;
   const value: Json | undefined = changed && !isSecretOp(draft) ? (draft as Json) : saved;
-  const line = problem ?? hint(state);
+  const example = fallback !== null ? shown(fallback) : (statedDefault(state.description) ?? "");
 
   const control = (() => {
     switch (spec.kind) {
       case "bool":
         return (
-          <Checkbox
+          <Switch
+            id={id}
             checked={Boolean(value ?? fallback)}
             disabled={locked}
+            labelledBy={labelId}
+            describedBy={hintId}
             onChange={(checked) => onChange(checked)}
-          >
-            {spec.label}
-          </Checkbox>
+          />
         );
       case "select":
+        if (locked) {
+          const label = spec.options?.find((o) => o.value === value)?.label ?? shown(value);
+          return (
+            <span className={styles.box}>
+              <input id={id} disabled value={label} aria-describedby={hintId} />
+            </span>
+          );
+        }
         return (
           <Select
             label={spec.label}
+            hideLabel
             layout="form"
             value={shown(value)}
             options={[
@@ -93,22 +113,23 @@ export function Field({
             saved={saved}
             draft={draft}
             locked={locked}
+            describedBy={hintId}
             onChange={onChange}
             onUndo={onUndo}
           />
         );
       default:
         return (
-          <span className={styles.inputRow}>
+          <span className={styles.box}>
             <input
               id={id}
               value={shown(value)}
               disabled={locked}
               inputMode={spec.kind === "number" ? "decimal" : undefined}
               type={spec.kind === "url" ? "url" : "text"}
-              placeholder={spec.placeholder ?? (fallback !== null ? shown(fallback) : "")}
+              placeholder={example || spec.placeholder}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={`${id}-hint`}
+              aria-describedby={hintId}
               onChange={(e) => onChange(parse(spec.kind, e.target.value))}
             />
             {spec.unit && <span className={styles.unit}>{spec.unit}</span>}
@@ -117,96 +138,46 @@ export function Field({
     }
   })();
 
+  const slot = changed ? (
+    <Button
+      icon="undo"
+      className={styles.slotButton}
+      aria-label="Undo"
+      title="Undo"
+      onClick={onUndo}
+    />
+  ) : spec.kind === "secret" && secretIsSet(saved) && !locked ? (
+    <Button
+      icon="trash"
+      className={styles.slotButton}
+      aria-label="Clear the saved value"
+      title="Clear the saved value"
+      onClick={() => onChange({ clear: true })}
+    />
+  ) : null;
+
   return (
     <div
-      className={`${styles.field} ${spec.wide ? styles.wide : ""}`}
+      className={styles.setting}
       data-changed={changed || undefined}
       data-locked={locked || undefined}
     >
-      {spec.kind !== "bool" && spec.kind !== "select" && (
-        <label htmlFor={id} className={styles.label}>
+      <div className={styles.settingText}>
+        <label id={labelId} htmlFor={id} className={styles.settingName}>
           {spec.label}
-          {locked && <Icon name="lock" size={12} className={styles.lockIcon} />}
+          {locked && (
+            <span className={styles.lockTag}>
+              <Icon name="lock" size={12} />
+              {lock === "env" ? state.origin.slice(4) : "hub.toml"}
+            </span>
+          )}
         </label>
-      )}
-      {control}
-      <span className={styles.hintRow}>
-        <small id={`${id}-hint`} className={problem ? styles.problem : undefined}>
-          {line}
+        <small id={hintId} className={problem ? styles.problem : undefined}>
+          {problem ?? hint(state)}
         </small>
-        {changed && (
-          <Button variant="link" onClick={onUndo}>
-            Undo
-          </Button>
-        )}
-      </span>
+      </div>
+      <div className={styles.settingControl}>{control}</div>
+      <div className={styles.settingSlot}>{slot}</div>
     </div>
-  );
-}
-
-function parse(kind: FieldSpec["kind"], text: string): Draft {
-  if (text.trim() === "") return null;
-  if (kind === "number" && /^-?\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
-  return text;
-}
-
-function SecretControl({
-  id,
-  saved,
-  draft,
-  locked,
-  onChange,
-  onUndo,
-}: {
-  id: string;
-  saved: Json | undefined;
-  draft: Draft | undefined;
-  locked: boolean;
-  onChange: (next: Draft) => void;
-  onUndo: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const isSet = saved !== undefined && saved !== null;
-  const typed = draft && isSecretOp(draft) && "set" in draft ? draft.set : "";
-  const clearing = Boolean(draft && isSecretOp(draft) && "clear" in draft);
-  if (editing || typed) {
-    return (
-      <input
-        id={id}
-        type="password"
-        autoComplete="off"
-        value={typed}
-        placeholder={isSet ? "The new value" : "Paste it here"}
-        onChange={(e) => (e.target.value ? onChange({ set: e.target.value }) : onUndo())}
-        onBlur={() => !typed && setEditing(false)}
-      />
-    );
-  }
-  return (
-    <span className={styles.secretRow}>
-      {clearing ? (
-        <Tag tone="ochre" icon="trash">
-          Will be cleared
-        </Tag>
-      ) : isSet ? (
-        <Tag tone="sage" icon="key">
-          Set
-        </Tag>
-      ) : (
-        <Tag tone="soft" icon="key">
-          Not set
-        </Tag>
-      )}
-      {!locked && !clearing && (
-        <Button variant="link" id={id} onClick={() => setEditing(true)}>
-          {isSet ? "Replace…" : "Set…"}
-        </Button>
-      )}
-      {!locked && isSet && !clearing && (
-        <Button variant="link" onClick={() => onChange({ clear: true })}>
-          Clear
-        </Button>
-      )}
-    </span>
   );
 }

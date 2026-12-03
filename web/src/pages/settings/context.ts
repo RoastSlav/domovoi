@@ -61,12 +61,16 @@ export function currentAt(state: SettingsState, path: string): Json | undefined 
 
 /** Everything one field needs. */
 export function fieldState(state: SettingsState, spec: FieldSpec): FieldState {
+  // Discord's own default is "on", but with no Discord section nothing runs: it reads off.
+  const discordOff = spec.path === "discord.enabled" && !state.summary.discord;
   return {
     spec,
     saved: savedAt(state, spec.path),
     draft: state.drafts[spec.path],
-    fallback: defaultAt(state.schema, spec.path),
-    description: describe(state.schema, spec.path),
+    fallback: discordOff ? false : defaultAt(state.schema, spec.path),
+    description: discordOff
+      ? "Whether the bot runs. Off until a bot token and channel are set."
+      : describe(state.schema, spec.path),
     origin: originOf(state.editable.fields, spec.path),
     problem: state.problems[spec.path],
   };

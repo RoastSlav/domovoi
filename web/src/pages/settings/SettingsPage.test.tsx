@@ -100,8 +100,8 @@ describe("Settings page", () => {
     expect(await screen.findByText("Healthy")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Settings groups" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Notifications/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Time zone")).toBeDisabled();
-    expect(screen.getByText(/Set in hub.toml/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Time zone/)).toBeDisabled();
+    expect(screen.getByText("hub.toml")).toBeInTheDocument();
     const results = await axe.run(document.body);
     expect(results.violations.map((v) => v.id)).toEqual([]);
   });

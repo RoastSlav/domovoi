@@ -252,8 +252,194 @@
   color: var(--text-soft);
 }
 
-/* ---- Fields ---- */
-.fields,
+/* ---- Settings: one row each, every control the same box in the same column ---- */
+.fields {
+  display: grid;
+  container-type: inline-size;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px) 36px;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px dashed var(--line);
+}
+
+.setting:first-child {
+  border-top: 0;
+  padding-top: var(--space-1);
+}
+
+.settingText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* In a narrow pane the name and its line sit above the control. */
+@container (max-width: 620px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+
+  .settingText {
+    grid-column: 1 / -1;
+  }
+}
+
+.settingName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.settingText small {
+  max-width: 60ch;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 1.45;
+}
+
+.settingText small.problem {
+  color: var(--red-ink);
+}
+
+.settingControl {
+  display: grid;
+  min-width: 0;
+}
+
+/* A select fills the column like every other control. */
+.settingControl select {
+  width: 100%;
+  font-weight: 400;
+}
+
+.settingSlot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+
+/* Undo and Clear: square buttons the height of the control beside them. */
+.slotButton {
+  width: 36px;
+  padding: 0;
+}
+
+/* The one box every control is drawn in: text, number, list, switch, secret. */
+.box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  box-shadow: var(--shadow-inset);
+  color: var(--text);
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.box:focus-within,
+.box:hover:not([data-static]) {
+  border-color: var(--text-soft);
+}
+
+.box[data-static] {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.settingControl .box input,
+.box input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.box input::placeholder {
+  color: var(--text-soft);
+  opacity: 0.7;
+}
+
+.box:has(input:disabled) {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+.box:has(input[aria-invalid]) {
+  border-color: var(--red);
+}
+
+.box .unit {
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+/* A secret: what is saved on the left, what pressing it does on the right. */
+.secretButton {
+  justify-content: space-between;
+  width: 100%;
+  cursor: pointer;
+}
+
+.secretButton:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.secretState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+}
+
+.secretState[data-state="set"] {
+  color: var(--text);
+}
+
+.secretState[data-state="set"] svg {
+  color: var(--sage);
+}
+
+.secretState[data-state="clear"] {
+  color: var(--ochre);
+}
+
+.secretVerb {
+  font-weight: 600;
+}
+
+/* A changed setting turns ochre, the colour of "not saved yet". */
+.setting[data-changed] .box,
+.setting[data-changed] .tokens,
+.setting[data-changed] select,
+.setting[data-changed] [class*="switchBox"] {
+  border-color: var(--ochre);
+}
+
 .addForm {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -275,8 +461,21 @@
   font-weight: 600;
 }
 
-.lockIcon {
+/* Where a locked field is set, quiet beside its label. */
+.lockTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: var(--space-1);
   color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  font-weight: 400;
+}
+
+/* A long value (a URL, a list) takes the row, but not past a readable measure. */
+.fields > .wide {
+  max-width: 760px;
 }
 
 .hintRow {
@@ -487,6 +686,15 @@
 .extraBlock {
   display: grid;
   gap: var(--space-3);
+  justify-items: start;
+}
+
+/* Lists, forms and panels still take the whole width. */
+.extraBlock > ul,
+.extraBlock > div,
+.extraBlock > form,
+.extraBlock > dl {
+  justify-self: stretch;
 }
 
 .extraBlock p {

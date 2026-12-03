@@ -119,7 +119,7 @@ export function PhaseLine({
           <StatusText tone="ochre" icon="alert">
             The settings were changed elsewhere. Your changes are kept.
           </StatusText>
-          <Button variant="link" icon="refresh" onClick={onReload}>
+          <Button icon="refresh" onClick={onReload}>
             Load the new ones
           </Button>
         </span>

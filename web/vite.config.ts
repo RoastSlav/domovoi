@@ -43,7 +43,7 @@ export default defineConfig({
   css: { modules: { generateScopedName: scopedName } },
   server: {
     port: 5173,
-    proxy: { "/api": toHub, "/hooks": toHub },
+    proxy: { "/api": toHub, "/hooks": toHub, "/readyz": toHub },
   },
   build: { outDir: "dist", sourcemap: false, assetsInlineLimit: 0 },
   test: {

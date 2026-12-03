@@ -24,6 +24,8 @@ type SelectProps<T extends string> = {
    * toolbar; "form" above it in a form's label style, the select filling its column.
    */
   layout?: "inline" | "stacked" | "form";
+  /** Keeps the label for screen readers only, where a label beside it already shows it. */
+  hideLabel?: boolean;
 };
 
 /**
@@ -36,13 +38,14 @@ export function Select<T extends string>({
   options,
   onChange,
   layout = "inline",
+  hideLabel = false,
 }: SelectProps<T>) {
   const id = useId();
   const lead = options.find((o) => o.value === value)?.icon;
   const withIcons = options.some((o) => o.icon);
   return (
     <div className={`${styles.field} ${styles[layout]}`}>
-      <label htmlFor={id} className={styles.label}>
+      <label htmlFor={id} className={hideLabel ? "visually-hidden" : styles.label}>
         {label}
       </label>
       <span className={styles.selectWrap}>
@@ -185,6 +188,45 @@ export function Checkbox({
       <span className={styles.checkText}>
         <span>{children}</span>
         {(description || disabledReason) && <small>{disabledReason ?? description}</small>}
+      </span>
+    </label>
+  );
+}
+
+type SwitchProps = {
+  /** The input's id, so a label elsewhere can point at it. */
+  id?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  /** The id of the visible label (a settings row's name). */
+  labelledBy?: string;
+  /** The id of the line that explains it. */
+  describedBy?: string;
+  disabled?: boolean;
+};
+
+/**
+ * An on/off control the size of a text field: a box that says On or Off with a switch at its
+ * end. The whole box is the target. Its name comes from a label beside it, like any field.
+ */
+export function Switch({ id, checked, onChange, labelledBy, describedBy, disabled }: SwitchProps) {
+  return (
+    <label className={styles.switchBox} data-disabled={disabled ? "" : undefined}>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className={styles.switchState} aria-hidden="true">
+        {checked ? "On" : "Off"}
+      </span>
+      <span className={styles.track} aria-hidden="true">
+        <span className={styles.knob} />
       </span>
     </label>
   );

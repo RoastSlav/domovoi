@@ -24,7 +24,7 @@ export function DigestPreview() {
           {open ? "Hide the preview" : "Preview the digest"}
         </Button>
         <Button
-          variant="link"
+          icon="send"
           onClick={() => send.mutate()}
           disabledReason={send.isPending ? "Sending…" : undefined}
         >

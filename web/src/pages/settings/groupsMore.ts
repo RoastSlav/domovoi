@@ -6,7 +6,7 @@ export const MORE_GROUPS: GroupSpec[] = [
     id: "work",
     title: "Incidents & actions",
     icon: "incidents",
-    blurb: "Incidents, operations, permits, packages",
+    blurb: "Operations and limits",
     sections: [
       {
         id: "incidents",
@@ -83,7 +83,7 @@ export const MORE_GROUPS: GroupSpec[] = [
     id: "sources",
     title: "Alert sources",
     icon: "plug",
-    blurb: "Webhooks, probes, heartbeat",
+    blurb: "Webhooks, probes",
     sections: [
       {
         id: "webhooks",
@@ -115,7 +115,7 @@ export const MORE_GROUPS: GroupSpec[] = [
     id: "data",
     title: "Data & backups",
     icon: "disk",
-    blurb: "Backups, retention, metrics, secrets",
+    blurb: "Backups, retention",
     sections: [
       {
         id: "backups",

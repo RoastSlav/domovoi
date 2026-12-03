@@ -121,10 +121,10 @@ export function WebhookForm({
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
           />
-          <Button variant="link" onClick={() => setSecret(strongSecret())}>
+          <Button icon="key" onClick={() => setSecret(strongSecret())}>
             Make one
           </Button>
-          {secret && <CopyButton text={secret} variant="link" />}
+          {secret && <CopyButton text={secret} />}
         </span>
         <small>Copy it into the other tool now: once saved, the hub never shows it again.</small>
       </div>
@@ -148,9 +148,7 @@ export function WebhookForm({
         </div>
       )}
       <div className={`${styles.formActions} ${styles.wide}`}>
-        <Button variant="link" onClick={onCancel}>
-          Not now
-        </Button>
+        <Button onClick={onCancel}>Not now</Button>
         <Button type="submit" icon="plus" disabledReason={why}>
           Add it to the changes
         </Button>

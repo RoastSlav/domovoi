@@ -67,7 +67,7 @@ export function ConnectionTest({
         )}
         {kind === "llm" && !runsProgram && (
           <Button
-            variant="link"
+            icon="menu"
             onClick={() => list()}
             disabledReason={models.isPending ? "Asking for the list…" : why}
           >

@@ -40,7 +40,6 @@ export function Updates() {
           {u.checked_at ? `Checked ${relative(u.checked_at)}` : "Not checked yet"}
         </span>
         <Button
-          variant="link"
           icon="refresh"
           onClick={() => check.mutate()}
           disabledReason={check.isPending ? "Checking…" : undefined}
@@ -66,7 +65,7 @@ export function Updates() {
             <li key={label}>
               <span className={styles.label}>{label}</span>
               <code>{text}</code>
-              <CopyButton text={text} variant="link" />
+              <CopyButton text={text} />
             </li>
           ))}
         </ul>

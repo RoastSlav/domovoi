@@ -87,7 +87,7 @@ export function Probes() {
           </Button>
         )}
         {draft !== undefined && (
-          <Button variant="link" onClick={() => state.undo("probes")}>
+          <Button icon="undo" onClick={() => state.undo("probes")}>
             Undo probe changes
           </Button>
         )}
@@ -182,9 +182,7 @@ function ProbeForm({ onAdd, onCancel }: { onAdd: (p: Probe) => void; onCancel: (
         </div>
       )}
       <div className={`${styles.formActions} ${styles.wide}`}>
-        <Button variant="link" onClick={onCancel}>
-          Not now
-        </Button>
+        <Button onClick={onCancel}>Not now</Button>
         <Button type="submit" icon="plus" disabledReason={why}>
           Add it to the changes
         </Button>

@@ -154,6 +154,22 @@ const STEP_UP: ReadonlyArray<[RegExp, string]> = [
   [/^packages(\.|$)/, "packages can put code on hosts"],
 ];
 
+/** The default a description states in words ("Default `10s`.", "such as `"09:00"`"). */
+export function statedDefault(description: string | undefined): string | null {
+  if (!description) return null;
+  const found = /\b(?:Default|such as)\s+"?([^\s",;]+?)"?(?:[.,;]\s|[.,;]?$)/.exec(description);
+  return found?.[1] ?? null;
+}
+
+/** A description cut to its first sentence, with its default sentence when that comes later. */
+export function shortHelp(description: string | undefined): string | undefined {
+  if (!description) return undefined;
+  const sentences = description.match(/[^.]+(?:\.(?=\s|$)|$)/g)?.map((s) => s.trim()) ?? [];
+  const first = sentences[0] ?? description;
+  const stated = sentences.slice(1).find((s) => /^Default\b/.test(s));
+  return stated ? `${first} ${stated}` : first;
+}
+
 /** Why a change needs the password, or null when it does not. */
 export function stepUpWhy(path: string, draft: Draft): string | null {
   if (isSecretOp(draft)) return "it stores or clears a secret";

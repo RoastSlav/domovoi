@@ -117,9 +117,7 @@ export function SaveBar({
                 reconnect by themselves.
               </p>
               <div className={styles.formActions}>
-                <Button variant="link" onClick={() => setReviewing(false)}>
-                  Keep editing
-                </Button>
+                <Button onClick={() => setReviewing(false)}>Keep editing</Button>
                 <Button type="submit" variant="primary" icon="check" disabledReason={blocked}>
                   Save and restart
                 </Button>
@@ -131,9 +129,7 @@ export function SaveBar({
             <span className={styles.barActions}>
               {count > 0 && !busy && (
                 <>
-                  <Button variant="link" onClick={onDiscard}>
-                    Discard
-                  </Button>
+                  <Button onClick={onDiscard}>Discard</Button>
                   {!reviewing && (
                     <Button variant="primary" onClick={() => setReviewing(true)}>
                       Review and save…
@@ -142,9 +138,7 @@ export function SaveBar({
                 </>
               )}
               {count === 0 && !busy && view.phase.at !== "idle" && (
-                <Button variant="link" onClick={onDone}>
-                  Close
-                </Button>
+                <Button onClick={onDone}>Close</Button>
               )}
             </span>
           </div>

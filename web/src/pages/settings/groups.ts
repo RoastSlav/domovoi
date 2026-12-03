@@ -7,7 +7,7 @@ export const GROUPS: GroupSpec[] = [
     id: "hub",
     title: "Hub",
     icon: "home",
-    blurb: "Name, time zone, addresses",
+    blurb: "Name, time zone, address",
     sections: [
       {
         id: "identity",
@@ -58,7 +58,7 @@ export const GROUPS: GroupSpec[] = [
     id: "notifications",
     title: "Notifications",
     icon: "bell",
-    blurb: "Discord, digest, quiet hours",
+    blurb: "Discord and the digest",
     sections: [
       {
         id: "discord",

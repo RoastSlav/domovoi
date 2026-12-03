@@ -76,7 +76,7 @@ export function Webhooks() {
                 </span>
                 <span className={styles.address}>
                   <code>{url}</code>
-                  <CopyButton text={url} variant="link" />
+                  <CopyButton text={url} />
                 </span>
                 <span className={styles.rowActions}>
                   {locked ? (
@@ -84,7 +84,7 @@ export function Webhooks() {
                       hub.toml
                     </Tag>
                   ) : draft !== undefined ? (
-                    <Button size="small" variant="link" onClick={() => state.undo(path)}>
+                    <Button size="small" icon="undo" onClick={() => state.undo(path)}>
                       Undo
                     </Button>
                   ) : (

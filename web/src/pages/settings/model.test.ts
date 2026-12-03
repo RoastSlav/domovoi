@@ -5,6 +5,8 @@ import {
   lockedBy,
   originOf,
   patchOf,
+  shortHelp,
+  statedDefault,
   stepUpWhy,
   valueAt,
   withDraft,
@@ -64,6 +66,16 @@ describe("settings model", () => {
       notify: { digest: { time: "07:00", enabled: false }, quiet_hours: { start: null } },
       discord: { bot_token: { set: "t" } },
     });
+  });
+
+  it("reads a default stated in words and keeps help to its first sentence", () => {
+    expect(statedDefault("How often it runs. Default `1m`.".replace(/`/g, ""))).toBe("1m");
+    expect(statedDefault('Local time it is sent. Default "09:00".')).toBe("09:00");
+    expect(statedDefault('When quiet hours begin, such as "00:00".')).toBe("00:00");
+    expect(statedDefault("Spending cap per month. Optional.")).toBeNull();
+    expect(
+      shortHelp("The longest the model may stay silent. Answers are streamed. Default 2m."),
+    ).toBe("The longest the model may stay silent. Default 2m.");
   });
 
   it("asks the password for the same changes as the hub", () => {
