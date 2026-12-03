@@ -69,7 +69,14 @@ impl DockerSource {
         if let Some(known) = cache.get(image_id) {
             return *known;
         }
-        let created = match self.docker.inspect_image(image_id).await {
+        let created = match self
+            .docker
+            .inspect_image(
+                image_id,
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
+            .await
+        {
             Ok(image) => image.created.as_deref().and_then(parse_time),
             Err(err) => {
                 tracing::debug!(image_id, %err, "could not inspect image");

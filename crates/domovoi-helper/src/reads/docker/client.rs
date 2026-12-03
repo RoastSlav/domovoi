@@ -165,7 +165,10 @@ impl BollardDockerRead {
         }
         let created = match DockerCall::inspect_image(image_id) {
             Some(_) => docker
-                .inspect_image(image_id)
+                .inspect_image(
+                    image_id,
+                    None::<bollard::query_parameters::InspectImageOptions>,
+                )
                 .await
                 .ok()
                 .and_then(|image| image.created.as_deref().and_then(parse_time)),
