@@ -67,6 +67,10 @@ predicates = { workspace = true }
 secrecy = { workspace = true }
 tempfile = { workspace = true }
 
+# musl's allocator is slow under contention; the static release builds use mimalloc.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { workspace = true }
+
 [target.'cfg(unix)'.dev-dependencies]
 nix = { workspace = true }
 

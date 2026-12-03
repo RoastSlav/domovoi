@@ -63,6 +63,9 @@ tokio-util = "0.7"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 
+# Allocator (set in the binary only, never in a library)
+mimalloc = { version = "0.1", default-features = false }
+
 # Web and API
 axum = "0.8.9"
 tower = "0.5.3"
