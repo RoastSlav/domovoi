@@ -4269,8 +4269,12 @@ export interface components {
         };
         /** @description One tool the model used. */
         MessageToolDto: {
+            /** @description What the call asked for, such as `unit=nginx, since=3h`. */
+            detail?: string | null;
             /** @description Whether the call failed or was refused. */
             failed: boolean;
+            /** @description Why a failed or refused call gave nothing. */
+            reason?: string | null;
             /** @description A read tool name, or `unknown tool`. */
             tool: string;
         };

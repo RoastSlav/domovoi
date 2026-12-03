@@ -84,8 +84,8 @@ describe("OperatorPage", () => {
       ...hostRoutes(),
     });
     renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
-    expect(await screen.findByText("docker ps on nas")).toBeInTheDocument();
-    expect(screen.getByText("journal on nas")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /docker ps on nas/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /journal on nas/ })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "failed" })).toBeInTheDocument();
     expect(screen.getByText(/No tool ran for this answer/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Why did nginx restart/ })[0]).toHaveAttribute(

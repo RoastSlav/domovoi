@@ -40,7 +40,7 @@ export function QuestionStep({
   return (
     <li className={`${styles.step} ${fresh ? styles.fresh : ""}`}>
       <span className={`${styles.badge} ${styles.youBadge}`} aria-hidden="true">
-        <Icon name="question" size={16} />
+        <Icon name="person" size={16} />
       </span>
       <div className={styles.content}>
         <div className={styles.who}>
