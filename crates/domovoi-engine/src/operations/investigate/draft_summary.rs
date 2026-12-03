@@ -99,7 +99,7 @@ impl EffectHandler for DraftSummary {
         if let Some(report) = &output.report {
             if caused_by(&snapshot, turn_id, StepKind::Assessment).is_empty() {
                 let assessment = StepId::new();
-                let text = cut_chars(&format!("{}\n{}", report.summary, report.cause), 2000);
+                let text = cut_chars(&assessment_text(&report.summary, &report.cause), 2000);
                 let mut steps = vec![NewStep {
                     id: assessment,
                     kind: StepKind::Assessment,
@@ -374,4 +374,53 @@ async fn ask_owner(
         }
     }
     conclude(shared, held, operation, None, Vec::new()).await
+}
+
+/// The assessment's text: the summary, then the cause labelled as such. A cause that says
+/// nothing ("unknown", empty) or that the summary already holds is left out, so the text
+/// never ends in a stray word.
+fn assessment_text(summary: &str, cause: &str) -> String {
+    let summary = summary.trim();
+    let cause = cause.trim();
+    let empty = cause.is_empty()
+        || matches!(
+            cause.trim_end_matches('.').to_ascii_lowercase().as_str(),
+            "unknown" | "none" | "n/a" | "not known"
+        );
+    if empty || summary.contains(cause) {
+        summary.to_owned()
+    } else {
+        format!("{summary}\n\nCause: {cause}")
+    }
+}
+
+#[cfg(test)]
+mod assessment_tests {
+    use super::assessment_text;
+
+    #[test]
+    fn a_cause_that_says_nothing_is_left_out() {
+        for cause in ["unknown", "Unknown.", "", "  "] {
+            assert_eq!(
+                assessment_text("A new listener came and went.", cause),
+                "A new listener came and went."
+            );
+        }
+    }
+
+    #[test]
+    fn a_known_cause_is_labelled_after_the_summary() {
+        assert_eq!(
+            assessment_text("nginx restarts.", "the config has a typo"),
+            "nginx restarts.\n\nCause: the config has a typo"
+        );
+        assert_eq!(
+            assessment_text(
+                "nginx restarts because the config has a typo.",
+                "the config has a typo"
+            ),
+            "nginx restarts because the config has a typo.",
+            "a cause the summary already says is not repeated"
+        );
+    }
 }
