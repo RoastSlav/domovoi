@@ -34,11 +34,18 @@ function hint({ spec, fallback, description }: FieldState): string {
   );
 }
 
-function parse(kind: FieldSpec["kind"], text: string): Draft {
+function parse({ kind, scale }: FieldSpec, text: string): Draft {
   if (text.trim() === "") return null;
-  if (kind === "number" && /^-?\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
+  if (kind === "number" && /^-?\d+(\.\d+)?$/.test(text.trim())) {
+    const n = Number(text.trim());
+    return scale ? Math.round(n * scale) : n;
+  }
   return text;
 }
+
+/** A value as the field shows it: a scaled number in its display unit, else as stored. */
+const display = (spec: FieldSpec, v: Json | undefined) =>
+  spec.scale && typeof v === "number" ? String(Number((v / spec.scale).toFixed(6))) : shown(v);
 
 /** The field. `onChange` gets the new value; `null` means "back to the default". */
 export function Field({
@@ -58,7 +65,8 @@ export function Field({
   const locked = lock !== null;
   const changed = draft !== undefined;
   const value: Json | undefined = changed && !isSecretOp(draft) ? (draft as Json) : saved;
-  const example = fallback !== null ? shown(fallback) : (statedDefault(state.description) ?? "");
+  const example =
+    fallback !== null ? display(spec, fallback) : (statedDefault(state.description) ?? "");
 
   const control = (() => {
     switch (spec.kind) {
@@ -123,14 +131,14 @@ export function Field({
           <span className={styles.box}>
             <input
               id={id}
-              value={shown(value)}
+              value={display(spec, value)}
               disabled={locked}
               inputMode={spec.kind === "number" ? "decimal" : undefined}
               type={spec.kind === "url" ? "url" : "text"}
               placeholder={example || spec.placeholder}
               aria-invalid={problem ? true : undefined}
               aria-describedby={hintId}
-              onChange={(e) => onChange(parse(spec.kind, e.target.value))}
+              onChange={(e) => onChange(parse(spec, e.target.value))}
             />
             {spec.unit && <span className={styles.unit}>{spec.unit}</span>}
           </span>

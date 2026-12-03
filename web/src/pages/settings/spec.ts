@@ -18,6 +18,9 @@ export type FieldSpec = {
   help?: string;
   placeholder?: string;
   unit?: string;
+  /** For a number stored in small units: the page shows the value divided by this and saves
+   * what is typed multiplied by it (bytes shown as MiB, millionths of a dollar as dollars). */
+  scale?: number;
   options?: ReadonlyArray<{ value: string; label: string }>;
   /** Takes the whole row (lists, URLs). */
   wide?: boolean;
@@ -100,6 +103,13 @@ export function providerFields(slot: "llm.primary" | "llm.secondary"): FieldSpec
     },
     { path: `${slot}.cli.preset`, label: "CLI", kind: "select", options: PRESETS },
     { path: `${slot}.cli.command`, label: "Program (absolute path)", kind: "text", wide: true },
+    {
+      path: `${slot}.cli.args`,
+      label: "Arguments",
+      kind: "list",
+      wide: true,
+      help: "Replace the CLI's own arguments when set. Check them against its --help.",
+    },
     { path: `${slot}.fallback_models`, label: "Fallback models", kind: "list", wide: true },
   ];
 }

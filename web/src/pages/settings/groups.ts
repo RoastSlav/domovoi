@@ -175,6 +175,21 @@ export const GROUPS: GroupSpec[] = [
             unit: "tokens",
             help: "The longest answer one model turn may write, reasoning included. Default 2000, at most 16000; a turn that runs out is retried with more.",
           },
+          {
+            path: "triage.per_run.total_tokens",
+            label: "Output tokens per run",
+            kind: "number",
+            unit: "tokens",
+            help: "Everything one run may ask the model to write, retries included. Empty means enough for every turn.",
+          },
+          {
+            path: "triage.per_run.prompt_bytes",
+            label: "Largest prompt",
+            kind: "number",
+            unit: "KiB",
+            scale: 1024,
+            help: "The most one model call is sent; old tool results are shortened first. Default 128 KiB.",
+          },
         ],
       },
       {
