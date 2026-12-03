@@ -122,6 +122,8 @@ jobs:
             case "$file" in
               Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/config|.cargo/config.toml|.cargo/*)
                 rust=true
+                # A dependency or toolchain change can break how the UI is embedded.
+                embedded_ui=true
                 architecture=true
                 deny=true
                 msrv=true
@@ -151,6 +153,10 @@ jobs:
                     embedded_ui=true
                     ;;
                 esac
+                # Code and tests that exist only with the UI embedded.
+                if [[ -f "$file" ]] && grep -q 'embed-ui' "$file"; then
+                  embedded_ui=true
+                fi
                 case "$file" in
                   crates/domovoi-core/src/containment/*|crates/domovoi-helper/src/nft/*|crates/domovoi-helper/tests/nft_ns/*|crates/domovoi-agent/src/containment/*)
                     containment=true
