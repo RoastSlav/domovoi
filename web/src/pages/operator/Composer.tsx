@@ -37,8 +37,12 @@ type Props = {
   initialText?: string;
   /** What the conversation asks about, in words: "Asking about nas". */
   scopeWords?: string;
-  /** A standing warning pinned above the field, such as an all-hosts chat having no tools. */
+  /** A warning pinned above the field, such as an all-hosts chat having no tools. */
   notice?: ReactNode;
+  /** Hides the notice; when given, the notice has a close button. */
+  onDismissNotice?: () => void;
+  /** A small control after the hint under the field, such as bringing a hidden notice back. */
+  hintAction?: ReactNode;
   /** Called as a question is sent, before the hub answers. */
   onSend?: () => void;
   /** While an answer is written, Stop takes Send's place, so nothing around it moves. */
@@ -55,6 +59,8 @@ export function Composer({
   initialText,
   scopeWords,
   notice,
+  onDismissNotice,
+  hintAction,
   onSend,
   stop,
 }: Props) {
@@ -118,6 +124,16 @@ export function Composer({
         <div className={styles.notice} role="note">
           <Icon name="info" size={14} />
           {notice}
+          {onDismissNotice && (
+            <button
+              type="button"
+              className={styles.dismiss}
+              aria-label="Hide this note"
+              onClick={onDismissNotice}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          )}
         </div>
       )}
       <div className={styles.box} data-blocked={blockedReason ? "" : undefined}>
@@ -146,10 +162,13 @@ export function Composer({
               {describeError(send.error)} Your question is kept.
             </span>
           ) : (
-            <span className={trimmed.length > MAX ? styles.over : styles.hint}>
-              {trimmed.length > MAX * 0.8
-                ? `${trimmed.length} / ${MAX}`
-                : `${scopeWords ?? "Asking"} · Enter sends, Shift+Enter adds a line`}
+            <span className={styles.hintRow}>
+              <span className={trimmed.length > MAX ? styles.over : styles.hint}>
+                {trimmed.length > MAX * 0.8
+                  ? `${trimmed.length} / ${MAX}`
+                  : `${scopeWords ?? "Asking"} · Enter sends, Shift+Enter adds a line`}
+              </span>
+              {hintAction}
             </span>
           )}
           {stop ? (

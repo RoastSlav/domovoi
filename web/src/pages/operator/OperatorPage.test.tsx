@@ -214,6 +214,23 @@ describe("OperatorPage", () => {
     );
   });
 
+  it("hides the all-hosts notice for good once closed, with a link to bring it back", async () => {
+    localStorage.clear();
+    routeCalls(GET, {
+      "/api/v1/conversations": () =>
+        ok({ items: [summary({ scope: { kind: "global" } })], as_of_seq: 1 }),
+      "/api/v1/conversations/{id}": () => ok(detail([], { scope: { kind: "global" } })),
+      ...hostRoutes(),
+    });
+    renderAt(<OperatorPage />, `/operator/${CONVERSATION}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Hide this note" }));
+    expect(screen.queryByText(/No tools in an all-hosts chat/)).not.toBeInTheDocument();
+    expect(localStorage.getItem("domovoi.operator.noToolsNoteHidden")).toBe("1");
+    await userEvent.click(screen.getByRole("button", { name: "Move to a host" }));
+    expect(screen.getByText(/No tools in an all-hosts chat/)).toBeInTheDocument();
+    localStorage.clear();
+  });
+
   it("moves an all-hosts chat to a connected host so it can read it", async () => {
     routeCalls(GET, {
       "/api/v1/conversations": () =>

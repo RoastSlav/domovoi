@@ -17,6 +17,17 @@ import styles from "./ConversationView.module.css";
 export const GLOBAL_NOTE =
   "An all-hosts chat has no tools, not even read-only ones: it cannot read logs, ports, services or containers. It answers only from what Domovoi already has (incidents, notes and the overview). To let it read a host, choose that host, or move the chat to it later.";
 
+/** Set once the owner closes the all-hosts notice; it then stays closed in every such chat. */
+const NOTE_HIDDEN = "domovoi.operator.noToolsNoteHidden";
+
+function readHidden(): boolean {
+  try {
+    return localStorage.getItem(NOTE_HIDDEN) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** The same, short, pinned above the question field. */
 export const GLOBAL_NOTICE =
   "No tools in an all-hosts chat: it cannot read logs, ports or services. Move it to a host to check them.";
@@ -61,6 +72,16 @@ function useStickToBottom(resetKey: string) {
 
 /** Draws one conversation and lets the owner ask, stop and ask again. It never approves anything. */
 export function ConversationView({ id }: { id: string }) {
+  const [noteHidden, setNoteHidden] = useState(() => readHidden());
+  const hideNote = () => {
+    setNoteHidden(true);
+    try {
+      localStorage.setItem(NOTE_HIDDEN, "1");
+    } catch {
+      // Storage can be blocked; the note then stays hidden on this page only.
+    }
+  };
+
   const query = useConversation(id);
   const live = useLiveAnswer(id);
   const cancel = useCancelTurn(id);
@@ -162,7 +183,7 @@ export function ConversationView({ id }: { id: string }) {
           host ? `Asking about ${host} · read-only tools` : "Asking about all hosts · no tools"
         }
         notice={
-          host ? undefined : (
+          host || noteHidden ? undefined : (
             <>
               <span>{GLOBAL_NOTICE}</span>
               <MoveToHost
@@ -171,6 +192,14 @@ export function ConversationView({ id }: { id: string }) {
               />
             </>
           )
+        }
+        onDismissNotice={hideNote}
+        hintAction={
+          !host && noteHidden ? (
+            <Button variant="link" size="small" onClick={() => setNoteHidden(false)}>
+              Move to a host
+            </Button>
+          ) : undefined
         }
         onSend={stick}
         blockedReason={answering ? "Wait for the answer, or stop it first." : undefined}

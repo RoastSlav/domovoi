@@ -16,7 +16,7 @@
 /* A standing warning about what this chat can do, pinned above the field. */
 .notice {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2);
   max-width: calc(920px - var(--space-6) - var(--space-8));
@@ -37,11 +37,17 @@
 /* On a narrow screen the move control goes under the text, lined up with it. */
 @media (max-width: 640px) {
   .notice {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .notice .move {
+    grid-row: 2;
     grid-column: 2;
+  }
+
+  .notice .dismiss {
+    grid-row: 1;
+    grid-column: 3;
   }
 }
 
@@ -116,6 +122,35 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-height: 36px;
+}
+
+/* The hint and its small control share the footer's left side. */
+.hintRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Closes the notice: a quiet square, the size of a tap. */
+.dismiss {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.dismiss:hover,
+.dismiss:focus-visible {
+  background: var(--surface-inset);
+  color: var(--text);
 }
 
 .hint,
