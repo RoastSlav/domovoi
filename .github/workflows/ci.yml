@@ -488,6 +488,15 @@ jobs:
         run: cargo nextest run --workspace --locked --no-tests=pass
       - name: Doctests
         run: cargo test --workspace --doc --locked
+      # Both run the debug `domovoi` binary the tests just built, so they cost a link at most here;
+      # in a job of their own they compiled the whole binary again. The classifier turns `rust`
+      # on for every change that turns `openapi` or `config_docs` on, so this job always runs.
+      - name: OpenAPI document is up to date (ARCHITECTURE.md R12)
+        if: needs.changes.outputs.openapi == 'true'
+        run: cargo xtask openapi --check
+      - name: Configuration reference is up to date
+        if: needs.changes.outputs.config_docs == 'true'
+        run: cargo xtask docs-config --check
       # The tests build the binary; the real-accounts job runs that same file instead of
       # compiling it again.
       - name: Keep the debug binary for the real-accounts job
@@ -500,14 +509,12 @@ jobs:
           if-no-files-found: ignore
 
   rust-checks:
-    name: Rust repository checks (arch, OpenAPI, docs)
+    name: Rust repository checks (arch, docs)
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success' && (
       needs.changes.outputs.rust == 'true' ||
-      needs.changes.outputs.architecture == 'true' ||
-      needs.changes.outputs.openapi == 'true' ||
-      needs.changes.outputs.config_docs == 'true') }}
+      needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -531,12 +538,6 @@ jobs:
           else
             cargo xtask arch-check
           fi
-      - name: OpenAPI document is up to date (ARCHITECTURE.md R12)
-        if: needs.changes.outputs.openapi == 'true'
-        run: cargo xtask openapi --check
-      - name: Configuration reference is up to date
-        if: needs.changes.outputs.config_docs == 'true'
-        run: cargo xtask docs-config --check
       - name: Rustdoc
         if: needs.changes.outputs.rust == 'true'
         env:
