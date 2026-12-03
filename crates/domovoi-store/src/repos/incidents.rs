@@ -282,8 +282,7 @@ impl SignalRepo for Store {
     }
 
     async fn purge_older_than(&self, before: Timestamp) -> Result<u64, StoreError> {
-        const SQL: &str = "DELETE FROM signals WHERE observed_at < ?";
-        let done = sqlx::query(SQL)
+        let done = sqlx::query(crate::purge::DELETE_SIGNALS)
             .bind(ms(before))
             .execute(&self.write)
             .await
