@@ -17,6 +17,8 @@ import { InstallPage } from "./pages/packages/InstallPage";
 import { JobPage } from "./pages/packages/JobPage";
 import { PackagePage } from "./pages/packages/PackagePage";
 import { PackagesPage } from "./pages/packages/PackagesPage";
+import { PolicyPage } from "./pages/policy/PolicyPage";
+import { PublishPage } from "./pages/policy/PublishPage";
 import { OperatorPage } from "./pages/operator/OperatorPage";
 import { Placeholder } from "./pages/Placeholder";
 import { SignInPage } from "./pages/signin/SignInPage";
@@ -71,7 +73,8 @@ export function App() {
         />
         <Route path="knowledge" element={<KnowledgePage />} />
         <Route path="knowledge/notes/:id" element={<NotePage />} />
-        <Route path="policy/*" element={<Placeholder title="Policy" />} />
+        <Route path="policy" element={<PolicyPage />} />
+        <Route path="policy/publish" element={<PublishPage />} />
         <Route path="audit/*" element={<Placeholder title="Audit" />} />
         <Route path="settings/*" element={<Placeholder title="Settings" />} />
         <Route path="search" element={<Placeholder title="Search" />} />

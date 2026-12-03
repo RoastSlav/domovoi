@@ -18,6 +18,7 @@ export const keys = {
   conversations: ["conversations"] as const,
   advisories: ["advisories"] as const,
   audit: ["audit"] as const,
+  policy: ["policy"] as const,
 };
 
 const TOPIC_KEYS: Record<string, ReadonlyArray<readonly string[]>> = {
