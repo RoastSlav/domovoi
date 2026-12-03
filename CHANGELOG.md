@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/RoastSlav/domovoi/compare/v0.1.0...v0.1.1) - 2026-12-03
+
+### Added
+
+- the overhaul, first beta (v0.1.0) ([#198](https://github.com/RoastSlav/domovoi/pull/198))
+
+### Other
+
+- update Cargo.toml dependencies
+- *(deps)* bump the Rust toolchain from 1.97 to 1.100 ([#210](https://github.com/RoastSlav/domovoi/pull/210))
+- *(deps)* bump jiff from 0.2.44 to 1.1.0 ([#211](https://github.com/RoastSlav/domovoi/pull/211))
+- *(deps)* bump bollard from 0.21.1 to 0.22.0 ([#208](https://github.com/RoastSlav/domovoi/pull/208))
+- *(hub)* wait for every first finding to be held before the join window ends ([#212](https://github.com/RoastSlav/domovoi/pull/212))
+
 ## [0.1.0](https://github.com/RoastSlav/domovoi/compare/v0.0.11...v0.1.0) - 2026-12-03
 
 The first beta. Domovoi was rebuilt around operations, a privilege boundary on each host and a new web UI. A hub database from before 0.1.0 cannot be upgraded: start the hub with a new data directory and enroll the agents again (see the upgrading guide).
