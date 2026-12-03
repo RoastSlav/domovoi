@@ -131,11 +131,7 @@ pub(super) async fn list(
         .operation_repo
         .list(&filter, &page(query.cursor, query.limit))
         .await?;
-    let mut items = Vec::with_capacity(got.items.len());
-    for operation in &got.items {
-        let loaded = state.deps.operation_repo.load(operation.id).await?;
-        items.push(OperationSummaryDto::of(operation, loaded.as_ref()));
-    }
+    let mut items = summaries(&state, &got.items).await?;
     super::experience::decorate(&state, &mut items).await;
     Ok(Json(OperationPage {
         items,
@@ -423,11 +419,27 @@ pub(super) async fn for_incident(
 ) -> Result<Vec<OperationSummaryDto>, ApiError> {
     let mut found = state.deps.operation_repo.for_incident(incident).await?;
     found.sort_by_key(|operation| std::cmp::Reverse(operation.created_at));
-    let mut rows = Vec::with_capacity(found.len());
-    for operation in &found {
-        let loaded = state.deps.operation_repo.load(operation.id).await?;
-        rows.push(OperationSummaryDto::of(operation, loaded.as_ref()));
-    }
+    let mut rows = summaries(state, &found).await?;
     super::experience::decorate(state, &mut rows).await;
     Ok(rows)
+}
+
+/// The summary rows of `operations`, in their order, with their snapshots loaded in one read.
+async fn summaries(
+    state: &ApiState,
+    operations: &[domovoi_core::Operation],
+) -> Result<Vec<OperationSummaryDto>, ApiError> {
+    let ids: Vec<OperationId> = operations.iter().map(|operation| operation.id).collect();
+    let snapshots: std::collections::HashMap<OperationId, domovoi_core::OperationSnapshot> = state
+        .deps
+        .operation_repo
+        .load_many(&ids)
+        .await?
+        .into_iter()
+        .map(|snapshot| (snapshot.operation.id, snapshot))
+        .collect();
+    Ok(operations
+        .iter()
+        .map(|operation| OperationSummaryDto::of(operation, snapshots.get(&operation.id)))
+        .collect())
 }

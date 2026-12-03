@@ -34,6 +34,22 @@ pub trait OperationRepo: Send + Sync {
     /// links, from one consistent read.
     async fn load(&self, id: OperationId) -> Result<Option<OperationSnapshot>, StoreError>;
 
+    /// What [`load`](Self::load) returns for each id in `ids`, in the order of `ids`. Ids with
+    /// no operation are left out, and an id given twice is returned once. A store should read
+    /// them all in one consistent read; the default loads them one by one.
+    async fn load_many(&self, ids: &[OperationId]) -> Result<Vec<OperationSnapshot>, StoreError> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::with_capacity(ids.len());
+        for &id in ids {
+            if seen.insert(id)
+                && let Some(snapshot) = self.load(id).await?
+            {
+                out.push(snapshot);
+            }
+        }
+        Ok(out)
+    }
+
     /// One page of operations matching `filter`, newest first.
     async fn list(
         &self,

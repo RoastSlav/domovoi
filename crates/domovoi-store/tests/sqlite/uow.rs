@@ -17,7 +17,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::common;
 
-struct SqliteSubject(Store);
+pub(crate) struct SqliteSubject(pub(crate) Store);
 
 #[async_trait]
 impl UowSubject for SqliteSubject {

@@ -57,7 +57,7 @@ pub(super) use execution_columns;
 /// One row of `operations`.
 #[derive(sqlx::FromRow)]
 pub(super) struct OperationRow {
-    id: String,
+    pub(super) id: String,
     kind: String,
     goal: String,
     status: String,
@@ -119,7 +119,7 @@ impl OperationRow {
 #[derive(sqlx::FromRow)]
 pub(super) struct StepRow {
     id: String,
-    operation_id: String,
+    pub(super) operation_id: String,
     ordinal: i64,
     kind: String,
     phase: String,
@@ -198,7 +198,7 @@ impl EdgeRow {
 #[derive(sqlx::FromRow)]
 pub(super) struct ExecutionRow {
     execution_id: String,
-    operation_id: String,
+    pub(super) operation_id: String,
     host_id: String,
     contract: String,
     contract_version: i64,

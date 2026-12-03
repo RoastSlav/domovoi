@@ -8,11 +8,8 @@ use domovoi_core::{
 };
 use jiff::Timestamp;
 
-use super::operations_rows::{
-    EdgeRow, ExecutionRow, OperationRow, StepRow, execution_columns, operation_columns,
-    step_columns,
-};
-use crate::codec::{Cursor, fetch_limit, json, ms, paginate, parse};
+use super::operations_rows::{ExecutionRow, OperationRow, execution_columns, operation_columns};
+use crate::codec::{Cursor, fetch_limit, json, ms, paginate};
 use crate::db::Store;
 use crate::error::db;
 
@@ -29,74 +26,11 @@ impl OperationRepo for Store {
     }
 
     async fn load(&self, id: OperationId) -> Result<Option<OperationSnapshot>, StoreError> {
-        const OPERATION: &str = concat!(operation_columns!(), " WHERE id = ?");
-        const STEPS: &str = concat!(step_columns!(), " WHERE operation_id = ? ORDER BY ordinal");
-        const EDGES: &str = "SELECT operation_id, from_step, to_step, kind FROM step_edges \
-            WHERE operation_id = ? ORDER BY rowid";
-        const EXECUTIONS: &str = concat!(
-            execution_columns!(),
-            " WHERE operation_id = ? ORDER BY \
-             (SELECT ordinal FROM steps WHERE steps.id = executions.execution_id)"
-        );
-        const INCIDENTS: &str = "SELECT incident_id FROM operation_incidents \
-            WHERE operation_id = ? ORDER BY incident_id";
-        let key = id.to_string();
-        // One read transaction: every query below sees the same snapshot.
-        let mut tx = self.read.begin().await.map_err(db)?;
-        let row: Option<OperationRow> = sqlx::query_as(OPERATION)
-            .bind(&key)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(db)?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let steps: Vec<StepRow> = sqlx::query_as(STEPS)
-            .bind(&key)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-        let edges: Vec<EdgeRow> = sqlx::query_as(EDGES)
-            .bind(&key)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-        let executions: Vec<ExecutionRow> = sqlx::query_as(EXECUTIONS)
-            .bind(&key)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-        let incidents: Vec<(String,)> = sqlx::query_as(INCIDENTS)
-            .bind(&key)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-        tx.commit().await.map_err(db)?;
+        super::operations_load::load(self, id).await
+    }
 
-        let Versioned {
-            value: operation,
-            version,
-        } = row.into_versioned()?;
-        Ok(Some(OperationSnapshot {
-            operation,
-            version,
-            steps: steps
-                .into_iter()
-                .map(StepRow::into_record)
-                .collect::<Result<_, _>>()?,
-            edges: edges
-                .into_iter()
-                .map(EdgeRow::into_edge)
-                .collect::<Result<_, _>>()?,
-            executions: executions
-                .into_iter()
-                .map(ExecutionRow::into_versioned)
-                .collect::<Result<_, _>>()?,
-            incidents: incidents
-                .into_iter()
-                .map(|(incident,)| parse(&incident, "incident id"))
-                .collect::<Result<_, _>>()?,
-        }))
+    async fn load_many(&self, ids: &[OperationId]) -> Result<Vec<OperationSnapshot>, StoreError> {
+        super::operations_load::load_many(self, ids).await
     }
 
     async fn list(
