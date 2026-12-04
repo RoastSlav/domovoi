@@ -129,6 +129,20 @@ async fn rate_limited_retry_after_is_capped() {
 }
 
 #[tokio::test]
+async fn rate_limited_fractional_retry_after_is_rounded_up() {
+    let (harness, gateway) = harness_failing_once(ChatError::RateLimited {
+        retry_after: Some(SignedDuration::from_millis(1500)),
+    })
+    .await;
+
+    advance(&harness, SignedDuration::from_secs(1)).await;
+    assert_eq!(post_attempts(&gateway), 1, "1.5 s is not over at +1 s");
+    advance(&harness, SignedDuration::from_secs(1)).await;
+    wait_for_attempts(&gateway, 2).await;
+    harness.stop().await;
+}
+
+#[tokio::test]
 async fn rate_limited_without_retry_after_uses_the_backoff() {
     let (harness, gateway) =
         harness_failing_once(ChatError::RateLimited { retry_after: None }).await;

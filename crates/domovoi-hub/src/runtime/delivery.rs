@@ -387,7 +387,9 @@ impl Delivery {
                         retry_after: Some(asked),
                     } = &err
                     {
-                        let asked = asked.as_secs().clamp(0, MAX_RETRY_AFTER_SECS);
+                        // Round up: waiting a fraction too little earns another rate limit.
+                        let whole = asked.as_secs() + i64::from(asked.subsec_nanos() > 0);
+                        let asked = whole.clamp(0, MAX_RETRY_AFTER_SECS);
                         seconds = seconds.max(asked);
                     }
                     let now = self.clock.now();
