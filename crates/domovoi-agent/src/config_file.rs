@@ -117,6 +117,14 @@ pub fn write_if_absent(
         Err(err) if err.kind() == ErrorKind::AlreadyExists => return Ok(false),
         Err(err) => return Err(StateError::new(path, err)),
     };
+    // The mode given at creation is cut by the umask; a root shell with umask 077 would leave
+    // the file unreadable to the agent's own account, so it is set again in full.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o644))
+            .map_err(|e| StateError::new(path, e))?;
+    }
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
         .map_err(|e| StateError::new(path, e))?;
