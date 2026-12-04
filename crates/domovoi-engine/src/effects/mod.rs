@@ -43,6 +43,10 @@ pub trait EffectHandler: Send + Sync {
     /// the same unit-of-work commit as the state change, using `claim`; it returns
     /// [`EffectOutcome::Handled`] after that commit succeeded or was refused as stale.
     async fn handle(&self, effect: &EffectRecord, claim: ClaimToken) -> EffectOutcome;
+
+    /// Called once after `effect` was dead-lettered, for an owner whose work cannot go on
+    /// without it, so it can end that work instead of leaving it waiting. Nothing by default.
+    async fn dead(&self, _effect: &EffectRecord, _error: &str) {}
 }
 
 /// How the runner claims work.
