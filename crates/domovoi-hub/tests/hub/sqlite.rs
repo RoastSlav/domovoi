@@ -153,6 +153,14 @@ impl EffectQueue for SqliteStore {
     async fn pull_forward_retry(&self, now: Timestamp) -> Result<u64, StoreError> {
         EffectQueue::pull_forward_retry(&*self.0, now).await
     }
+
+    async fn pull_forward_builds(
+        &self,
+        aggregate: &AggregateRef,
+        now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        EffectQueue::pull_forward_builds(&*self.0, aggregate, now).await
+    }
 }
 
 #[async_trait]

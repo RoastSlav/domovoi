@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    AggregateKind, CheckRecheck, ClaimBatch, EffectKind, EffectQueue, SkillDispatch, SkillOutput,
-    StoreError,
+    AggregateKind, AggregateRef, CheckRecheck, ClaimBatch, EffectKind, EffectQueue, SkillDispatch,
+    SkillOutput, StoreError,
 };
 use domovoi_core::{
     Evidence, JournalEpoch, OperationId, OperationSnapshot, SignalStatus, StepKind, StepOutcome,
@@ -71,6 +71,14 @@ impl EffectQueue for Gated {
         aggregates: &[AggregateKind],
     ) -> Result<u64, StoreError> {
         self.inner.revert_claimed_at_start(aggregates).await
+    }
+
+    async fn pull_forward_builds(
+        &self,
+        aggregate: &AggregateRef,
+        now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        self.inner.pull_forward_builds(aggregate, now).await
     }
 }
 

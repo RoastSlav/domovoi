@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    AggregateKind, ClaimBatch, EffectKind, EffectQueue, HostRepo, LlmProvider, LlmResponse, Part,
-    Presence, SignalRepo, StopReason, StoreError, ToolOutput, Usage, UsageSource,
+    AggregateKind, AggregateRef, ClaimBatch, EffectKind, EffectQueue, HostRepo, LlmProvider,
+    LlmResponse, Part, Presence, SignalRepo, StopReason, StoreError, ToolOutput, Usage,
+    UsageSource,
 };
 use domovoi_core::{
     AgentIdentity, Evidence, EvidenceValue, Incident, JournalEpoch, Severity, Signal, SourceKind,
@@ -94,6 +95,14 @@ impl EffectQueue for KindGate {
         aggregates: &[AggregateKind],
     ) -> Result<u64, StoreError> {
         self.inner.revert_claimed_at_start(aggregates).await
+    }
+
+    async fn pull_forward_builds(
+        &self,
+        aggregate: &AggregateRef,
+        now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        self.inner.pull_forward_builds(aggregate, now).await
     }
 }
 

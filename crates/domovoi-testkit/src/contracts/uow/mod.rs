@@ -45,6 +45,7 @@ pub use lifecycle_scope::{
     pulling_a_parked_retry_forward_takes_only_the_soonest_one,
     revert_claimed_at_start_gives_the_attempt_back,
     revert_claimed_at_start_is_scoped_to_aggregates,
+    waking_an_operation_pulls_only_its_parked_builds_forward,
 };
 pub use rollback::failed_effect_completion_rolls_back_every_stage;
 pub use states::{

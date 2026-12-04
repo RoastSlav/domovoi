@@ -320,3 +320,39 @@ pub async fn pulling_a_parked_retry_forward_takes_only_the_soonest_one(
     assert_eq!(subject.queue().pull_forward_retry(now).await?, 0);
     Ok(())
 }
+
+/// Waking an operation brings its parked context builds forward and nothing else: not its
+/// retries, not its other effects, not another operation's builds.
+pub async fn waking_an_operation_pulls_only_its_parked_builds_forward(
+    subject: &dyn UowSubject,
+) -> ContractResult {
+    let mine = AggregateRef::operation(OperationId::new());
+    let build = |aggregate: &AggregateRef, kind: EffectKind, key: &str| EffectDraft {
+        aggregate: aggregate.clone(),
+        not_before: at(600),
+        dedup_key: Some(key.to_owned()),
+        ..draft(kind, 0)
+    };
+    let parked = store(subject, build(&mine, EffectKind::BuildContext, "build:m:0")).await?;
+    let retry = store(
+        subject,
+        build(&mine, EffectKind::BuildContext, "build:m:0:retry:t"),
+    )
+    .await?;
+    let wake = store(subject, build(&mine, EffectKind::Wake, "wake:m")).await?;
+    let other = AggregateRef::operation(OperationId::new());
+    let theirs = store(
+        subject,
+        build(&other, EffectKind::BuildContext, "build:o:0"),
+    )
+    .await?;
+
+    let now = at(10);
+    assert_eq!(subject.queue().pull_forward_builds(&mine, now).await?, 1);
+    assert_eq!(fetch(subject, parked).await?.not_before, now);
+    assert_eq!(fetch(subject, retry).await?.not_before, at(600));
+    assert_eq!(fetch(subject, wake).await?.not_before, at(600));
+    assert_eq!(fetch(subject, theirs).await?.not_before, at(600));
+    assert_eq!(subject.queue().pull_forward_builds(&mine, now).await?, 0);
+    Ok(())
+}

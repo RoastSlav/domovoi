@@ -27,6 +27,10 @@ use crate::triage::admission::Refusal;
 use crate::triage::context;
 use crate::triage::run::{Prepared, prepare, refusal_text};
 
+/// How long a build parked behind a queued or paused operation sleeps before it looks again,
+/// in case the wake when the operation was admitted or resumed was missed.
+const WAITING_CHECK: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
+
 /// The handler of `build_context` effects.
 pub(super) struct BuildContext {
     shared: Arc<OpShared>,
@@ -90,13 +94,17 @@ impl EffectHandler for BuildContext {
         if snapshot.operation.status.is_terminal() {
             return finish(shared, held).await;
         }
-        // An operation that waits for a slot, or that a person paused, spends nothing yet.
+        // An operation that waits for a slot, or that a person paused, spends nothing yet. Its
+        // build is parked: the writer brings it forward the moment the operation is admitted
+        // or resumed, and the long check is only a safety net.
         if matches!(
             snapshot.operation.status,
             OperationStatus::Queued | OperationStatus::Paused { .. }
         ) {
-            let at = after(shared, shared.settings.retry_interval);
-            return again(shared, held, effect, at).await;
+            let at = after(shared, WAITING_CHECK);
+            let parked = again(shared, held, effect, at).await;
+            wake_if_admitted(shared, operation).await;
+            return parked;
         }
         let turn = match open_turn(shared, &snapshot, &ask).await {
             Ok(Some(turn)) => turn,
@@ -104,6 +112,37 @@ impl EffectHandler for BuildContext {
             Err(done) => return done,
         };
         run(shared, &runtime, held, effect, &snapshot, turn, &ask).await
+    }
+}
+
+/// Brings the parked build forward when the operation was admitted or resumed while it was
+/// being parked: the writer's own wake ran before the build was parked again and found
+/// nothing to wake.
+async fn wake_if_admitted(shared: &Arc<OpShared>, operation: domovoi_core::OperationId) {
+    let Ok(snapshot) = load(shared, operation).await else {
+        return;
+    };
+    let status = &snapshot.operation.status;
+    let waits = matches!(
+        status,
+        OperationStatus::Queued | OperationStatus::Paused { .. }
+    );
+    if waits || status.is_terminal() {
+        return;
+    }
+    let now = shared.deps.clock.now();
+    let aggregate = domovoi_core::ports::AggregateRef::operation(operation);
+    match shared
+        .deps
+        .effects
+        .pull_forward_builds(&aggregate, now)
+        .await
+    {
+        Ok(0) => {}
+        Ok(_) => shared.nudge.notify_one(),
+        Err(err) => {
+            tracing::warn!(%err, %operation, "could not start an admitted operation's build; it starts at its next check")
+        }
     }
 }
 

@@ -5,8 +5,8 @@
 
 use async_trait::async_trait;
 use domovoi_core::ports::{
-    AggregateKind, ClaimBatch, ClaimToken, ClaimedEffect, EffectKind, EffectQueue, EffectRecord,
-    StoreError,
+    AggregateKind, AggregateRef, ClaimBatch, ClaimToken, ClaimedEffect, EffectKind, EffectQueue,
+    EffectRecord, StoreError,
 };
 use jiff::{SignedDuration, Timestamp};
 use sqlx::SqliteConnection;
@@ -182,6 +182,27 @@ impl EffectQueue for Store {
                ORDER BY not_before, seq LIMIT 1)",
         )
         .bind(ms(now))
+        .bind(ms(now))
+        .execute(&self.write)
+        .await
+        .map_err(db)?;
+        Ok(done.rows_affected())
+    }
+
+    async fn pull_forward_builds(
+        &self,
+        aggregate: &AggregateRef,
+        now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        let done = sqlx::query(
+            "UPDATE effects SET not_before = ? \
+             WHERE status = 'pending' AND kind = 'build_context' \
+               AND aggregate_type = ? AND aggregate_id = ? AND not_before > ? \
+               AND (dedup_key IS NULL OR dedup_key NOT LIKE 'build:%:retry:%')",
+        )
+        .bind(ms(now))
+        .bind(aggregate.kind.as_str())
+        .bind(&aggregate.id)
         .bind(ms(now))
         .execute(&self.write)
         .await

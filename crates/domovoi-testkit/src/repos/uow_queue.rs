@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use domovoi_core::EffectId;
 use domovoi_core::ports::{
-    AggregateKind, ClaimBatch, ClaimToken, ClaimedEffect, EffectKind, EffectQueue, EffectRecord,
-    EffectStatus, StoreError,
+    AggregateKind, AggregateRef, ClaimBatch, ClaimToken, ClaimedEffect, EffectKind, EffectQueue,
+    EffectRecord, EffectStatus, StoreError,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -205,5 +205,30 @@ impl EffectQueue for InMemoryStore {
             effect.not_before = now;
         }
         Ok(1)
+    }
+
+    async fn pull_forward_builds(
+        &self,
+        aggregate: &AggregateRef,
+        now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        let mut state = self.begin()?;
+        let mut moved = 0;
+        for effect in state.effects.values_mut() {
+            let retry = effect
+                .dedup_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("build:") && k.contains(":retry:"));
+            if effect.status == EffectStatus::Pending.as_str()
+                && effect.kind == EffectKind::BuildContext.as_str()
+                && &effect.aggregate == aggregate
+                && effect.not_before > now
+                && !retry
+            {
+                effect.not_before = now;
+                moved += 1;
+            }
+        }
+        Ok(moved)
     }
 }
