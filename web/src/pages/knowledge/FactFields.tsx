@@ -6,6 +6,7 @@
 import { useId } from "react";
 import type { Schemas } from "../../api/client";
 import { Select, type Option } from "../../ui/fields";
+import { browserZone, localInputToUtcIso } from "../../ui/localTimes";
 import styles from "./Knowledge.module.css";
 import { hostOption } from "../hosts/options";
 
@@ -68,8 +69,8 @@ export function valueOf(predicate: string, v: ValueInput): unknown {
       return { cidr: v.text.trim() };
     case "maintenance_window":
       return {
-        starts_at: v.starts ? `${v.starts}:00Z` : "",
-        ends_at: v.ends ? `${v.ends}:00Z` : "",
+        starts_at: v.starts ? localInputToUtcIso(v.starts) : "",
+        ends_at: v.ends ? localInputToUtcIso(v.ends) : "",
         ...(v.note.trim() ? { note: v.note.trim() } : {}),
       };
     default:
@@ -205,13 +206,14 @@ export function ValueFields({
       return (
         <>
           <Text
-            label="Starts (UTC)"
+            label="Starts"
+            hint={`Your time (${browserZone()}).`}
             type="datetime-local"
             value={value.starts}
             onChange={(starts) => set({ starts })}
           />
           <Text
-            label="Ends (UTC)"
+            label="Ends"
             type="datetime-local"
             value={value.ends}
             onChange={(ends) => set({ ends })}

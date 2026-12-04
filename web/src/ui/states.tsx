@@ -7,6 +7,7 @@ import { ApiError } from "../api/client";
 import { DomovoiMark } from "./Domovoi";
 import { Icon } from "./icons";
 import { Button } from "./kit";
+import { localizeTimes } from "./localTimes";
 import styles from "./states.module.css";
 
 /** Messages the hub sends that read better in the owner's words. */
@@ -24,6 +25,11 @@ function sentence(message: string): string {
 
 /** Plain words for an error from the hub or the network. */
 export function describeError(error: unknown): string {
+  return localizeTimes(describeRaw(error));
+}
+
+/** The words for an error, with any UTC time still as the hub wrote it. */
+function describeRaw(error: unknown): string {
   if (error instanceof ApiError) {
     const said = error.message ? sentence(error.message) : "";
     switch (error.status) {

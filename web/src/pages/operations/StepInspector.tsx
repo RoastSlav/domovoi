@@ -3,6 +3,7 @@
  * it was for and what it produced. Reading it never changes the operation.
  */
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import { Icon } from "../../ui/icons";
 import { Button, Panel, Tag } from "../../ui/kit";
 import { LoadError, Loading } from "../../ui/states";
@@ -130,7 +131,7 @@ export function StepInspector({
           {phaseWord(step.phase)} · Cycle {step.cycle + 1}
         </span>
       </p>
-      {step.summary && <p className={styles.summary}>{step.summary}</p>}
+      {step.summary && <p className={styles.summary}>{localizeTimes(step.summary)}</p>}
 
       <dl className={styles.facts}>
         {step.started_at && (

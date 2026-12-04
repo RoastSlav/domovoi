@@ -2,6 +2,7 @@
 import { Fragment, useMemo } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import { DomovoiMark } from "../../ui/Domovoi";
 import { Icon } from "../../ui/icons";
 import { HostName, Panel, SectionHeading, Tag } from "../../ui/kit";
@@ -31,7 +32,7 @@ function EventRow({ event }: { event: TimelineEvent }) {
             {event.look.label}
           </Tag>
         </div>
-        <div className={styles.t2}>{event.detail}</div>
+        <div className={styles.t2}>{localizeTimes(event.detail)}</div>
       </div>
     </li>
   );

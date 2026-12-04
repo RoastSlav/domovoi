@@ -5,6 +5,7 @@
  * and the entities.
  */
 import type { IconName } from "../../ui/icons";
+import { browserZone, utcIsoToLocalInput } from "../../ui/localTimes";
 
 /** Host ids and entity ids to the names people know them by. */
 export type Names = {
@@ -89,7 +90,7 @@ export const PREDICATES: Record<string, PredicateInfo> = {
   maintenance_window: {
     label: "Maintenance",
     on: ANY,
-    hint: "A time when problems are expected. Times are UTC.",
+    hint: "A time when problems are expected. Times are in your local time.",
   },
   never_restart: {
     label: "Never restart",
@@ -128,12 +129,18 @@ function cidrOf(value: unknown): string {
   return v?.cidr ?? JSON.stringify(value);
 }
 
-function utc(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+function local(iso: string, zone: string): string {
+  const t = utcIsoToLocalInput(iso, zone);
+  return `${t.slice(0, 10)} ${t.slice(11, 16)}`;
 }
 
 /** A fact's value as one line of text. `null` (purged) reads as "removed". */
-export function valueText(predicate: string, value: unknown, names: Names): string {
+export function valueText(
+  predicate: string,
+  value: unknown,
+  names: Names,
+  zone = browserZone(),
+): string {
   if (value === null || value === undefined) return "removed";
   switch (predicate) {
     case "criticality":
@@ -147,7 +154,9 @@ export function valueText(predicate: string, value: unknown, names: Names): stri
       return cidrOf(value);
     case "maintenance_window": {
       const w = value as { starts_at: string; ends_at: string; note?: string };
-      const span = `${utc(w.starts_at)} to ${w.ends_at.slice(0, 10) === w.starts_at.slice(0, 10) ? w.ends_at.slice(11, 16) : utc(w.ends_at)} UTC`;
+      const from = local(w.starts_at, zone);
+      const to = local(w.ends_at, zone);
+      const span = `${from} to ${to.slice(0, 10) === from.slice(0, 10) ? to.slice(11) : to}`;
       return w.note ? `${span}, ${w.note}` : span;
     }
     case "host_platform": {

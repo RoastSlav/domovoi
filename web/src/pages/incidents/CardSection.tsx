@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import { Collapse } from "../../ui/Collapse";
 import { Icon } from "../../ui/icons";
 import { Markdown } from "../../ui/Markdown";
@@ -13,12 +14,15 @@ import { EmptyState } from "../../ui/states";
 import styles from "./Card.module.css";
 
 /** The hub dates a superseded line as "As of 08:13 UTC, superseded (since updated): text". */
-const DATED = /^As of (\d\d:\d\d UTC), superseded \((now resolved|since updated)\): ([\s\S]*)$/;
+const DATED =
+  /^As of (\d\d:\d\d (?:[A-Za-z]{2,6}|[+-]\d{2,4})), superseded \((now resolved|since updated)\): ([\s\S]*)$/;
 
 /** A report line without its date, and the date and reason when it was superseded. */
 export function undated(text: string): { text: string; at: string | null; why: string | null } {
   const m = text.match(DATED);
-  return m ? { text: m[3]!, at: m[1]!, why: m[2]! } : { text, at: null, why: null };
+  return m
+    ? { text: localizeTimes(m[3]!), at: localizeTimes(m[1]!), why: m[2]! }
+    : { text: localizeTimes(text), at: null, why: null };
 }
 
 /** The narrative card of an incident, with the report's cause and the manual steps. */
@@ -44,7 +48,7 @@ export function CardSection({ detail }: { detail: Schemas["IncidentDetail"] }) {
             </span>
           </p>
         )}
-        <p className={styles.headline}>{headline.text}</p>
+        <p className={styles.headline}>{localizeTimes(headline.text)}</p>
         {card.bullets.length > 0 && (
           <Markdown text={card.bullets.map((b) => `- ${b}`).join("\n")} />
         )}

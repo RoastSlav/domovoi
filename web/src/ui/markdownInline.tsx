@@ -3,6 +3,7 @@
  * references such as `[incident:ID]`, which a caller may draw as a control.
  */
 import { Fragment, type ReactNode } from "react";
+import { localizeTimes } from "./localTimes";
 import styles from "./Markdown.module.css";
 
 /** The kinds of thing an answer may reference. */
@@ -52,7 +53,7 @@ export function inline(text: string, key = "i", refs?: RefRenderer): ReactNode[]
         {part.slice(1, -1)}
       </code>
     ) : (
-      <Fragment key={`${key}t${i}`}>{emphasis(part, `${key}t${i}`, refs)}</Fragment>
+      <Fragment key={`${key}t${i}`}>{emphasis(localizeTimes(part), `${key}t${i}`, refs)}</Fragment>
     ),
   );
 }

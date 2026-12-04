@@ -4,6 +4,7 @@
  * tool's output or why it did not answer, and the vitals in the Overview section.
  */
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import type { IconName } from "../../ui/icons";
 
 /** One tool's part of the profile. */
@@ -154,7 +155,7 @@ export function parseProfile(profile: Schemas["ProfileDto"]): ParsedProfile {
     .split("\n")
     .map((l) => l.match(/^- (\d{4}-\d\d-\d\d \d\d:\d\d) UTC: (.+)$/))
     .filter((m): m is RegExpMatchArray => m !== null)
-    .map((m) => ({ at: `${m[1]!.replace(" ", "T")}:00Z`, what: m[2]! }));
+    .map((m) => ({ at: `${m[1]!.replace(" ", "T")}:00Z`, what: localizeTimes(m[2]!) }));
   const sections = sectionsOf(md, profile.sections);
   const skipped = md.match(/need arguments, so the profile does not run them: ([^.\n]+)/);
   return {

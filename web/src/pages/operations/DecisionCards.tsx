@@ -4,6 +4,7 @@
  */
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import { Icon } from "../../ui/icons";
 import { Button, HostName, Panel, StatusText, Tag } from "../../ui/kit";
 import { Result } from "../incidents/Result";
@@ -130,9 +131,9 @@ export function UnknownCard({
         An action may have run, and nobody knows whether it did
       </h2>
       <p className={styles.soft}>
-        {summary ? `${summary}. ` : ""}Look at the host yourself. Recording what you found lets
-        policy run actions on this step again; it does not mark the action done or failed, and the
-        operation stays paused until you resume it.
+        {summary ? `${localizeTimes(summary)}. ` : ""}Look at the host yourself. Recording what you
+        found lets policy run actions on this step again; it does not mark the action done or
+        failed, and the operation stays paused until you resume it.
       </p>
       <form
         onSubmit={submit}
@@ -209,7 +210,9 @@ export function DecidedNote({
           Dismiss
         </Button>
       </p>
-      {settledBadly && execution.reason && <p className={styles.soft}>Why: {execution.reason}</p>}
+      {settledBadly && execution.reason && (
+        <p className={styles.soft}>Why: {localizeTimes(execution.reason)}</p>
+      )}
     </Panel>
   );
 }

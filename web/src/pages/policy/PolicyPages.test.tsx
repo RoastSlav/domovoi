@@ -8,6 +8,7 @@ import { mockApi, renderAt } from "../incidents/testing";
 import { PolicyPage } from "./PolicyPage";
 import { PublishPage } from "./PublishPage";
 import type { Rule } from "./queries";
+import { utcClockToLocal } from "../../ui/localTimes";
 
 afterEach(() => {
   cleanup();
@@ -177,7 +178,7 @@ describe("PolicyPage", () => {
     expect(row).toHaveTextContent("On its own");
     expect(row).toHaveTextContent("Restart servicenginx.service");
     expect(within(row).getByRole("list", { name: "Only when" })).toHaveTextContent(
-      "Only 02:00–06:00 UTC",
+      `Only ${utcClockToLocal("02:00")}–${utcClockToLocal("06:00")}`,
     );
     const lock = within(rules).getByRole("region", { name: "All hosts" });
     expect(lock).toHaveTextContent("Never, locked");
