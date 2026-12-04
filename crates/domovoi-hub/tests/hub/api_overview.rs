@@ -193,6 +193,13 @@ async fn attention_total_is_the_sum_of_what_the_attention_centre_lists() {
     let mut monitor = open_incident(a.nas.id, "cpu.load", None).unwrap();
     monitor.set_verdict(Some(Verdict::Expected));
     IncidentRepo::insert(&*a.store, &monitor).await.unwrap();
+    // A hub-wide advisory waits on the Attention page, so it counts.
+    domovoi_core::ports::AdvisoryRepo::upsert(
+        &*a.store,
+        &domovoi_engine::advisories::triage_degraded("The last 3 triage runs failed", a.now()),
+    )
+    .await
+    .unwrap();
 
     let body = a.get("/api/v1/overview", &login).await.body;
 
@@ -201,8 +208,13 @@ async fn attention_total_is_the_sum_of_what_the_attention_centre_lists() {
         + n("operations_waiting_approval")
         + n("operations_waiting_user")
         + n("operations_paused")
-        + n("hosts_offline");
-    assert_eq!(n("attention_total"), expected);
+        + n("hosts_offline")
+        + 1;
+    assert_eq!(
+        n("attention_total"),
+        expected,
+        "the advisory counts: {body}"
+    );
     assert!(expected >= 2, "{body}");
 }
 
@@ -214,6 +226,13 @@ async fn attention_counts_follow_the_host_filter() {
     HostRepo::upsert_host(&*a.store, &media).await.unwrap();
     let op = a.create_operation("on nas", false).await;
     a.propose_restart(op).await;
+    // A hub-wide advisory belongs to no host, so a host's count leaves it out.
+    domovoi_core::ports::AdvisoryRepo::upsert(
+        &*a.store,
+        &domovoi_engine::advisories::triage_degraded("The last 3 triage runs failed", a.now()),
+    )
+    .await
+    .unwrap();
 
     let nas = a.get("/api/v1/overview?host=nas", &login).await.body;
     let other = a.get("/api/v1/overview?host=media", &login).await.body;

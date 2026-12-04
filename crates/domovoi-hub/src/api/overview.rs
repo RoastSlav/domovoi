@@ -41,8 +41,9 @@ pub struct OverviewDto {
     pub operations_waiting_user: u32,
     /// Operations that are paused, for whatever reason, including an unknown result.
     pub operations_paused: u32,
-    /// Everything that waits for the owner: incidents that need action, approvals, questions,
-    /// paused operations, unknown results and offline hosts.
+    /// Everything that waits for the owner, as the Attention page lists it: incidents that need
+    /// action, approvals, questions, paused operations, unknown results, offline hosts and open
+    /// advisories.
     pub attention_total: u32,
     /// The journal position this snapshot was read at; apply only events with a greater `seq`.
     pub as_of_seq: u64,
@@ -167,6 +168,16 @@ pub(super) async fn show(
         }
     }
 
+    // Advisories wait on the Attention page too; one scoped to a host counts on that host.
+    let advisories = state
+        .deps
+        .advisories
+        .list_open()
+        .await?
+        .iter()
+        .filter(|a| only.is_none() || a.host == only)
+        .count();
+
     let groups = IncidentGroupsDto::of(&incidents);
     let attention_total = [
         groups.needs_action,
@@ -174,6 +185,7 @@ pub(super) async fn show(
         count(waiting_user),
         count(paused),
         count(offline),
+        count(advisories),
     ]
     .into_iter()
     .fold(0_u32, u32::saturating_add);

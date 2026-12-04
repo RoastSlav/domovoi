@@ -4530,8 +4530,9 @@ export interface components {
             as_of_seq: number;
             /**
              * Format: int32
-             * @description Everything that waits for the owner: incidents that need action, approvals, questions,
-             *     paused operations, unknown results and offline hosts.
+             * @description Everything that waits for the owner, as the Attention page lists it: incidents that need
+             *     action, approvals, questions, paused operations, unknown results, offline hosts and open
+             *     advisories.
              */
             attention_total: number;
             /**
