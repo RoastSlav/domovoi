@@ -84,7 +84,7 @@ export function HealthStrip({ last, phase }: { last: LastApply | null | undefine
             </span>
             <span className={styles.stripAction}>
               {h.tag === "Needs a look" && (
-                <Link to={fix?.to ?? "/attention"} className={styles.textLink}>
+                <Link to={fix?.to ?? "/attention?kind=advisory"} className={styles.textLink}>
                   {fix?.verb ?? `See ${own.length === 1 ? "it" : `all ${own.length}`}`}
                 </Link>
               )}

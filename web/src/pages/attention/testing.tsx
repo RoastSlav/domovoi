@@ -61,7 +61,7 @@ export function renderPage(page: ReactElement, path = "/") {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path={path} element={page} />
+          <Route path={path.split("?")[0]} element={page} />
           <Route path="*" element={<Where />} />
         </Routes>
       </MemoryRouter>

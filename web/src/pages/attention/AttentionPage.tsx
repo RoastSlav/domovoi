@@ -1,6 +1,6 @@
 /** Everything that waits for the owner, grouped by urgency. Rows only navigate; nothing is approved here. */
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Select } from "../../ui/fields";
 import { Button, Panel, SectionHeading } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
@@ -21,7 +21,12 @@ export function AttentionPage() {
   const now = useNow();
   const hostList = useHostList();
   const [host, setHost] = useState(ALL);
-  const [kind, setKind] = useState<AttentionKind | typeof ALL>(ALL);
+  // `?kind=advisory` (as the settings health strip links) opens on that kind.
+  const [params] = useSearchParams();
+  const asked = params.get("kind");
+  const [kind, setKind] = useState<AttentionKind | typeof ALL>(
+    () => ATTENTION_ORDER.find((k) => k === asked) ?? ALL,
+  );
   // Set once the owner changes a filter; from then on results cross-fade instead of rising.
   const [filtered, setFiltered] = useState(false);
 

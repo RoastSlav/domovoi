@@ -122,4 +122,12 @@ describe("AttentionPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show everything" }));
     expect(headings()).toHaveLength(6);
   });
+
+  it("opens on one kind when the address names it", async () => {
+    serve(api, busyHub);
+    renderPage(<AttentionPage />, "/attention?kind=advisory");
+    await screen.findByRole("heading", { name: "Six things wait for you." });
+    expect(headings()).toEqual(["Advisories1"]);
+    expect(screen.getByLabelText("Kind")).toHaveValue("advisory");
+  });
 });
