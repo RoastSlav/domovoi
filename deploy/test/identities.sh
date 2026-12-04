@@ -15,7 +15,7 @@
 # fails when a probe object or one of the real names is left over.
 #
 # It needs: python3, curl, tar, sha256sum, useradd, userdel, groupadd, groupdel, runuser,
-# systemctl and journalctl.
+# systemctl, journalctl and jq.
 set -eu
 
 if [ "${DOMOVOI_PRIVILEGED_TESTS:-}" != "1" ]; then
@@ -33,7 +33,7 @@ if [ -z "$bin_arg" ] || [ ! -x "$bin_arg" ]; then
     exit 2
 fi
 bin_src="$(cd "$(dirname "$bin_arg")" && pwd)/$(basename "$bin_arg")"
-for tool in python3 curl tar sha256sum useradd userdel groupadd groupdel gpasswd runuser systemctl journalctl; do
+for tool in python3 curl tar sha256sum useradd userdel groupadd groupdel gpasswd runuser systemctl journalctl jq; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "$tool is needed" >&2
         exit 2
@@ -376,6 +376,30 @@ row_begin selftest_installer_passes_on_a_clean_host_and_reports_runner_checks_ho
 )
 row_end $?
 
+row_begin selftest_required_checks_all_pass_and_tier_is_untested
+(
+    set -e
+    # The required checks of crates/domovoi-core/src/isolation/tier.rs (REQUIRED_CHECKS).
+    required="ST-01 ST-02 ST-03 ST-04 ST-05 ST-06 ST-07 ST-09 ST-10 ST-11 ST-12 ST-13 ST-14 ST-15 ST-16 ST-18"
+    "$installed_bin" agent selftest --installer --json >"$work/selftest.json" 2>"$work/selftest.err" || {
+        cat "$work/selftest.err" >&2
+        die "the self-test failed on a clean host"
+    }
+    "$installed_bin" agent selftest --installer >"$work/selftest.text" 2>&1 || die "the text self-test failed on a clean host"
+    echo "    self-test table (every check):"
+    jq -r '.results[] | "    \(.id) \(.outcome.status) \(.outcome.token // "") \(.outcome.detail // .outcome.reason // "")"' "$work/selftest.json"
+    echo "    $(grep '^tier: ' "$work/selftest.text" || echo 'tier: (no tier line)')"
+    for check in $required; do
+        status="$(jq -r --arg id "$check" '[.results[] | select(.id == $id)][0].outcome.status // "absent"' "$work/selftest.json")"
+        case "$status" in
+        pass | warn) ;;
+        *) die "required check $check is '$status', not pass or warn" ;;
+        esac
+    done
+    grep -qx 'tier: untested' "$work/selftest.text" || die "the tier is not untested: $(grep '^tier: ' "$work/selftest.text" || echo none)"
+)
+row_end $?
+
 row_begin installer_reports_wrong_modes_on_a_migrated_host_and_changes_nothing
 (
     set -e
@@ -683,10 +707,11 @@ row_end $?
 row_begin privileged_rust_tests
 (
     set -e
-    [ -f "$root/crates/domovoi-helper/tests/privileged.rs" ] || skip_row "crates/domovoi-helper/tests/privileged.rs does not exist"
-    command -v cargo >/dev/null 2>&1 || skip_row "cargo is not on root's PATH; run with sudo env PATH=\$PATH"
+    [ -f "$root/crates/domovoi-helper/tests/privileged_custody.rs" ] || die "crates/domovoi-helper/tests/privileged_custody.rs does not exist"
+    command -v cargo >/dev/null 2>&1 || die "cargo is not on root's PATH; run with sudo env PATH=\$PATH"
     cd "$root"
-    DOMOVOI_BIN="$bin_src" cargo test -p domovoi-helper --test privileged -- --ignored
+    # The test needs root and DOMOVOI_PRIVILEGED_TESTS=1, both set by this script.
+    DOMOVOI_BIN="$bin_src" cargo test -p domovoi-helper --test privileged_custody -- --ignored --nocapture
 )
 row_end $?
 
