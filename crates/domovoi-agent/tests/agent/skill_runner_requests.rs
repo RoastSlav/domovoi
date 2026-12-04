@@ -73,9 +73,9 @@ fn config() -> AgentConfig {
 async fn production_route_is_legacy_only_for_euid_zero() {
     let clock = Arc::new(FakeClock::new(T0));
     let exec = Arc::new(FakeProcessExecutor::new());
-    let root = skill_route(&config(), exec.clone(), clock.clone(), true);
+    let root = skill_route(&config(), exec.clone(), clock.clone(), true, false);
     assert!(matches!(root, SkillRoute::Legacy(_)));
-    let other = skill_route(&config(), exec, clock, false);
+    let other = skill_route(&config(), exec, clock, false, false);
     assert!(matches!(other, SkillRoute::Runner(_)));
 }
 
@@ -83,7 +83,7 @@ async fn production_route_is_legacy_only_for_euid_zero() {
 async fn production_runner_route_expects_the_configured_roots_and_starts_absent() {
     let clock = Arc::new(FakeClock::new(T0));
     let exec = Arc::new(FakeProcessExecutor::new());
-    let SkillRoute::Runner(route) = skill_route(&config(), exec, clock, false) else {
+    let SkillRoute::Runner(route) = skill_route(&config(), exec, clock, false, false) else {
         panic!("not a runner route");
     };
     assert_eq!(route.state().status(), SkillRunnerStatus::Absent);
@@ -223,4 +223,32 @@ async fn root_agent_keeps_legacy_run_as_switch() {
         Some("nobody"),
         "the legacy path hands run_as to the executor, which switches user"
     );
+}
+
+#[tokio::test]
+async fn container_agent_route_refuses_every_skill() {
+    let clock = Arc::new(FakeClock::new(T0));
+    let exec = Arc::new(FakeProcessExecutor::new());
+    // The published image runs as root: the container test still wins.
+    let route = skill_route(&config(), exec.clone(), clock, true, true);
+    assert!(matches!(route, SkillRoute::Container));
+
+    let fixture = Fixture::new();
+    install(&fixture.skills(), "reader", "read");
+    let mut ctx = fixture.ctx(vec![Risk::Read], None, Vec::new());
+    ctx.skills = route;
+
+    let fail = run_read_skill(&ctx, &reader(), &args()).await.unwrap_err();
+    assert_eq!(fail.code, ToolFailureCode::Exec);
+    assert!(
+        fail.message.starts_with("agent_in_container:"),
+        "{}",
+        fail.message
+    );
+    let request = run_request(&ctx);
+    let (code, message) = failure(run_skill(&ctx, &request).await);
+    assert_eq!(code, SkillFailureCode::Exec);
+    assert!(message.starts_with("agent_in_container:"), "{message}");
+    assert!(exec.calls().is_empty());
+    assert!(fixture.exec.calls().is_empty());
 }

@@ -124,8 +124,12 @@ pub(super) fn host_allows(
     Ok(())
 }
 
-/// Row 12 for skills: an unprivileged agent with no usable runner has nowhere to run them.
+/// Row 12 for skills: a container agent is watch-only and refuses every skill, root or not; an
+/// unprivileged agent with no usable runner has nowhere to run them.
 pub(super) fn runner_refusal(words: &HostWords) -> Option<UnavailableReason> {
+    if words.in_container {
+        return Some(UnavailableReason::AgentInContainer);
+    }
     if words.runs_as_root {
         // A root agent still runs skills through the legacy agent process, so the runner's
         // absence is a label on the row and never a refusal of a path that works.
@@ -133,7 +137,6 @@ pub(super) fn runner_refusal(words: &HostWords) -> Option<UnavailableReason> {
     }
     match words.runner {
         RunnerState::Ready => None,
-        RunnerState::Absent if words.in_container => Some(UnavailableReason::AgentInContainer),
         RunnerState::Absent => Some(UnavailableReason::SkillRunnerMissing),
         RunnerState::Unsupported => Some(UnavailableReason::SkillRunnerUnsupported),
         RunnerState::Failed => Some(UnavailableReason::SkillRunnerError),

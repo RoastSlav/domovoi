@@ -1696,6 +1696,50 @@ async fn container_agent_skill_is_refused_with_agent_in_container() {
 }
 
 #[tokio::test]
+async fn root_container_agent_skill_is_refused_with_agent_in_container() {
+    // The published image runs the agent as root inside the container.
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.link.set_skills(
+        fixture.host_id(),
+        vec![
+            summary("prune_logs", Risk::Read),
+            summary("restart_unit", Risk::Write),
+        ],
+    );
+    fixture.complete(&[("skill.prune_logs", 1), ("skill.restart_unit", 1)]);
+    fixture.words(HostWords {
+        runs_as_root: true,
+        in_container: true,
+        ..HostWords::default()
+    });
+    for name in ["prune_logs", "restart_unit"] {
+        assert_eq!(
+            fixture.skill_state(name).await,
+            missing(UnavailableReason::AgentInContainer)
+        );
+    }
+}
+
+#[tokio::test]
+async fn root_agent_not_in_container_still_runs_skills() {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture.link.set_skills(
+        fixture.host_id(),
+        vec![summary("restart_unit", Risk::Write)],
+    );
+    fixture.complete(&[("skill.restart_unit", 1)]);
+    fixture.words(HostWords {
+        runs_as_root: true,
+        in_container: false,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.skill_state("restart_unit").await,
+        Availability::Available
+    );
+}
+
+#[tokio::test]
 async fn container_agent_read_contracts_are_unchanged() {
     let fixture = Fixture::new(Vec::new()).await;
     fixture.complete(&[("container.logs", 1)]);

@@ -124,7 +124,7 @@ Because of this, three things differ from a root agent:
 - `HOME` points to a directory that does not exist. Do not rely on `~`.
 - `run_as` other than `domovoi-skill` stops working. The runner refuses it with `run_as_unsupported`, and `domovoi agent selftest` lists the skill. Remove the `run_as` line, or move the privileged part to the helper when it supports it.
 
-A container agent has no skill runner. Skills are not run there, and the hub refuses them with `agent_in_container` ([container agent](../install/container-agent.md#what-a-container-agent-can-and-cannot-do)).
+A container agent has no skill runner. Skills are not run there, even though the image runs the agent as root: the hub refuses every skill with `agent_in_container`, and the agent itself refuses to run one ([container agent](../install/container-agent.md#what-a-container-agent-can-and-cannot-do)).
 
 An agent that runs as root, where the boundary is not in effect, runs skills itself instead of through the runner, and `run_as` works there. The host is labelled "privilege boundary not in effect". This does not apply to the container image.
 
