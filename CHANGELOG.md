@@ -6,10 +6,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.1.1](https://github.com/RoastSlav/domovoi/compare/v0.1.0...v0.1.1) - 2026-12-03
 
-### Added
-
-- the overhaul, first beta (v0.1.0) ([#198](https://github.com/RoastSlav/domovoi/pull/198))
-
 ### Other
 
 - update Cargo.toml dependencies
