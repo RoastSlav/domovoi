@@ -159,6 +159,7 @@ impl EffectQueue for InMemoryStore {
             effect.claim_generation = effect.claim_generation.saturating_add(1);
             effect.lease_until = None;
             effect.runner_id = None;
+            effect.attempt = effect.attempt.saturating_sub(1);
             reverted += 1;
         }
         Ok(reverted)

@@ -146,6 +146,7 @@ uow_contract_tests! {
     sqlite_an_empty_aggregate_scope_claims_nothing => an_empty_aggregate_scope_claims_nothing,
     sqlite_pulling_a_parked_retry_forward_takes_only_the_soonest_one => pulling_a_parked_retry_forward_takes_only_the_soonest_one,
     sqlite_revert_claimed_at_start_is_scoped_to_aggregates => revert_claimed_at_start_is_scoped_to_aggregates,
+    sqlite_revert_claimed_at_start_gives_the_attempt_back => revert_claimed_at_start_gives_the_attempt_back,
     sqlite_cancel_effects_cancels_only_pending_effects_of_the_aggregate => cancel_effects_cancels_only_pending_effects_of_the_aggregate,
     sqlite_reschedule_returns_effect_to_pending_with_backoff_time => reschedule_returns_effect_to_pending_with_backoff_time,
     sqlite_attempt_limit_dead_letters_at_claim => attempt_limit_dead_letters_at_claim,
@@ -388,7 +389,7 @@ async fn claim_due_dead_letters_a_pending_effect_past_its_attempt_limit() {
         .commit(Transaction::new().effect(draft.clone()))
         .await
         .unwrap();
-    fresh
+    let claimed = fresh
         .store
         .claim_due(
             "runner-a",
@@ -400,14 +401,18 @@ async fn claim_due_dead_letters_a_pending_effect_past_its_attempt_limit() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        fresh
-            .store
-            .revert_claimed_at_start(&AggregateKind::LEGACY)
-            .await
-            .unwrap(),
-        1
-    );
+    // Put back with its attempt spent, as the start-up return of claimed dispatches does.
+    fresh
+        .store
+        .commit(Transaction::new().reschedule(EffectReschedule {
+            id: draft.id,
+            claim_token: claimed.claimed[0].token,
+            not_before: at(10),
+            error: "returned to pending at start".to_owned(),
+            at: at(10),
+        }))
+        .await
+        .unwrap();
 
     let batch = fresh
         .store
@@ -664,7 +669,7 @@ async fn revert_claimed_at_start_returns_work_to_pending_but_leaves_dispatch() {
     assert_eq!(reverted.lease_until, None);
     assert_eq!(reverted.runner_id, None);
     assert_eq!(reverted.claim_generation, 2);
-    assert_eq!(reverted.attempt, 1);
+    assert_eq!(reverted.attempt, 0, "a restart gives the attempt back");
     let held = effect_row(&fresh.store, dispatch.id).await;
     assert_eq!(held.status, "claimed");
     assert_eq!(held.claim_token, Some(dispatch_claim.claimed[0].token));

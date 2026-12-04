@@ -98,6 +98,33 @@ pub async fn revert_claimed_at_start_is_scoped_to_aggregates(
     Ok(())
 }
 
+/// A restart that cuts claimed work off gives its attempt back, so restarts alone never
+/// dead-letter an effect.
+pub async fn revert_claimed_at_start_gives_the_attempt_back(
+    subject: &dyn UowSubject,
+) -> ContractResult {
+    let id = store(
+        subject,
+        owned_by(AggregateRef::operation(OperationId::new())),
+    )
+    .await?;
+    for _ in 0..5 {
+        let batch = claim_in(subject, &[EffectKind::Wake], &[AggregateKind::Operation]).await?;
+        assert_eq!(batch.claimed.len(), 1, "claimed again after a restart");
+        assert!(
+            batch.dead.is_empty(),
+            "a restart never counts towards the limit"
+        );
+        assert_eq!(fetch(subject, id).await?.attempt, 1);
+        subject
+            .queue()
+            .revert_claimed_at_start(&[AggregateKind::Operation])
+            .await?;
+        assert_eq!(fetch(subject, id).await?.attempt, 0);
+    }
+    Ok(())
+}
+
 /// Cancelling an aggregate turns its pending effects to `cancelled` and leaves claimed
 /// effects, other aggregates and other kinds alone.
 pub async fn cancel_effects_cancels_only_pending_effects_of_the_aggregate(

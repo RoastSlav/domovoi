@@ -146,7 +146,8 @@ impl EffectQueue for Store {
         let scope = placeholders(aggregates.len());
         let sql = format!(
             "UPDATE effects SET status = 'pending', claim_token = NULL, \
-             claim_generation = claim_generation + 1, lease_until = NULL, runner_id = NULL \
+             claim_generation = claim_generation + 1, lease_until = NULL, runner_id = NULL, \
+             attempt = MAX(attempt - 1, 0) \
              WHERE status = 'claimed' AND kind <> 'dispatch' AND aggregate_type IN ({scope})"
         );
         let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
