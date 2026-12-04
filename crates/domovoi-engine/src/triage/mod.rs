@@ -10,6 +10,7 @@
 
 pub(crate) mod admission;
 pub(crate) mod agent;
+mod allowance;
 mod answer_words;
 mod attribution;
 pub(crate) mod cache;
@@ -247,6 +248,9 @@ pub(crate) struct Shared {
     /// Woken when the model answers after any failed run: parked retries are pulled forward,
     /// one at a time.
     pub(crate) pull_parked: tokio::sync::Notify,
+    /// The output allowance each model was last seen to need, by provider and model. A turn
+    /// that ran out of room raises it, so later turns start there instead of failing first.
+    pub(crate) learned_output: allowance::Learned,
 }
 
 impl Shared {
@@ -289,6 +293,7 @@ impl TriageService {
             questions: tokio::sync::Semaphore::new(usize::from(settings.concurrency.max(1))),
             recovered: tokio::sync::Notify::new(),
             pull_parked: tokio::sync::Notify::new(),
+            learned_output: allowance::Learned::default(),
             deps,
             settings,
         });

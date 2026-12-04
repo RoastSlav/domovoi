@@ -71,6 +71,7 @@ fn shared_of(deps: TriageDeps, settings: TriageSettings) -> Shared {
         questions: tokio::sync::Semaphore::new(1),
         recovered: tokio::sync::Notify::new(),
         pull_parked: tokio::sync::Notify::new(),
+        learned_output: super::allowance::Learned::default(),
     }
 }
 
