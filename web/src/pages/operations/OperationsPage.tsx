@@ -10,6 +10,7 @@ import { OperationTable } from "./OperationTable";
 import { TABS, useHostName, useOperationList, type TabId } from "./queries";
 import styles from "../../ui/listPage.module.css";
 import { everyHost, hostOption } from "../hosts/options";
+import { byStatus } from "./order";
 
 function tabFrom(value: string | null): TabId | null {
   return TABS.find((t) => t.id === value)?.id ?? null;
@@ -41,7 +42,7 @@ export function OperationsPage() {
     return `?${next.toString()}`;
   };
 
-  const items = (list.data?.pages ?? []).flatMap((page) => page.items);
+  const items = byStatus((list.data?.pages ?? []).flatMap((page) => page.items));
   const filtered = Boolean(host);
   const tabsTrack = useSlidingIndicator<HTMLElement>('[aria-current="page"]', tab);
 
