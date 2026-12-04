@@ -39,6 +39,12 @@ export function AttentionPage() {
 
   const items = attention.items;
   const hosts = [...new Set(items.map((item) => item.host).filter((h): h is string => !!h))].sort();
+  // Only the kinds that wait (on the chosen host) are offered, so no choice leads to nothing;
+  // the chosen kind stays listed even when a host change leaves it empty.
+  const onHost = items.filter((item) => host === ALL || item.host === host);
+  const kinds = ATTENTION_ORDER.filter(
+    (value) => value === kind || onHost.some((item) => item.kind === value),
+  );
   const shown = items.filter(
     (item) => (host === ALL || item.host === host) && (kind === ALL || item.kind === kind),
   );
@@ -94,7 +100,10 @@ export function AttentionPage() {
               }}
               options={[
                 { value: ALL, label: "Everything" },
-                ...ATTENTION_ORDER.map((value) => ({ value, label: KIND[value].group })),
+                ...kinds.map((value) => ({
+                  value,
+                  label: `${KIND[value].group} (${onHost.filter((i) => i.kind === value).length})`,
+                })),
               ]}
             />
           </div>
