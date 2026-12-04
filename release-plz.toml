@@ -102,6 +102,11 @@ version_group = "domovoi"
 git_tag_name = "v{{ version }}"
 
 [[package]]
+name = "domovoi-helper"
+version_group = "domovoi"
+git_tag_name = "v{{ version }}"
+
+[[package]]
 name = "domovoi-testkit"
 version_group = "domovoi"
 git_tag_name = "v{{ version }}"
