@@ -52,6 +52,58 @@ pub fn run(root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Prints the newest released section of `CHANGELOG.md` under `root` without its title, as
+/// the notes of the GitHub release. release-plz writes the notes from the commits it saw, so
+/// the pull requests this command added would be missing from them.
+pub fn print_section(root: &Path) -> anyhow::Result<()> {
+    let text = std::fs::read_to_string(root.join("CHANGELOG.md"))?;
+    let (_, body) = newest_section(&text)
+        .ok_or_else(|| anyhow::anyhow!("CHANGELOG.md has no released section"))?;
+    println!("{}", body.trim());
+    Ok(())
+}
+
+/// Rewrites the release pull request's description in `file`: the section release-plz put
+/// there is replaced with the newest section of `CHANGELOG.md` under `root`.
+pub fn pr_body(root: &Path, file: &Path) -> anyhow::Result<()> {
+    let text = std::fs::read_to_string(root.join("CHANGELOG.md"))?;
+    let (title, body) = newest_section(&text)
+        .ok_or_else(|| anyhow::anyhow!("CHANGELOG.md has no released section"))?;
+    let section = format!("{title}\n\n{}", body.trim());
+    let old = std::fs::read_to_string(file)?;
+    let new = replace_pr_section(&old, &section)
+        .ok_or_else(|| anyhow::anyhow!("the description has no changelog section to replace"))?;
+    std::fs::write(file, new)?;
+    Ok(())
+}
+
+/// The title line and the body of the newest section that is not `Unreleased`.
+fn newest_section(text: &str) -> Option<(&str, String)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines
+        .iter()
+        .position(|l| l.starts_with("## [") && !l.starts_with("## [Unreleased]"))?;
+    let body = lines[start + 1..]
+        .iter()
+        .take_while(|l| !l.starts_with("## ["))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some((lines[start], body))
+}
+
+/// `description` with its section (from the line starting `## [` to the `</blockquote>` that
+/// closes it) replaced by `section`; `None` when there is no such section.
+fn replace_pr_section(description: &str, section: &str) -> Option<String> {
+    let start = description.find("\n## [")? + 1;
+    let end = start + description[start..].find("</blockquote>")?;
+    Some(format!(
+        "{}{section}\n{}",
+        &description[..start],
+        &description[end..]
+    ))
+}
+
 /// Runs git in `root` and returns what it printed.
 fn git(root: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = Command::new("git").current_dir(root).args(args).output()?;
@@ -206,7 +258,7 @@ fn insert(body: &mut Vec<String>, merged: &Merged) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fill, parse};
+    use super::{fill, newest_section, parse, replace_pr_section};
 
     const RELEASED: &str = "# Changelog\n\n## [Unreleased]\n\n\
 ## [0.1.2](https://example/compare) - 2026-12-04\n\n\
@@ -271,6 +323,26 @@ mod tests {
             .filter(|l| l.starts_with("### "))
             .collect();
         assert_eq!(headings, ["### Added", "### Fixed", "### Other"], "{text}");
+    }
+
+    #[test]
+    fn the_release_notes_are_the_newest_section_as_the_file_has_it() {
+        let (title, body) = newest_section(RELEASED).unwrap();
+        assert!(title.starts_with("## [0.1.2]"));
+        assert!(body.trim().starts_with("### Fixed"));
+        assert!(body.contains("#216") && !body.contains("#208"), "{body}");
+    }
+
+    #[test]
+    fn the_pr_description_takes_the_section_and_keeps_the_rest() {
+        let description =
+            "## New release\n\n<blockquote>\n\n## [0.1.2](x) - d\n\n- old\n</blockquote>\n\nfooter";
+        let new = replace_pr_section(description, "## [0.1.2](x) - d\n\n- one\n- two").unwrap();
+        assert_eq!(
+            new,
+            "## New release\n\n<blockquote>\n\n## [0.1.2](x) - d\n\n- one\n- two\n</blockquote>\n\nfooter"
+        );
+        assert!(replace_pr_section("no section", "x").is_none());
     }
 
     #[test]
