@@ -5,6 +5,7 @@ import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { HostName, Panel, StatusText, Tag } from "../../ui/kit";
 import { StitchedTile } from "../../ui/Stitch";
+import { localizeTimes } from "../../ui/localTimes";
 import { Time } from "../incidents/Time";
 import { OperationControls } from "./OperationControls";
 import { kindWord } from "./OperationTable";
@@ -98,6 +99,12 @@ export function OperationHeader({
           <dt>{operation.ended_at ? "Took" : "Running for"}</dt>
           <dd>{started ? duration(between(started, operation.ended_at)) : "–"}</dd>
         </div>
+        {operation.ended_at && operation.end_reason && (
+          <div className={styles.endReason}>
+            <dt>Why it ended</dt>
+            <dd>{localizeTimes(operation.end_reason)}</dd>
+          </div>
+        )}
         <div>
           <dt>Cycle</dt>
           <dd>{operation.cycle + 1}</dd>

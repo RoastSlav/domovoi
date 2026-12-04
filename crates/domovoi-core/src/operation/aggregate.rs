@@ -53,6 +53,9 @@ pub struct Operation {
     pub started_at: Option<Timestamp>,
     /// When it reached a terminal status.
     pub ended_at: Option<Timestamp>,
+    /// The short sentence saying why the operation ended, set when it ends; `None` while it
+    /// is open or for rows written before it existed.
+    pub end_reason: Option<String>,
     /// When it last changed.
     pub updated_at: Timestamp,
 }
@@ -80,6 +83,7 @@ impl Operation {
             created_at: now,
             started_at: None,
             ended_at: None,
+            end_reason: None,
             updated_at: now,
         };
         operation.validate()?;

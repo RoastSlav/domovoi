@@ -15121,6 +15121,13 @@
             "description": "The current cycle.",
             "minimum": 0
           },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it ended, in one sentence; `null` while it is open or when none was recorded."
+          },
           "ended_at": {
             "type": [
               "string",

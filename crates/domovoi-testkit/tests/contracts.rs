@@ -103,6 +103,7 @@ contract_tests! {
     in_memory_revert_claimed_at_start_gives_the_attempt_back => revert_claimed_at_start_gives_the_attempt_back,
     in_memory_cancel_effects_cancels_only_pending_effects_of_the_aggregate => cancel_effects_cancels_only_pending_effects_of_the_aggregate,
     in_memory_operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together => operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together,
+    in_memory_operation_end_reason_round_trips => operation_end_reason_round_trips,
     in_memory_operation_new_over_existing_id_conflicts => operation_new_over_existing_id_conflicts,
     in_memory_operation_stale_version_conflicts_and_changes_nothing => operation_stale_version_conflicts_and_changes_nothing,
     in_memory_step_progress_is_guarded_by_the_stored_outcome => step_progress_is_guarded_by_the_stored_outcome,

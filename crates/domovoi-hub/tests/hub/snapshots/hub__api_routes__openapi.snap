@@ -5387,6 +5387,13 @@ expression: spec
             "minimum": 0,
             "type": "integer"
           },
+          "end_reason": {
+            "description": "Why it ended, in one sentence; `null` while it is open or when none was recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "ended_at": {
             "description": "When it ended.",
             "type": [

@@ -129,7 +129,7 @@ fn encode_operation(operation: &Operation) -> Result<OperationColumns, CommitErr
 }
 
 /// `query` with the operation's columns after `id` bound in table order: kind, goal, status,
-/// pause reason, cycle, budgets, pinned, parent, then the four timestamps.
+/// pause reason, cycle, budgets, pinned, parent, then the timestamps and the end reason.
 fn bind_columns<'q>(
     query: Query<'q, Sqlite, SqliteArguments>,
     operation: &'q Operation,
@@ -147,6 +147,7 @@ fn bind_columns<'q>(
         .bind(ms(operation.created_at))
         .bind(operation.started_at.map(ms))
         .bind(operation.ended_at.map(ms))
+        .bind(&operation.end_reason)
         .bind(ms(operation.updated_at)))
 }
 
@@ -155,8 +156,8 @@ async fn insert_operation(
     operation: &Operation,
 ) -> Result<(), CommitError> {
     const SQL: &str = "INSERT INTO operations (kind, goal, status, pause_reason, cycle, \
-        budgets, pinned, parent_id, created_at, started_at, ended_at, updated_at, id) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        budgets, pinned, parent_id, created_at, started_at, ended_at, end_reason, updated_at, id) \
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     bind_columns(sqlx::query(SQL), operation)?
         .bind(operation.id.to_string())
         .execute(&mut *conn)
@@ -172,7 +173,8 @@ async fn update_operation(
 ) -> Result<(), CommitError> {
     const SQL: &str = "UPDATE operations SET kind = ?, goal = ?, status = ?, pause_reason = ?, \
         cycle = ?, budgets = ?, pinned = ?, parent_id = ?, created_at = ?, started_at = ?, \
-        ended_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?";
+        ended_at = ?, end_reason = ?, updated_at = ?, version = version + 1 \
+        WHERE id = ? AND version = ?";
     bind_columns(sqlx::query(SQL), operation)?
         .bind(operation.id.to_string())
         .bind(int(version))

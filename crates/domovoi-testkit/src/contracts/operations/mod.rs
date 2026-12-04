@@ -43,7 +43,7 @@ pub use window::dispatched_between_lists_one_hosts_dispatches_in_the_window;
 pub use writes::{
     failed_operation_commit_rolls_back_every_stage,
     operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together,
-    operation_new_over_existing_id_conflicts,
+    operation_end_reason_round_trips, operation_new_over_existing_id_conflicts,
     operation_stale_version_conflicts_and_changes_nothing,
     step_progress_is_guarded_by_the_stored_outcome,
 };

@@ -167,6 +167,16 @@
   font-weight: 600;
 }
 
+/* A sentence, so it may take a line of its own and wrap. */
+.times .endReason {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.times .endReason dd {
+  font-weight: 400;
+}
+
 /* Controls and their forms */
 .controls {
   display: grid;

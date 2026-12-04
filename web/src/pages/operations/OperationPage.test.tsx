@@ -150,6 +150,18 @@ describe("OperationPage", () => {
     expect(within(list).getAllByRole("button")).toHaveLength(traces.retry.steps.length);
   });
 
+  it("says why a finished operation ended, and says nothing while it runs", async () => {
+    mockApi(hub(detail("success", { operation: { end_reason: "no investigation needed" } })));
+    renderAt(at("success"), routes);
+    expect(await screen.findByText("Why it ended")).toBeInTheDocument();
+    expect(screen.getByText("no investigation needed")).toBeInTheDocument();
+    cleanup();
+    mockApi(hub(detail("retry", { operation: { end_reason: "stale text" } })));
+    renderAt(at("retry"), routes);
+    await screen.findByText("Running for");
+    expect(screen.queryByText("Why it ended")).not.toBeInTheDocument();
+  });
+
   it("shows a missing operation as an error, not a blank page", async () => {
     mockApi((path) =>
       path === "GET /api/v1/hosts"

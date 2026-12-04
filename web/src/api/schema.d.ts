@@ -4476,6 +4476,8 @@ export interface components {
              * @description The current cycle.
              */
             cycle: number;
+            /** @description Why it ended, in one sentence; `null` while it is open or when none was recorded. */
+            end_reason?: string | null;
             /** @description When it ended. */
             ended_at?: string | null;
             /** @description What it is trying to achieve. */
