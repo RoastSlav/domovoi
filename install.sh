@@ -2108,8 +2108,18 @@ preflight_failures() {
 # The fetch and resolve_latest functions of the downloader that preflight found.
 define_downloader() {
     if [ "$dl" = "curl" ]; then
-        fetch() { curl -fsSL --proto '=https,http' -o "$2" "$1"; }
-        resolve_latest() { curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASE_BASE/latest"; }
+        # With an https base, a redirect to plain http is refused. An http base (loopback or opted
+        # in) keeps the old behaviour, since its own redirects may legitimately stay on http.
+        case "$RELEASE_BASE" in
+        https://*)
+            fetch() { curl -fsSL --proto '=https,http' --proto-redir '=https' -o "$2" "$1"; }
+            resolve_latest() { curl -fsSLI --proto '=https,http' --proto-redir '=https' -o /dev/null -w '%{url_effective}' "$RELEASE_BASE/latest"; }
+            ;;
+        *)
+            fetch() { curl -fsSL --proto '=https,http' -o "$2" "$1"; }
+            resolve_latest() { curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASE_BASE/latest"; }
+            ;;
+        esac
     else
         fetch() { wget -q -O "$2" "$1"; }
         resolve_latest() {
@@ -3128,6 +3138,9 @@ validate_inputs() {
     esac
 }
 
+# The whole flow lives in main, called on the last line, so a download cut short can never run
+# part of the installer.
+main() {
 prefix="/usr/local"
 service=1
 upgrade=0
@@ -3565,3 +3578,6 @@ elif [ "$hub_part" -eq 1 ]; then
     fi
 fi
 finish_summary
+}
+
+main "$@"
