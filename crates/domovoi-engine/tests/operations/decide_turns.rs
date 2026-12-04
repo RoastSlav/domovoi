@@ -71,6 +71,25 @@ fn finishing_a_turn_charges_tokens_and_cost_but_not_the_turn_again() {
 }
 
 #[test]
+fn a_turn_that_never_reached_the_model_is_given_back() {
+    let mut fx = Fixture::running(turns(3));
+    let step = turn(&mut fx);
+    let id = step.id;
+    fx.propose(vec![step]);
+    assert_eq!(fx.state.operation().budgets.used.model_turns, 1);
+
+    fx.event(OperationEvent::StepFinished {
+        step: id,
+        outcome: StepOutcome::NotRun,
+        summary: None,
+        reason: Some("the limit of 30 triage runs per hour is reached".to_owned()),
+        output: None,
+        usage: None,
+    });
+    assert_eq!(fx.state.operation().budgets.used.model_turns, 0);
+}
+
+#[test]
 fn a_batch_of_turns_stops_at_the_limit_and_refused_turns_are_not_charged() {
     let mut fx = Fixture::running(turns(2));
     let steps: Vec<_> = (0..4).map(|_| turn(&mut fx)).collect();

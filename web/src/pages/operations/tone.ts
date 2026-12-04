@@ -160,6 +160,28 @@ export function stepLook(step: { kind: string; outcome: string }): Look {
   return outcomeLook(step.outcome);
 }
 
+/**
+ * The trace as the page shows it. While the operation waits out a timer, its open model turn has
+ * not reached the model yet (it waits for a free run or a retry), so it shows as waiting, not
+ * running.
+ */
+export function withWaitingTurns<
+  T extends {
+    operation: { waiting_for: string[] };
+    steps: { kind: string; outcome: string }[];
+  },
+>(trace: T): T {
+  if (!trace.operation.waiting_for.includes("timer")) return trace;
+  return {
+    ...trace,
+    steps: trace.steps.map((step) =>
+      step.kind === "reasoning_turn" && step.outcome === "running"
+        ? { ...step, outcome: "pending" }
+        : step,
+    ),
+  };
+}
+
 /** Text from the hub as a sentence: its first letter capitalised. */
 export function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

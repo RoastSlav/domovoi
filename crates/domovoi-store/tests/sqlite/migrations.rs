@@ -145,7 +145,7 @@ async fn a_pending_migration_is_backed_up_first_and_then_applied() {
             .fetch_all(store.pool_for_tests())
             .await
             .unwrap();
-    assert_eq!(applied, vec![(1,), (2,), (3,), (1000,)]);
+    assert_eq!(applied, vec![(1,), (2,), (3,), (4,), (1000,)]);
     let probe: Option<(String,)> =
         sqlx::query_as("SELECT name FROM sqlite_master WHERE name = 'migration_probe'")
             .fetch_optional(store.pool_for_tests())

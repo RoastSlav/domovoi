@@ -205,6 +205,11 @@ async fn retry_after_resolution_ends_quietly() {
 
     assert_eq!(snapshot.operation.status, OperationStatus::Succeeded);
     assert_eq!(
+        snapshot.operation.end_reason.as_deref(),
+        Some("No investigation needed: the incident resolved before the model looked at it."),
+        "the page can say why it succeeded without a report"
+    );
+    assert_eq!(
         w.llm.requests().len(),
         1,
         "no model call after the incident is gone"
@@ -550,4 +555,87 @@ async fn a_restart_with_the_model_still_down_keeps_the_notice_and_asks_again_lat
     w.restart().await;
     w.jump(1).await;
     assert_eq!(w.advisories().await.len(), 1, "still down, still noticed");
+}
+
+/// The investigation's steps, as (kind, outcome) pairs in order.
+fn step_shapes(s: &domovoi_core::OperationSnapshot) -> Vec<(StepKind, StepOutcome)> {
+    s.steps
+        .iter()
+        .map(|r| (r.step.kind, r.progress.outcome))
+        .collect()
+}
+
+#[tokio::test]
+async fn waiting_investigations_take_free_runs_in_the_order_they_started() {
+    let w = inv(hourly(1)).await;
+    take_the_slot(&w).await;
+    let mut ops = Vec::new();
+    let mut incidents = Vec::new();
+    for (name, value) in [("a", 1.0), ("b", 2.0), ("c", 3.0)] {
+        let incident = w.add_incident(name, disk(value)).await;
+        let op = w.ops.investigate(&incident, false).await.unwrap();
+        until_skipped(&w, op).await;
+        w.until(op, |s| !of_kind(s, StepKind::Notification).is_empty())
+            .await;
+        ops.push(op);
+        incidents.push(incident);
+    }
+    w.settle().await;
+
+    // Each later waiter says how many go before it.
+    let notice = |s: &domovoi_core::OperationSnapshot| {
+        of_kind(s, StepKind::Notification)[0]
+            .progress
+            .summary
+            .clone()
+            .unwrap_or_default()
+    };
+    assert!(
+        notice(&w.load(ops[2]).await).contains("after 2 investigations that waited longer"),
+        "{}",
+        notice(&w.load(ops[2]).await)
+    );
+
+    // Each hour frees one run, and it goes to the investigation that waited longest.
+    for (hour, expected) in incidents.iter().enumerate() {
+        w.llm.push_text(report());
+        w.jump(61 * 60).await;
+        w.until(ops[hour], |s| s.operation.status.is_terminal())
+            .await;
+        w.settle().await;
+        assert_eq!(w.count(expected, "triage.report").await, 1, "hour {hour}");
+        for later in &incidents[hour + 1..] {
+            assert_eq!(w.count(later, "triage.report").await, 0, "hour {hour}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn waiting_in_line_adds_no_steps_however_often_the_run_goes_elsewhere() {
+    let w = inv(hourly(1)).await;
+    take_the_slot(&w).await;
+    let first = w.add_incident("a", disk(1.0)).await;
+    let last = w.add_incident("b", disk(2.0)).await;
+    let ahead = w.ops.investigate(&first, false).await.unwrap();
+    let behind = w.ops.investigate(&last, false).await.unwrap();
+    until_skipped(&w, ahead).await;
+    until_skipped(&w, behind).await;
+    w.until(behind, |s| !of_kind(s, StepKind::Notification).is_empty())
+        .await;
+    w.settle().await;
+    let waiting = step_shapes(&w.load(behind).await);
+
+    // The free run goes to the other investigation twice over; this one only waits.
+    w.llm.push_text(report());
+    w.jump(61 * 60).await;
+    w.until_closed(ahead).await;
+    w.jump(10 * 60).await;
+    w.settle().await;
+
+    assert_eq!(step_shapes(&w.load(behind).await), waiting);
+    assert_eq!(w.count(&last, "triage.skipped").await, 1);
+    assert_eq!(
+        w.load(behind).await.operation.status,
+        OperationStatus::WaitingTimer
+    );
 }

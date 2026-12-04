@@ -200,6 +200,7 @@ impl Builder {
             created_at: at(-60),
             started_at: Some(at(0)),
             ended_at: ended.then(|| at(3_600)),
+            end_reason: None,
             updated_at: at(3_600),
         };
         OperationSnapshot {

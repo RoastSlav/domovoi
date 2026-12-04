@@ -60,6 +60,7 @@ pub(super) fn cancel(work: &mut Work<'_>, reason: &str) -> Result<(), DecideErro
     let text = short_text(reason);
     close_open_steps(work, StepOutcome::Cancelled, &text, true)?;
     work.op_mut().status = OperationStatus::Cancelled;
+    work.op_mut().end_reason = Some(text.clone());
     work.audit_operation(audit::OPERATION_CANCELLED, None, json!({ "reason": text }));
     Ok(())
 }
@@ -79,7 +80,9 @@ pub(super) fn finish(
         return Err(DecideError::ExecutionInFlight(record.step.id));
     }
     close_open_steps(work, StepOutcome::Skipped, "the operation ended", false)?;
-    work.summary = Some(short_text(summary));
+    let text = short_text(summary);
+    work.op_mut().end_reason = Some(text.clone());
+    work.summary = Some(text);
     work.op_mut().status = outcome.status();
     Ok(())
 }

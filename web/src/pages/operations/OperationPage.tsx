@@ -14,7 +14,7 @@ import { ActionsPanel, BudgetsPanel } from "./OperationSide";
 import { useHostName, useOperation } from "./queries";
 import { StepInspector } from "./StepInspector";
 import { StepsSection } from "./StepsSection";
-import { operationDone } from "./tone";
+import { operationDone, withWaitingTurns } from "./tone";
 import styles from "./OperationPage.module.css";
 
 const ONE_COLUMN = "(max-width: 1099px)";
@@ -60,7 +60,8 @@ export function OperationPage() {
   }
 
   const detail = query.data;
-  const { operation, trace, executions } = detail;
+  const { operation, executions } = detail;
+  const trace = withWaitingTurns(detail.trace);
   const finished = operationDone(operation.status);
   const paused = operation.status === "paused";
   const awaiting = executions.filter((e) => e.state === "awaiting_approval");

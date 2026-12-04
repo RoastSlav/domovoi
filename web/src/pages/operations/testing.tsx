@@ -57,6 +57,7 @@ export function summary(
     started_at: op.started_at ?? null,
     ended_at: op.ended_at ?? null,
     updated_at: op.ended_at ?? op.started_at ?? op.created_at,
+    end_reason: null,
     question: null,
     resolution: null,
     ...over,

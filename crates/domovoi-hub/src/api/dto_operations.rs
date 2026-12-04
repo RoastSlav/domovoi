@@ -62,6 +62,8 @@ pub struct OperationSummaryDto {
     pub started_at: Option<String>,
     /// When it ended.
     pub ended_at: Option<String>,
+    /// Why it ended, in one sentence; `null` while it is open or when none was recorded.
+    pub end_reason: Option<String>,
     /// When it last changed.
     pub updated_at: String,
     /// How a finished operation ended; `null` until its summary exists.
@@ -132,6 +134,7 @@ impl OperationSummaryDto {
             created_at: operation.created_at.to_string(),
             started_at: operation.started_at.map(|t| t.to_string()),
             ended_at: operation.ended_at.map(|t| t.to_string()),
+            end_reason: operation.end_reason.clone(),
             updated_at: operation.updated_at.to_string(),
             resolution: None,
             question: snapshot.and_then(PendingQuestionDto::of),

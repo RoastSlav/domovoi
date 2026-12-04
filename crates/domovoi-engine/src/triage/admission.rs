@@ -7,7 +7,7 @@
 //! many runs always stay free for triage. Triage itself may use the whole hour. Every read
 //! error refuses the call: an unreadable limit is never treated as room.
 
-use domovoi_core::ports::{AdmissionOutcome, AdmissionPurpose, StoreError};
+use domovoi_core::ports::{AdmissionOutcome, AdmissionPurpose};
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 use crate::triage::Shared;
@@ -83,7 +83,7 @@ fn unpriced(shared: &Shared) -> Option<String> {
 }
 
 /// The start of the rolling hour the hourly run limit counts.
-fn hour_ago(now: Timestamp) -> Timestamp {
+pub(crate) fn hour_ago(now: Timestamp) -> Timestamp {
     now.checked_sub(WINDOW).unwrap_or(now)
 }
 
@@ -193,18 +193,4 @@ pub(crate) async fn admit(shared: &Shared, purpose: Purpose) -> Result<(), Refus
             Err(refuse(Refusal::Unverifiable))
         }
     }
-}
-
-/// Free run slots in the current hour. A read error is the caller's to refuse.
-pub(crate) async fn free_slots(shared: &Shared, now: Timestamp) -> Result<usize, StoreError> {
-    let starts = shared.deps.admission.starts_since(hour_ago(now)).await?;
-    let capacity = shared.settings.per_hour_runs as usize;
-    Ok(capacity.saturating_sub(starts.len()))
-}
-
-/// When the oldest run still in the window frees its slot, if any run is.
-pub(crate) async fn next_slot(shared: &Shared) -> Result<Option<Timestamp>, StoreError> {
-    let now = shared.deps.clock.now();
-    let starts = shared.deps.admission.starts_since(hour_ago(now)).await?;
-    Ok(starts.first().and_then(|t| slot_after(*t)))
 }

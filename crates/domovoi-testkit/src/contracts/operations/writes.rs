@@ -46,6 +46,34 @@ fn audit_of(subject: &str, secs: i64) -> AuditDraft {
     )
 }
 
+/// The sentence saying why an operation ended is stored with it and read back unchanged;
+/// an operation that has not ended reads back with none.
+pub async fn operation_end_reason_round_trips(subject: &dyn UowSubject) -> ContractResult {
+    let op = operation(HostId::new(), 1)?;
+    seed(subject, &op, &[]).await?;
+    let open = subject.operations().get(op.id).await?;
+    let open = open.ok_or_else(|| ContractError::Setup("the operation is missing".to_owned()))?;
+    assert_eq!(open.value.end_reason, None);
+
+    let mut ended = op.clone();
+    ended.end_reason = Some("no investigation needed".to_owned());
+    ended.ended_at = Some(at(5));
+    ended.updated_at = at(5);
+    commit(
+        subject,
+        vec![OperationWrite::Operation {
+            operation: ended.clone(),
+            expected: Expected::Version(1),
+        }],
+    )
+    .await?;
+    let stored = subject.operations().get(op.id).await?;
+    let stored =
+        stored.ok_or_else(|| ContractError::Setup("the operation is missing".to_owned()))?;
+    assert_eq!(stored.value.end_reason, ended.end_reason);
+    Ok(())
+}
+
 /// An operation, its steps, an edge, an execution row, an incident link, a journal entry,
 /// an audit row and an effect commit together and read back as one snapshot.
 pub async fn operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together(

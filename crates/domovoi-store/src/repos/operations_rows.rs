@@ -20,7 +20,7 @@ use crate::error::corrupt;
 macro_rules! operation_columns {
     () => {
         "SELECT id, kind, goal, status, pause_reason, cycle, budgets, pinned, parent_id, \
-         created_at, started_at, ended_at, updated_at, version FROM operations"
+         created_at, started_at, ended_at, end_reason, updated_at, version FROM operations"
     };
 }
 pub(super) use operation_columns;
@@ -70,6 +70,7 @@ pub(super) struct OperationRow {
     created_at: i64,
     started_at: Option<i64>,
     ended_at: Option<i64>,
+    end_reason: Option<String>,
     updated_at: i64,
     version: i64,
 }
@@ -111,6 +112,7 @@ impl OperationRow {
             created_at: from_ms(self.created_at)?,
             started_at: from_ms_opt(self.started_at)?,
             ended_at: from_ms_opt(self.ended_at)?,
+            end_reason: self.end_reason,
             updated_at: from_ms(self.updated_at)?,
         })
     }

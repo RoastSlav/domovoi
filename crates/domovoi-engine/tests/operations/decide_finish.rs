@@ -154,6 +154,29 @@ fn cancel_cancels_pending_steps_and_keeps_a_dispatched_execution_running() {
 }
 
 #[test]
+fn a_finished_operation_keeps_why_it_ended() {
+    let mut fx = Fixture::running(no_limits());
+    assert_eq!(fx.state.operation().end_reason, None);
+    let decision = fx.event(OperationEvent::Finish {
+        outcome: FinishOutcome::Succeeded,
+        summary: "no investigation needed".to_owned(),
+    });
+    assert_eq!(
+        decision.operation.end_reason.as_deref(),
+        Some("no investigation needed")
+    );
+
+    let mut cancelled = Fixture::running(no_limits());
+    let decision = cancelled.event(OperationEvent::Cancel {
+        reason: "no longer needed".to_owned(),
+    });
+    assert_eq!(
+        decision.operation.end_reason.as_deref(),
+        Some("no longer needed")
+    );
+}
+
+#[test]
 fn terminal_operation_refuses_new_steps_but_records_a_late_settle() {
     let mut fx = Fixture::running(no_limits());
     let running = fx.dispatched_run();

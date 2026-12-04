@@ -7,7 +7,7 @@ use super::DecideError;
 use super::effects::{BUILD_CONTEXT_ATTEMPTS, build_key, build_payload};
 use super::finish::close_open_steps;
 use super::status::gate_settle;
-use super::work::Work;
+use super::work::{Work, short_text};
 
 /// A verification finished. A pass ends the operation when nothing else is open; a failure
 /// starts the next cycle, or escalates when the cycle budget is spent. After the operation
@@ -47,6 +47,7 @@ pub(super) fn verified(
     if passed {
         if work.snap.open_steps().next().is_none() {
             work.op_mut().status = OperationStatus::Succeeded;
+            work.op_mut().end_reason = Some(short_text(summary));
         }
         return Ok(());
     }
@@ -54,6 +55,7 @@ pub(super) fn verified(
     if work.op().budgets.is_spent(BudgetKind::Cycles, cycle) {
         close_open_steps(work, StepOutcome::Skipped, "the operation escalated", true)?;
         work.op_mut().status = OperationStatus::Escalated;
+        work.op_mut().end_reason = Some(short_text(summary));
         return Ok(());
     }
     let next = cycle.saturating_add(1);

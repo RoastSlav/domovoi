@@ -152,6 +152,7 @@ uow_contract_tests! {
     sqlite_attempt_limit_dead_letters_at_claim => attempt_limit_dead_letters_at_claim,
     sqlite_expired_lease_beyond_attempt_limit_dies_instead_of_reclaim => expired_lease_beyond_attempt_limit_dies_instead_of_reclaim,
     sqlite_operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together => operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together,
+    sqlite_operation_end_reason_round_trips => operation_end_reason_round_trips,
     sqlite_operation_new_over_existing_id_conflicts => operation_new_over_existing_id_conflicts,
     sqlite_operation_stale_version_conflicts_and_changes_nothing => operation_stale_version_conflicts_and_changes_nothing,
     sqlite_step_progress_is_guarded_by_the_stored_outcome => step_progress_is_guarded_by_the_stored_outcome,

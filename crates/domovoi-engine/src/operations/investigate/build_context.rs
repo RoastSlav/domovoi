@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::plumbing::{
     claim, conclude, end_operation, handle_of, incident_of, latest_turn, runtime, short, step_of,
 };
+use super::queue::{self, Place};
 use super::resume::{self, Next, Resume};
 use super::turn_output::{TurnKind, TurnOutput};
 use super::{CALL_ATTEMPTS, DRAFT_ATTEMPTS, Runtime};
@@ -21,7 +22,8 @@ use crate::effects::{EffectHandler, EffectOutcome};
 use crate::operations::decide::{NewEdge, NewStep};
 use crate::operations::effects::{Address, address, after, defer, finish, load, spec, unreadable};
 use crate::operations::writer::{Conclusion, Held, OpShared};
-use crate::triage::admission::{ADMISSION_RETRY, free_slots, next_slot, slot_after};
+use crate::triage::admission::ADMISSION_RETRY;
+use crate::triage::admission::Refusal;
 use crate::triage::context;
 use crate::triage::run::{Prepared, prepare, refusal_text};
 
@@ -251,7 +253,21 @@ async fn run(
             .await
         }
         Prepared::Refused(refusal) => {
-            let (text, retry_at) = refusal_text(triage, &refusal);
+            let (mut text, mut retry_at) = refusal_text(triage, &refusal);
+            if let Refusal::Hourly { retry_at: Some(_) } = refusal {
+                match queue::place(shared, triage, operation).await {
+                    // A retry that lost the free run to another task goes back in line
+                    // without a new turn or notice: its first notice already said it waits.
+                    Ok(Place::Wait { at, .. }) if ask.retry => {
+                        return again(shared, held, effect, at).await;
+                    }
+                    Ok(Place::Wait { at, ahead }) => {
+                        text = queue::wait_text(triage, ahead, at);
+                        retry_at = Some(at);
+                    }
+                    Ok(Place::Now) | Err(_) => {}
+                }
+            }
             let mut output = TurnOutput::of(TurnKind::Skipped);
             output.reason = Some(text.clone());
             output.retry_at = retry_at;
@@ -330,12 +346,21 @@ async fn retry_gate(
     let Some(operation) = incident_operation(effect) else {
         return Gate::Done(unreadable());
     };
-    if matches!(
-        incident.status(),
-        IncidentStatus::Pending | IncidentStatus::Resolved | IncidentStatus::Muted { .. }
-    ) || incident.is_monitoring_blind()
-    {
-        return Gate::Done(quiet(shared, held, operation).await);
+    let gone = match incident.status() {
+        IncidentStatus::Resolved => Some("the incident resolved before the model looked at it"),
+        IncidentStatus::Muted { .. } => {
+            Some("the incident was muted before the model looked at it")
+        }
+        IncidentStatus::Pending => {
+            Some("the incident went back to pending before the model looked at it")
+        }
+        _ if incident.is_monitoring_blind() => {
+            Some("the host stopped reporting before the model looked at the incident")
+        }
+        _ => None,
+    };
+    if let Some(why) = gone {
+        return Gate::Done(quiet(shared, held, operation, why).await);
     }
     let entries = match runtime.triage.deps.incidents.timeline(incident.id()).await {
         Ok(entries) => entries,
@@ -353,18 +378,16 @@ async fn retry_gate(
             kind.starts_with("triage.") && *kind != "triage.followup" && *kind != "triage.tools"
         });
     if newest.is_some_and(|kind| kind != "triage.skipped" && kind != "triage.failed") {
-        return Gate::Done(quiet(shared, held, operation).await);
+        let why = "another run already triaged the incident while this one waited";
+        return Gate::Done(quiet(shared, held, operation, why).await);
     }
-    let now = runtime.triage.deps.clock.now();
-    let at = match free_slots(&runtime.triage, now).await {
-        Ok(0) => match next_slot(&runtime.triage).await {
-            Ok(at) => at.or_else(|| slot_after(now)),
-            Err(_) => now.checked_add(ADMISSION_RETRY).ok(),
-        },
-        Ok(_) => return Gate::Go,
-        Err(_) => now.checked_add(ADMISSION_RETRY).ok(),
+    // The hour may have a free run, but an investigation that waited longer takes it first.
+    let at = match queue::place(shared, &runtime.triage, operation).await {
+        Ok(Place::Now) => return Gate::Go,
+        Ok(Place::Wait { at, .. }) => at,
+        Err(_) => after(shared, ADMISSION_RETRY),
     };
-    Gate::Done(again(shared, held, effect, at.unwrap_or(now)).await)
+    Gate::Done(again(shared, held, effect, at).await)
 }
 
 /// The operation the effect is addressed to.
@@ -372,18 +395,13 @@ fn incident_operation(effect: &EffectRecord) -> Option<domovoi_core::OperationId
     address(effect).map(|a| a.operation)
 }
 
-/// Ends the investigation of an incident that needs none.
+/// Ends the investigation of an incident that no longer needs one, saying `why`.
 async fn quiet(
     shared: &Arc<OpShared>,
     held: Held,
     operation: domovoi_core::OperationId,
+    why: &str,
 ) -> EffectOutcome {
-    end_operation(
-        shared,
-        held,
-        operation,
-        FinishOutcome::Succeeded,
-        "no investigation needed",
-    )
-    .await
+    let summary = format!("No investigation needed: {why}.");
+    end_operation(shared, held, operation, FinishOutcome::Succeeded, &summary).await
 }
