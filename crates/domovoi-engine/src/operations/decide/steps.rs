@@ -211,8 +211,15 @@ pub(super) fn finished(
         output.as_deref(),
     );
     work.set_progress(step, ended)?;
-    // A turn that never reached the model is not one of the turns the limit counts.
-    if kind == StepKind::ReasoningTurn && outcome == StepOutcome::NotRun {
+    // A turn that never reached the model is not one of the turns the limit counts. An
+    // operation paused because that limit is spent keeps the charge: a person resumes it.
+    let paused_for_turns = matches!(
+        work.op().status.pause_reason(),
+        Some(PauseReason::Budget {
+            exhausted: BudgetKind::ModelTurns
+        })
+    );
+    if kind == StepKind::ReasoningTurn && outcome == StepOutcome::NotRun && !paused_for_turns {
         work.op_mut().budgets.refund_turn();
     }
     if kind == StepKind::ReasoningTurn
