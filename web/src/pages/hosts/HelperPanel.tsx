@@ -37,7 +37,8 @@ const HELPER_REASONS: Record<string, string> = {
   addresses_unreadable: "it could not read the interface addresses",
   lookup_failed: "a route lookup failed",
   route_read_partial: "a routing read came back incomplete",
-  route_unrepresentable: "this host's routing has something it cannot describe",
+  route_unrepresentable:
+    "this host's routing has something it cannot describe, such as a hub on the same machine",
   state_write_failed: "it could not save its state",
   report_too_large: "its report would be too large",
 };
