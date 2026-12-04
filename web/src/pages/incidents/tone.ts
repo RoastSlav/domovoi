@@ -4,6 +4,7 @@
  */
 import type { Schemas } from "../../api/client";
 import type { IconName } from "../../ui/icons";
+import { localizeTimes } from "../../ui/localTimes";
 import type { Tone } from "../../ui/Stitch";
 
 /** How one state is drawn: a word, a tone and an icon, and an optional plain hint. */
@@ -152,6 +153,11 @@ export function timelineLook(kind: string): Look {
  * the owner's own UI that person is "you"; ids never reach the screen.
  */
 export function timelineSummary(summary: string): string {
+  return localizeTimes(timelineWords(summary));
+}
+
+/** The summary in the owner's words, with any UTC time still as the hub wrote it. */
+function timelineWords(summary: string): string {
   const by = String.raw`by user:[^\s:]+`;
   const rules: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     [new RegExp(`^acked ${by}$`), () => "Acknowledged by you"],

@@ -50,6 +50,7 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         steps,
         uncovered: None,
         report_at: None,
+        zone: jiff::tz::TimeZone::UTC,
     }
 }
 
@@ -477,6 +478,14 @@ fn an_acked_or_muted_card_says_so_and_drops_the_buttons_that_would_be_refused() 
     let muted = plain(&incident);
     assert_eq!(muted.status.as_deref(), Some("Muted until 23:35 UTC"));
     assert_eq!(muted.buttons, [CardButton::Unmute, CardButton::Details]);
+
+    // The hub's time zone names the time on the card.
+    let sofia = CardLinks {
+        zone: jiff::tz::TimeZone::get("Europe/Sofia").unwrap(),
+        ..CardLinks::default()
+    };
+    let local = build_card(&incident, None, &host(), &sofia, None);
+    assert_eq!(local.status.as_deref(), Some("Muted until 01:35 EET"));
 }
 
 #[test]

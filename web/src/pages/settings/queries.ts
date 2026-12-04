@@ -86,12 +86,17 @@ export function useReady() {
 
 /** A connection test with the values as edited (nothing is saved). */
 export function useConnectionTest(kind: "discord" | "heartbeat" | "llm") {
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: { changes: Record<string, unknown>; slot?: string; password?: string }) => {
       const sent = { body: body as Schemas["TestRequest"] };
       if (kind === "discord") return unwrap(api.POST("/api/v1/settings/test/discord", sent));
       if (kind === "heartbeat") return unwrap(api.POST("/api/v1/settings/test/heartbeat", sent));
       return unwrap(api.POST("/api/v1/settings/test/llm", sent));
+    },
+    // By the time the model answers, the hub has read the provider's prices: show them.
+    onSettled: () => {
+      if (kind === "llm") void client.invalidateQueries({ queryKey: [...settingsKey, "usage"] });
     },
   });
 }

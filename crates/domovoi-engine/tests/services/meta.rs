@@ -743,6 +743,7 @@ async fn a_capability_rejection_resets_the_staged_plan_and_trims_evidence() {
 /// The triage dependencies of `w`, for driving the evidence source directly.
 fn deps_of(w: &World) -> TriageDeps {
     TriageDeps {
+        zone: jiff::tz::TimeZone::UTC,
         primary: w.primary.clone(),
         fallbacks: Vec::new(),
         evidence: Evidence::new(

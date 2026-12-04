@@ -1071,7 +1071,9 @@ async fn questions_count_against_the_hourly_limit() {
         "the third question is refused at the hourly model limit",
     );
     let refused_at = match refused {
-        Err(TriageError::Busy { retry_at: Some(at) }) => at,
+        Err(TriageError::Busy {
+            retry_at: Some(at), ..
+        }) => at,
         Err(err) => panic!("the refusal should be hourly busy: {err}"),
         Ok(answered) => panic!("the third question was not refused: {answered}"),
     };
@@ -1118,7 +1120,13 @@ async fn questions_cannot_use_the_reserved_runs() {
         .follow_up(w.incident.id(), "Third?", UserId::new())
         .await;
     assert!(
-        matches!(refused, Err(TriageError::Busy { retry_at: Some(_) })),
+        matches!(
+            refused,
+            Err(TriageError::Busy {
+                retry_at: Some(_),
+                ..
+            })
+        ),
         "the third question may not spend the run kept for triage",
     );
     assert_eq!(
@@ -1143,7 +1151,13 @@ async fn questions_cannot_use_the_reserved_runs() {
         .follow_up(w.incident.id(), "Fourth?", UserId::new())
         .await;
     assert!(
-        matches!(again, Err(TriageError::Busy { retry_at: Some(_) })),
+        matches!(
+            again,
+            Err(TriageError::Busy {
+                retry_at: Some(_),
+                ..
+            })
+        ),
         "questions can never use the reserved runs of the hour",
     );
 }
@@ -1208,7 +1222,7 @@ async fn a_second_question_at_once_is_busy() {
         .follow_up(incident, "Asked while another runs?", UserId::new())
         .await;
     assert!(
-        matches!(busy, Err(TriageError::Busy { retry_at: None })),
+        matches!(busy, Err(TriageError::Busy { retry_at: None, .. })),
         "the second question at once is refused as busy",
     );
     let busy_message = match busy {
@@ -1264,7 +1278,7 @@ async fn a_question_refused_as_busy_takes_no_run_of_the_hour() {
         .follow_up(incident, "Asked while another runs?", UserId::new())
         .await;
     assert!(
-        matches!(busy, Err(TriageError::Busy { retry_at: None })),
+        matches!(busy, Err(TriageError::Busy { retry_at: None, .. })),
         "the second question at once is refused as busy",
     );
     w.primary.release(1);
@@ -1354,7 +1368,9 @@ async fn the_refusal_names_the_run_that_makes_room_for_a_question() {
         .follow_up(w.incident.id(), "Now?", UserId::new())
         .await;
     let retry_at = match refused {
-        Err(TriageError::Busy { retry_at: Some(at) }) => at,
+        Err(TriageError::Busy {
+            retry_at: Some(at), ..
+        }) => at,
         Err(err) => panic!("the refusal should name when a run frees: {err}"),
         Ok(answer) => panic!("the question was not refused: {answer}"),
     };

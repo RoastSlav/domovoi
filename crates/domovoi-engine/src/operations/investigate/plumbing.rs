@@ -11,7 +11,7 @@ use domovoi_core::{
 use super::Runtime;
 use crate::effects::EffectOutcome;
 use crate::operations::OperationError;
-use crate::operations::decide::{EffectSpec, RecordedStep};
+use crate::operations::decide::{DecideError, EffectSpec, RecordedStep};
 use crate::operations::effects::{ask, finish, held, outcome};
 use crate::operations::handle::OperationHandle;
 use crate::operations::writer::{Conclusion, Held, OpShared, OperationCommand, TurnEnd};
@@ -143,4 +143,26 @@ pub(super) fn short(text: &str) -> String {
 /// `text` cut to at most `max` characters.
 pub(super) fn cut(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
+}
+
+/// Ends the operation of a dead-lettered effect as failed, naming the task and why it died.
+/// Without this the operation would wait for the effect forever and hold its slot. An
+/// operation that has ended already stays as it is.
+pub(super) async fn fail_after_dead(shared: &Arc<OpShared>, effect: &EffectRecord, error: &str) {
+    let Some(operation) = crate::operations::effects::address(effect).map(|a| a.operation) else {
+        return;
+    };
+    let summary = short(&format!(
+        "A background task failed ({}): {error}",
+        effect.kind
+    ));
+    match handle_of(shared)
+        .finish(operation, FinishOutcome::Failed, summary)
+        .await
+    {
+        Ok(()) | Err(OperationError::Decide(DecideError::OperationClosed)) => {}
+        Err(err) => {
+            tracing::warn!(%err, %operation, "could not end the operation of a dead task");
+        }
+    }
 }

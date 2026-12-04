@@ -10,6 +10,7 @@
 
 pub(crate) mod admission;
 pub(crate) mod agent;
+mod allowance;
 mod answer_words;
 mod attribution;
 pub(crate) mod cache;
@@ -127,12 +128,11 @@ impl Default for TriageSettings {
 
 /// The sentence a refused question shows: `retry_at` names the time the hourly model
 /// limit frees an admissible slot; `None` means another question is being answered now.
-fn busy_text(retry_at: &Option<jiff::Timestamp>) -> String {
+fn busy_text(retry_at: &Option<jiff::Timestamp>, zone: &jiff::tz::TimeZone) -> String {
     match retry_at {
         Some(at) => format!(
             "the hourly model limit is reached; try again after {}",
-            at.to_zoned_datetime(jiff::tz::TimeZone::UTC)
-                .strftime("%H:%M UTC"),
+            domovoi_core::clock_text::clock_in(*at, zone),
         ),
         None => "another question is being answered; try again in a moment".to_owned(),
     }
@@ -177,6 +177,8 @@ pub struct TriageDeps {
     pub redactor: Arc<dyn Redactor>,
     /// Time.
     pub clock: Arc<dyn Clock>,
+    /// The zone times are written in for people: the hub's `hub.timezone`.
+    pub zone: jiff::tz::TimeZone,
     /// The incident manager, which stores outcomes.
     pub manager: ManagerHandle,
     /// The manager's event bus: requests come from it and `TriageDegraded` goes to it.
@@ -207,11 +209,13 @@ pub enum TriageError {
     Store(String),
     /// The hourly model limit is reached, or another question is being answered. `retry_at`
     /// names the time an admissible slot frees when it is known.
-    #[error("{busy}", busy = busy_text(retry_at))]
+    #[error("{busy}", busy = busy_text(retry_at, zone))]
     Busy {
         /// When an admissible slot frees, or `None` when the refusal is transient (another
         /// question is being answered) or the hour can never admit a question.
         retry_at: Option<jiff::Timestamp>,
+        /// The zone the time is named in.
+        zone: jiff::tz::TimeZone,
     },
     /// The model limits could not be read, so no model call was made.
     #[error("the model limits could not be checked; try again shortly")]
@@ -247,6 +251,9 @@ pub(crate) struct Shared {
     /// Woken when the model answers after any failed run: parked retries are pulled forward,
     /// one at a time.
     pub(crate) pull_parked: tokio::sync::Notify,
+    /// The output allowance each model was last seen to need, by provider and model. A turn
+    /// that ran out of room raises it, so later turns start there instead of failing first.
+    pub(crate) learned_output: allowance::Learned,
 }
 
 impl Shared {
@@ -289,6 +296,7 @@ impl TriageService {
             questions: tokio::sync::Semaphore::new(usize::from(settings.concurrency.max(1))),
             recovered: tokio::sync::Notify::new(),
             pull_parked: tokio::sync::Notify::new(),
+            learned_output: allowance::Learned::default(),
             deps,
             settings,
         });

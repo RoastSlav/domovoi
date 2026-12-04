@@ -361,7 +361,12 @@ pub(crate) async fn answer_with(
     // refused before it can take a run of the hour.
     let _answer_permit = match shared.questions.try_acquire() {
         Ok(permit) => permit,
-        Err(_) => return Err(TriageError::Busy { retry_at: None }),
+        Err(_) => {
+            return Err(TriageError::Busy {
+                retry_at: None,
+                zone: shared.deps.zone.clone(),
+            });
+        }
     };
     // The same hourly and monthly gate follow-up questions and triage runs pass: chat
     // counts against the hourly model limit too, keeping the reserved triage runs free.
@@ -370,10 +375,14 @@ pub(crate) async fn answer_with(
         return Err(match refusal {
             Refusal::BudgetSpent => TriageError::BudgetSpent,
             Refusal::Unpriced { provider } => TriageError::Provider(unpriced_text(&provider)),
-            Refusal::Hourly { retry_at } => TriageError::Busy { retry_at },
+            Refusal::Hourly { retry_at } => TriageError::Busy {
+                retry_at,
+                zone: shared.deps.zone.clone(),
+            },
             Refusal::Unverifiable => TriageError::AdmissionUnavailable,
             Refusal::ModelDown { until, .. } => TriageError::Busy {
                 retry_at: Some(until),
+                zone: shared.deps.zone.clone(),
             },
         });
     }

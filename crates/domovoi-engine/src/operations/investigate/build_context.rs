@@ -69,6 +69,10 @@ fn parse(effect: &EffectRecord) -> Option<Ask> {
 
 #[async_trait]
 impl EffectHandler for BuildContext {
+    async fn dead(&self, effect: &EffectRecord, error: &str) {
+        super::plumbing::fail_after_dead(&self.shared, effect, error).await;
+    }
+
     async fn handle(&self, effect: &EffectRecord, token: ClaimToken) -> EffectOutcome {
         let shared = &self.shared;
         let held = claim(effect, token);

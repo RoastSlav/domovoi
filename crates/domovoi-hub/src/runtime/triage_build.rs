@@ -104,6 +104,7 @@ pub(super) async fn build(
         TriageDeps {
             primary,
             fallbacks,
+            zone: config.hub.timezone.zone().clone(),
             evidence,
             catalog,
             capabilities,

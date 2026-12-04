@@ -424,6 +424,47 @@ async fn a_table_that_does_not_exist_has_no_routes() {
 }
 
 #[tokio::test]
+async fn a_missing_table_is_empty_when_older_ip_leaves_its_array_open() {
+    // iproute2 6.1 (Ubuntu 24.04) prints only `[` for a table that does not exist.
+    let exec = Arc::new(FakeProcessExecutor::new());
+    Script::stock().apply(&exec);
+    for (flag, family) in [("-4", "ipv4"), ("-6", "ipv6")] {
+        exec.expect(
+            IP,
+            &["-N", "-j", flag, "route", "show", "table", "253"],
+            ProcessOutput {
+                exit_code: Some(2),
+                stdout: "[".to_owned(),
+                stderr: format!("Error: {family}: FIB table does not exist.\nDump terminated\n"),
+                ..ProcessOutput::default()
+            },
+        );
+    }
+    let lines = observe_with(exec, "192.0.2.77", &["198.51.100.0/24"])
+        .await
+        .expect("observed");
+    assert!(lines.route.iter().all(|r| !r.contains("|253|")));
+}
+
+#[tokio::test]
+async fn an_open_array_without_the_missing_table_error_is_a_failed_read() {
+    let exec = Arc::new(FakeProcessExecutor::new());
+    Script::stock().apply(&exec);
+    exec.expect(
+        IP,
+        &["-N", "-j", "-4", "route", "show", "table", "253"],
+        ProcessOutput {
+            exit_code: Some(2),
+            stdout: "[".to_owned(),
+            stderr: "Error: something else.\n".to_owned(),
+            ..ProcessOutput::default()
+        },
+    );
+    let result = observe_with(exec, "192.0.2.77", &["198.51.100.0/24"]).await;
+    assert_eq!(token(result), "table_unreadable");
+}
+
+#[tokio::test]
 async fn ip_is_run_with_argv_and_a_fixed_environment() {
     let exec = Arc::new(FakeProcessExecutor::new());
     Script::stock().apply(&exec);

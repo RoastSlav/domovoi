@@ -136,4 +136,4 @@ The Shadow tab is where you see what rules would do before you trust them.
 
 ### Time zones
 
-The hub evaluates time windows in UTC. A time window on a rule shows its zone beside it, read from the policy overview, and a window that ends before it starts runs overnight.
+The hub evaluates time windows in UTC. The web UI shows and takes them in your browser's time zone and converts when you save, so a window you set stays at the same UTC time: across a daylight saving change it moves by an hour on your clock. A window that ends before it starts runs overnight.

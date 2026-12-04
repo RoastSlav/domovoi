@@ -2,6 +2,7 @@
  * Rules in plain words. A rule reads as one sentence: what it covers, where, what Domovoi does
  * and when it applies. Pure functions, so every page says a rule the same way.
  */
+import { browserZone, utcClockToLocal } from "../../ui/localTimes";
 import type { Rule } from "./queries";
 
 /** Host ids to names and contract ids to their titles, from the host list and capabilities. */
@@ -81,11 +82,19 @@ export function durationWords(secs: number): string {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 }
 
-/** One condition as a clause: "only 02:00–06:00 UTC", "at most 3 an hour". */
-export function conditionWords(condition: NonNullable<Rule["conditions"]>[number], zone = "UTC") {
+/**
+ * One condition as a clause: "only 04:00–08:00", "at most 3 an hour". The hub reads a time window
+ * in `zone` (UTC); it is shown in `viewZone`, the viewer's own time.
+ */
+export function conditionWords(
+  condition: NonNullable<Rule["conditions"]>[number],
+  zone = "UTC",
+  viewZone = browserZone(),
+) {
   switch (condition.kind) {
     case "time_window":
-      return `only ${condition.start}–${condition.end} ${zone}`;
+      if (zone !== "UTC") return `only ${condition.start}–${condition.end} ${zone}`;
+      return `only ${utcClockToLocal(condition.start, viewZone)}–${utcClockToLocal(condition.end, viewZone)}`;
     case "max_rate":
       return condition.max_per_hour === 1
         ? "at most once an hour"
@@ -116,12 +125,17 @@ export type Sentence = {
 };
 
 /** The rule as a sentence. */
-export function ruleSentence(rule: Rule, names: Names, zone = "UTC"): Sentence {
+export function ruleSentence(
+  rule: Rule,
+  names: Names,
+  zone = "UTC",
+  viewZone = browserZone(),
+): Sentence {
   return {
     action: actionWords(rule.capability, names),
     targets: targetWords(rule.targets),
     outcome: rule.locked ? "never, and nothing overrides it" : outcomeWords(rule.outcome),
-    conditions: (rule.conditions ?? []).map((c) => conditionWords(c, zone)),
+    conditions: (rule.conditions ?? []).map((c) => conditionWords(c, zone, viewZone)),
   };
 }
 

@@ -143,6 +143,11 @@ impl EffectRunner {
                     .clone()
                     .unwrap_or_else(|| "attempt limit reached".to_owned());
                 self.raise(&record, &error, now).await;
+                if let Some(handler) =
+                    EffectKind::parse(&record.kind).and_then(|kind| self.handlers.get(&kind))
+                {
+                    handler.dead(&record, &error).await;
+                }
             }
             for claimed in batch.claimed {
                 let Some(handler) = EffectKind::parse(&claimed.record.kind)
@@ -160,7 +165,9 @@ impl EffectRunner {
                 let id = record.id;
                 let task = in_flight.spawn(async move {
                     let outcome = handler.handle(&record, claimed.token).await;
-                    apply(&deps, record, claimed.token, outcome).await;
+                    if let Some(error) = apply(&deps, &record, claimed.token, outcome).await {
+                        handler.dead(&record, &error).await;
+                    }
                 });
                 running.start(task.id(), id);
             }
@@ -252,19 +259,19 @@ fn joined(result: Result<(TaskId, ()), JoinError>, running: &mut Running) {
 }
 
 /// Turns a handler's outcome into effect state, or nothing at all when it handled it.
+/// Records a handler's outcome. Returns the error when this call dead-lettered the effect.
 async fn apply(
     deps: &EffectRunnerDeps,
-    record: EffectRecord,
+    record: &EffectRecord,
     token: ClaimToken,
     outcome: EffectOutcome,
-) {
+) -> Option<String> {
     match outcome {
-        EffectOutcome::Handled => {}
-        EffectOutcome::Dead { error } => dead(deps, &record, token, error).await,
+        EffectOutcome::Handled => None,
+        EffectOutcome::Dead { error } => dead(deps, record, token, error).await,
         EffectOutcome::Retry { error } => {
             if record.attempt >= record.max_attempts {
-                dead(deps, &record, token, format!("{error} (attempt limit)")).await;
-                return;
+                return dead(deps, record, token, format!("{error} (attempt limit)")).await;
             }
             let now = deps.clock.now();
             let not_before = now.checked_add(backoff(record.attempt)).unwrap_or(now);
@@ -275,13 +282,19 @@ async fn apply(
                 error,
                 at: now,
             });
-            commit(deps, tx, &record).await;
+            commit(deps, tx, record).await;
+            None
         }
     }
 }
 
-/// Dead-letters a claimed effect and reports it.
-async fn dead(deps: &EffectRunnerDeps, record: &EffectRecord, token: ClaimToken, error: String) {
+/// Dead-letters a claimed effect and reports it. Returns the error when the death committed.
+async fn dead(
+    deps: &EffectRunnerDeps,
+    record: &EffectRecord,
+    token: ClaimToken,
+    error: String,
+) -> Option<String> {
     let now = deps.clock.now();
     let tx = Transaction::new().kill(EffectDeath {
         id: record.id,
@@ -289,12 +302,14 @@ async fn dead(deps: &EffectRunnerDeps, record: &EffectRecord, token: ClaimToken,
         error: error.clone(),
         at: now,
     });
-    if commit(deps, tx, record).await {
-        let advisory = effect_dead(record, &error, now);
-        if let Err(err) = deps.advisories.upsert(&advisory).await {
-            tracing::warn!(%err, effect = %record.id, "could not raise the dead-effect advisory");
-        }
+    if !commit(deps, tx, record).await {
+        return None;
     }
+    let advisory = effect_dead(record, &error, now);
+    if let Err(err) = deps.advisories.upsert(&advisory).await {
+        tracing::warn!(%err, effect = %record.id, "could not raise the dead-effect advisory");
+    }
+    Some(error)
 }
 
 /// Commits a retry or death, logging a stale claim (another runner holds the effect now) and

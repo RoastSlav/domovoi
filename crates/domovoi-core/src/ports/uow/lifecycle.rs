@@ -95,7 +95,8 @@ pub trait EffectQueue: Send + Sync {
     ) -> Result<ClaimBatch, StoreError>;
 
     /// At start, returns every `claimed` effect of an aggregate kind in `aggregates` whose
-    /// kind is not `dispatch` to `pending` with a new generation and no token. Returns how
+    /// kind is not `dispatch` to `pending` with a new generation and no token, and gives back
+    /// the attempt its claim took: a restart cut the work off, it did not fail. Returns how
     /// many were reverted. An empty `aggregates` reverts nothing.
     async fn revert_claimed_at_start(
         &self,

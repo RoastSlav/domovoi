@@ -85,6 +85,46 @@ async fn restart_resumes_an_unfinished_investigation() {
 }
 
 #[tokio::test]
+async fn a_dead_model_call_fails_its_investigation_instead_of_leaving_it_running() {
+    use domovoi_core::ports::{AggregateKind, EffectQueue};
+    let w = inv(InvSetup {
+        held: vec![EffectKind::CallModel],
+        ..InvSetup::default()
+    })
+    .await;
+    let op = w.start().await;
+    w.jump(10).await;
+    // A runner that dies holding the model call three times, each lease running out.
+    for _ in 0..3 {
+        let batch = w
+            .store
+            .claim_due(
+                "crashed",
+                &[EffectKind::CallModel],
+                &[AggregateKind::Operation],
+                w.now(),
+                SignedDuration::from_secs(1),
+                10,
+            )
+            .await
+            .expect("claim");
+        assert_eq!(batch.claimed.len(), 1);
+        w.jump(2).await;
+    }
+    w.gate.open();
+    let snapshot = w.until_closed(op).await;
+
+    assert_eq!(snapshot.operation.status, OperationStatus::Failed);
+    assert!(w.llm.requests().is_empty());
+    assert_eq!(
+        w.effects(op, EffectStatus::Dead, Some(EffectKind::CallModel))
+            .await
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn redelivered_call_model_makes_no_second_model_call() {
     let w = inv(InvSetup::default()).await;
     let (op, _) = proposed(&w).await;

@@ -100,6 +100,7 @@ contract_tests! {
     in_memory_an_empty_aggregate_scope_claims_nothing => an_empty_aggregate_scope_claims_nothing,
     in_memory_pulling_a_parked_retry_forward_takes_only_the_soonest_one => pulling_a_parked_retry_forward_takes_only_the_soonest_one,
     in_memory_revert_claimed_at_start_is_scoped_to_aggregates => revert_claimed_at_start_is_scoped_to_aggregates,
+    in_memory_revert_claimed_at_start_gives_the_attempt_back => revert_claimed_at_start_gives_the_attempt_back,
     in_memory_cancel_effects_cancels_only_pending_effects_of_the_aggregate => cancel_effects_cancels_only_pending_effects_of_the_aggregate,
     in_memory_operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together => operation_commit_writes_operation_steps_edges_journal_audit_and_effects_together,
     in_memory_operation_new_over_existing_id_conflicts => operation_new_over_existing_id_conflicts,

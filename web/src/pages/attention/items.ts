@@ -3,6 +3,7 @@ import type { Schemas } from "../../api/client";
 import { approvalDeadline, hostNamer, operationHost } from "./data";
 import { ms } from "./format";
 import { ATTENTION_ORDER, pauseWords, verdictLook, type AttentionKind } from "./tone";
+import { advisoryLink } from "./advisoryLink";
 
 /** One thing that waits for the owner. */
 export type AttentionItem = {
@@ -119,7 +120,7 @@ export function buildAttention(sources: AttentionSources): AttentionItem[] {
       why: advisory.detail,
       since: advisory.created_at,
       expiresAt: null,
-      to: host ? `/hosts/${encodeURIComponent(host)}` : "/settings",
+      to: advisoryLink(advisory, host),
     });
   }
 

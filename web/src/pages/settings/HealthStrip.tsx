@@ -10,6 +10,7 @@ import { relative } from "../incidents/Time";
 import type { Phase } from "./apply";
 import { useAdvisories, useReady, type LastApply } from "./queries";
 import styles from "./Settings.module.css";
+import { SETTINGS_FIXES } from "../attention/advisoryLink";
 
 type Health = { tone: "sage" | "ochre" | "red" | "blue"; tag: string; text: string };
 
@@ -49,19 +50,13 @@ function health(
   };
 }
 
-/** Findings a setting on this page fixes, and the card that fixes it. */
-const FIXES: Readonly<Record<string, { to: string; verb: string }>> = {
-  heartbeat_missing: { to: "/settings/sources#heartbeat", verb: "Set it up" },
-  triage_degraded: { to: "/settings/models#triage", verb: "Open triage" },
-};
-
 /** The strip. */
 export function HealthStrip({ last, phase }: { last: LastApply | null | undefined; phase: Phase }) {
   const ready = useReady();
   const advisories = useAdvisories();
   const own = (advisories.data ?? []).filter((a) => !a.host_id);
   const h = health(ready.data, last, own, phase.at === "restarting");
-  const fix = own[0] ? FIXES[own[0].kind] : undefined;
+  const fix = own[0] ? SETTINGS_FIXES[own[0].kind] : undefined;
   const loaded =
     Boolean(ready.data || ready.isError) && Boolean(advisories.data || advisories.isError);
   return (
@@ -89,7 +84,7 @@ export function HealthStrip({ last, phase }: { last: LastApply | null | undefine
             </span>
             <span className={styles.stripAction}>
               {h.tag === "Needs a look" && (
-                <Link to={fix?.to ?? "/attention"} className={styles.textLink}>
+                <Link to={fix?.to ?? "/attention?kind=advisory"} className={styles.textLink}>
                   {fix?.verb ?? `See ${own.length === 1 ? "it" : `all ${own.length}`}`}
                 </Link>
               )}

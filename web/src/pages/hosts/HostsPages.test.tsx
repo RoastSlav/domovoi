@@ -275,6 +275,37 @@ describe("HostPage", () => {
     expect(pin).toHaveAttribute("aria-description", "Enter your password.");
   });
 
+  it("says what the helper left out of an incomplete answer", async () => {
+    const incomplete = {
+      ...noHelper,
+      key_state: "pinned",
+      helper: { state: "ok", ops: [], reason: null },
+      attestation: {
+        ...noHelper.attestation,
+        reason: "report_incomplete",
+        helper_reason: "table_unreadable",
+      },
+    };
+    mockApi(
+      hub({
+        "GET /api/v1/hosts/{name}/helper": { body: incomplete },
+        "GET /api/v1/knowledge/hosts/{name}/management-paths": {
+          body: { host: "nas", coverage_available: false, paths: [] },
+        },
+        "GET /api/v1/hosts/{name}/containment": { body: { available: false, blocks: [] } },
+        "GET /api/v1/hosts/{name}/firewall-selftest": {
+          body: { state: "unknown", expected_minutes: 2 },
+        },
+      }),
+    );
+    renderAt("/hosts/nas?tab=safety", hostRoutes);
+    expect(
+      await screen.findByText(
+        "Its answer left something out. The helper says it could not read a routing table.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says why the agent log cannot be read", async () => {
     mockApi(
       hub({

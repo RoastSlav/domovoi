@@ -21,9 +21,11 @@ describe("knowledge words", () => {
     expect(subjectName("host:id-gone", names)).toBe("a removed host");
   });
 
-  it("writes a maintenance window in UTC, with the end's date only when it differs", () => {
+  it("writes a maintenance window in the given zone, with the end's date only when it differs", () => {
     const value = { starts_at: "2026-12-06T02:00:00Z", ends_at: "2026-12-06T05:00:00Z" };
-    expect(valueText("maintenance_window", value, names)).toBe("2026-12-06 02:00 to 05:00 UTC");
+    expect(valueText("maintenance_window", value, names, "Europe/Sofia")).toBe(
+      "2026-12-06 04:00 to 07:00",
+    );
     expect(valueText("trusted_cidr", { cidr: "192.168.1.0/24" }, names)).toBe("192.168.1.0/24");
     expect(valueText("role", null, names)).toBe("removed");
   });

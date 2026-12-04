@@ -25,6 +25,24 @@ const REASONS: Record<string, string> = {
   confirmation_stale: "A management path confirmation is too old.",
 };
 
+/** What the helper said it left out, from the token it signed. */
+const HELPER_REASONS: Record<string, string> = {
+  state_missing: "its state file is missing",
+  state_corrupt: "its state file is damaged",
+  state_key_mismatch: "its state file belongs to another key",
+  config_invalid: "a value in helper.toml is not valid",
+  config_unreadable: "helper.toml or agent.toml cannot be read",
+  rules_unreadable: "it could not read the routing rules",
+  table_unreadable: "it could not read a routing table",
+  addresses_unreadable: "it could not read the interface addresses",
+  lookup_failed: "a route lookup failed",
+  route_read_partial: "a routing read came back incomplete",
+  route_unrepresentable:
+    "this host's routing has something it cannot describe, such as a hub on the same machine",
+  state_write_failed: "it could not save its state",
+  report_too_large: "its report would be too large",
+};
+
 type Mode = "pin" | "unpin" | null;
 
 /** The helper panel. */
@@ -73,7 +91,19 @@ export function HelperPanel({ name, connected }: { name: string; connected: bool
           <span className={styles.soft}>{look.sub}</span>
         </p>
         {h.key_state !== "no_helper" && h.attestation.reason && (
-          <p>{REASONS[h.attestation.reason] ?? h.attestation.reason}</p>
+          <p>
+            {REASONS[h.attestation.reason] ?? h.attestation.reason}
+            {h.attestation.helper_reason && (
+              <>
+                {" "}
+                The helper says{" "}
+                {HELPER_REASONS[h.attestation.helper_reason] ?? (
+                  <code>{h.attestation.helper_reason}</code>
+                )}
+                .
+              </>
+            )}
+          </p>
         )}
         <dl className={styles.factGrid}>
           {h.received_key && (

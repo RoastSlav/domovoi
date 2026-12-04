@@ -7,6 +7,7 @@ import { useId } from "react";
 import { Collapse } from "../../ui/Collapse";
 import { Button } from "../../ui/kit";
 import { Select } from "../../ui/fields";
+import { browserZone, localClockToUtc, utcClockToLocal } from "../../ui/localTimes";
 import type { Rule } from "./queries";
 import styles from "./Policy.module.css";
 
@@ -38,7 +39,7 @@ const ADD: { kind: Condition["kind"]; label: string; make: () => Condition; repe
   },
 ];
 
-/** The conditions of one rule. `zone` labels the time window (the hub reads it in UTC). */
+/** The conditions of one rule. `zone` is the zone the hub reads a time window in (UTC); the fields show and take your local time. */
 export function ConditionFields({
   conditions,
   zone,
@@ -98,6 +99,11 @@ function ConditionRow({
   onChange: (next: Condition) => void;
 }) {
   const id = useId();
+  const view = browserZone();
+  // Windows are stored in the hub's zone; only UTC can be shifted, anything else shows as stored.
+  const local = zone === "UTC";
+  const shown = (t: string) => (local ? utcClockToLocal(t, view) : t);
+  const stored = (t: string) => (local && t ? localClockToUtc(t, view) : t);
   const num = (v: string) => (v === "" ? 0 : Math.max(0, Math.round(Number(v))));
   switch (c.kind) {
     case "time_window":
@@ -107,17 +113,19 @@ function ConditionRow({
           <input
             id={`${id}-a`}
             type="time"
-            value={c.start}
-            onChange={(e) => onChange({ ...c, start: e.target.value })}
+            value={shown(c.start)}
+            onChange={(e) => onChange({ ...c, start: stored(e.target.value) })}
           />
           <label htmlFor={`${id}-b`}>and</label>
           <input
             id={`${id}-b`}
             type="time"
-            value={c.end}
-            onChange={(e) => onChange({ ...c, end: e.target.value })}
+            value={shown(c.end)}
+            onChange={(e) => onChange({ ...c, end: stored(e.target.value) })}
           />
-          <span className={styles.soft}>{zone}, the hub’s clock; past midnight wraps.</span>
+          <span className={styles.soft}>
+            {local ? `Your time (${view})` : zone}; past midnight wraps.
+          </span>
         </div>
       );
     case "max_rate":

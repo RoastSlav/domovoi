@@ -163,6 +163,7 @@ pub(super) async fn detail(
             steps,
             uncovered: Uncovered::of(&uncovered),
             report_at: domovoi_engine::cards::report_time(current),
+            zone: state.deps.config.hub.timezone.zone().clone(),
             ..CardLinks::default()
         },
         latest,
@@ -428,7 +429,7 @@ pub(super) async fn ask(
         FollowUpError::Triage(TriageError::UnknownIncident(_)) => ApiError::NotFound,
         FollowUpError::Triage(TriageError::Provider(err)) => ApiError::Unavailable(err),
         FollowUpError::Triage(TriageError::BudgetSpent) => ApiError::BudgetSpent,
-        FollowUpError::Triage(TriageError::Busy { retry_at }) => {
+        FollowUpError::Triage(TriageError::Busy { retry_at, .. }) => {
             busy(state.deps.clock.now(), retry_at)
         }
         FollowUpError::Triage(TriageError::AdmissionUnavailable) => ApiError::Unavailable(

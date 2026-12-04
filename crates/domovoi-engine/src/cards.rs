@@ -6,6 +6,7 @@
 //! arguments are too long to show, never get an approve button; they get a link to the
 //! web UI instead (INV-6).
 
+use domovoi_core::clock_text::clock_in;
 use std::collections::BTreeMap;
 
 use domovoi_core::ports::IncidentTimelineEntry;
@@ -25,7 +26,7 @@ pub const MAX_BULLETS: usize = domovoi_core::card::MAX_BULLETS;
 pub const MAX_PLANS: usize = domovoi_core::card::MAX_PLANS;
 
 /// What the card needs from outside the incident.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardLinks {
     /// The web UI's public URL, for links.
     pub web_url: Option<String>,
@@ -41,6 +42,21 @@ pub struct CardLinks {
     /// step are frozen at that moment while the fields beside them are refreshed, so a card
     /// shows the time when the condition has since changed or the incident is resolved.
     pub report_at: Option<Timestamp>,
+    /// The zone the card names times in: the hub's `hub.timezone`.
+    pub zone: jiff::tz::TimeZone,
+}
+
+impl Default for CardLinks {
+    fn default() -> Self {
+        Self {
+            web_url: None,
+            tokens: BTreeMap::new(),
+            steps: Vec::new(),
+            uncovered: None,
+            report_at: None,
+            zone: jiff::tz::TimeZone::UTC,
+        }
+    }
 }
 
 /// How long after the report a still-firing signal makes the report's words an older reading.
@@ -65,6 +81,7 @@ fn dated(
     report_at: Option<Timestamp>,
     resolved: bool,
     latest: Option<&Signal>,
+    zone: &jiff::tz::TimeZone,
 ) -> String {
     let Some(at) = report_at else {
         return text.to_owned();
@@ -79,10 +96,7 @@ fn dated(
     } else {
         return text.to_owned();
     };
-    format!(
-        "As of {}, superseded ({since}): {text}",
-        at.strftime("%H:%M UTC")
-    )
+    format!("As of {}, superseded ({since}): {text}", clock_in(at, zone))
 }
 
 /// Security events that came after the report a card shows.
@@ -302,14 +316,14 @@ pub fn build_card(
     let headline = clip(
         &report.map_or_else(
             || incident.title().to_owned(),
-            |r| dated(&r.headline, links.report_at, resolved, latest),
+            |r| dated(&r.headline, links.report_at, resolved, latest, &links.zone),
         ),
         HEADLINE_MAX_CHARS,
     );
     let status = match incident.status() {
         IncidentStatus::Acked => Some("Acknowledged".to_owned()),
         IncidentStatus::Muted { until } => {
-            Some(format!("Muted until {}", until.strftime("%H:%M UTC")))
+            Some(format!("Muted until {}", clock_in(until, &links.zone)))
         }
         _ => None,
     };
@@ -349,7 +363,7 @@ pub fn build_card(
             None => report
                 .map(|r| r.next_step.trim())
                 .filter(|s| !s.is_empty())
-                .map(|s| dated(s, links.report_at, resolved, latest)),
+                .map(|s| dated(s, links.report_at, resolved, latest, &links.zone)),
         },
         buttons,
         plans,

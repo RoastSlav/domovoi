@@ -298,7 +298,10 @@ pub(crate) async fn ask(
     tools: Vec<ToolSpec>,
     run: &mut RunBudget,
 ) -> Result<LlmResponse, LlmError> {
-    let mut wanted = run.per_turn();
+    let mut wanted = shared
+        .learned_output
+        .start(provider.as_ref(), run.per_turn())
+        .min(MAX_OUTPUT_ALLOWANCE);
     let mut usage_retried = false;
     loop {
         let allowance = run.grant_or_fail(wanted)?;
@@ -327,6 +330,7 @@ pub(crate) async fn ask(
                             to = larger,
                             "the model ran out of output room; retrying the turn with more",
                         );
+                        shared.learned_output.raise(provider.as_ref(), larger);
                         wanted = larger;
                         continue;
                     }

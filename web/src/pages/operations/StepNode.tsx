@@ -1,5 +1,6 @@
 /** One step of the operation graph: a raised card in its outcome's colour, opened by click or key. */
 import type { KeyboardEvent } from "react";
+import { localizeTimes } from "../../ui/localTimes";
 import { Icon } from "../../ui/icons";
 import { StitchRhombus } from "../../ui/Stitch";
 import { NODE_H, NODE_W, type PlacedStep } from "./graphLayout";
@@ -32,7 +33,8 @@ export function Node({
   const kind = stepKindLook(step.kind);
   const outcome = stepLook(step);
   const open = stepOpen(step.outcome);
-  const line = step.summary ? `${outcome.label} · ${step.summary}` : outcome.label;
+  const summary = step.summary ? localizeTimes(step.summary) : "";
+  const line = summary ? `${outcome.label} · ${summary}` : outcome.label;
   return (
     <g
       ref={register}
@@ -43,7 +45,7 @@ export function Node({
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${kind.label}, ${phaseWord(step.phase)}: ${outcome.label}${step.summary ? `, ${step.summary}` : ""}`}
+      aria-label={`${kind.label}, ${phaseWord(step.phase)}: ${outcome.label}${summary ? `, ${summary}` : ""}`}
       onClick={onSelect}
       onKeyDown={onKey}
       onPointerEnter={() => onHover(true)}

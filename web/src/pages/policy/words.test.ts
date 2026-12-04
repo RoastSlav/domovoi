@@ -45,9 +45,11 @@ describe("rule sentences", () => {
         ],
       }),
       names,
+      "UTC",
+      "Europe/Sofia",
     );
     expect(sentenceText(s)).toBe(
-      "Restart service: nginx.service — does it on its own, only 02:00–06:00 UTC, at most 3 an hour.",
+      "Restart service: nginx.service — does it on its own, only 04:00–08:00, at most 3 an hour.",
     );
   });
 

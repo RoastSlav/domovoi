@@ -46,6 +46,7 @@ pub(super) fn operations(config: &HubConfig) -> OperationSettings {
             tokens: budgets.tokens,
             cost_micros: budgets.cost_micros,
         },
+        zone: config.hub.timezone.zone().clone(),
         ..OperationSettings::default()
     }
 }

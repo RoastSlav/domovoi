@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { Link } from "react-router";
+import { localizeTimes } from "../../ui/localTimes";
 import { Button, Panel, SectionHeading, StatusText } from "../../ui/kit";
 import { EmptyState, LoadError, Loading } from "../../ui/states";
 import { Result } from "../incidents/Result";
@@ -138,7 +139,7 @@ function Containment({ name }: { name: string }) {
                   <StatusText tone={gate.tone} icon={gate.icon}>
                     {gate.label}
                   </StatusText>
-                  {c.gate?.reason && <small>{c.gate.reason}</small>}
+                  {c.gate?.reason && <small>{localizeTimes(c.gate.reason)}</small>}
                 </dd>
               </div>
               {test && (

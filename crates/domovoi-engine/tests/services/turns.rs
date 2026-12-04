@@ -340,6 +340,21 @@ async fn reasoning_only_answer_is_retried_with_a_larger_allowance() {
 }
 
 #[tokio::test]
+async fn a_model_that_needed_more_room_starts_there_next_time() {
+    let w = world(Setup::default()).await;
+    w.primary.push_ok(reasoning_only());
+    w.primary.push_text(report());
+    assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+
+    w.primary.push_text(report());
+    assert!(matches!(w.run().await, TriageOutcome::Report(_)));
+
+    let requests = w.primary.requests();
+    assert_eq!(requests.len(), 3, "the second run is not cut off first");
+    assert_eq!(requests[2].max_output_tokens, 8000);
+}
+
+#[tokio::test]
 async fn a_truncated_answer_is_retried_with_more_room() {
     let w = world(Setup::default()).await;
     w.primary.push_ok(truncated(vec![Part::Text(
@@ -988,7 +1003,7 @@ async fn the_default_budget_grants_the_whole_ladder_and_the_repair() {
     w.primary.push_ok(reasoning_only());
     w.primary.push_ok(reasoning_only());
     w.primary.push_text("The disk is full, I think.");
-    // The 16000-token answer was unusable, so the repair runs at the configured allowance.
+    // The 16000-token answer was unusable, so the repair runs at what the model needed.
     w.primary.push_text(report());
 
     assert!(matches!(w.run().await, TriageOutcome::Report(_)));
@@ -1006,8 +1021,8 @@ async fn the_default_budget_grants_the_whole_ladder_and_the_repair() {
         "the final ladder request is granted in full, not clipped"
     );
     assert_eq!(
-        requests[18].max_output_tokens, 2000,
-        "the repair still has the configured allowance"
+        requests[18].max_output_tokens, 16_000,
+        "the repair starts at the allowance the model needed, within the default budget"
     );
 }
 

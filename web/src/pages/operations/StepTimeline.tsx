@@ -3,6 +3,7 @@
  * It is the graph's outline too, so every step is reachable as a plain list.
  */
 import type { Schemas } from "../../api/client";
+import { localizeTimes } from "../../ui/localTimes";
 import { Icon } from "../../ui/icons";
 import { RowButton } from "../../ui/kit";
 import { StitchedBadge, StitchRhombus } from "../../ui/Stitch";
@@ -72,7 +73,7 @@ export function StepTimeline({
                         </span>
                         <span className={styles.summary}>
                           <span className={styles[outcome.tone]}>{outcome.label}</span>
-                          {step.summary ? ` · ${step.summary}` : ""}
+                          {step.summary ? ` · ${localizeTimes(step.summary)}` : ""}
                           {at ? <span className={styles.ago}> · {relative(at)}</span> : null}
                         </span>
                       </span>

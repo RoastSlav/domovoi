@@ -349,7 +349,7 @@ pub async fn restart_reverts_claimed_effects_except_dispatch(
     assert_eq!(wake.claim_token, None);
     assert_eq!(wake.lease_until, None);
     assert_eq!(wake.runner_id, None);
-    assert_eq!(wake.attempt, 1, "the attempt already made is kept");
+    assert_eq!(wake.attempt, 0, "a restart gives the attempt back");
 
     let dispatch = fetch(subject, dispatch).await?;
     assert_eq!(dispatch.status, "claimed");

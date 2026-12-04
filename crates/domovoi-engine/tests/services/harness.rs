@@ -268,6 +268,7 @@ pub async fn world_over(setup: Setup, store: Arc<InMemoryStore>) -> World {
         extra_context.push(Arc::new(experience.clone()));
     }
     let deps = TriageDeps {
+        zone: jiff::tz::TimeZone::UTC,
         primary: primary_dyn.clone(),
         fallbacks: fallbacks.clone(),
         evidence: domovoi_engine::Evidence::new(
@@ -391,6 +392,7 @@ impl World {
         self.services.cancel();
         let services = self.shutdown.child_token();
         let deps = TriageDeps {
+            zone: jiff::tz::TimeZone::UTC,
             primary: self.primary_dyn.clone(),
             fallbacks: self.fallbacks.clone(),
             evidence: domovoi_engine::Evidence::new(

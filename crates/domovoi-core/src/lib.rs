@@ -15,6 +15,7 @@ pub mod baseline;
 pub mod blind;
 pub mod capability;
 pub mod card;
+pub mod clock_text;
 pub mod container_env;
 pub mod containment;
 pub mod context;

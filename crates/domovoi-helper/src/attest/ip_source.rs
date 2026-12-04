@@ -3,8 +3,9 @@
 //! Every call is one argv vector with a complete environment of `LC_ALL=C`, a 5 second timeout
 //! and a 4 MiB output cap. A process that cannot start, times out, writes more than the cap,
 //! exits non-zero or prints something unparsable is a failed read, never a partial answer. The
-//! one non-zero exit that is not a failure is a table dump for a table that does not exist: the
-//! kernel prints `[]` and an error and exits 2, and a table that does not exist has no routes.
+//! one non-zero exit that is not a failure is a table dump for a table that does not exist: `ip`
+//! prints an error and exits 2, and a table that does not exist has no routes. On stdout newer
+//! `ip` closes its JSON array (`[]`); older releases, such as iproute2 6.1, leave it open (`[`).
 
 use core::net::IpAddr;
 use std::collections::BTreeMap;
@@ -124,7 +125,7 @@ impl RouteSource for IpSource {
                 .await
                 .map_err(|_| ReadError::TableUnreadable(table))?;
             let absent = output.exit_code == Some(2)
-                && output.stdout.trim() == "[]"
+                && matches!(output.stdout.trim(), "[]" | "[")
                 && output.stderr.contains(NO_SUCH_TABLE);
             if absent {
                 continue;

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { keys } from "../../api/events";
+import { localizeTimes } from "../../ui/localTimes";
 import { Icon } from "../../ui/icons";
 import { Panel, SectionHeading, Tag } from "../../ui/kit";
 import { StitchedTile } from "../../ui/Stitch";
@@ -75,7 +76,7 @@ function Open({ name, hostId }: { name: string; hostId: string }) {
                 </StitchedTile>
                 <div className={styles.rowBody}>
                   <b className={styles.rowTitle}>{a.title}</b>
-                  <span className={styles.rowMeta}>{a.detail}</span>
+                  <span className={styles.rowMeta}>{localizeTimes(a.detail)}</span>
                 </div>
               </li>
             ))}

@@ -1,6 +1,7 @@
 //! The steps of one triage run: caps, the repeat cache and the provider chain. Also tracks
 //! consecutive failures.
 
+use domovoi_core::clock_text::clock_in;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -113,7 +114,7 @@ pub(crate) fn refusal_text(shared: &Shared, refusal: &Refusal) -> (String, Optio
             format!(
                 "the limit of {} triage runs per hour is reached; it tries again from {}",
                 shared.settings.per_hour_runs,
-                at.strftime("%H:%M UTC"),
+                clock_in(*at, &shared.deps.zone),
             ),
             Some(*at),
         ),
@@ -133,8 +134,8 @@ pub(crate) fn refusal_text(shared: &Shared, refusal: &Refusal) -> (String, Optio
         } => (
             format!(
                 "the model has been unreachable since {} ({cause}); it tries again from {}",
-                since.strftime("%H:%M UTC"),
-                until.strftime("%H:%M UTC"),
+                clock_in(*since, &shared.deps.zone),
+                clock_in(*until, &shared.deps.zone),
             ),
             Some(*until),
         ),
