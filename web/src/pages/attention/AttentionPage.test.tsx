@@ -114,13 +114,26 @@ describe("AttentionPage", () => {
     renderPage(<AttentionPage />);
     await screen.findByRole("heading", { name: "Six things wait for you." });
 
-    await userEvent.selectOptions(screen.getByLabelText("Host"), "tyron");
-    expect(headings()).toEqual(["Critical incidents1", "Warning incidents1"]);
-
     await userEvent.selectOptions(screen.getByLabelText("Kind"), "approval");
+    expect(headings()).toEqual(["Approvals1"]);
+    await userEvent.selectOptions(screen.getByLabelText("Host"), "tyron");
     expect(screen.getByText(/Nothing matches these filters/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show everything" }));
     expect(headings()).toHaveLength(6);
+  });
+
+  it("offers only the kinds that wait, with how many, on the chosen host", async () => {
+    serve(api, busyHub);
+    renderPage(<AttentionPage />);
+    await screen.findByRole("heading", { name: "Six things wait for you." });
+    const offered = () =>
+      within(screen.getByLabelText("Kind"))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    expect(offered()).toContain("Approvals (1)");
+
+    await userEvent.selectOptions(screen.getByLabelText("Host"), "tyron");
+    expect(offered()).toEqual(["Everything", "Critical incidents (1)", "Warning incidents (1)"]);
   });
 
   it("opens on one kind when the address names it", async () => {
