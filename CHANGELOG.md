@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/RoastSlav/domovoi/compare/v0.1.1...v0.1.2) - 2026-12-04
+
+### Fixed
+
+- *(engine)* a listener on both address families is one incident ([#223](https://github.com/RoastSlav/domovoi/pull/223))
+- *(engine)* wake a queued operation's build when it is admitted instead of polling ([#221](https://github.com/RoastSlav/domovoi/pull/221))
+- *(engine)* waiting investigations take model runs in order and say why they ended ([#216](https://github.com/RoastSlav/domovoi/pull/216))
+- attestation, stuck operations, model allowance and local time for v0.1.2 ([#214](https://github.com/RoastSlav/domovoi/pull/214))
+- *(agent)* write an enrolled agent.toml readable under any umask ([#217](https://github.com/RoastSlav/domovoi/pull/217))
+- *(release)* take the release PR description and release notes from the changelog ([#224](https://github.com/RoastSlav/domovoi/pull/224))
+- *(hub)* count open advisories in the attention total ([#220](https://github.com/RoastSlav/domovoi/pull/220))
+- *(release)* list every merged pull request in the release changelog ([#222](https://github.com/RoastSlav/domovoi/pull/222))
+- *(release)* put the helper crate back in the version group ([#219](https://github.com/RoastSlav/domovoi/pull/219))
+- *(web)* offer only the attention kinds that wait, with their counts ([#218](https://github.com/RoastSlav/domovoi/pull/218))
+
 ## [0.1.1](https://github.com/RoastSlav/domovoi/compare/v0.1.0...v0.1.1) - 2026-12-03
 
 ### Other
