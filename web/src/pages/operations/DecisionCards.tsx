@@ -37,7 +37,12 @@ export function QuestionCard({
   };
 
   return (
-    <Panel level={2} as="section" className={styles.decision} aria-labelledby="question-title">
+    <Panel
+      level={2}
+      as="section"
+      className={`${styles.decision} ${styles.ask}`}
+      aria-labelledby="question-title"
+    >
       <p className={styles.decisionKind}>
         <Tag tone="red" icon="question">
           Asks you
@@ -110,7 +115,12 @@ export function UnknownCard({
   };
 
   return (
-    <Panel level={2} as="section" className={styles.decision} aria-labelledby="unknown-title">
+    <Panel
+      level={2}
+      as="section"
+      className={`${styles.decision} ${styles.ask}`}
+      aria-labelledby="unknown-title"
+    >
       <p className={styles.decisionKind}>
         <Tag tone="ochre" icon="question">
           Outcome unknown

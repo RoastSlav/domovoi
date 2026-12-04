@@ -59,6 +59,21 @@
   animation: none;
 }
 
+/* The page's layer follows the live page's size instead of morphing from the old page's. A page
+   opened with nothing cached is captured short (still loading) and grows as its data arrives; a
+   morphing layer with the default fill stretches the grown page into the short box, which Firefox
+   shows as a squashed page. Each image keeps its natural size, cut at the bottom, never scaled. */
+:global(::view-transition-group(page)) {
+  animation: none;
+}
+
+:global(::view-transition-old(page)),
+:global(::view-transition-new(page)) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: top;
+}
+
 /* The old page is gone before the new one shows: it fades fast and front-loaded, and the new page
    starts rising only once the old one is nearly invisible, so the two are never seen together. */
 :global(::view-transition-new(page)) {

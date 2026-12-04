@@ -243,6 +243,17 @@
   animation: rise-in var(--duration-enter) var(--ease-out);
 }
 
+/* A question or an unknown outcome: one plain card, padded like the approval card's top. */
+.ask {
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+}
+
+.ask .decisionTitle {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
 .groupHead {
   display: grid;
   gap: var(--space-3);
