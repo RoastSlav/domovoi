@@ -6,7 +6,7 @@ Not unless you allow it. By default nothing runs on a host without a person appr
 
 ## Do I need an LLM?
 
-No, but it is the point. Without a model, Domovoi still runs every check, groups signals into incidents, posts cards and digests, and shows cards and digests. No API route or command starts a skill by itself: a skill runs only when a person approves a step a model proposed, so without a model there are no skill runs. Cards then have no verdict or explanation.
+No, but it is the point. Without a model, Domovoi still runs every check, groups signals into incidents, and posts cards and digests. No API route or command starts a skill by itself: a skill runs only when a person approves a step a model proposed, so without a model there are no skill runs. Cards then have no verdict or explanation.
 
 ## Which models work?
 
