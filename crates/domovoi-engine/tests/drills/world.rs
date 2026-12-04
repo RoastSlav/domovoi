@@ -357,6 +357,7 @@ pub async fn run_with(drill: &Drill, model: Model, carrier: Carrier) -> Outcome 
     });
     let primary: Arc<dyn LlmProvider> = recording.clone();
     let deps = TriageDeps {
+        zone: jiff::tz::TimeZone::UTC,
         primary,
         fallbacks: Vec::new(),
         evidence: domovoi_engine::Evidence::new(

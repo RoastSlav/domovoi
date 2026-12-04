@@ -177,7 +177,7 @@ impl EffectHandler for DraftSummary {
         let mut successors = Vec::new();
         let mut retry_note = None;
         if let Some(due) = retry_due(&snapshot, &turn, &output, shared, triage) {
-            retry_note = retry_text(&snapshot, &output, due);
+            retry_note = retry_text(&snapshot, &output, due, &shared.settings.zone);
             let cycle = turn.step.cycle;
             if latest_turn(&snapshot, None)
                 .is_none_or(|latest| latest.step.ordinal <= turn.step.ordinal)
@@ -277,8 +277,9 @@ fn retry_text(
     snapshot: &OperationSnapshot,
     output: &TurnOutput,
     due: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
 ) -> Option<String> {
-    let at = due.strftime("%H:%M UTC");
+    let at = domovoi_core::clock_text::clock_in(due, zone);
     match output.kind {
         TurnKind::Failed if output.unreachable => {
             Some(format!("waiting for the model, next try at {at}"))

@@ -205,7 +205,13 @@ async fn model_errors_are_stored_as_failure_codes() {
     let long = format!("down {SECRET} {}", "x".repeat(600));
     let cases = [
         (TriageError::BudgetSpent, MessageFailure::BudgetSpent),
-        (TriageError::Busy { retry_at: None }, MessageFailure::Busy),
+        (
+            TriageError::Busy {
+                retry_at: None,
+                zone: jiff::tz::TimeZone::UTC,
+            },
+            MessageFailure::Busy,
+        ),
         (
             TriageError::Provider(long),
             MessageFailure::ModelUnavailable,

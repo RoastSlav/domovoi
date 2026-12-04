@@ -153,7 +153,12 @@ pub(crate) async fn answer(
     // before it can take a run of the hour.
     let _answer_permit = match shared.questions.try_acquire() {
         Ok(permit) => permit,
-        Err(_) => return Err(TriageError::Busy { retry_at: None }),
+        Err(_) => {
+            return Err(TriageError::Busy {
+                retry_at: None,
+                zone: shared.deps.zone.clone(),
+            });
+        }
     };
     let deps = &shared.deps;
     let incident = deps
@@ -169,10 +174,14 @@ pub(crate) async fn answer(
         return Err(match refusal {
             Refusal::BudgetSpent => TriageError::BudgetSpent,
             Refusal::Unpriced { provider } => TriageError::Provider(unpriced_text(&provider)),
-            Refusal::Hourly { retry_at } => TriageError::Busy { retry_at },
+            Refusal::Hourly { retry_at } => TriageError::Busy {
+                retry_at,
+                zone: shared.deps.zone.clone(),
+            },
             Refusal::Unverifiable => TriageError::AdmissionUnavailable,
             Refusal::ModelDown { until, .. } => TriageError::Busy {
                 retry_at: Some(until),
+                zone: shared.deps.zone.clone(),
             },
         });
     }

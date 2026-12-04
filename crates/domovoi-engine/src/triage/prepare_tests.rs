@@ -102,6 +102,7 @@ async fn run(setup: Setup) -> Reported {
     let capabilities = Arc::new(FakeCapabilityRegistry::following(link.clone()));
     let primary: Arc<dyn LlmProvider> = Arc::new(ScriptedLlm::new());
     let deps = TriageDeps {
+        zone: jiff::tz::TimeZone::UTC,
         primary,
         fallbacks: Vec::new(),
         evidence: Evidence::new(

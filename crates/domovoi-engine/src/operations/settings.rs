@@ -33,6 +33,8 @@ pub struct OperationSettings {
     pub reconcile_interval: SignedDuration,
     /// How long one verification re-check may take.
     pub recheck_deadline: SignedDuration,
+    /// The zone times are written in for people: the hub's `hub.timezone`.
+    pub zone: jiff::tz::TimeZone,
 }
 
 impl Default for OperationSettings {
@@ -59,6 +61,7 @@ impl Default for OperationSettings {
             reconcile_delay: SignedDuration::from_secs(60),
             reconcile_interval: SignedDuration::from_secs(30),
             recheck_deadline: SignedDuration::from_secs(60),
+            zone: jiff::tz::TimeZone::UTC,
         }
     }
 }

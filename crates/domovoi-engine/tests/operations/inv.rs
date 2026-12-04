@@ -296,6 +296,7 @@ pub async fn inv(setup: InvSetup) -> Inv {
     let caps = Arc::new(FakeCapabilityRegistry::empty());
     caps.set_skills(host_id(), vec![restart_skill()]);
     let triage_deps = TriageDeps {
+        zone: jiff::tz::TimeZone::UTC,
         primary,
         fallbacks: Vec::new(),
         evidence: domovoi_engine::Evidence::new(

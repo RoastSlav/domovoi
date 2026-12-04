@@ -463,6 +463,7 @@ async fn assemble(
         let primary: Arc<dyn LlmProvider> = llm.clone();
         TriageService::spawn(
             TriageDeps {
+                zone: jiff::tz::TimeZone::UTC,
                 primary,
                 fallbacks: Vec::new(),
                 evidence: domovoi_engine::Evidence::new(
