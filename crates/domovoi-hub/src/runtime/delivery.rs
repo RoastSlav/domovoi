@@ -26,6 +26,10 @@ use state::{Delivered, Working};
 
 const BACKOFF: [i64; 5] = [1, 2, 4, 8, 16];
 
+/// Longest wait honoured when a platform asks to slow down, in seconds. A larger
+/// `retry_after` is clamped to it so one bad header cannot stall delivery for long.
+const MAX_RETRY_AFTER_SECS: i64 = 60;
+
 /// Counts a notification state read or write that failed, by `op`.
 pub(super) fn state_error(op: &'static str) {
     metrics::counter!("domovoi_notify_state_errors_total", "op" => op).increment(1);
@@ -372,10 +376,20 @@ impl Delivery {
         loop {
             match call().await {
                 Ok(value) => return Ok(value),
+                // A permanent refusal (bad URL, deleted webhook, missing permission) never
+                // succeeds later, so it is not retried.
+                Err(err @ ChatError::Rejected(_)) => return Err(err),
                 Err(err) => {
-                    let Some(seconds) = waits.pop_front() else {
+                    let Some(mut seconds) = waits.pop_front() else {
                         return Err(err);
                     };
+                    if let ChatError::RateLimited {
+                        retry_after: Some(asked),
+                    } = &err
+                    {
+                        let asked = asked.as_secs().clamp(0, MAX_RETRY_AFTER_SECS);
+                        seconds = seconds.max(asked);
+                    }
                     let now = self.clock.now();
                     self.clock
                         .sleep_until(
