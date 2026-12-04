@@ -5,12 +5,14 @@
 //! - `cargo xtask openapi [--check]`: write (or check) `web/src/api/openapi.json`.
 //! - `cargo xtask docs-config [--check]`: write (or check) the configuration reference.
 //! - `cargo xtask docs-links`: check the book's links, anchors and pages, and the UI's docs links.
+//! - `cargo xtask changelog-fill`: list every merged pull request in the newest changelog section.
 //!
 //! xtask is not part of the product; it may spawn processes (cargo, git, npm).
 
 #![allow(clippy::print_stdout, clippy::print_stderr, clippy::disallowed_methods)]
 
 mod adr_index;
+mod changelog_fill;
 mod ci;
 mod docs_config;
 mod docs_links;
@@ -61,6 +63,9 @@ enum Command {
     },
     /// Check every link, anchor and page in the book, and that every decision record is accepted and listed.
     DocsLinks,
+    /// Add the pull requests merged since the last tag that the newest CHANGELOG.md section
+    /// lacks (release-plz lists only changes inside the crates).
+    ChangelogFill,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -71,6 +76,7 @@ fn main() -> anyhow::Result<()> {
         Command::Ci { fast, web } => ci::run(&root, fast, web),
         Command::Openapi { check } => openapi::run(&root, check),
         Command::DocsConfig { check } => docs_config::run(&root, check),
+        Command::ChangelogFill => changelog_fill::run(&root),
         Command::DocsLinks => {
             docs_links::run(&root)?;
             adr_index::run(&root)
