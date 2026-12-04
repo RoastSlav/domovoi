@@ -147,6 +147,12 @@ impl Budgets {
         }
     }
 
+    /// Gives back a model turn that ended without reaching the model, such as one the hourly
+    /// run limit held back, so only turns the model answered count against the limit.
+    pub fn refund_turn(&mut self) {
+        self.used.model_turns = self.used.model_turns.saturating_sub(1);
+    }
+
     /// Replaces the limit of `kind`; `None` removes it. A limit too large for a counted kind
     /// is clamped.
     pub fn extend(&mut self, kind: BudgetKind, new_limit: Option<u64>) {

@@ -173,7 +173,7 @@ pub(super) fn started(work: &mut Work<'_>, step: StepId) -> Result<(), DecideErr
 }
 
 /// A step reaches a final outcome. A model turn also charges the tokens and cost it reports;
-/// the turn itself was counted when it was accepted.
+/// the turn itself was counted when it was accepted, and is given back if it never ran.
 pub(super) fn finished(
     work: &mut Work<'_>,
     step: StepId,
@@ -211,6 +211,10 @@ pub(super) fn finished(
         output.as_deref(),
     );
     work.set_progress(step, ended)?;
+    // A turn that never reached the model is not one of the turns the limit counts.
+    if kind == StepKind::ReasoningTurn && outcome == StepOutcome::NotRun {
+        work.op_mut().budgets.refund_turn();
+    }
     if kind == StepKind::ReasoningTurn
         && let Some(used) = usage
     {

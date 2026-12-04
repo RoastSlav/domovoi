@@ -209,6 +209,8 @@ impl EffectHandler for DraftSummary {
                     "cycle": cycle,
                     "fresh": false,
                     "retry": true,
+                    // A skipped turn waits in line for a model run; a failed one only backs off.
+                    "slot": output.kind == TurnKind::Skipped,
                 }),
                 due,
                 BUILD_ATTEMPTS,

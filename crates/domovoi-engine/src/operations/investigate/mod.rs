@@ -17,6 +17,7 @@ mod draft_plan;
 mod draft_summary;
 mod notify;
 mod plumbing;
+mod queue;
 mod recover;
 mod resume;
 mod start;
