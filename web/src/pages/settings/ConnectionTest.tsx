@@ -2,15 +2,16 @@
  * Tries a connection with the section's values as edited, saved or not: posts a test message,
  * pings the heartbeat or asks the model. For a model it can also fold open the provider's models,
  * where Use fills the Model field. A test of a changed local CLI runs a program, so it asks
- * for the password first.
+ * for the password first. Once a model's saved settings change and the hub has restarted with
+ * them, the model is asked once by itself, which shows at once whether it works.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Collapse } from "../../ui/Collapse";
 import { Button, StatusText } from "../../ui/kit";
 import { describeError } from "../../ui/states";
 import { PasswordConfirm } from "../policy/PasswordConfirm";
 import { useSettingsState } from "./context";
-import { patchOf, type Drafts } from "./model";
+import { patchOf, valueAt, type Drafts } from "./model";
 import { ModelList } from "./ModelList";
 import { useConnectionTest, useModelList } from "./queries";
 import styles from "./Settings.module.css";
@@ -56,6 +57,21 @@ export function ConnectionTest({
         )
       : true;
   const why = configured ? undefined : "Choose a provider first.";
+
+  // The saved model settings as the hub runs them; a change asks the model once by itself.
+  const last = state.editable.last_apply;
+  const running =
+    !last || (last.state === "applied" && (last.revision ?? 0) >= state.editable.revision);
+  const savedKey = JSON.stringify(valueAt(state.editable.values, prefix) ?? null);
+  const askedFor = useRef(savedKey);
+  const unsaved = Object.keys(mine).length > 0;
+  const { mutate } = test;
+  useEffect(() => {
+    if (kind !== "llm" || !configured || !running || unsaved || savedKey === askedFor.current)
+      return;
+    askedFor.current = savedKey;
+    mutate({ changes: {}, slot });
+  }, [kind, configured, running, unsaved, savedKey, mutate, slot]);
 
   return (
     <div className={styles.testRow}>
