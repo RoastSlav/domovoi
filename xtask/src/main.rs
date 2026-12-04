@@ -6,6 +6,8 @@
 //! - `cargo xtask docs-config [--check]`: write (or check) the configuration reference.
 //! - `cargo xtask docs-links`: check the book's links, anchors and pages, and the UI's docs links.
 //! - `cargo xtask changelog-fill`: list every merged pull request in the newest changelog section.
+//! - `cargo xtask changelog-section`: print that section, as the GitHub release notes.
+//! - `cargo xtask changelog-pr-body <file>`: put that section into a release PR description.
 //!
 //! xtask is not part of the product; it may spawn processes (cargo, git, npm).
 
@@ -66,6 +68,14 @@ enum Command {
     /// Add the pull requests merged since the last tag that the newest CHANGELOG.md section
     /// lacks (release-plz lists only changes inside the crates).
     ChangelogFill,
+    /// Print the newest CHANGELOG.md section without its title, as the GitHub release notes.
+    ChangelogSection,
+    /// Replace the changelog in a release PR description, read from and written to FILE, with
+    /// the newest CHANGELOG.md section.
+    ChangelogPrBody {
+        /// The description file to rewrite.
+        file: PathBuf,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -77,6 +87,8 @@ fn main() -> anyhow::Result<()> {
         Command::Openapi { check } => openapi::run(&root, check),
         Command::DocsConfig { check } => docs_config::run(&root, check),
         Command::ChangelogFill => changelog_fill::run(&root),
+        Command::ChangelogSection => changelog_fill::print_section(&root),
+        Command::ChangelogPrBody { file } => changelog_fill::pr_body(&root, &file),
         Command::DocsLinks => {
             docs_links::run(&root)?;
             adr_index::run(&root)

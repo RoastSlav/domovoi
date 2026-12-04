@@ -60,8 +60,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          branch=$(gh pr list --label release --state open --json headRefName --jq '.[0].headRefName // empty')
-          if [ -z "$branch" ]; then exit 0; fi
+          pr=$(gh pr list --label release --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then exit 0; fi
+          branch=$(gh pr view "$pr" --json headRefName --jq .headRefName)
           git fetch --no-tags origin "$branch"
           git checkout --detach FETCH_HEAD
           cargo xtask changelog-fill
@@ -71,6 +72,10 @@ jobs:
               commit -m 'chore: list every merged change in the changelog' -- CHANGELOG.md
             git push origin "HEAD:refs/heads/$branch"
           fi
+          # release-plz writes the description from the commits it saw: show the file's section.
+          gh pr view "$pr" --json body --jq .body > "$RUNNER_TEMP/pr-body.md"
+          cargo xtask changelog-pr-body "$RUNNER_TEMP/pr-body.md"
+          gh pr edit "$pr" --body-file "$RUNNER_TEMP/pr-body.md"
           git checkout --detach "$GITHUB_SHA"
       - id: rp
         if: inputs.tag == ''
@@ -101,6 +106,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: gh release upload "$TAG" install.sh --clobber
+      # release-plz writes the release notes from the commits it saw; CHANGELOG.md also lists
+      # the pull requests that touched no crate, so the notes are taken from the file.
+      - name: Take the release notes from CHANGELOG.md
+        if: steps.rp.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          cargo xtask changelog-section > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
   web:
     name: Build web UI

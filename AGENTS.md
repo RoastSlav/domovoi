@@ -33,7 +33,7 @@ WSL notes:
 | Regenerate the API document                                   | `cargo xtask openapi` (writes `api/openapi.json`)                                                                                                                                                                   |
 | Regenerate the config reference                               | `cargo xtask docs-config`                                                                                                                                                                                           |
 | Book links, anchors and pages                                 | `cargo xtask docs-links`                                                                                                                                                                                            |
-| Fill the release changelog (the release workflow runs it)     | `cargo xtask changelog-fill` (adds merged PRs that touch no crate, such as `web/` only, to the newest unreleased section)                                                                                           |
+| Fill the release changelog (the release workflow runs it)     | `cargo xtask changelog-fill` (adds merged PRs that touch no crate, such as `web/` only, to the newest unreleased section); `changelog-section` and `changelog-pr-body` copy that section into the release notes and the release PR|
 | Checks `cargo xtask ci` leaves out                            | Rustdoc, `arch-check --base`: see [Before you push](TESTING.md#before-you-push)                                                                                                   |
 
 ## Hard rules (CI enforces these; do not work around them)
