@@ -52,6 +52,26 @@ jobs:
           command: release-pr
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # release-plz lists only commits that change files inside the crates, so a change made
+      # only under web/ or to the repository's own files would be missing from the release.
+      # This adds every pull request merged since the last tag to the release PR's section.
+      - name: List every merged pull request in the release PR's changelog
+        if: inputs.tag == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(gh pr list --label release --state open --json headRefName --jq '.[0].headRefName // empty')
+          if [ -z "$branch" ]; then exit 0; fi
+          git fetch --no-tags origin "$branch"
+          git checkout --detach FETCH_HEAD
+          cargo xtask changelog-fill
+          if ! git diff --quiet -- CHANGELOG.md; then
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'chore: list every merged change in the changelog' -- CHANGELOG.md
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          git checkout --detach "$GITHUB_SHA"
       - id: rp
         if: inputs.tag == ''
         uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5
