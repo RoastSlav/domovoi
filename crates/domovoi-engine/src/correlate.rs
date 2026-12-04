@@ -2,6 +2,8 @@
 //!
 //! Rules, in order:
 //! 1. An active incident with the same fingerprint (or one grouped into it): `Existing`.
+//!    A listener's twin on the other address family counts as the same fingerprint, so
+//!    `0.0.0.0:P` and `[::]:P` share one incident (see [`domovoi_core::listener`]).
 //! 2. A firing signal whose incident resolved within the reopen window: `Reopen`.
 //! 3. A firing signal about the same target as an active incident on the same host, from
 //!    another source, opened within the grouping window: `Existing`, grouped.
@@ -58,6 +60,11 @@ pub fn correlate_with(
     now: Timestamp,
 ) -> Target {
     if let Some(incident) = candidates.active.iter().find(|i| i.is_member(fingerprint)) {
+        return Target::Existing(incident.id());
+    }
+    if let Some(twin) = domovoi_core::listener::twin_fingerprint(signal)
+        && let Some(incident) = candidates.active.iter().find(|i| i.is_member(&twin))
+    {
         return Target::Existing(incident.id());
     }
     let firing = signal.status() == SignalStatus::Firing;

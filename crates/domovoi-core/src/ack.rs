@@ -42,6 +42,21 @@ impl TargetPattern {
         self.0 == target
     }
 
+    /// Whether `target` of `check` matches, or its listener twin does: a rule for
+    /// `0.0.0.0:P/proto` also covers `[::]:P/proto` and the reverse (see [`crate::listener`]).
+    #[must_use]
+    pub fn matches_listener(&self, check: &str, target: &str) -> bool {
+        self.matches(target)
+            || crate::listener::listener_twin(check, target).is_some_and(|twin| self.matches(&twin))
+    }
+
+    /// Whether the pattern is exactly `target` of `check` or its listener twin.
+    #[must_use]
+    pub fn names_listener(&self, check: &str, target: &str) -> bool {
+        self.names(target)
+            || crate::listener::listener_twin(check, target).is_some_and(|twin| self.names(&twin))
+    }
+
     /// Whether `target` matches.
     #[must_use]
     pub fn matches(&self, target: &str) -> bool {
@@ -208,7 +223,7 @@ impl AckRule {
             (None, Some(target)) if target == BLIND_TARGET => false,
             (Some(pattern), Some(target)) if target == BLIND_TARGET => pattern.names(target),
             (None, _) => true,
-            (Some(pattern), Some(target)) => pattern.matches(target),
+            (Some(pattern), Some(target)) => pattern.matches_listener(check.as_str(), target),
             (Some(_), None) => false,
         }
     }
@@ -240,7 +255,7 @@ impl AckRule {
             let Some(target) = signal.target() else {
                 return false;
             };
-            if !pattern.matches(target.as_str()) {
+            if !pattern.matches_listener(signal.check().as_str(), target.as_str()) {
                 return false;
             }
         }

@@ -985,3 +985,30 @@ async fn a_security_event_is_expected_only_while_a_person_said_so() {
     assert_eq!(verdict(&run).await, None, "a new event has no verdict yet");
     run.shutdown.cancel();
 }
+
+#[tokio::test]
+async fn a_listener_joins_the_stored_incident_its_twin_opened() {
+    let run = start(EnginePolicy::default());
+    let host = HostId::new();
+    let warm = immediate(host, "disk.free", Some("/"));
+    run.handle.ingest(vec![warm.firing(0)]).await.unwrap();
+    // Opened by the IPv4 listener by another writer: the store knows it, the cache does not.
+    let stored = open_incident(host, "security.new_port", Some("0.0.0.0:9100/tcp")).unwrap();
+    IncidentRepo::insert(&*run.store, &stored).await.unwrap();
+
+    let v6 = immediate(host, "security.new_port", Some("[::]:9100/tcp"));
+    run.handle.ingest(vec![v6.firing(10)]).await.unwrap();
+
+    let open = active(&run.store).await;
+    let listeners: Vec<&Incident> = open
+        .iter()
+        .filter(|i| i.check().as_str() == "security.new_port")
+        .collect();
+    assert_eq!(
+        listeners.len(),
+        1,
+        "no second incident for the twin: {open:?}"
+    );
+    assert_eq!(listeners[0].id(), stored.id());
+    run.shutdown.cancel();
+}

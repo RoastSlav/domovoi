@@ -291,6 +291,8 @@ The check keeps no list of its own and learns nothing. It reports every non-loop
 - A listener that matches a known condition opens no notification and no triage. Its signals are still stored, and shown in the history as quiet.
 - On its first run an agent marks what it finds with `first_run`. The hub treats those listeners as first-scan findings: each is an incident marked **First scan**, and you decide on each whether it is a problem or expected (see [known conditions](../concepts/incidents.md#known-conditions)). `POST /api/v1/hosts/{name}/first-scan/accept-known` accepts a host's unreviewed listeners and containers in one step, as known conditions with the note "Found on first run (not reviewed)".
 
+- A port bound on every IPv4 address (`0.0.0.0`) and on every IPv6 address (`[::]`) is one finding: the two listeners share one incident, and a known condition for either one covers both. A listener on a specific address is its own finding. Two incidents that were opened for such a pair before become one: the newer closes into the older.
+
 `expiry_days` is still accepted in an existing config and has no effect.
 
 - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
@@ -302,7 +304,8 @@ Tells the hub that a listener the agent saw before is no longer there. The check
 
 - **Target:** the listener, such as `0.0.0.0:22/tcp`. **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`.
 - A read failure is never "gone": when none of the listener tables can be read, the run fails and the check keeps what it remembered.
-- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
+- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener, or its twin on the other address family (`0.0.0.0` and `[::]` on the same port), on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
+- When both twins go away, they share one incident, as for new listeners.
 - A listener nobody expected going away opens nothing and tells nobody, but the signal is stored with the reason (`not_raised`), so it stays in the host's history.
 
 ## Network probes

@@ -110,6 +110,7 @@ impl Builder<'_> {
     }
 
     fn ingest(&mut self, signal: &Signal, fingerprint: Fingerprint) {
+        self.merge_twins(signal, fingerprint);
         let target = {
             let candidates = Candidates {
                 active: &self.state.active,

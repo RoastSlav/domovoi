@@ -256,10 +256,14 @@ impl IncidentManager {
                     hosts.insert(signal.host());
                     let fingerprint = signal.fingerprint();
                     fingerprints.push(fingerprint);
-                    if !self.active.iter().any(|i| i.is_member(&fingerprint))
-                        && !misses.contains(&fingerprint)
-                    {
-                        misses.push(fingerprint);
+                    // A listener's twin may have opened the incident this signal joins.
+                    let twin = domovoi_core::listener::twin_fingerprint(signal);
+                    for fingerprint in std::iter::once(fingerprint).chain(twin) {
+                        if !self.active.iter().any(|i| i.is_member(&fingerprint))
+                            && !misses.contains(&fingerprint)
+                        {
+                            misses.push(fingerprint);
+                        }
                     }
                 }
                 // A cache miss: the store may know an incident the cache does not. The

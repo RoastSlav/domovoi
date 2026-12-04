@@ -47,7 +47,8 @@ pub(super) enum Gone {
 }
 
 /// Judges a firing `security.listener_gone` signal against the expected-listener entries: a
-/// host-scoped, unexpired `security.new_port` rule whose target is exactly the listener.
+/// host-scoped, unexpired `security.new_port` rule whose target is exactly the listener or its
+/// twin on the other address family.
 pub(super) fn gone_listener(acks: &[AckRule], signal: &Signal, now: Timestamp) -> Gone {
     if signal.status() != SignalStatus::Firing || signal.check().as_str() != GONE_CHECK {
         return Gone::NotApplicable;
@@ -62,7 +63,7 @@ pub(super) fn gone_listener(acks: &[AckRule], signal: &Signal, now: Timestamp) -
             && rule
                 .target_pattern
                 .as_ref()
-                .is_some_and(|pattern| pattern.to_string() == target.as_str())
+                .is_some_and(|pattern| pattern.names_listener(LISTENER_CHECK, target.as_str()))
     });
     let mut evidence = signal.evidence().clone();
     match entry {
