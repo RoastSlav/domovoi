@@ -144,7 +144,7 @@ async fn retry_triage_answers_as_before() {
     }
     let cached = pump(
         &a.clock,
-        step,
+        jiff::SignedDuration::from_millis(1),
         a.post(&format!("{uri}?fresh=false"), &login, json!({})),
     )
     .await;
