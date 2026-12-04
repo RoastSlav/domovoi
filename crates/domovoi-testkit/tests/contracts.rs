@@ -99,6 +99,7 @@ contract_tests! {
     in_memory_pending_of_filters_by_kind_aggregate_and_status => pending_of_filters_by_kind_aggregate_and_status,
     in_memory_an_empty_aggregate_scope_claims_nothing => an_empty_aggregate_scope_claims_nothing,
     in_memory_pulling_a_parked_retry_forward_takes_only_the_soonest_one => pulling_a_parked_retry_forward_takes_only_the_soonest_one,
+    in_memory_waking_an_operation_pulls_only_its_parked_builds_forward => waking_an_operation_pulls_only_its_parked_builds_forward,
     in_memory_revert_claimed_at_start_is_scoped_to_aggregates => revert_claimed_at_start_is_scoped_to_aggregates,
     in_memory_revert_claimed_at_start_gives_the_attempt_back => revert_claimed_at_start_gives_the_attempt_back,
     in_memory_cancel_effects_cancels_only_pending_effects_of_the_aggregate => cancel_effects_cancels_only_pending_effects_of_the_aggregate,

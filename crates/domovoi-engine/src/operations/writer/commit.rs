@@ -8,7 +8,8 @@ use domovoi_core::ports::{
     Transaction,
 };
 use domovoi_core::{
-    Actor, EffectId, ExecutionId, ExecutionRecord, IncidentId, OperationId, StepId, StepOutcome,
+    Actor, EffectId, ExecutionId, ExecutionRecord, IncidentId, OperationId, OperationStatus,
+    StepId, StepOutcome,
 };
 use jiff::Timestamp;
 
@@ -307,10 +308,32 @@ async fn attempt(shared: &OpShared, change: &Change) -> Result<Applied, Operatio
     }
     let created = !tx.new_effects.is_empty();
     deps.uow.commit(tx).await.map_err(commit_error)?;
-    if created {
+    let woke = waited(&loaded.operation.status) && works(&decision.operation.status);
+    if woke {
+        // Its build was parked while it waited; it starts now instead of at its next check.
+        let operation = AggregateRef::operation(change.operation);
+        if let Err(err) = deps.effects.pull_forward_builds(&operation, now).await {
+            tracing::warn!(%err, operation = %change.operation, "could not start a woken operation's build; it starts at its next check");
+        }
+    }
+    if created || woke {
         shared.nudge.notify_one();
     }
     Ok(applied)
+}
+
+/// Whether an operation in `status` waits without working: queued for a slot, or paused.
+fn waited(status: &OperationStatus) -> bool {
+    matches!(
+        status,
+        OperationStatus::Queued | OperationStatus::Paused { .. }
+    )
+}
+
+/// Whether an operation in `status` may do its work now: neither waiting for a slot or a
+/// person to resume it, nor ended.
+fn works(status: &OperationStatus) -> bool {
+    !waited(status) && !status.is_terminal()
 }
 
 /// Queues one reconcile effect for Execution step `step`; already queued is not an error.

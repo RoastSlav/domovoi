@@ -111,6 +111,19 @@ pub trait EffectQueue: Send + Sync {
         Ok(0)
     }
 
+    /// Makes the parked context builds of `aggregate` due at `now`: every `pending`
+    /// `build_context` effect of it that is due later and is not a retry (a retry keeps its
+    /// own time: it waits for a model run or backs off). Called when an operation leaves the
+    /// queue or a pause, so its build starts at once instead of at its next check. Returns
+    /// how many were pulled forward.
+    async fn pull_forward_builds(
+        &self,
+        _aggregate: &AggregateRef,
+        _now: Timestamp,
+    ) -> Result<u64, StoreError> {
+        Ok(0)
+    }
+
     /// How many parked investigation retries wait for a later time than `now`.
     async fn parked_retries(&self, _now: Timestamp) -> Result<u64, StoreError> {
         Ok(0)

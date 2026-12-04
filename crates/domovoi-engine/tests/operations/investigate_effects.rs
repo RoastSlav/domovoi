@@ -384,10 +384,23 @@ async fn queued_operation_defers_build_context() {
         "its context build is deferred, not dropped"
     );
 
-    // The first one reaches its approval wait and frees the slot: the second is admitted.
+    let builds = w.all_effects(second, EffectKind::BuildContext).await.len();
+    assert!(
+        builds <= 2,
+        "a queued operation parks its build instead of checking every few seconds: {builds} builds in 2 min"
+    );
+
+    // The first one reaches its approval wait and frees the slot: the second is admitted and
+    // its parked build starts at once, long before its next check.
     w.gate.open();
     until_waiting(&w, first).await;
-    let snapshot = w.until_closed(second).await;
+    for _ in 0..30 {
+        if w.load(second).await.operation.status.is_terminal() {
+            break;
+        }
+        w.jump(1).await;
+    }
+    let snapshot = w.load(second).await;
     assert_eq!(snapshot.operation.status, OperationStatus::Succeeded);
     assert_eq!(w.count(&other, "triage.report").await, 1);
 }
