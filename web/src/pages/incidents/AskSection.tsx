@@ -147,8 +147,8 @@ export function AskSection({ id }: { id: string }) {
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={onKeyDown}
             />
-            <div className={composer.footer}>
-              <span className={composer.hint}>
+            <div className={`${composer.footer} ${styles.askFooter}`}>
+              <span className={`${composer.hint} ${styles.askHint}`}>
                 About this incident · read-only · Enter sends, Shift+Enter adds a line
               </span>
               <span className={styles.askActions}>
