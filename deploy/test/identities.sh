@@ -856,6 +856,12 @@ nft_prepare() {
     hc_reset
     hc_cidrs="\"$mgmt_ip/32\""
     hc_write
+    # The attestation key and the first state, which the installer leaves to the owner; it changes
+    # nothing when they exist.
+    "$installed_bin" helper init >"$work/helper-init.out" 2>&1 || {
+        sed 's/^/    | /' "$work/helper-init.out" >&2
+        die "helper init failed"
+    }
     if timeout 900 "$installed_bin" helper nft-selftest --if-changed >"$work/nft-selftest.out" 2>&1; then :; else
         sed 's/^/    | /' "$work/nft-selftest.out" >&2
         die "the firewall self-test could not run"
