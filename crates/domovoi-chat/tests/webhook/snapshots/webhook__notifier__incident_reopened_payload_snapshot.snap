@@ -1,0 +1,25 @@
+---
+source: crates/domovoi-chat/tests/webhook/notifier.rs
+expression: "incident_body(message, None).await.unwrap()"
+---
+{
+  "hub": "home",
+  "id": "f184506c-20e4-5b37-856b-289ad3bba372",
+  "incident": {
+    "host": "nas",
+    "id": "01920000-0000-7000-8000-0000000000aa",
+    "occurred_at": "2026-11-01T07:59:30Z",
+    "previous_severity": null,
+    "sequence": 42,
+    "severity": "warning",
+    "status": "open",
+    "title": "Disk almost full"
+  },
+  "kind": "incident.reopened",
+  "markdown": "[warning] Disk almost full on nas",
+  "sent_at": "2026-11-01T08:00:00Z",
+  "severity": "warning",
+  "title": "Disk almost full",
+  "url": "https://domovoi.example.net/incidents/01920000-0000-7000-8000-0000000000aa",
+  "version": 1
+}
