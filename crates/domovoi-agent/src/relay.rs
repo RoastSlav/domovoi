@@ -50,6 +50,12 @@ impl Relay {
         let listener = TcpListener::bind(config.bind)
             .await
             .map_err(RelayError::Bind)?;
+        if config.token.is_none() {
+            tracing::warn!(
+                bind = %config.bind,
+                "local webhook relay has no token: any local process can inject signals; set `token` under `[local_webhooks]`"
+            );
+        }
         Ok(Self {
             listener,
             token: config.token.as_ref().map(|token| token.value().clone()),

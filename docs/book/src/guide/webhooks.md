@@ -116,7 +116,7 @@ Services on a guarded host can post to the agent instead. The agent spools their
 ```toml
 [local_webhooks]
 bind = "127.0.0.1:7422"
-token = { env = "DOMOVOI_LOCAL_WEBHOOK_TOKEN" } # optional, shared by all three paths
+token = { env = "DOMOVOI_LOCAL_WEBHOOK_TOKEN" } # recommended, shared by all three paths
 allow_non_loopback = false
 ```
 
@@ -128,7 +128,7 @@ The relay has exactly three endpoints:
 
 There are no named relay webhooks and no host lookup. Every signal is pinned to the agent's own host. If the payload names another host, that name is retained as `reported_host` evidence rather than changing the signal's host.
 
-The bind must be loopback unless `allow_non_loopback = true`. Keep the default unless remote senders explicitly need this listener, and configure a token when enabling it. Unlike hub webhooks, the relay accepts unauthenticated requests only when no token is configured.
+The bind must be loopback unless `allow_non_loopback = true`. Keep the default unless remote senders explicitly need this listener, and configure a token when enabling it. Unlike hub webhooks, the relay accepts unauthenticated requests only when no token is configured. Without a token, any process on the host can inject signals, so set one: the agent logs a warning at start when the relay runs without it. Callers then send `Authorization: Bearer <token>`.
 
 ## Status codes
 
