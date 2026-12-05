@@ -175,6 +175,10 @@ pub fn cached_summary(headline: &str, from: IncidentId) -> String {
     format!("{headline} (reused from {from})")
 }
 
+fn is_triage_entry(kind: &str) -> bool {
+    matches!(kind, "triage.report" | "triage.cached")
+}
+
 /// Rewrites the stored triage entries of a security incident as they may be shown. The
 /// stored rows are not changed.
 pub fn show_timeline(check: &CheckKey, title: &str, entries: &mut [IncidentTimelineEntry]) {
@@ -182,14 +186,19 @@ pub fn show_timeline(check: &CheckKey, title: &str, entries: &mut [IncidentTimel
         return;
     }
     let answered = owner_answer(check, entries);
+    // The answer is newer than a report written before it, so the incident's newest report
+    // speaks from it too. Older reports stay as they were: they are history.
+    let newest = current_episode(check, entries)
+        .iter()
+        .rposition(|entry| is_triage_entry(&entry.kind))
+        .map(|at| entries.len() - current_episode(check, entries).len() + at);
     for (index, entry) in entries.iter_mut().enumerate() {
-        if !matches!(entry.kind.as_str(), "triage.report" | "triage.cached") {
+        if !is_triage_entry(&entry.kind) {
             continue;
         }
-        // Only a report written after the answer speaks from it.
         let answer = answered
             .as_ref()
-            .filter(|(at, _)| index > *at)
+            .filter(|(at, _)| index > *at || newest == Some(index))
             .map(|(_, answer)| answer);
         let Ok(mut outcome) = serde_json::from_value::<TriageOutcome>(entry.detail.clone()) else {
             continue;

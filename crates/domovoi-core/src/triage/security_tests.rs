@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::super::owner::{OWNER_CONFIRMED, OWNER_DENIED};
 use super::*;
 use crate::id::IncidentId;
 
@@ -340,4 +341,70 @@ fn an_answer_does_not_rewrite_another_check_or_a_reused_report() {
         panic!("the kind is kept");
     };
     assert_eq!(report.verdict, Verdict::ActionNeeded);
+}
+
+fn two_reports_around(choice: &str, dismissed: bool) -> Vec<IncidentTimelineEntry> {
+    let mut entries = vec![
+        stored_report("ACTION_NEEDED"),
+        stored_report("ACTION_NEEDED"),
+    ];
+    if dismissed {
+        entries.push(entry("human.dismissed", "dismissed", json!({})));
+    }
+    entries.push(answered(choice));
+    entries
+}
+
+#[test]
+fn the_newest_report_written_before_a_yes_shows_the_owners_decision() {
+    let check = check("security.new_port");
+    let mut entries = two_reports_around("yes", true);
+    show_timeline(&check, TITLE, &mut entries);
+    let newest = shown_report(&entries, 1);
+    assert_eq!(newest.verdict, Verdict::Expected);
+    assert!(
+        newest
+            .cause
+            .starts_with("You confirmed you made this change (")
+    );
+    assert_eq!(newest.next_step, "Nothing to do.");
+    assert!(newest.headline.starts_with("Expected: "));
+    // An older report is history.
+    assert_eq!(shown_report(&entries, 0).verdict, Verdict::ActionNeeded);
+}
+
+#[test]
+fn the_newest_report_written_before_a_no_shows_the_owner_denied_text() {
+    let check = check("security.new_port");
+    let mut entries = two_reports_around("no", false);
+    show_timeline(&check, TITLE, &mut entries);
+    let newest = shown_report(&entries, 1);
+    assert_eq!(newest.verdict, Verdict::ActionNeeded);
+    assert!(newest.cause.contains("did not make this change"));
+    assert!(newest.details.starts_with(OWNER_DENIED));
+}
+
+#[test]
+fn a_report_before_a_yes_without_its_dismissal_is_shown_as_if_unanswered() {
+    let check = check("security.new_port");
+    let mut entries = two_reports_around("yes", false);
+    let mut unanswered = entries[..2].to_vec();
+    show_timeline(&check, TITLE, &mut entries);
+    show_timeline(&check, TITLE, &mut unanswered);
+    assert_eq!(entries[..2], unanswered[..]);
+    assert!(
+        !shown_report(&entries, 1)
+            .details
+            .starts_with(OWNER_CONFIRMED)
+    );
+}
+
+#[test]
+fn without_an_answer_a_stored_report_is_capped_as_always() {
+    let check = check("security.new_port");
+    let mut entries = vec![stored_report("EXPECTED")];
+    show_timeline(&check, TITLE, &mut entries);
+    let shown = shown_report(&entries, 0);
+    assert_eq!(shown.verdict, Verdict::ActionNeeded);
+    assert!(shown.details.starts_with(NOT_DECIDED));
 }

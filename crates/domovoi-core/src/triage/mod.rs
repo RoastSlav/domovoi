@@ -5,6 +5,7 @@ mod coverage;
 mod owner;
 mod report;
 mod security;
+mod staleness;
 mod tool_call;
 mod tool_schema;
 mod tools;
@@ -28,6 +29,7 @@ pub use security::{
     NOT_DECIDED, NOT_REUSED, NOT_VERIFIED, cached_summary, current_episode, is_security_check,
     show_timeline,
 };
+pub use staleness::changed_since_report;
 pub use tool_call::{
     MAX_DEVICE_CHARS, MAX_HISTORY, MAX_LINES, MAX_NAME_CHARS, MAX_NOTES, MAX_QUERY_CHARS,
     MAX_SINCE_MINUTES, MAX_SKILL_ARGS, ReadToolCall, ToolArgError,
