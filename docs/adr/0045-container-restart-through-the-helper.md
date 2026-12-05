@@ -25,3 +25,7 @@ The helper's operation list is the bound on what a compromised agent can ask of 
 - The helper gains one command, `docker restart`, run as root on a person's approval. A compromised agent can ask for it with a full container id, but only for a container the owner has not protected and within the hourly write count.
 - The helper's runtime depends on the `docker` command line program on hosts that use Docker.
 - Rejecting this later means removing the request variant, the group's operation and the list entries together; the gate test then goes back to asserting the contract is on neither list.
+
+## Amendment (2026-12-05)
+
+An empty `[docker] write_containers` now allows no container, as an empty `[systemd] restart_units` allows no unit. Decision 1 above no longer applies to an empty list. A compromised agent can reach anything the helper allows, so the helper's defaults must be tight (ADR 0030 §5). To upgrade, list your containers in `[docker] write_containers`.

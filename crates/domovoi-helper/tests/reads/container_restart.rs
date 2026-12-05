@@ -140,7 +140,9 @@ async fn run(
         .map_err(|refusal| refusal.token().to_owned())
 }
 
-const ALLOWED: &str = "[limits]\nmutations_per_hour = 5\n";
+const ALLOWED: &str = "[limits]\nmutations_per_hour = 5\n[docker]\nwrite_containers = [\"web\"]\n";
+/// The same limits with no `[docker]` section: an empty allowlist.
+const NO_LIST: &str = "[limits]\nmutations_per_hour = 5\n";
 
 #[tokio::test]
 async fn a_container_restart_runs_one_docker_argv_and_checks_the_new_start() {
@@ -202,18 +204,47 @@ async fn a_protected_container_is_refused_by_name_and_by_id() {
 }
 
 #[tokio::test]
-async fn a_non_empty_write_list_is_the_whole_allowlist() {
+async fn docker_write_with_empty_allowlist_restarts_nothing() {
     let w = world();
     let api = Engine::docker(vec![document("web", "2026-05-01T10:00:00Z", true)]);
     let exec = docker_ok();
-    let other = format!("{ALLOWED}[docker]\nwrite_containers = [\"db\"]\n");
+    for toml in [
+        NO_LIST,
+        &format!("{NO_LIST}[docker]\nwrite_containers = []\n"),
+    ] {
+        assert_eq!(
+            run(&w, &api, &exec, toml).await,
+            Err("target_not_allowlisted".to_owned())
+        );
+    }
+    assert!(exec.calls().is_empty());
+}
+
+#[tokio::test]
+async fn docker_write_restarts_only_listed_container() {
+    let w = world();
+    let api = Engine::docker(vec![document("web", "2026-05-01T10:00:00Z", true)]);
+    let exec = docker_ok();
+    let other = format!("{NO_LIST}[docker]\nwrite_containers = [\"db\"]\n");
     assert_eq!(
         run(&w, &api, &exec, &other).await,
         Err("target_not_allowlisted".to_owned())
     );
     assert!(exec.calls().is_empty());
-    let listed = format!("{ALLOWED}[docker]\nwrite_containers = [\"web\"]\n");
-    assert!(run(&w, &api, &exec, &listed).await.is_ok());
+    assert!(run(&w, &api, &exec, ALLOWED).await.is_ok());
+}
+
+#[tokio::test]
+async fn protected_container_refused_even_when_listed() {
+    let w = world();
+    let api = Engine::docker(vec![document("web", "2026-05-01T10:00:00Z", true)]);
+    let exec = docker_ok();
+    let toml = format!("{ALLOWED}[safety]\nprotected_containers = [\"web\"]\n");
+    assert_eq!(
+        run(&w, &api, &exec, &toml).await,
+        Err("target_protected".to_owned())
+    );
+    assert!(exec.calls().is_empty());
 }
 
 #[tokio::test]
@@ -223,12 +254,12 @@ async fn the_hourly_write_budget_is_shared_and_spent_before_the_restart() {
     let exec = docker_ok();
     // A fresh install accepts no write.
     assert_eq!(
-        run(&w, &api, &exec, "").await,
+        run(&w, &api, &exec, "[docker]\nwrite_containers = [\"web\"]\n").await,
         Err("restart_budget_exhausted".to_owned())
     );
     assert!(exec.calls().is_empty());
     // One an hour: the first goes, the second waits.
-    let one = "[limits]\nmutations_per_hour = 1\n";
+    let one = "[limits]\nmutations_per_hour = 1\n[docker]\nwrite_containers = [\"web\"]\n";
     assert!(run(&w, &api, &exec, one).await.is_ok());
     assert_eq!(
         run(&w, &api, &exec, one).await,
