@@ -116,7 +116,12 @@ export function AnsweredLine({
   effect: string | null | undefined;
 }) {
   return (
-    <Panel level={1} as="section" className={styles.decision} aria-label="Your answer">
+    <Panel
+      level={1}
+      as="section"
+      className={`${styles.decision} ${styles.ask}`}
+      aria-label="Your answer"
+    >
       <p className={styles.decisionKind}>
         <Tag tone={answer.choice === "no" ? "ochre" : "sage"} icon="ok">
           You answered
