@@ -247,10 +247,12 @@ hash_of() { # hash_of SKILL_DIR
     sh -c "$DOMOVOI_IMPL_HASH_CMD \"\$1\"" sh "$1"
 }
 # A probe skill that sleeps, with a grandchild in its own session.
+# The skill name is an identifier (letters, digits, underscores), so it is not "$p-sleep".
+sleeper=domovoi_probe_ci_sleep
 make_sleeper() {
-    d="$skills/$p-sleep"
+    d="$skills/$sleeper"
     mkdir -p "$d"
-    printf 'name = "%s-sleep"\ndescription = "Sleeps"\nrisk = "read"\nentry = "run"\ntimeout = "1m"\napplies_to = ["disk.free"]\nmax_output_bytes = 4096\n' "$p" >"$d/skill.toml"
+    printf 'name = "%s"\ndescription = "Sleeps"\nrisk = "read"\nentry = "run"\ntimeout = "1m"\napplies_to = ["disk.free"]\nmax_output_bytes = 4096\n' "$sleeper" >"$d/skill.toml"
     printf '#!/bin/sh\nsetsid sleep 600 &\necho $! >/tmp/%s-grandchild\nexec sleep 600\n' "$p" >"$d/run"
     chmod 0755 "$d/run"
     chown -R root:root "$d"
@@ -354,8 +356,8 @@ row_begin runner_kills_skill_group_on_eof_and_exits_zero
 (
     set -e
     make_sleeper
-    h="$(hash_of "$skills/$p-sleep")"
-    ask domovoi-agent "$(run_request "$p-sleep" "$h")" 2 >/dev/null
+    h="$(hash_of "$skills/$sleeper")"
+    ask domovoi-agent "$(run_request "$sleeper" "$h")" 2 >/dev/null
     sleep 5
     ! pgrep -f "sleep 600" >/dev/null || die "the skill or its grandchild is still running after the cancel"
     [ "$(failed_instances)" -eq 0 ] || die "the cancel left a failed runner instance"
@@ -365,10 +367,10 @@ row_end $?
 row_begin runtime_max_sec_kills_a_setsid_grandchild_and_leaves_no_failed_unit
 (
     set -e
-    h="$(hash_of "$skills/$p-sleep")"
+    h="$(hash_of "$skills/$sleeper")"
     render_units 8s
     # Hold the connection open past RuntimeMaxSec; the unit stops the whole cgroup.
-    ask domovoi-agent "$(run_request "$p-sleep" "$h")" 14 >/dev/null
+    ask domovoi-agent "$(run_request "$sleeper" "$h")" 14 >/dev/null
     ! pgrep -f "sleep 600" >/dev/null || die "a setsid grandchild survived RuntimeMaxSec"
     render_units 3720s
 )

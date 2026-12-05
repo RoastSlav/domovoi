@@ -781,11 +781,11 @@ jobs:
         with:
           name: domovoi-debug-bin
           path: target/debug
+      # The custody test and the hash helper below are built here whether or not the binary came
+      # from the Rust test job.
       - name: Install the pinned toolchain from rust-toolchain.toml
-        if: steps.binary.outcome != 'success'
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: steps.binary.outcome != 'success'
         with:
           shared-key: rust
           save-if: false
@@ -793,8 +793,12 @@ jobs:
       - name: Build the binary
         if: steps.binary.outcome != 'success'
         run: cargo build --package domovoi --locked
+      - name: jq is available
+        run: command -v jq || { sudo apt-get update && sudo apt-get install -y --no-install-recommends jq; }
       - name: Make the binary executable
         run: chmod 0755 target/debug/domovoi
+      - name: Build the implementation-hash helper once
+        run: cargo build --locked -p domovoi-runner --example impl_hash
       - name: Install and migrate with real accounts, run the helper in a real unit
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" DOMOVOI_PRIVILEGED_TESTS=1 \
@@ -804,6 +808,7 @@ jobs:
       - name: Run the skill runner in real units, with the systemd canaries
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" DOMOVOI_PRIVILEGED_TESTS=1 \
+            DOMOVOI_IMPL_HASH_CMD="$PWD/target/debug/examples/impl_hash" \
             DOMOVOI_BIN="$PWD/target/debug/domovoi" sh deploy/test/skill-runner.sh
 
   # Namespace tests for the helper's nft group: a real `nft` in a throwaway network namespace,
