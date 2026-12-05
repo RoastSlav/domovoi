@@ -66,3 +66,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0051](0051-helper-unit-syscall-filter.md) | The helper unit filters its system calls |
 | [0052](0052-telegram-bot-next-to-discord.md) | A Telegram bot with cards, buttons and threads, next to Discord |
 | [0053](0053-matrix-notifications.md) | Matrix is a kind of notifier |
+| [0054](0054-approved-relations-link-incidents.md) | Approved relations link incidents without a model; triage only proposes |
