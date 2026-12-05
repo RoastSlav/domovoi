@@ -51,9 +51,6 @@ services:
       EVENTS: 1
       INFO: 1
       IMAGES: 1
-      # Container skills (restart, stop) need write access. This lets anything that can
-      # reach the proxy change containers; leave it off unless you use those skills.
-      # POST: 1
 
 volumes:
   domovoi-agent:

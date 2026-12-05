@@ -57,6 +57,9 @@ pub enum RouteError {
     /// The skill hit its time limit; the output holds what it printed.
     #[error("the skill timed out")]
     TimedOut(SkillOutput),
+    /// The agent runs in a container, which is watch-only: it runs no skill.
+    #[error("agent_in_container: this agent runs in a container and does not run skills")]
+    InContainer,
     /// The skill could not be started or checked on the legacy path.
     #[error("{0}")]
     Exec(String),
@@ -70,6 +73,9 @@ pub enum SkillRoute {
     Legacy(Arc<dyn ProcessExecutor>),
     /// The skill runs as the skill account, through the runner socket.
     Runner(Arc<RunnerRoute>),
+    /// The agent runs in a container, which is watch-only: every skill is refused and nothing
+    /// is spawned, whoever the agent runs as.
+    Container,
 }
 
 impl SkillRoute {
@@ -99,6 +105,7 @@ impl SkillRoute {
                 Err(err) => Err(RouteError::Exec(err.to_string())),
             },
             Self::Runner(route) => route.run_from(skill, source, args).await,
+            Self::Container => Err(RouteError::InContainer),
         }
     }
 }

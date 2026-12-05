@@ -17,7 +17,7 @@ A container agent is for watching. It has no root helper and no skill runner, so
 
 - Restart host systemd units.
 - Block a network source.
-- Run skills through the isolated skill runner, or use the root helper.
+- Run skills. Every skill is refused, even though the image runs the agent as root.
 - Read the host's journal or systemd, so the unit, kernel-log and login checks report "unavailable".
 
 When you ask for one of these on a container agent, the hub refuses with `agent_in_container`: "this agent runs in a container and cannot reach the host's helper or skill runner". It does not say `helper_missing` or `skill_runner_missing`. To get those capabilities, [install the agent on the host](binary.md).
@@ -71,7 +71,7 @@ Some checks need the host itself and do not work from a container:
 
 [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) sits between the agent and Docker. `agent.yml` allows `CONTAINERS`, `EVENTS`, `INFO` and `IMAGES`, which is everything the container checks read.
 
-Container skills that restart or stop a container also need `POST: 1`. That lets anything that can reach the proxy change containers, so leave it off unless you use those skills, and keep the proxy on a network only the agent shares.
+The proxy stays read-only. A container agent runs no skills, so nothing needs `POST: 1`; leave it off, and keep the proxy on a network only the agent shares.
 
 ## Unraid
 

@@ -150,6 +150,7 @@ fn assemble(
         executor.clone(),
         clock.clone(),
         crate::runtime::runs_as_root(),
+        crate::container::in_container(root),
     );
     AgentDeps {
         clock,
@@ -167,7 +168,8 @@ fn assemble(
     }
 }
 
-/// How this agent executes skills. An agent running as root (`euid_is_root`: the privilege
+/// How this agent executes skills. An agent in a container (`in_container`) is watch-only and
+/// refuses every skill, root or not. An agent running as root (`euid_is_root`: the privilege
 /// boundary is not in effect, a container or a host not yet migrated) spawns them itself
 /// through `executor`, the labelled legacy path. Any other agent sends them to the skill
 /// runner and never spawns one, whatever state the runner is in.
@@ -177,7 +179,11 @@ pub fn skill_route(
     executor: Arc<dyn ProcessExecutor>,
     clock: Arc<dyn Clock>,
     euid_is_root: bool,
+    in_container: bool,
 ) -> SkillRoute {
+    if in_container {
+        return SkillRoute::Container;
+    }
     if euid_is_root {
         return SkillRoute::Legacy(executor);
     }
