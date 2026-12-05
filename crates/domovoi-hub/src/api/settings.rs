@@ -110,12 +110,15 @@ pub struct WebhookSettings {
     pub default_host: Option<String>,
 }
 
-/// One outgoing JSON webhook, `[notifiers.<name>]`.
+/// One outgoing notifier, `[notifiers.<name>]`: a JSON webhook or a Matrix room.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct NotifierSettings {
-    /// The name in the config; its id is `webhook:<name>`.
+    /// The name in the config; its id is `webhook:<name>` or `matrix:<name>`.
     pub name: String,
+    /// `webhook` or `matrix`.
+    pub kind: String,
     /// `[set]` or `[unset]`. The address often embeds a token, so it is never shown.
+    /// Webhooks only.
     pub url: String,
     /// `none`, `bearer` or `hmac`.
     pub auth: String,
@@ -129,6 +132,12 @@ pub struct NotifierSettings {
     pub min_severity: Option<String>,
     /// Whether plain `http` to a public address is allowed.
     pub allow_http: bool,
+    /// Matrix only: the homeserver's address.
+    pub homeserver: Option<String>,
+    /// Matrix only: the room id, such as `!abc:example.org`.
+    pub room_id: Option<String>,
+    /// Matrix only: `[set]` or `[unset]`. The token is never shown.
+    pub access_token: String,
 }
 
 /// The dead man's switch.
@@ -356,7 +365,7 @@ pub fn telegram(config: &HubConfig) -> Option<TelegramSettings> {
     })
 }
 
-/// The outgoing JSON webhooks of `config`, with the address and key hidden.
+/// The outgoing notifiers of `config`, with the address and keys hidden.
 #[must_use]
 pub fn notifiers(config: &HubConfig) -> Vec<NotifierSettings> {
     config
@@ -364,7 +373,8 @@ pub fn notifiers(config: &HubConfig) -> Vec<NotifierSettings> {
         .iter()
         .map(|(name, n)| NotifierSettings {
             name: name.clone(),
-            url: secret(Some(&n.url)),
+            kind: n.kind.as_str().to_owned(),
+            url: secret(n.url.as_ref()),
             auth: match n.auth {
                 NotifierAuth::None => "none",
                 NotifierAuth::Bearer => "bearer",
@@ -383,6 +393,9 @@ pub fn notifiers(config: &HubConfig) -> Vec<NotifierSettings> {
                 .to_owned()
             }),
             allow_http: n.allow_http,
+            homeserver: n.homeserver.clone(),
+            room_id: n.room_id.clone(),
+            access_token: secret(n.access_token.as_ref()),
         })
         .collect()
 }

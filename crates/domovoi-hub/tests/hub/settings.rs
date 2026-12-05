@@ -1138,3 +1138,123 @@ async fn telegram_connection_test_reports_a_refusal_without_the_token() {
         "nothing stored"
     );
 }
+
+const MATRIX_TOKEN: &str = "syt_matrix_ui_token_not_for_eyes";
+
+fn matrix_change(homeserver: &str) -> Value {
+    json!({ "notifiers": { "room": {
+        "kind": "matrix",
+        "homeserver": homeserver,
+        "room_id": "!abc123:example.org",
+        "access_token": { "set": MATRIX_TOKEN },
+        "enabled": true,
+        "timeout": "5s",
+    }}})
+}
+
+#[tokio::test]
+async fn a_saved_matrix_notifier_shows_its_room_but_never_its_token() {
+    let a = api().await;
+    let login = a.admin().await;
+    let saved = patch(
+        &a,
+        &login,
+        0,
+        matrix_change("https://matrix.example.org"),
+        Some(PASSWORD),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+
+    let settings = a.get("/api/v1/settings", &login).await;
+    assert_eq!(settings.status, StatusCode::OK, "{}", settings.text);
+    let editable = &settings.body["editable"]["values"]["notifiers"]["room"];
+    assert_eq!(editable["kind"], "matrix");
+    assert_eq!(editable["room_id"], "!abc123:example.org");
+    assert_eq!(editable["access_token"], "[set]");
+    let running = settings.body["notifiers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "matrix-room")
+        .unwrap_or_else(|| panic!("{}", settings.text));
+    assert_eq!(running["kind"], "matrix");
+    assert_eq!(running["homeserver"], "https://matrix.example.org");
+    assert_eq!(running["room_id"], "!abc123:matrix.example.org");
+    assert_eq!(running["access_token"], "[set]");
+    assert_eq!(running["url"], "[unset]");
+    assert!(!settings.text.contains(MATRIX_TOKEN), "{}", settings.text);
+    assert!(
+        !settings.text.contains("matrix-token-not-for-eyes"),
+        "{}",
+        settings.text
+    );
+
+    let rows = serde_json::to_string(&a.store.list_prefix("").await.unwrap()).unwrap();
+    assert!(
+        !rows.contains(MATRIX_TOKEN),
+        "plaintext in the settings table"
+    );
+
+    let filter = AuditFilter {
+        kind: Some("settings.changed".to_owned()),
+        ..AuditFilter::default()
+    };
+    let events = AuditLog::list(&*a.store, &filter, &Page::first(10))
+        .await
+        .unwrap()
+        .items;
+    let detail = events[0].detail.to_string();
+    assert!(!detail.contains(MATRIX_TOKEN), "{detail}");
+    assert!(
+        detail.contains("notifiers.room.access_token"),
+        "the path is audited: {detail}"
+    );
+}
+
+#[tokio::test]
+async fn the_matrix_test_sends_to_the_homeserver_and_answers_without_the_token() {
+    let a = api().await;
+    let login = a.admin().await;
+    let homeserver = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("PUT"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({"event_id": "$e"})))
+        .up_to_n_times(1)
+        .mount(&homeserver)
+        .await;
+    let body = json!({
+        "changes": matrix_change(&homeserver.uri()),
+        "password": PASSWORD,
+    });
+    let reply = a
+        .post("/api/v1/settings/test/notifier/room", &login, body.clone())
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["ok"], true, "{}", reply.text);
+    let requests = homeserver.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].headers.get("authorization").unwrap(),
+        &format!("Bearer {MATRIX_TOKEN}")
+    );
+    assert!(!reply.text.contains(MATRIX_TOKEN), "{}", reply.text);
+
+    // A homeserver that echoes the token in its refusal does not get it into the answer.
+    homeserver.reset().await;
+    wiremock::Mock::given(wiremock::matchers::method("PUT"))
+        .respond_with(wiremock::ResponseTemplate::new(401).set_body_json(json!({
+            "errcode": "M_UNKNOWN_TOKEN", "error": format!("bad token {MATRIX_TOKEN}")
+        })))
+        .mount(&homeserver)
+        .await;
+    let refused = a
+        .post("/api/v1/settings/test/notifier/room", &login, body)
+        .await;
+    assert_eq!(refused.body["ok"], false, "{}", refused.text);
+    assert!(refused.text.contains("401"), "{}", refused.text);
+    assert!(!refused.text.contains(MATRIX_TOKEN), "{}", refused.text);
+    assert!(
+        a.store.list_prefix("").await.unwrap().is_empty(),
+        "nothing stored"
+    );
+}

@@ -29,7 +29,8 @@ pub use llm::{
 };
 pub(crate) use notifiers::validate as validate_notifier;
 pub use notifiers::{
-    MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS, NotifierAuth, NotifierConfig, NotifierSeverity,
+    MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS, NotifierAuth, NotifierConfig, NotifierKind,
+    NotifierSeverity,
 };
 pub use orchestration::{OrchestrationBudgets, OrchestrationSection};
 pub use packages::PackagesHubSection;
@@ -75,8 +76,8 @@ pub struct HubConfig {
     /// The Telegram bot. Omit to run without Telegram.
     #[serde(default)]
     pub telegram: Option<TelegramSection>,
-    /// Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your
-    /// choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
+    /// Outgoing JSON webhooks and Matrix rooms that receive digests, summaries and incident
+    /// events, keyed by a name of your choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
     #[serde(default)]
     pub notifiers: BTreeMap<String, NotifierConfig>,
     /// Inbound webhooks, keyed by the name used in their URL.
@@ -427,7 +428,12 @@ impl Secrets for HubConfig {
             visit("telegram.bot_token", &mut telegram.bot_token);
         }
         for (name, notifier) in &mut self.notifiers {
-            visit(&format!("notifiers.{name}.url"), &mut notifier.url);
+            if let Some(url) = notifier.url.as_mut() {
+                visit(&format!("notifiers.{name}.url"), url);
+            }
+            if let Some(token) = notifier.access_token.as_mut() {
+                visit(&format!("notifiers.{name}.access_token"), token);
+            }
             if let Some(secret) = notifier.secret.as_mut() {
                 visit(&format!("notifiers.{name}.secret"), secret);
             }

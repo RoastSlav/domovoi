@@ -177,6 +177,7 @@ fn config() -> Result<HubConfig> {
         "DOMOVOI_ALERTS_TOKEN",
         "DOMOVOI_HEARTBEAT_URL",
         "DOMOVOI_METRICS_TOKEN",
+        "DOMOVOI_MATRIX_TOKEN",
         "DOMOVOI_NTFY_TOKEN",
         "DOMOVOI_NTFY_URL",
         "OLLAMA_API_KEY",

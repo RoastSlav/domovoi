@@ -17,6 +17,10 @@
   grid-column: 1 / -1;
 }
 
+.kindRow {
+  max-width: 20rem;
+}
+
 .problem {
   color: var(--red-ink);
 }

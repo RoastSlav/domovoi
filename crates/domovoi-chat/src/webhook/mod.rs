@@ -219,7 +219,7 @@ impl Notifier for JsonWebhookNotifier {
 }
 
 /// Why a request failed, without the URL and without anything the server sent.
-fn describe(error: reqwest::Error) -> String {
+pub(crate) fn describe(error: reqwest::Error) -> String {
     let error = error.without_url();
     if error.is_timeout() {
         "the request timed out".to_owned()

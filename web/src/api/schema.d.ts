@@ -4459,23 +4459,34 @@ export interface components {
             /** @description The host the notes are about, by name; absent for global notes. */
             host?: string | null;
         };
-        /** @description One outgoing JSON webhook, `[notifiers.<name>]`. */
+        /** @description One outgoing notifier, `[notifiers.<name>]`: a JSON webhook or a Matrix room. */
         NotifierSettings: {
+            /** @description Matrix only: `[set]` or `[unset]`. The token is never shown. */
+            access_token: string;
             /** @description Whether plain `http` to a public address is allowed. */
             allow_http: boolean;
             /** @description `none`, `bearer` or `hmac`. */
             auth: string;
             /** @description Whether messages are sent here. */
             enabled: boolean;
+            /** @description Matrix only: the homeserver's address. */
+            homeserver?: string | null;
+            /** @description `webhook` or `matrix`. */
+            kind: string;
             /** @description `info`, `warning` or `critical`; messages below it are skipped. Absent means all. */
             min_severity?: string | null;
-            /** @description The name in the config; its id is `webhook:<name>`. */
+            /** @description The name in the config; its id is `webhook:<name>` or `matrix:<name>`. */
             name: string;
+            /** @description Matrix only: the room id, such as `!abc:example.org`. */
+            room_id?: string | null;
             /** @description `[set]` or `[unset]`. */
             secret: string;
             /** @description How long one request may take, such as `15s`. */
             timeout: string;
-            /** @description `[set]` or `[unset]`. The address often embeds a token, so it is never shown. */
+            /**
+             * @description `[set]` or `[unset]`. The address often embeds a token, so it is never shown.
+             *     Webhooks only.
+             */
             url: string;
         };
         /** @description The operation after a control, and the journal position it was read at. */

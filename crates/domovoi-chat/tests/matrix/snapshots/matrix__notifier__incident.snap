@@ -1,0 +1,10 @@
+---
+source: crates/domovoi-chat/tests/matrix/notifier.rs
+expression: body
+---
+{
+  "body": "[critical] Disk almost full\nHost: nas\n\nhttps://domovoi.example.net/incidents/01920000-0000-7000-8000-0000000000aa",
+  "format": "org.matrix.custom.html",
+  "formatted_body": "<strong>[critical] Disk almost full</strong><br>Host: <code>nas</code><br><br><a href=\"https://domovoi.example.net/incidents/01920000-0000-7000-8000-0000000000aa\">https://domovoi.example.net/incidents/01920000-0000-7000-8000-0000000000aa</a>",
+  "msgtype": "m.text"
+}

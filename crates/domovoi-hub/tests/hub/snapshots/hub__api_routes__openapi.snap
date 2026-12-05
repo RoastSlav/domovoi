@@ -5257,8 +5257,12 @@ expression: spec
         "type": "object"
       },
       "NotifierSettings": {
-        "description": "One outgoing JSON webhook, `[notifiers.<name>]`.",
+        "description": "One outgoing notifier, `[notifiers.<name>]`: a JSON webhook or a Matrix room.",
         "properties": {
+          "access_token": {
+            "description": "Matrix only: `[set]` or `[unset]`. The token is never shown.",
+            "type": "string"
+          },
           "allow_http": {
             "description": "Whether plain `http` to a public address is allowed.",
             "type": "boolean"
@@ -5271,6 +5275,17 @@ expression: spec
             "description": "Whether messages are sent here.",
             "type": "boolean"
           },
+          "homeserver": {
+            "description": "Matrix only: the homeserver's address.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`webhook` or `matrix`.",
+            "type": "string"
+          },
           "min_severity": {
             "description": "`info`, `warning` or `critical`; messages below it are skipped. Absent means all.",
             "type": [
@@ -5279,8 +5294,15 @@ expression: spec
             ]
           },
           "name": {
-            "description": "The name in the config; its id is `webhook:<name>`.",
+            "description": "The name in the config; its id is `webhook:<name>` or `matrix:<name>`.",
             "type": "string"
+          },
+          "room_id": {
+            "description": "Matrix only: the room id, such as `!abc:example.org`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "secret": {
             "description": "`[set]` or `[unset]`.",
@@ -5291,18 +5313,20 @@ expression: spec
             "type": "string"
           },
           "url": {
-            "description": "`[set]` or `[unset]`. The address often embeds a token, so it is never shown.",
+            "description": "`[set]` or `[unset]`. The address often embeds a token, so it is never shown.\nWebhooks only.",
             "type": "string"
           }
         },
         "required": [
           "name",
+          "kind",
           "url",
           "auth",
           "secret",
           "enabled",
           "timeout",
-          "allow_http"
+          "allow_http",
+          "access_token"
         ],
         "type": "object"
       },

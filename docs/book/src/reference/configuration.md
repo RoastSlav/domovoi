@@ -170,17 +170,21 @@ Who may read `/metrics`.
 
 ### `[notifiers.<name>]`
 
-Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
+Outgoing JSON webhooks and Matrix rooms that receive digests, summaries and incident events, keyed by a name of your choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `access_token` | secret | Matrix only. The bot account's access token. Required for Matrix. |
 | `allow_http` | boolean | Allow plain `http` to a public address. `http` to loopback and private addresses is always allowed. Default `false`. |
-| `auth` | `"none"` or `"bearer"` or `"hmac"` | How the receiver knows a request came from this hub. Default `"none"`. |
+| `auth` | `"none"` or `"bearer"` or `"hmac"` | Webhook only. How the receiver knows a request came from this hub. Default `"none"`. |
 | `enabled` | boolean | Whether messages are sent here. Default `true`. |
+| `homeserver` | string | Matrix only. The homeserver's address, such as `"https://matrix.example.org"`. Required for Matrix. |
+| `kind` | `"webhook"` or `"matrix"` | What this notifier posts to: `"webhook"` (a JSON webhook, the default) or `"matrix"` (a Matrix room). |
 | `min_severity` | `"info"` or `"warning"` or `"critical"` | Messages below this severity are skipped; messages with no severity always go. Optional. |
-| `secret` | secret | The bearer token or HMAC key. Required unless `auth = "none"`. |
+| `room_id` | string | Matrix only. The room's id, such as `"!abc123:matrix.example.org"`; an alias such as `#room:server` does not work. Required for Matrix. The room must not be encrypted. |
+| `secret` | secret | Webhook only. The bearer token or HMAC key. Required unless `auth = "none"`. |
 | `timeout` | duration | How long one request may take, from `"1s"` to `"60s"`. Default `"15s"`. |
-| `url` | secret | The address requests are posted to. It often embeds a token, so it is a secret. |
+| `url` | secret | Webhook only. The address requests are posted to. It often embeds a token, so it is a secret. Required for a webhook. |
 
 ### `[notify]`
 

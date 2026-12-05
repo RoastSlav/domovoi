@@ -53,6 +53,12 @@ function becomes(draft: Draft, fallback: Json): string {
   return words(draft as Json, fallback);
 }
 
+/** "Matrix" or "Webhook", from a notifier as drafted or as saved. */
+function notifierKind(draft: Json | undefined, saved: Json | undefined): string {
+  const kind = [draft, saved].map((n) => (n as { kind?: string } | null | undefined)?.kind);
+  return kind.includes("matrix") ? "Matrix" : "Webhook";
+}
+
 /** The review rows for `drafts`, given the saved value of each path. */
 export function reviewRows(
   drafts: Drafts,
@@ -74,13 +80,13 @@ export function reviewRows(
       was = saved(path) ? "exists" : "none";
       next = draft === null ? "removed" : "added";
     } else if (head[0] === "notifiers" && head.length === 2) {
-      label = `Webhook ${head[1]}`;
-      section = "Webhooks";
+      label = `${notifierKind(draft, saved(path))} ${head[1]}`;
+      section = "Webhooks and Matrix";
       was = saved(path) ? "exists" : "none";
       next = draft === null ? "removed" : "added";
     } else if (head[0] === "notifiers" && head[2] === "enabled") {
-      label = `Webhook ${head[1]}`;
-      section = "Webhooks";
+      label = `${notifierKind(undefined, saved(`notifiers.${head[1]}`))} ${head[1]}`;
+      section = "Webhooks and Matrix";
       was = saved(path) === false ? "off" : "on";
       next = draft ? "on" : "off";
     } else if (head[0] === "probes") {

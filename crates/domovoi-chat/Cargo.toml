@@ -47,6 +47,10 @@ name = "telegram"
 path = "tests/telegram/main.rs"
 
 [[test]]
+name = "matrix"
+path = "tests/matrix/main.rs"
+
+[[test]]
 name = "webhook"
 path = "tests/webhook/main.rs"
 

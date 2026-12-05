@@ -129,8 +129,8 @@ export const GROUPS: GroupSpec[] = [
       },
       {
         id: "notifiers",
-        title: "Webhooks",
-        intro: "Sends each incident as JSON to other tools, such as ntfy or Home Assistant.",
+        title: "Webhooks and Matrix",
+        intro: "Sends incidents to other tools and to a Matrix room.",
         extra: "notifiers",
         fields: [],
       },

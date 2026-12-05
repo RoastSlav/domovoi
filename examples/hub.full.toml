@@ -190,12 +190,14 @@ host_label = "host"
 # name; names use a-z, 0-9, '-' and '_'. Not to be confused with [webhooks.<name>] above,
 # which receives alerts.
 [notifiers.ntfy]
-# Where requests are posted. It often embeds a token, so it is a secret.
+# What this posts to: "webhook" (a JSON webhook, the default) or "matrix" (a Matrix room).
+kind = "webhook"
+# Webhook only. Where requests are posted. It often embeds a token, so it is a secret.
 url = { env = "DOMOVOI_NTFY_URL" }
-# "none", "bearer" (Authorization: Bearer <secret>) or "hmac" (a signature the receiver
+# Webhook only. "none", "bearer" (Authorization: Bearer <secret>) or "hmac" (a signature the receiver
 # verifies with the same recipe as inbound webhooks). Default "none".
 auth = "bearer"
-# The bearer token or HMAC key. Required unless auth = "none".
+# Webhook only. The bearer token or HMAC key. Required unless auth = "none".
 secret = { env = "DOMOVOI_NTFY_TOKEN" }
 # Set to false to stop sending here without deleting the table. Default true.
 enabled = true
@@ -206,6 +208,18 @@ min_severity = "info"
 # Allow plain http to a public address. http to loopback and private addresses is always
 # allowed. Default false.
 allow_http = false
+
+# A Matrix room gets the same messages (example; optional). One-way: no buttons or
+# commands. Use a bot account that is in the room, and a room that is not encrypted.
+[notifiers.matrix-room]
+kind = "matrix"
+# The homeserver's address.
+homeserver = "https://matrix.example.org"
+# The bot account's access token.
+access_token = { env = "DOMOVOI_MATRIX_TOKEN" }
+# The room's id, not its alias (in Element: Room settings, Advanced).
+room_id = "!abc123:matrix.example.org"
+enabled = true
 
 # Network probes run from the hub (example; optional, repeat the table for more).
 [[probes]]

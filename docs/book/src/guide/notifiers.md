@@ -1,6 +1,6 @@
 # Notifiers
 
-A notifier sends one-way messages to a URL you choose: the daily digest, the quiet-hours summary, the summary of a new host's first findings, incident events, and `domovoi notify test`. Use one for ntfy, Home Assistant, n8n or any receiver that accepts JSON. They are not chat: a notifier cannot approve anything, and nothing a receiver answers is ever read.
+A notifier sends one-way messages to a URL you choose or to a Matrix room: the daily digest, the quiet-hours summary, the summary of a new host's first findings, incident events, and `domovoi notify test`. Use a webhook for ntfy, Home Assistant, n8n or any receiver that accepts JSON, and [Matrix](#matrix) for a room. They are not chat: a notifier cannot approve anything, and nothing a receiver answers is ever read.
 
 Discord keeps working as before. Notifiers are in addition to it.
 
@@ -8,16 +8,16 @@ Alerts from other tools coming in are a different thing, the [webhooks](webhooks
 
 ## In the web UI
 
-Open **Settings**, **Notifications**, **Webhooks**. Each webhook is a row: its name, how it proves itself, the lowest severity it is sent, and whether its address and secret are saved. They are never shown again once saved.
+Open **Settings**, **Notifications**, **Webhooks and Matrix**. Each notifier is a row: its name, its kind, how it proves itself (for Matrix, the room), the lowest severity it is sent, and whether its address and secret or access token are saved. They are never shown again once saved.
 
-- **Add a webhook** takes a name, the address, the proof and its secret, the severity and the timeout. **Turn off**, **Turn on** and **Remove** change a webhook. These are unsaved changes like any other in Settings, and **Undo** takes one back.
+- **Add a notifier** starts with the kind, JSON webhook or Matrix. A webhook takes a name, the address, the proof and its secret, the severity and the timeout. A Matrix room takes a name, the homeserver, the access token, the room id, the severity and the timeout. **Turn off**, **Turn on** and **Remove** change a notifier. These are unsaved changes like any other in Settings, and **Undo** takes one back.
 - Saving any of them asks for your password, because it changes where incidents are sent.
-- **Test** sends a test message and shows the receiver's answer in one line with how long it took, never what the receiver sent back. A saved webhook is tested at once. With unsaved values, Test asks for your password first, because it posts to an address that is not saved yet.
-- A webhook set in `hub.toml` or the environment shows a lock and is changed there.
+- **Test** sends a test message and shows the receiver's answer in one line with how long it took, never what the receiver sent back. A saved notifier is tested at once. With unsaved values, Test asks for your password first, because it posts to an address that is not saved yet.
+- A notifier set in `hub.toml` or the environment shows a lock and is changed there.
 
 ## Configuration
 
-Each `[notifiers.<name>]` table adds one. Names use lowercase letters, digits, `-` and `_`. The notifier shows up as `webhook:<name>` in the log, in `domovoi notify test` and in the "Delivery to ... is failing" advisory, so each one succeeds or fails on its own.
+Each `[notifiers.<name>]` table adds one. Names use lowercase letters, digits, `-` and `_`. `kind` is `"webhook"` (the default, so every existing table keeps working) or `"matrix"`. The notifier shows up as `webhook:<name>` or `matrix:<name>` in the log, in `domovoi notify test` and in the "Delivery to ... is failing" advisory, so each one succeeds or fails on its own.
 
 ```toml
 [notifiers.ntfy]
@@ -28,14 +28,40 @@ min_severity = "warning"                # optional: skip anything below this (se
 timeout = "15s"                         # 1s to 60s
 ```
 
+`url`, `auth` and `secret` belong to webhooks; `homeserver`, `access_token` and `room_id` to Matrix. A key of the other kind is refused with a message naming the kind. `enabled`, `timeout`, `min_severity` and `allow_http` work for both.
+
 Every key is in the [configuration reference](../reference/configuration.md). Settings can come from `hub.toml` or the environment.
+
+## Matrix
+
+A Matrix notifier posts every message to one room, the same ones a JSON webhook gets: the digest, the summaries, incident events and tests. It is one-way: no buttons, no commands, and nothing said in the room is read.
+
+1. **Make a bot account** on your homeserver, for example `@domovoi:matrix.example.org`.
+2. **Get its access token.** In Element, sign in as the bot, open **All settings**, **Help & About**, **Advanced**, and copy the **Access token**. Do not sign out of that session afterwards, or the token stops working.
+3. **Invite the bot to the room** and accept the invitation as the bot.
+4. **Copy the room id.** In Element, open the room, then **Room settings**, **Advanced**: the **Internal room ID** looks like `!abc123:matrix.example.org`. A room alias such as `#general:matrix.example.org` does not work and is refused.
+
+```toml
+[notifiers.room]
+kind = "matrix"
+homeserver = "https://matrix.example.org"
+access_token = { env = "DOMOVOI_MATRIX_TOKEN" } # a secret
+room_id = "!abc123:matrix.example.org"
+min_severity = "warning"                         # optional, as for a webhook
+```
+
+Only rooms that are not encrypted work. Domovoi sends plain messages, and in an encrypted room most clients show them as undecryptable or not at all.
+
+A message is one `m.text` message with a plain text body and the same text as HTML: the severity and title, the host for an incident, the summary, and a link when `[web] public_url` is set (the incident page for an incident event). Each message is sent with its own transaction id, the message id, so a message that is retried is not posted twice. When the homeserver answers 429, Domovoi waits for its `retry_after_ms` (at most 60 seconds) and tries again. A refusal such as 403 (the bot is not in the room) is reported with the status and the homeserver's `M_…` error code, nothing else.
+
+The access token never appears in logs, errors, the audit log, the API or the web UI, and is not shown again once saved.
 
 ## Safety
 
-- The URL must be `https`. Plain `http` is accepted for loopback and private addresses (`127.0.0.1`, `192.168.x.x`, `10.x.x.x`), and for any other address only with `allow_http = true`.
+- The URL (for Matrix, the homeserver) must be `https`. Plain `http` is accepted for loopback and private addresses (`127.0.0.1`, `192.168.x.x`, `10.x.x.x`), and for any other address only with `allow_http = true`.
 - Link-local and cloud metadata addresses (`169.254.0.0/16`, `fe80::/10`) are always refused, after the name is resolved.
 - Redirects are not followed, and there is no option to skip certificate checks.
-- The URL and the secret never appear in logs, errors or advisories.
+- The URL, the secret and the access token never appear in logs, errors or advisories.
 
 ## What is sent
 
@@ -62,7 +88,7 @@ One `POST` per message, with `Content-Type: application/json`:
 
 ## Incident events
 
-Every JSON notifier is also told when an incident opens, rises in severity, reopens and resolves. The Discord webhook is not: cards need buttons, edits and threads, and the Discord bot already posts them.
+Every notifier, webhook or Matrix, is also told when an incident opens, rises in severity, reopens and resolves. The Discord webhook is not: cards need buttons, edits and threads, and the Discord bot already posts them.
 
 | `kind` | When |
 |---|---|
@@ -138,8 +164,8 @@ def verify(secret: bytes, headers, body: bytes) -> bool:
 | The receiver answers | Domovoi |
 |---|---|
 | any 2xx | counts it as delivered |
-| 429 | waits for `Retry-After` (at most 60 seconds), then tries again |
+| 429 | waits for `Retry-After` (Matrix: `retry_after_ms`), at most 60 seconds, then tries again |
 | 408, 5xx, or no answer | tries again, a few times, with a growing pause |
 | any other 4xx | gives up at once: the URL or credentials are wrong |
 
-When every attempt fails, an advisory "Delivery to webhook:`<name>` is failing" appears, and clears the next time a message gets through. Check a notifier any time with `domovoi notify test`.
+When every attempt fails, an advisory "Delivery to webhook:`<name>` is failing" (`matrix:<name>` for a Matrix room) appears, and clears the next time a message gets through. Check a notifier any time with `domovoi notify test`.
