@@ -77,6 +77,12 @@ pub enum RunnerState {
     Ready,
     /// A runner exists but reported an error.
     Failed,
+    /// The agent runs under the privilege boundary and refuses skills because its platform
+    /// is Blocked or its tier is unknown.
+    PlatformBlocked,
+    /// The agent runs under the privilege boundary and refuses skills until the owner
+    /// acknowledges the untested platform in `agent.toml`.
+    PlatformUntested,
 }
 
 /// How the agent's privileged helper reported itself.

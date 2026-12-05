@@ -148,3 +148,60 @@ pub fn write_tier_gate(
         _ => Err(super::UnavailableReason::PlatformBlocked),
     }
 }
+
+/// Why the platform tier does not let skills run under the privilege boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillsTierRefusal {
+    /// The tier is Blocked, or the agent cannot learn it: the platform record is missing or
+    /// stale, or the helper does not answer. Nothing the owner acknowledges changes this.
+    PlatformBlocked,
+    /// The tier is Untested and the owner has not acknowledged it in `agent.toml`.
+    NeedsAcknowledgement,
+}
+
+impl SkillsTierRefusal {
+    /// The reason the agent reports in its skill runner status, which the hub turns back into
+    /// the owner-facing explanation with [`from_code`](Self::from_code).
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::PlatformBlocked => "platform_blocked",
+            Self::NeedsAcknowledgement => "platform_untested",
+        }
+    }
+
+    /// The refusal a status reason stands for, or `None` for any other reason.
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::PlatformBlocked, Self::NeedsAcknowledgement]
+            .into_iter()
+            .find(|refusal| refusal.code() == code)
+    }
+}
+
+/// Whether an agent running under the privilege boundary (as `domovoi-agent`) may run skills on
+/// this platform: the platform record must be sound and not blocked, and an untested platform
+/// needs the owner's acknowledgement (`[platform] acknowledge_untested` in `agent.toml`).
+/// A record the agent cannot read counts as blocked, as it does for [`write_tier_gate`].
+///
+/// Root agents and container agents never reach this gate: the first run skills under the
+/// "privilege boundary not in effect" label, the second run none.
+///
+/// # Errors
+/// `PlatformBlocked` without a sound record or on a blocked tier; `NeedsAcknowledgement` on an
+/// untested tier without the acknowledgement.
+pub fn skills_tier_gate(
+    record: crate::isolation::PlatformRecordState,
+    tier: crate::isolation::PlatformTier,
+    acknowledged: bool,
+) -> Result<(), SkillsTierRefusal> {
+    use crate::isolation::{PlatformRecordState, PlatformTier};
+    match (record, tier) {
+        (PlatformRecordState::Ok, PlatformTier::Supported) => Ok(()),
+        (PlatformRecordState::Ok, PlatformTier::Untested) if acknowledged => Ok(()),
+        (PlatformRecordState::Ok, PlatformTier::Untested) => {
+            Err(SkillsTierRefusal::NeedsAcknowledgement)
+        }
+        _ => Err(SkillsTierRefusal::PlatformBlocked),
+    }
+}

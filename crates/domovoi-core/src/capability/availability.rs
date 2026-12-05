@@ -74,6 +74,12 @@ pub enum UnavailableReason {
     SkillRunnerUnsupported,
     /// The agent reported the skill runner as failing.
     SkillRunnerError,
+    /// The agent runs under the privilege boundary and its platform is Blocked, or the agent
+    /// cannot learn the platform's tier: it refuses every skill.
+    PlatformBlocked,
+    /// The agent runs under the privilege boundary on an untested platform and the owner has
+    /// not acknowledged that in `agent.toml`: it refuses every skill until then.
+    PlatformUntested,
     /// A helper-path contract on a host whose agent reports no helper.
     HelperMissing,
     /// The agent reported the helper as failing.
@@ -233,6 +239,8 @@ impl UnavailableReason {
             Self::SkillRunnerMissing => "skill_runner_missing",
             Self::SkillRunnerUnsupported => "skill_runner_unsupported",
             Self::SkillRunnerError => "skill_runner_error",
+            Self::PlatformBlocked => "platform_blocked",
+            Self::PlatformUntested => "platform_untested",
             Self::HelperMissing => "helper_missing",
             Self::HelperError => "helper_error",
             Self::CatalogueIncomplete => "catalogue_incomplete",
@@ -264,6 +272,15 @@ impl UnavailableReason {
             Self::SkillRunnerMissing => "this host's agent has no skill runner to run skills in",
             Self::SkillRunnerUnsupported => "the skill runner on this host cannot be used",
             Self::SkillRunnerError => "the skill runner on this host reported an error",
+            Self::PlatformBlocked => {
+                "this host's platform is blocked, so its agent runs no skills. Run \
+                 `domovoi agent selftest` on the host to see which check failed"
+            }
+            Self::PlatformUntested => {
+                "this host's platform has not been release-tested, so its agent runs no skills \
+                 until you acknowledge that: set `acknowledge_untested = true` under `[platform]` \
+                 in /etc/domovoi/agent.toml and restart the agent"
+            }
             Self::HelperMissing => "this host has no helper for privileged operations",
             Self::HelperError => {
                 "the helper on this host reported an error; the Helper tab shows its reason. If it \

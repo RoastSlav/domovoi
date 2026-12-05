@@ -131,7 +131,7 @@ impl TierNotice {
     pub const fn text(self) -> &'static str {
         match self {
             Self::UntestedPlatform => {
-                "This platform has not been release-tested. Skills run here after you acknowledge that; privileged write operations stay off unless you enable them for this host in helper.toml."
+                "This platform has not been release-tested. An agent that runs as domovoi-agent runs skills here only after you set acknowledge_untested = true under [platform] in agent.toml; privileged write operations stay off unless you enable them for this host in helper.toml."
             }
         }
     }

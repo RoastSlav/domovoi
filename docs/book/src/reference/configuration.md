@@ -454,6 +454,14 @@ Keys whose signatures this agent accepts. Read at start; the hub cannot change t
 | `label` | string | A note for people, at most 64 characters. |
 | `public_key` | string | The Ed25519 public key, 32 bytes in standard padded base64. |
 
+### `[platform]`
+
+What the owner acknowledges about this host's platform.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `acknowledge_untested` | boolean | Whether the owner accepts that this platform has not been release-tested. An agent that runs as `domovoi-agent` runs skills on an untested platform only when this is `true`; on a blocked platform it never runs them. Root and container agents ignore it. The installer sets it after printing the notice. Default `false`. |
+
 ### `[policy]`
 
 What skills this agent is willing to run.
