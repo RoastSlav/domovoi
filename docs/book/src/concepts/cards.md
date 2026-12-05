@@ -22,6 +22,7 @@ Next: Pin the previous image tag and restart.
 - **Headline:** one line, at most 120 characters.
 - **Up to three bullets:** evidence from triage, or from the latest signal when there is no triage yet.
 - **One next step,** when triage suggests one.
+- **Links:** an incident triage thinks is caused by another says `Probably caused by: … (confirm or say not related)` and gets **Confirm cause** and **Not related**. One that follows its cause says `Follows: …` and keeps **Not related**. A cause lists what follows it: `Also affected: …`.
 - **Buttons:** Ack and Mute 1 h while the incident is active (once acknowledged the card says "Acknowledged" and drops Ack; once muted it says "Muted until HH:MM UTC" and drops both; a press that comes too late is answered in plain words such as "Already muted until 23:35 UTC."), Details for the full reasoning, and Approve and Deny for each proposed step. Each button names the skill and the host, and the card lists the skill, host, risk, every argument, the first characters of the plan hash and when the approval expires. The first six characters of the plan hash travel with the press as a staleness check; they do not replace the dispatch-time check of the full plan.
 - **A plan block for each waiting step,** written from the stored step rather than the model's text: the skill, the host, the arguments, the risk, the short plan hash and when the approval window closes. It comes before any model prose, so you read what will run first.
 
@@ -35,6 +36,9 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 | --- | --- |
 | The problem comes back after a lull | `Back after 45m quiet: plex restarted 7 times in 10 minutes (5th time in 2h 10m)`, at most once every 30 minutes. Returns in between are counted (`+2 more`). A problem that simply goes on says nothing more: a check that keeps failing every minute, an hourly check that keeps failing, and an Alertmanager alert it resends are all the same problem still there, which the card already shows. It counts as back only after at least 30 quiet minutes and three times its usual pace between firings. |
 | Another problem joins it | `Also part of this: plexmediaserver.service failed`, once, when the problem is confirmed; problems confirmed together are one line. The card lists them: `Together with: …`. See [Signals and incidents](incidents.md#from-signal-to-incident). |
+| An incident follows this one | `Also affected: Plex is down`, once, when the link is made; the card lists it: `Also affected: …`. The follower gets no card of its own. See [When one incident causes another](incidents.md#when-one-incident-causes-another). |
+| A follower outlives its cause | On the follower's own card: `Still failing after its cause resolved: …`. It is its own incident again. |
+| You unlink a follower | On its card: `Unlinked: this is its own problem again`. |
 | The severity rises | `Escalated to critical: …`, naming the problem that raised it, and the card is updated. |
 | It is still open | `Still ongoing (1d 2h): …` every 24 hours for warnings, every 4 hours for critical incidents. Settings: `[notify.renotify]`. |
 | It resolves | `Resolved after 42m`, and the card shows it as resolved. |

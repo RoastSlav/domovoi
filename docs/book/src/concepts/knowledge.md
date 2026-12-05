@@ -83,6 +83,14 @@ words are in the page's address, so a view survives a reload and can be shared.
 Each decision is made where it stands, and the row folds away when it is done. When nothing is
 left, the section closes and says what your last decision did.
 
+**How your setup fits together** follows it when triage proposed a relation while linking one
+incident to its cause ("plexmediaserver.service needs nvidia-cdi-refresh.service"). **It
+does** makes the relation yours; from then on it links incidents about its two ends without a
+model, in either order (see [When one incident causes another](incidents.md#when-one-incident-causes-another)).
+**It does not** withdraws it, and it is not proposed again. Confirming the cause on the incident
+itself does the same as **It does**. Through the API, `POST /api/v1/knowledge/relations/{id}/accept`
+makes a relation yours.
+
 **What Domovoi knows** has one row per host, saying how many facts and links it holds and how much
 of it is weak (inferred, old or disputed). Hosts with something weak come first. A row opens into
 the host's own facts, then each container's and service's, then the links that touch the host,
