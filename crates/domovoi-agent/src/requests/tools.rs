@@ -4,11 +4,10 @@ use std::fmt::Write;
 
 use domovoi_checks::commands::{CommandError, DevicePath, UnitName, journal_access_refused};
 use domovoi_checks::containers::{ContainerSource, EventLog, RunState};
+use domovoi_checks::security::owners::{Owner, owner_of};
 use domovoi_checks::security::ports::{Listener, listeners};
 use domovoi_core::ReadToolCall;
-use domovoi_core::helper::read::{
-    DeviceRef, ListenerWire, MAX_KERNEL_MINUTES, MAX_LOG_LINES, WireProto,
-};
+use domovoi_core::helper::read::{DeviceRef, ListenerWire, MAX_KERNEL_MINUTES, MAX_LOG_LINES};
 use domovoi_core::ports::{ProcessOutput, ProcessSpec};
 use domovoi_proto::messages::ToolFailureCode;
 use jiff::SignedDuration;
@@ -174,27 +173,13 @@ async fn kernel_journal(
 
 /// One listener line, with the owning process when the helper saw it.
 fn listener_line(listener: &Listener, owners: &[ListenerWire]) -> String {
-    let proto = listener.proto.as_str();
-    let addr = listener.addr.to_string();
-    let same_socket = |o: &&ListenerWire| {
-        o.process.is_some() && o.port == listener.port && wire_proto(o.proto) == proto
-    };
-    let owner = owners
-        .iter()
-        .filter(same_socket)
-        .find(|o| o.addr == addr)
-        .or_else(|| owners.iter().find(same_socket));
-    match owner.and_then(|o| o.process.as_deref().map(|name| (name, o.pid))) {
-        Some((name, Some(pid))) => format!("{listener} {name} (pid {pid})"),
-        Some((name, None)) => format!("{listener} {name}"),
+    match owner_of(listener, owners) {
+        Some(Owner {
+            process,
+            pid: Some(pid),
+        }) => format!("{listener} {process} (pid {pid})"),
+        Some(Owner { process, pid: None }) => format!("{listener} {process}"),
         None => listener.to_string(),
-    }
-}
-
-fn wire_proto(proto: WireProto) -> &'static str {
-    match proto {
-        WireProto::Tcp => "tcp",
-        WireProto::Udp => "udp",
     }
 }
 
