@@ -729,6 +729,7 @@ dummy_a=domovoi-ci-dummy.service
 dummy_b=domovoi-ci-other.service
 test_container=domovoi-test-c
 nft_target=192.0.2.1
+nft_source=192.0.2.1/32
 nft_ttl=600
 hc_block=""
 
@@ -793,7 +794,7 @@ hc_restore() {
     systemctl daemon-reload >/dev/null 2>&1
     systemctl reset-failed 'domovoi-ci-*' >/dev/null 2>&1
     if [ -n "$hc_block" ]; then
-        helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_target\",\"ttl_s\":$nft_ttl}" >/dev/null 2>&1
+        helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" >/dev/null 2>&1
     fi
     if command -v docker >/dev/null 2>&1; then
         docker rm -f "$test_container" >/dev/null 2>&1
@@ -909,9 +910,9 @@ else:
 # expected_safety object.
 nft_apply_call() {
     if [ -n "${1:-}" ]; then
-        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_target\",\"ttl_s\":$nft_ttl,\"expected_safety\":$1}" || true
+        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl,\"expected_safety\":$1}" || true
     else
-        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_target\",\"ttl_s\":$nft_ttl}" || true
+        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" || true
     fi
 }
 nft_has_target() { nft list ruleset 2>/dev/null | grep -q "$nft_target"; }
@@ -973,14 +974,14 @@ row_begin helper_applies_confirms_and_rolls_back_nft_block_under_real_unit
     show_answer firewall_apply "$answer"
     expect_eq "apply result" "$(jfield "$answer" '.result')" "outputs"
     nft_has_target || die "$nft_target is not in the ruleset after the apply"
-    answer="$(helper_call domovoi-agent firewall_confirm "{\"block\":\"$hc_block\",\"source\":\"$nft_target\",\"ttl_s\":$nft_ttl,\"expected_safety\":$(expected_safety_json 0)}" || true)"
+    answer="$(helper_call domovoi-agent firewall_confirm "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl,\"expected_safety\":$(expected_safety_json 0)}" || true)"
     show_answer firewall_confirm "$answer"
     expect_eq "confirm result" "$(jfield "$answer" '.result')" "outputs"
     nft_has_target || die "$nft_target left the ruleset after the confirm"
     listed="$(helper_call domovoi-agent firewall_list_blocks || true)"
     show_answer firewall_list_blocks "$listed"
     case "$listed" in *"$hc_block"*) ;; *) die "the confirmed block is not listed" ;; esac
-    answer="$(helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_target\",\"ttl_s\":$nft_ttl}" || true)"
+    answer="$(helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" || true)"
     show_answer firewall_rollback "$answer"
     expect_eq "rollback result" "$(jfield "$answer" '.result')" "outputs"
     if nft_has_target; then die "$nft_target is still in the ruleset after the rollback"; fi
