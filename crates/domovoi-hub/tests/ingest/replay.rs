@@ -149,3 +149,18 @@ async fn a_signed_request_refused_by_the_rate_limit_can_be_retried() {
         "a 429 does not mark the request as seen"
     );
 }
+
+#[tokio::test]
+async fn a_signature_made_by_the_json_notifier_passes_the_inbound_verifier() {
+    let harness = Harness::new(WebhookAuth::Hmac);
+    let now = harness.now_secs();
+    let signature =
+        domovoi_chat::webhook::payload::signature(SECRET.as_bytes(), now, BODY.as_bytes()).unwrap();
+    assert_eq!(
+        harness
+            .send_stamped(BODY, &now.to_string(), signature)
+            .await,
+        StatusCode::ACCEPTED,
+        "one recipe verifies both directions"
+    );
+}

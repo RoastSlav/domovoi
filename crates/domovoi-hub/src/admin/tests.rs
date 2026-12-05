@@ -379,3 +379,40 @@ async fn set_password_ends_every_session_of_the_account_and_says_how_many() {
     assert_eq!(rows[0].detail["sessions_ended"], 2, "newest row first");
     admin.close().await;
 }
+
+#[tokio::test]
+async fn notify_test_lists_each_notifier() {
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (up, down) = (MockServer::start().await, MockServer::start().await);
+    for (server, status) in [(&up, 200), (&down, 404)] {
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(server)
+            .await;
+    }
+    let text = format!(
+        "[notifiers.ntfy]\nurl = {{ env = \"UP\" }}\n[notifiers.broken]\nurl = {{ env = \"DOWN\" }}\n"
+    );
+    let env = MapEnv::new()
+        .with("UP", format!("{}/topic", up.uri()))
+        .with("DOWN", format!("{}/gone", down.uri()));
+    let config = domovoi_config::parse(&text, &env).unwrap().0;
+    let outcomes = super::notify::notify_test(&config, clock()).await.unwrap();
+    let listed: Vec<(&str, bool)> = outcomes
+        .iter()
+        .map(|o| (o.target.as_str(), o.result.is_ok()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("notifier:webhook:broken", false),
+            ("notifier:webhook:ntfy", true)
+        ]
+    );
+    let body: serde_json::Value =
+        serde_json::from_slice(&up.received_requests().await.unwrap()[0].body).unwrap();
+    assert_eq!(body["kind"], "test");
+}

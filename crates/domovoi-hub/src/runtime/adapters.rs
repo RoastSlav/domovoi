@@ -204,7 +204,48 @@ pub(crate) fn build_chat(
             gateways.push(bot);
         }
     }
+    notifiers.extend(json_notifiers(config, clock)?);
     Ok((gateways, notifiers))
+}
+
+/// One notifier per enabled `[notifiers.<name>]`, called `webhook:<name>`.
+fn json_notifiers(
+    config: &HubConfig,
+    clock: &Arc<dyn Clock>,
+) -> Result<Vec<Arc<dyn Notifier>>, RuntimeError> {
+    use domovoi_chat::webhook::{JsonWebhookNotifier, WebhookAuth, WebhookSettings};
+    use domovoi_config::hub::NotifierAuth;
+
+    let mut built: Vec<Arc<dyn Notifier>> = Vec::new();
+    for (name, notifier) in config.notifiers.iter().filter(|(_, n)| n.enabled) {
+        let key = || {
+            notifier
+                .secret
+                .as_ref()
+                .map(|secret| secret.value().clone())
+                .ok_or_else(|| RuntimeError::Chat(format!("notifiers.{name}.secret is required")))
+        };
+        let auth = match notifier.auth {
+            NotifierAuth::None => WebhookAuth::None,
+            NotifierAuth::Bearer => WebhookAuth::Bearer(key()?),
+            NotifierAuth::Hmac => WebhookAuth::Hmac(key()?),
+        };
+        let settings = WebhookSettings {
+            url: notifier.url.value().clone(),
+            auth,
+            timeout: std::time::Duration::from_secs(
+                notifier.timeout.as_signed().as_secs().unsigned_abs(),
+            ),
+            min_severity: notifier.min_severity.map(|s| s.severity()),
+            allow_http: notifier.allow_http,
+            hub_name: config.hub.name.clone(),
+            public_url: config.web.public_url.clone(),
+        };
+        let webhook = JsonWebhookNotifier::new(format!("webhook:{name}"), settings, clock.clone())
+            .map_err(|err| RuntimeError::Chat(format!("notifiers.{name}.url: {err}")))?;
+        built.push(Arc::new(webhook));
+    }
+    Ok(built)
 }
 
 /// What chat renders from besides the services: the store, the clock, where `/digest`
@@ -286,8 +327,15 @@ mod tests {
     use crate::runtime::AdapterOverrides;
 
     fn config(discord: &str) -> HubConfig {
-        let text = format!(
-            r#"
+        let text = format!("{}{discord}\n", discord_text());
+        let env = MapEnv::new()
+            .with("BOT_TOKEN", "bot-token")
+            .with("HOOK", "https://discord.com/api/webhooks/1/x");
+        domovoi_config::parse(&text, &env).unwrap().0
+    }
+
+    fn discord_text() -> String {
+        r#"
 [hub]
 name = "adapters-hub"
 data_dir = "/nonexistent/never-used"
@@ -299,24 +347,23 @@ bind = "127.0.0.1:0"
 bind = "127.0.0.1:0"
 
 [discord]
-bot_token = {{ env = "BOT_TOKEN" }}
+bot_token = { env = "BOT_TOKEN" }
 channel_id = 1234
 allowed_user_ids = [5678]
-{discord}
 "#
-        );
-        let env = MapEnv::new()
-            .with("BOT_TOKEN", "bot-token")
-            .with("HOOK", "https://discord.com/api/webhooks/1/x");
-        domovoi_config::parse(&text, &env).unwrap().0
+        .to_owned()
     }
 
     fn adapters(discord: &str) -> ChatAdapters {
+        adapters_for(&config(discord))
+    }
+
+    fn adapters_for(config: &HubConfig) -> ChatAdapters {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let start = "2026-11-01T08:00:00Z".parse().unwrap();
         let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(start));
         let url = url::Url::parse("https://domovoi.example.net").unwrap();
-        build_chat(&config(discord), &clock, &url, &AdapterOverrides::default()).unwrap()
+        build_chat(config, &clock, &url, &AdapterOverrides::default()).unwrap()
     }
 
     fn ids(notifiers: &[Arc<dyn Notifier>]) -> Vec<&str> {
@@ -336,6 +383,39 @@ allowed_user_ids = [5678]
         let (gateways, notifiers) = adapters("webhook_url = { env = \"HOOK\" }");
         assert_eq!(gateways.len(), 1, "the bot still posts cards");
         assert_eq!(ids(&notifiers), ["discord-webhook"]);
+    }
+
+    #[tokio::test]
+    async fn build_chat_adds_one_notifier_per_config_with_unique_ids() {
+        let text = r#"
+[notifiers.ntfy]
+url = { env = "NTFY" }
+[notifiers.home-assistant]
+url = { env = "NTFY" }
+auth = "bearer"
+secret = { env = "TOKEN" }
+[notifiers.paused]
+url = { env = "NTFY" }
+enabled = false
+"#;
+        let env = MapEnv::new()
+            .with("NTFY", "https://ntfy.example.net/domovoi")
+            .with("TOKEN", "t");
+        let config = domovoi_config::parse::<HubConfig>(text, &env).unwrap().0;
+        let (gateways, notifiers) = adapters_for(&config);
+        assert!(gateways.is_empty(), "notifiers are not chat gateways");
+        assert_eq!(ids(&notifiers), ["webhook:home-assistant", "webhook:ntfy"]);
+
+        let with_discord = format!("{}{text}", discord_text());
+        let config = domovoi_config::parse::<HubConfig>(&with_discord, &env.with("BOT_TOKEN", "b"))
+            .unwrap()
+            .0;
+        let (_, notifiers) = adapters_for(&config);
+        assert_eq!(
+            ids(&notifiers),
+            ["discord-gateway", "webhook:home-assistant", "webhook:ntfy"],
+            "the Discord rule is unchanged and the JSON notifiers follow it"
+        );
     }
 
     #[tokio::test]

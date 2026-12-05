@@ -3,6 +3,7 @@ mod delivery_state;
 mod gateway_login;
 mod harness;
 mod joining;
+mod json_notifiers;
 mod logging;
 mod orchestration;
 mod packages;

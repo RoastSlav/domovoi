@@ -8,7 +8,7 @@ use axum::http::{HeaderValue, Request, StatusCode};
 use domovoi_config::{HubConfig, MapEnv};
 use domovoi_core::ports::{
     AdvisoryRepo, ChatGateway, Clock, IncidentFilter, IncidentRepo, LlmProvider, LlmRequest,
-    LlmResponse, NotifyStateRepo, Page, Part, SignalRepo, StopReason, Usage,
+    LlmResponse, Notifier, NotifyStateRepo, Page, Part, SignalRepo, StopReason, Usage,
 };
 use domovoi_core::{Advisory, Incident, IncidentId, NotifyState};
 use domovoi_testkit::{FakeClock, RecordingGateway, RecordingNotifier, ScriptedLlm};
@@ -42,6 +42,8 @@ pub struct Harness {
     bus_capacity: usize,
     /// Whether the webhook notifier is configured; without it, only chat cards go out.
     notifier_on: bool,
+    /// Notifiers added after the recording one, such as JSON webhooks.
+    extra_notifiers: Vec<Arc<dyn Notifier>>,
     tasks: Vec<JoinHandle<()>>,
     _dir: TempDir,
 }
@@ -189,6 +191,7 @@ secret = {{ env = "TEST_SECRET" }}
             gateways,
             bus_capacity,
             notifier_on,
+            extra_notifiers: Vec::new(),
             tasks: Vec::new(),
             _dir: dir,
         };
@@ -211,10 +214,13 @@ secret = {{ env = "TEST_SECRET" }}
                 primary: Some(self.primary.clone()),
                 secondary: None,
                 gateways: Some(gateways),
-                notifiers: Some(if self.notifier_on {
-                    vec![self.notifier.clone()]
-                } else {
-                    Vec::new()
+                notifiers: Some({
+                    let mut notifiers: Vec<Arc<dyn Notifier>> = Vec::new();
+                    if self.notifier_on {
+                        notifiers.push(self.notifier.clone());
+                    }
+                    notifiers.extend(self.extra_notifiers.iter().cloned());
+                    notifiers
                 }),
                 bus_capacity: Some(self.bus_capacity),
             },
@@ -319,6 +325,12 @@ secret = {{ env = "TEST_SECRET" }}
     /// The same hub with its web address unset, as on a fresh install.
     pub async fn without_public_url(mut self) -> Self {
         self.config.web.public_url = None;
+        self.restart().await
+    }
+
+    /// The same hub with `notifiers` after the recording one.
+    pub async fn with_extra_notifiers(mut self, notifiers: Vec<Arc<dyn Notifier>>) -> Self {
+        self.extra_notifiers = notifiers;
         self.restart().await
     }
 
