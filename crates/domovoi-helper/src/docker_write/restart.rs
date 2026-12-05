@@ -56,15 +56,16 @@ pub fn restart_argv(endpoint: &str, id: &str) -> Vec<String> {
 
 /// A refusal of the owner's rules for the container with this `name` and full `id`.
 ///
-/// A protected container, by name or by id, is never restarted. When `[docker] write_containers`
-/// is not empty it is the whole allowlist, by name.
+/// A protected container, by name or by id, is never restarted. `[docker] write_containers` is
+/// the whole allowlist, by name; an empty list allows no container, as an empty
+/// `[systemd] restart_units` allows no unit.
 pub fn check_rules(config: &HelperConfig, name: &str, id: &str) -> Result<(), UnitRefusal> {
     let protected = &config.safety.protected_containers;
     if protected.iter().any(|entry| entry == name || entry == id) {
         return Err(UnitRefusal::TargetProtected);
     }
     let listed = &config.docker.write_containers;
-    if !listed.is_empty() && !listed.iter().any(|entry| entry == name) {
+    if !listed.iter().any(|entry| entry == name) {
         return Err(UnitRefusal::TargetNotAllowlisted);
     }
     Ok(())

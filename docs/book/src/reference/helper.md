@@ -47,7 +47,7 @@ mutations_per_hour = 0
 | `[systemd] restart_units` | The unit ids `systemd.write` may restart. Empty means none. A unit that is not listed is refused with `target_not_allowlisted` even when the agent and the hub both allow it. |
 | `[limits]` | The request timeout and `mutations_per_hour`, the most restarts the helper accepts in an hour (0 means the helper accepts none). A restart also has a per-unit limit. The counts are kept in the helper's own state file, so they survive a restart of the helper. |
 
-`[docker] write_containers` is the allowlist of containers (by name) that `docker.write` may restart; empty means any container that is not in `[safety] protected_containers`. A restart runs `docker restart --time 10` on the container's full id, counts against `[limits] mutations_per_hour` like a unit restart, and needs the `docker` program at `/usr/bin/docker`, `/usr/local/bin/docker` or `/bin/docker`.
+`[docker] write_containers` is the allowlist of containers (by name) that `docker.write` may restart; empty means none, so `docker.write` restarts nothing until you list your containers. A container that is not listed is refused with `target_not_allowlisted`, and a container in `[safety] protected_containers` is refused even when listed. A restart runs `docker restart --time 10` on the container's full id, counts against `[limits] mutations_per_hour` like a unit restart, and needs the `docker` program at `/usr/bin/docker`, `/usr/local/bin/docker` or `/bin/docker`.
 
 ### Platform
 

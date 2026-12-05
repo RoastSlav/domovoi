@@ -12,7 +12,7 @@ The helper's operation list is the bound on what a compromised agent can ask of 
 1. **One helper operation, `container_restart`, in the `docker.write` group.** The request carries one container (the full id the approval bound) and nothing else. The helper:
    - passes the write tier gate (platform record, `allow_write_groups_on_untested`) like `systemd.write`;
    - finds the container with its own read client and refuses one that does not exist (`target_not_found`);
-   - refuses a container named in `[safety] protected_containers`, by name or by id, and, when `[docker] write_containers` is not empty, a container not listed there (`target_protected`, `target_not_allowlisted`);
+   - refuses a container named in `[safety] protected_containers`, by name or by id, and a container not listed in `[docker] write_containers`, so an empty list restarts nothing, as an empty `[systemd] restart_units` does (`target_protected`, `target_not_allowlisted`);
    - draws on the same `[limits] mutations_per_hour` count and state lock as `unit_restart`;
    - runs `docker --host unix://<socket> restart --time 10 -- <full id>` through `ProcessExecutor` with an argv vector, an empty environment and a timeout, never `sh -c`, and checks the container's own `StartedAt` afterwards.
 2. **Human only.** `container.restart` is in `EXECUTABLE_BUILTINS` and in `HUMAN_ONLY`, and stays out of `POLICY_DISPATCHABLE` and `POLICY_ONLY`. The plan hash binds the host, its enrolled key, the container's full id and the execution. The engine refuses a row that carries a permit, and the agent refuses `authorization_kind = policy`. Nothing but an authenticated person's approval starts one (INV-1).

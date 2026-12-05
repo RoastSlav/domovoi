@@ -163,7 +163,8 @@ pub struct DockerSection {
     /// the two system sockets.
     #[serde(default)]
     pub endpoint: Option<String>,
-    /// Containers `docker.write` may restart, by name.
+    /// Containers `docker.write` may restart, by name. Empty means none: a container that is not
+    /// listed is refused, whatever else is configured.
     #[serde(default)]
     pub write_containers: Vec<String>,
 }
