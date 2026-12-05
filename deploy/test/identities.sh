@@ -890,7 +890,7 @@ row_begin helper_restarts_allowlisted_unit_under_real_unit
     show_answer unit_restart "$answer"
     expect_eq "restarted" "$(jfield "$answer" '.outputs.restarted')" "true"
     after="$(invocation_of "$dummy_a")"
-    [ -n "$after" ] && [ "$after" != "$before" ] || die "the unit was not restarted (invocation $before, then $after)"
+    if [ -z "$after" ] || [ "$after" = "$before" ]; then die "the unit was not restarted (invocation $before, then $after)"; fi
     systemctl is-active --quiet "$dummy_a" || die "the unit is not running after the restart"
     [ "$(systemctl show -p NAccepted --value domovoi-helper.socket)" -gt "$accepted" ] || die "the helper socket accepted no connection"
     if systemctl list-units --failed --plain --no-legend 'domovoi-helper@*' | grep -q .; then die "a helper instance failed"; fi
@@ -900,7 +900,9 @@ row_end $?
 row_begin helper_restarts_allowlisted_container_under_real_unit
 (
     set -e
-    command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ] || skip_row "no Docker on this host; run it where Docker is installed"
+    if ! command -v docker >/dev/null 2>&1 || [ ! -S /var/run/docker.sock ]; then
+        skip_row "no Docker on this host; run it where Docker is installed"
+    fi
     trap hc_restore EXIT
     image="$(test_image)" || die "no busybox image could be pulled"
     docker rm -f "$test_container" >/dev/null 2>&1 || true
@@ -969,7 +971,9 @@ row_end $?
 row_begin helper_refuses_protected_container
 (
     set -e
-    command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ] || skip_row "no Docker on this host; run it where Docker is installed"
+    if ! command -v docker >/dev/null 2>&1 || [ ! -S /var/run/docker.sock ]; then
+        skip_row "no Docker on this host; run it where Docker is installed"
+    fi
     trap hc_restore EXIT
     image="$(test_image)" || die "no busybox image could be pulled"
     docker rm -f "$test_container" >/dev/null 2>&1 || true
