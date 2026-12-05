@@ -14,7 +14,7 @@ A signal goes to the first of these that applies:
 
 1. **An active incident with the same fingerprint.** A firing signal is folded in: the incident counts it, keeps the highest severity seen, and records the signal's `value` evidence in its history. A resolved signal resolves it.
 2. **The same fingerprint resolved within the reopen window** (6 hours by default). A firing signal reopens that incident instead of starting a new one.
-3. **An active incident about the same thing from another source.** If an Uptime Kuma monitor for `https://plex.example:32400` goes down and, within 5 minutes, the agent reports container `media_plex_1` unhealthy on the same host, both are about `plex`, so they become one incident.
+3. **An active incident about the same thing, opened in the last 5 minutes on the same host.** If an Uptime Kuma monitor for `https://plex.example:32400` goes down and the agent then reports container `media_plex_1` unhealthy, both are about `plex`, so they become one incident. The same goes for two checks of one source (a container that is both restarting and down) and for two replicas of one service. A security check groups only with other security checks, so it keeps its stricter triage rules. A signal that would not have opened an incident of its own, such as a listener nobody said was expected or an event a known condition explains, does not join one either.
 4. **Nothing.** A resolved signal with nothing to resolve is stored and otherwise ignored.
 5. **A new incident.**
 

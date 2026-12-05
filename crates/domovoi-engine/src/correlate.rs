@@ -6,12 +6,15 @@
 //!    `0.0.0.0:P` and `[::]:P` share one incident (see [`domovoi_core::listener`]).
 //! 2. A firing signal whose incident resolved within the reopen window: `Reopen`.
 //! 3. A firing signal about the same target as an active incident on the same host, from
-//!    another source, opened within the grouping window: `Existing`, grouped.
+//!    another source, another check or another replica, opened within the grouping window:
+//!    `Join`. A security
+//!    check groups only with security checks, so its stricter triage rules keep applying.
 //! 4. A resolved signal with nothing active to resolve: `Ignore`.
 //! 5. Otherwise: `New`.
 
 use std::sync::Arc;
 
+use domovoi_core::triage::is_security_check;
 use domovoi_core::{Fingerprint, Incident, IncidentId, Signal, SignalStatus};
 use jiff::Timestamp;
 
@@ -20,8 +23,10 @@ use crate::policy::EnginePolicy;
 /// Where a signal goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// Into this active incident.
+    /// Into this active incident, which the signal's fingerprint already belongs to.
     Existing(IncidentId),
+    /// Into this active incident as a new member: another view of the same problem.
+    Join(IncidentId),
     /// Reopens this resolved incident.
     Reopen(IncidentId),
     /// Starts a new incident.
@@ -78,12 +83,14 @@ pub fn correlate_with(
         return Target::Reopen(resolved.id());
     }
     if firing && let Some(incident) = group_with(signal, candidates.active, policy, now) {
-        return Target::Existing(incident.id());
+        return Target::Join(incident.id());
     }
     if firing { Target::New } else { Target::Ignore }
 }
 
-/// The active incident a firing `signal` from another source joins, newest first.
+/// The active incident a firing `signal` about the same target joins, newest first: one
+/// from another source (a probe and the agent seeing one container), from the same source
+/// through another check (a container both restarting and down), or about another replica.
 fn group_with<'a>(
     signal: &Signal,
     active: &'a [Arc<Incident>],
@@ -91,10 +98,14 @@ fn group_with<'a>(
     now: Timestamp,
 ) -> Option<&'a Arc<Incident>> {
     let target = normalise_target(signal.target()?.as_str());
+    let security = is_security_check(signal.check());
     active
         .iter()
         .filter(|i| i.host() == signal.host())
-        .filter(|i| i.source().is_some_and(|s| s != signal.source()))
+        // Its own fingerprint was matched by rule 1, so any match here is another view. An
+        // incident stored before sources were kept never groups.
+        .filter(|i| i.source().is_some())
+        .filter(|i| is_security_check(i.check()) == security)
         .filter(|i| now.duration_since(i.opened_at()) <= policy.grouping_window)
         .filter(|i| {
             i.target()
