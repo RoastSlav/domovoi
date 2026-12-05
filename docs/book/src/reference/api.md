@@ -578,8 +578,10 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 | POST | `/api/v1/settings/models` | Lists models available to the candidate provider of the requested slot. |
 | GET | `/api/v1/settings/schema` | The JSON schema of `hub.toml`, for field help and defaults. |
 | POST | `/api/v1/settings/test/discord` | Posts "Domovoi test message" with candidate Discord settings. |
+| POST | `/api/v1/settings/test/discord-webhook` | Posts "Domovoi test message" through the candidate Discord webhook URL, not the bot. |
 | POST | `/api/v1/settings/test/heartbeat` | One GET of the candidate heartbeat URL. |
 | POST | `/api/v1/settings/test/llm` | One minimal call to the candidate model provider of the requested slot. |
+| POST | `/api/v1/settings/test/notifier/{name}` | Sends a test message to the candidate `[notifiers.<name>]`, enabled or not. |
 | GET | `/api/v1/system/logs` | The hub's recent log lines, oldest first, with secrets removed. |
 | GET | `/api/v1/system/update` | The last release check, if the hub has made one. |
 | POST | `/api/v1/system/update/check` | Checks for a release now, at most once a minute. |

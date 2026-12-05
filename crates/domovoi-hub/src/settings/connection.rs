@@ -6,8 +6,11 @@ use std::time::{Duration, Instant};
 
 use domovoi_config::hub::HubConfig;
 use domovoi_config::load_hub_layered;
-use domovoi_core::HostName;
-use domovoi_core::ports::{AdvisoryRepo, ChatGateway, LlmMessage, LlmRequest, Part, Role};
+use domovoi_core::ports::{
+    AdvisoryRepo, ChatGateway, LlmMessage, LlmRequest, MessageKind, Notifier, OutboundMessage,
+    Part, Role,
+};
+use domovoi_core::{HostName, OutboundMessageId};
 use secrecy::ExposeSecret;
 use serde_json::{Map, Value};
 
@@ -19,7 +22,7 @@ use super::stored::StoredState;
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Which connection to test.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// Post a test card with the Discord bot.
     Discord,
@@ -30,6 +33,10 @@ pub enum Target {
     },
     /// One GET of the heartbeat URL.
     Heartbeat,
+    /// Post a test message to the Discord webhook, not through the bot.
+    DiscordWebhook,
+    /// Send a test message to `[notifiers.<name>]`, enabled or not.
+    Notifier(String),
 }
 
 /// The result of a test.
@@ -53,14 +60,14 @@ impl SettingsService {
         target: Target,
         patch: &Map<String, Value>,
     ) -> Result<TestResult, SettingsError> {
-        let test_patch = if target == Target::Discord {
+        let test_patch = if matches!(target, Target::Discord | Target::DiscordWebhook) {
             with_test_approver(patch)
         } else {
             patch.clone()
         };
         let (config, secrets) = self.candidate(&test_patch).await?;
         let started = Instant::now();
-        let outcome = tokio::time::timeout(TEST_TIMEOUT, self.run_test(target, &config)).await;
+        let outcome = tokio::time::timeout(TEST_TIMEOUT, self.run_test(&target, &config)).await;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let (ok, message) = match outcome {
             Ok(Ok(message)) => (true, message),
@@ -173,7 +180,7 @@ impl SettingsService {
         Ok((layered.config, stored))
     }
 
-    async fn run_test(&self, target: Target, config: &HubConfig) -> Result<String, String> {
+    async fn run_test(&self, target: &Target, config: &HubConfig) -> Result<String, String> {
         let deps = self.deps();
         match target {
             Target::Discord => {
@@ -200,12 +207,12 @@ impl SettingsService {
                     .map_err(|e| format!("Discord refused: {e}"))
             }
             Target::Llm { secondary } => {
-                let provider = (if secondary {
+                let provider = (if *secondary {
                     config.llm.secondary.as_ref()
                 } else {
                     config.llm.primary.as_ref()
                 })
-                .ok_or(if secondary {
+                .ok_or(if *secondary {
                     "no fallback model is set up"
                 } else {
                     "no model is set up"
@@ -232,6 +239,38 @@ impl SettingsService {
                 .map(|_| format!("{model} answered"))
                 .map_err(|e| format!("the model call failed: {e}"))
             }
+            Target::DiscordWebhook => {
+                let url = config
+                    .discord
+                    .as_ref()
+                    .and_then(|d| d.webhook_url.as_ref())
+                    .ok_or("no Discord webhook URL is set")?;
+                let notifier = domovoi_chat::discord::DiscordWebhookNotifier::new(
+                    "discord-webhook",
+                    url.value().clone(),
+                    deps.clock.clone(),
+                )
+                .map_err(|e| e.to_string())?;
+                notifier
+                    .send(&test_message())
+                    .await
+                    .map(|()| "posted a test message through the Discord webhook".to_owned())
+                    .map_err(|e| format!("the Discord webhook failed: {e}"))
+            }
+            Target::Notifier(name) => {
+                let notifier = config
+                    .notifiers
+                    .get(name)
+                    .ok_or_else(|| format!("no notifier named {name} is set up"))?;
+                let webhook =
+                    crate::runtime::adapters::json_notifier(config, name, notifier, &deps.clock)
+                        .map_err(|e| e.to_string())?;
+                webhook
+                    .send(&test_message())
+                    .await
+                    .map(|()| format!("{name} accepted a test message"))
+                    .map_err(|e| format!("{name} failed: {e}"))
+            }
             Target::Heartbeat => {
                 let heartbeat = config.heartbeat.as_ref().ok_or("no heartbeat URL is set")?;
                 let client = reqwest::Client::builder()
@@ -253,6 +292,16 @@ impl SettingsService {
             }
         }
     }
+}
+
+fn test_message() -> OutboundMessage {
+    OutboundMessage::new(
+        MessageKind::Test,
+        OutboundMessageId::new(),
+        "Domovoi test message",
+        "If you can read this, notifications reach this channel.",
+        None,
+    )
 }
 
 /// `message` without any secret from the candidate settings.

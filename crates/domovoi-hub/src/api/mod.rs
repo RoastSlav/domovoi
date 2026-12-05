@@ -78,6 +78,7 @@ mod search_text;
 mod search_words;
 pub(crate) mod settings;
 mod settings_skill;
+mod settings_test;
 mod settings_write;
 mod snapshot;
 pub(crate) mod system;
@@ -401,10 +402,12 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(settings::show, settings_write::update))
         .routes(routes!(settings_write::schema))
         .routes(routes!(usage::show))
-        .routes(routes!(settings_write::test_discord))
-        .routes(routes!(settings_write::test_llm))
-        .routes(routes!(settings_write::list_models))
-        .routes(routes!(settings_write::test_heartbeat))
+        .routes(routes!(settings_test::test_discord))
+        .routes(routes!(settings_test::test_discord_webhook))
+        .routes(routes!(settings_test::test_notifier))
+        .routes(routes!(settings_test::test_llm))
+        .routes(routes!(settings_test::list_models))
+        .routes(routes!(settings_test::test_heartbeat))
         .routes(routes!(
             settings_write::host_checks,
             settings_write::set_host_checks

@@ -9319,6 +9319,77 @@
         }
       }
     },
+    "/api/v1/settings/test/discord-webhook": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Posts \"Domovoi test message\" through the candidate Discord webhook URL, not the bot.",
+        "operationId": "test_discord_webhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A candidate secret needs the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 10 tests a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/test/heartbeat": {
       "post": {
         "tags": [
@@ -9440,6 +9511,88 @@
           },
           "403": {
             "description": "A CLI candidate needs the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 10 tests a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/test/notifier/{name}": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Sends a test message to the candidate `[notifiers.<name>]`, enabled or not.",
+        "operationId": "test_notifier",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Notifier name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A candidate secret needs the password",
             "content": {
               "application/json": {
                 "schema": {
@@ -14977,6 +15130,56 @@
           }
         }
       },
+      "NotifierSettings": {
+        "type": "object",
+        "description": "One outgoing JSON webhook, `[notifiers.<name>]`.",
+        "required": [
+          "name",
+          "url",
+          "auth",
+          "secret",
+          "enabled",
+          "timeout",
+          "allow_http"
+        ],
+        "properties": {
+          "allow_http": {
+            "type": "boolean",
+            "description": "Whether plain `http` to a public address is allowed."
+          },
+          "auth": {
+            "type": "string",
+            "description": "`none`, `bearer` or `hmac`."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether messages are sent here."
+          },
+          "min_severity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`info`, `warning` or `critical`; messages below it are skipped. Absent means all."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name in the config; its id is `webhook:<name>`."
+          },
+          "secret": {
+            "type": "string",
+            "description": "`[set]` or `[unset]`."
+          },
+          "timeout": {
+            "type": "string",
+            "description": "How long one request may take, such as `15s`."
+          },
+          "url": {
+            "type": "string",
+            "description": "`[set]` or `[unset]`. The address often embeds a token, so it is never shown."
+          }
+        }
+      },
       "OperationControlDto": {
         "type": "object",
         "description": "The operation after a control, and the journal position it was read at.",
@@ -17565,6 +17768,7 @@
           "hub",
           "triage",
           "webhooks",
+          "notifiers",
           "heartbeat",
           "usage",
           "retention"
@@ -17621,6 +17825,13 @@
                 "type": "null"
               }
             ]
+          },
+          "notifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotifierSettings"
+            },
+            "description": "Outgoing JSON webhooks."
           },
           "retention": {
             "$ref": "#/components/schemas/RetentionSettings",

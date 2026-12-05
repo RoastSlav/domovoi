@@ -3,7 +3,9 @@
 
 use axum::Json;
 use axum::extract::State;
-use domovoi_config::hub::{LlmKind, LlmProvider, WebhookAuth, WebhookKind};
+use domovoi_config::hub::{
+    LlmKind, LlmProvider, NotifierAuth, NotifierSeverity, WebhookAuth, WebhookKind,
+};
 use domovoi_config::{HubConfig, Secret};
 use domovoi_core::AdvisoryKind;
 use serde::{Deserialize, Serialize};
@@ -93,6 +95,27 @@ pub struct WebhookSettings {
     pub secret: String,
     /// The host used when the payload names none.
     pub default_host: Option<String>,
+}
+
+/// One outgoing JSON webhook, `[notifiers.<name>]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct NotifierSettings {
+    /// The name in the config; its id is `webhook:<name>`.
+    pub name: String,
+    /// `[set]` or `[unset]`. The address often embeds a token, so it is never shown.
+    pub url: String,
+    /// `none`, `bearer` or `hmac`.
+    pub auth: String,
+    /// `[set]` or `[unset]`.
+    pub secret: String,
+    /// Whether messages are sent here.
+    pub enabled: bool,
+    /// How long one request may take, such as `15s`.
+    pub timeout: String,
+    /// `info`, `warning` or `critical`; messages below it are skipped. Absent means all.
+    pub min_severity: Option<String>,
+    /// Whether plain `http` to a public address is allowed.
+    pub allow_http: bool,
 }
 
 /// The dead man's switch.
@@ -188,6 +211,8 @@ pub struct SettingsDto {
     pub discord: Option<DiscordSettings>,
     /// Inbound webhooks.
     pub webhooks: Vec<WebhookSettings>,
+    /// Outgoing JSON webhooks.
+    pub notifiers: Vec<NotifierSettings>,
     /// The heartbeat.
     pub heartbeat: HeartbeatSettings,
     /// Model usage this month.
@@ -305,6 +330,37 @@ pub fn view(config: &HubConfig) -> (HubSettings, Option<DiscordSettings>, Vec<We
     (hub, discord, webhooks)
 }
 
+/// The outgoing JSON webhooks of `config`, with the address and key hidden.
+#[must_use]
+pub fn notifiers(config: &HubConfig) -> Vec<NotifierSettings> {
+    config
+        .notifiers
+        .iter()
+        .map(|(name, n)| NotifierSettings {
+            name: name.clone(),
+            url: secret(Some(&n.url)),
+            auth: match n.auth {
+                NotifierAuth::None => "none",
+                NotifierAuth::Bearer => "bearer",
+                NotifierAuth::Hmac => "hmac",
+            }
+            .to_owned(),
+            secret: secret(n.secret.as_ref()),
+            enabled: n.enabled,
+            timeout: n.timeout.to_string(),
+            min_severity: n.min_severity.map(|s| {
+                match s {
+                    NotifierSeverity::Info => "info",
+                    NotifierSeverity::Warning => "warning",
+                    NotifierSeverity::Critical => "critical",
+                }
+                .to_owned()
+            }),
+            allow_http: n.allow_http,
+        })
+        .collect()
+}
+
 /// The effective configuration, secrets hidden.
 #[utoipa::path(
     get, path = "/api/v1/settings", operation_id = "get_settings", tag = "system",
@@ -367,6 +423,7 @@ pub(super) async fn show(
         },
         discord,
         webhooks,
+        notifiers: notifiers(config),
         heartbeat: HeartbeatSettings {
             configured: config.heartbeat.is_some(),
             url: secret(config.heartbeat.as_ref().map(|h| &h.url)),
