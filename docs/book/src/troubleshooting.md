@@ -120,6 +120,18 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 
 **The bot ignores questions in threads.** Turn on **Message Content Intent** for the bot in the Discord developer portal.
 
+## Telegram
+
+**Nothing is posted.** Run `sudo -u domovoi domovoi notify test`, or press **Send a test message** on the Telegram card. Check the token, that the bot is a member of the chat, and that the chat id is the group's (negative) id. A bot that was removed from the group, or a group that became a supergroup, has a new chat id.
+
+**Buttons answer "Not allowed".** Your Telegram user id is not in the allowlist. Add it to **Who may press buttons** on **Settings → Notifications**. Use the number from @userinfobot, not your username.
+
+**A button answers "This button has expired".** The hub restarted since the card was drawn, and approval buttons are not kept across a restart. Approve in the web UI, or wait for the card's next update.
+
+**The bot ignores questions in a topic.** Turn privacy mode off for the bot in BotFather (`/setprivacy`), or reply to the bot's messages instead.
+
+**The log says another process polls this bot.** A second hub, or a webhook set on the bot, is using its token. Telegram lets one reader at a time; stop the other, or give each hub its own bot.
+
 ## Cards
 
 **Cards stopped appearing for one incident.** The hub could not read that incident's notification state, so it stopped delivering for that incident rather than posting a duplicate card. The log says `could not read notification state`, and `domovoi_notify_state_errors_total{op="read"}` rises. Its `notify_state` row is corrupt: with the hub stopped, restore it from a backup or delete the row.

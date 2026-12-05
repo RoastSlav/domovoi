@@ -198,14 +198,14 @@ The body:
 
 - `null` removes a value, so the lower layers apply.
 - A secret takes `{ "keep": true }`, `{ "set": "…" }` or `{ "clear": true }`. No response ever contains a secret.
-- The password is needed when the change touches `discord.allowed_user_ids`, `web.trusted_proxies`, `webhooks` or any secret. Wrong passwords count against the login limit.
+- The password is needed when the change touches `discord.allowed_user_ids`, `telegram.allowed_user_ids`, `web.trusted_proxies`, `webhooks` or any secret. Wrong passwords count against the login limit.
 - Answers:
   - `200 { revision, restarting, note? }`; while `restarting` is true the change is saved but not yet in use, and `last_apply` names this revision with `applied` once the hub is back, or `rolled_back` with the reason.
   - `400` with error `invalid` and an `issues` list of `{ path, message, severity }`, or with error `apply_failed` when the change was saved but could not be applied and the previous settings are back.
   - `403` when the password is missing or wrong.
   - `409` for a stale revision, or a field set in `hub.toml` or the environment.
 
-`POST /api/v1/settings/test/{discord,llm,heartbeat}` takes `{ changes }` in the same shape and tries the connection with those candidate values without saving them. A Discord test whose changes list no `discord.allowed_user_ids` is tried with a placeholder approver, so Test in the first run works before you choose approvers. A secret left as `{ "keep": true }` uses the stored one. A test whose candidate sets a new secret (a heartbeat URL, a bot token, an API key) or a new `llm.*.cli` command needs `"password"` in the body, as saving it does: the test would otherwise send that secret to an address the caller picks, or run the program. Without it the answer is 403 `enter your password to make this change`, and nothing is requested. A candidate with no new secret or command (or `{ "keep": true }`) needs no password. Each session may run 10 tests a minute, and each test times out after 15 seconds.
+`POST /api/v1/settings/test/{discord,telegram,llm,heartbeat}` takes `{ changes }` in the same shape and tries the connection with those candidate values without saving them. A Discord or Telegram test whose changes list no `allowed_user_ids` for it is tried with a placeholder approver, so Test in the first run works before you choose approvers. A secret left as `{ "keep": true }` uses the stored one. A test whose candidate sets a new secret (a heartbeat URL, a bot token, an API key) or a new `llm.*.cli` command needs `"password"` in the body, as saving it does: the test would otherwise send that secret to an address the caller picks, or run the program. Without it the answer is 403 `enter your password to make this change`, and nothing is requested. A candidate with no new secret or command (or `{ "keep": true }`) needs no password. Each session may run 10 tests a minute, and each test times out after 15 seconds.
 
 `GET` and `PUT /api/v1/hosts/{name}/checks` read and replace a host's check overrides. Each override has `enabled`, `interval_seconds` and `thresholds`. A saved change goes to the connected agent at once, or when it reconnects.
 
@@ -582,6 +582,7 @@ Every route in the OpenAPI document, by area. The sections above describe the ro
 | POST | `/api/v1/settings/test/heartbeat` | One GET of the candidate heartbeat URL. |
 | POST | `/api/v1/settings/test/llm` | One minimal call to the candidate model provider of the requested slot. |
 | POST | `/api/v1/settings/test/notifier/{name}` | Sends a test message to the candidate `[notifiers.<name>]`, enabled or not. |
+| POST | `/api/v1/settings/test/telegram` | Posts "Domovoi test message" with candidate Telegram settings. |
 | GET | `/api/v1/system/logs` | The hub's recent log lines, oldest first, with secrets removed. |
 | GET | `/api/v1/system/update` | The last release check, if the hub has made one. |
 | POST | `/api/v1/system/update/check` | Checks for a release now, at most once a minute. |
