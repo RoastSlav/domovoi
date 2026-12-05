@@ -224,7 +224,6 @@ pub(crate) async fn generate(
                 LoopEnd::Asked(question, confirm) => {
                     let (question, refused) = guard_question(shared, incident, question).await;
                     refused_question = refused;
-                    // The form is for security events only, whatever the loop let through.
                     let confirm = confirm && is_security_check(incident.check());
                     Ok(GeneratedEnd::Asked(question, confirm))
                 }

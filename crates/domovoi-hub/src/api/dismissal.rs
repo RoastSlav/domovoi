@@ -72,17 +72,34 @@ pub(super) async fn audit_dismissed(
     incident: &Incident,
     request: &super::dto::DismissRequest,
 ) {
+    audit_dismissed_via(state, actor, incident, request, None).await;
+}
+
+/// [`audit_dismissed`] for a dismissal that an answer to an investigation's question made:
+/// `via` names the operation and the question.
+pub(super) async fn audit_dismissed_via(
+    state: &ApiState,
+    actor: &crate::auth::Current,
+    incident: &Incident,
+    request: &super::dto::DismissRequest,
+    via: Option<(&str, &str)>,
+) {
+    let mut detail = serde_json::json!({
+        "reason": request.reason.trim(),
+        "ignore_for_minutes": request.ignore_for_minutes,
+        "check": incident.check().as_str(),
+        "host": incident.host().to_string(),
+    });
+    if let Some((operation, question)) = via {
+        detail["operation"] = operation.into();
+        detail["question"] = question.into();
+    }
     super::audit_note::note(
         state,
         format!("user:{}", actor.user.id),
         "incident.dismissed",
         format!("incident:{}", incident.id()),
-        serde_json::json!({
-            "reason": request.reason.trim(),
-            "ignore_for_minutes": request.ignore_for_minutes,
-            "check": incident.check().as_str(),
-            "host": incident.host().to_string(),
-        }),
+        detail,
     )
     .await;
 }

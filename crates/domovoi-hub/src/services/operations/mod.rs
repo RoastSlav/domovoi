@@ -2,6 +2,7 @@
 //! cancel, pause, resume and answer a question of an operation. The operation writer is the
 //! only thing that changes an operation; this layer decides who may ask and what is sent.
 
+mod confirm;
 mod controls;
 mod limits;
 mod restart;
@@ -16,6 +17,7 @@ use domovoi_engine::operations::{OperationError, OperationHandle};
 
 use crate::agent_server::AgentAdmin;
 
+pub use confirm::{PICK_NOTE_MAX, PickEffect};
 pub use limits::{
     ANSWER_MAX, CANCEL_REASON_MAX, DEFAULT_CANCEL_REASON, EXTEND_MAX_COUNT, EXTEND_MAX_ENTRIES,
     EXTEND_MAX_MEASURED,
@@ -85,6 +87,7 @@ pub struct OperationCommands {
     pub(super) agents: Arc<dyn AgentAdmin>,
     pub(super) redactor: Arc<dyn Redactor>,
     pub(super) clock: Arc<dyn Clock>,
+    pub(super) manager: domovoi_engine::ManagerHandle,
     pub(super) auth: Arc<crate::auth::AuthState>,
 }
 

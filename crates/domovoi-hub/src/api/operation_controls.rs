@@ -6,6 +6,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use domovoi_core::{OperationId, StepId};
 
+use super::dismissal::audit_dismissed_via;
+use super::dto::DismissRequest;
 use super::dto_operations::{
     AnswerStepRequest, BudgetExtensionDto, CancelOperationRequest, OperationControlDto,
     OperationSummaryDto, ResumeOperationRequest,
@@ -14,7 +16,7 @@ use super::error::{ApiError, ErrorBody};
 use super::operation_errors::command_error;
 use super::snapshot::snapshot_seq;
 use super::{ApiState, Authed};
-use crate::services::BudgetExtension;
+use crate::services::{BudgetExtension, PickEffect};
 
 /// The 503 every control answers while orchestration is off.
 fn off() -> ApiError {
@@ -41,6 +43,7 @@ async fn refreshed(
     Ok(Json(OperationControlDto {
         as_of_seq,
         operation: OperationSummaryDto::of(&snapshot.operation, Some(&snapshot)),
+        effect: None,
     }))
 }
 
@@ -147,6 +150,11 @@ pub(super) async fn resume(
 }
 
 /// Answers the question an operation is waiting on.
+///
+/// A confirmation question (the `confirm`
+/// flag of the pending question) takes `choice` instead of free text: "yes" from the web
+/// dismisses the incident as expected, exactly as dismissing it does; "no" records the answer
+/// and leaves the incident open. The response's `effect` says which happened.
 #[utoipa::path(
     post, path = "/api/v1/operations/{id}/steps/{step}/answer", operation_id = "answer_operation_question", tag = "operations",
     params(
@@ -173,11 +181,65 @@ pub(super) async fn answer(
         return Err(off());
     }
     let (id, step): (OperationId, StepId) = (parse(&id)?, parse(&step)?);
-    state
+    let Some(pick) = req.choice else {
+        state
+            .services()
+            .operations
+            .answer(&auth.caller(), id, step, &req.text)
+            .await
+            .map_err(command_error)?;
+        return refreshed(&state, id).await;
+    };
+    let effect = state
         .services()
         .operations
-        .answer(&auth.caller(), id, step, &req.text)
+        .pick(
+            &auth.caller(),
+            &auth.0.user.username,
+            id,
+            step,
+            pick.into(),
+            &req.text,
+        )
         .await
         .map_err(command_error)?;
-    refreshed(&state, id).await
+    let name = match &effect {
+        PickEffect::Dismissed { incident, reason } => {
+            audit_confirmed(&state, &auth, *incident, reason, (&id, &step)).await;
+            "dismissed"
+        }
+        PickEffect::Escalated => "escalated",
+        PickEffect::Recorded => "recorded",
+        PickEffect::Closed => "closed",
+    };
+    let mut body = refreshed(&state, id).await?;
+    body.0.effect = Some(name.to_owned());
+    Ok(body)
+}
+
+/// The audit row of a dismissal an answer made: the same `incident.dismissed` row, naming the
+/// operation and the question.
+async fn audit_confirmed(
+    state: &ApiState,
+    auth: &Authed,
+    incident: domovoi_core::IncidentId,
+    reason: &str,
+    (operation, question): (&OperationId, &StepId),
+) {
+    let Ok(Some(found)) = state.deps.incidents.get(incident).await else {
+        return;
+    };
+    let request = DismissRequest {
+        reason: reason.to_owned(),
+        ignore_for_minutes: None,
+        password: None,
+    };
+    audit_dismissed_via(
+        state,
+        &auth.0,
+        &found,
+        &request,
+        Some((&operation.to_string(), &question.to_string())),
+    )
+    .await;
 }

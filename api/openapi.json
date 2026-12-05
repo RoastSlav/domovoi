@@ -6580,6 +6580,7 @@
           "operations"
         ],
         "summary": "Answers the question an operation is waiting on.",
+        "description": "A confirmation question (the `confirm`\nflag of the pending question) takes `choice` instead of free text: \"yes\" from the web\ndismisses the incident as expected, exactly as dismissing it does; \"no\" records the answer\nand leaves the incident open. The response's `effect` says which happened.",
         "operationId": "answer_operation_question",
         "parameters": [
           {
@@ -10449,16 +10450,66 @@
           }
         }
       },
+      "AnswerPick": {
+        "type": "string",
+        "description": "What a person picks on a confirmation question.",
+        "enum": [
+          "yes",
+          "no"
+        ]
+      },
       "AnswerStepRequest": {
         "type": "object",
         "description": "Answering the question an operation waits on.",
-        "required": [
-          "text"
-        ],
         "properties": {
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPick",
+                "description": "The pick on a confirmation question. \"Yes\" from a person who may dismiss incidents,\non the web, dismisses the incident as expected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": "string",
-            "description": "The answer, 1 to 2000 characters after trimming. It reaches the model as data."
+            "description": "The answer, 1 to 2000 characters after trimming. It reaches the model as data. With\n`choice` it is an optional note of at most 500 characters."
+          }
+        }
+      },
+      "AnsweredQuestionDto": {
+        "type": "object",
+        "description": "A question a person answered, with the answer.",
+        "required": [
+          "question",
+          "text",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When the answer was recorded."
+          },
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPick",
+                "description": "What the person picked on a confirmation question; absent for a written answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "question": {
+            "type": "string",
+            "description": "The question as asked, redacted."
+          },
+          "text": {
+            "type": "string",
+            "description": "The answer as the model read it, redacted when it was stored."
           }
         }
       },
@@ -15544,6 +15595,13 @@
             "description": "The journal position read after the command and before the operation.",
             "minimum": 0
           },
+          "effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a pick on a confirmation question did: `dismissed` (the incident closed as\nexpected), `escalated` (the answer was recorded and the incident stays), `recorded` (a\nplain answer: this channel may not dismiss) or `closed` (the incident had closed\nalready, so the answer changed nothing). Absent for every other control."
+          },
           "operation": {
             "$ref": "#/components/schemas/OperationSummaryDto",
             "description": "The refreshed operation."
@@ -15664,6 +15722,17 @@
           "updated_at"
         ],
         "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnsweredQuestionDto",
+                "description": "The newest answer a person gave to a question of this operation, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "When it was created."
@@ -16345,9 +16414,14 @@
         "required": [
           "step",
           "text",
-          "expires_at"
+          "expires_at",
+          "confirm"
         ],
         "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "True for a security event's confirmation question: the person picks \"Yes, this was me\"\nor \"No, I didn't do this\" (`choice` in the answer request) and may add a note."
+          },
           "expires_at": {
             "type": "string",
             "description": "When it stops waiting. After that the operation carries on without an answer."

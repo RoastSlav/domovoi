@@ -83,6 +83,8 @@ mod operations_steps;
 #[cfg(test)]
 mod ops_harness;
 #[cfg(test)]
+mod owner_confirms;
+#[cfg(test)]
 mod packages;
 #[cfg(test)]
 mod packages_import;
