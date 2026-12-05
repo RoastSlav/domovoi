@@ -10,10 +10,15 @@
 //!   missing in [`RUNS_ABSENT`] runs is gone.
 //! - **Coming back:** a listener reported gone that is listening again within
 //!   [`GONE_MEMORY`] is reported as returned, which resolves its incident.
+//! - **Owner:** when the helper's `net.read` group names the process that owns a listener,
+//!   the name is remembered while the listener is tracked. Nothing owns a socket that is gone,
+//!   so "gone" and "back" name the process last seen on it (`expected listener 0.0.0.0:445/tcp
+//!   is gone (smbd)`).
 //! - Never reports anything when the listener tables cannot be read: that run fails instead
 //!   and changes nothing.
 //! - **Target:** `addr:port/proto`. **Severity:** warning. **Class:** immediate.
-//! - **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`.
+//! - **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`; `process` when
+//!   the owner is known.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +26,7 @@ use async_trait::async_trait;
 use domovoi_core::{CheckKey, EvidenceValue, Severity, SignalClass, ValidationError};
 use jiff::{SignedDuration, Timestamp};
 
+use super::owners::{owner_of, read_owners};
 use super::ports::{Listener, try_listeners};
 use crate::framework::{Check, CheckContext, CheckError, CheckReport, Observation, key, target};
 use crate::system::reboot::parse_uptime;
@@ -32,6 +38,9 @@ pub const ABSENT_STATE: &str = "absent";
 /// The state key holding listeners reported gone, `listener<TAB>unix seconds`, so their return
 /// can be reported.
 pub const GONE_STATE: &str = "gone";
+/// The state key holding the process last seen owning each tracked listener,
+/// `listener<TAB>process`.
+pub const OWNERS_STATE: &str = "owners";
 /// Consecutive runs a listener must be missing before it is reported gone.
 pub const RUNS_ABSENT: u32 = 2;
 /// How long after a boot nothing is reported gone.
@@ -87,14 +96,29 @@ async fn just_booted(ctx: &CheckContext<'_>) -> bool {
     parse_uptime(&text).is_some_and(|secs| secs < BOOT_GRACE.as_secs_f64())
 }
 
-fn gone_observation(name: &str, runs: u32, now: Timestamp) -> Observation {
-    let mut observation = Observation::firing(
-        target(name),
-        Severity::Warning,
-        format!("expected listener {name} is gone"),
-    )
-    .with("runs_absent", EvidenceValue::Int(i64::from(runs)))
-    .with_text("gone_noticed_at", now.to_string());
+/// ` (process)` after a summary, or nothing when the owner is not known.
+fn owned_by(process: Option<&String>) -> String {
+    process.map_or_else(String::new, |p| format!(" ({p})"))
+}
+
+fn with_process(observation: Observation, process: Option<&String>) -> Observation {
+    match process {
+        Some(p) => observation.with_text("process", p.clone()),
+        None => observation,
+    }
+}
+
+fn gone_observation(
+    name: &str,
+    process: Option<&String>,
+    runs: u32,
+    now: Timestamp,
+) -> Observation {
+    let summary = format!("expected listener {name} is gone{}", owned_by(process));
+    let mut observation = Observation::firing(target(name), Severity::Warning, summary)
+        .with("runs_absent", EvidenceValue::Int(i64::from(runs)))
+        .with_text("gone_noticed_at", now.to_string());
+    observation = with_process(observation, process);
     if let Some((addr, rest)) = name.rsplit_once(':') {
         observation = observation.with_text("address", addr.trim_matches(['[', ']']).to_owned());
         if let Some((port, proto)) = rest.split_once('/') {
@@ -140,14 +164,25 @@ impl Check for ListenerGone {
         let settling = just_booted(ctx).await;
         let mut report = CheckReport::default();
 
+        // Who owns each listener now; one the helper cannot name keeps the name seen before.
+        let wires = read_owners(ctx.privileged, !current.is_empty()).await;
+        let mut owners: BTreeMap<String, String> = parse_counts(ctx.state.get(OWNERS_STATE));
+        for (name, listener) in &current {
+            if let Some(owner) = owner_of(listener, &wires) {
+                owners.insert(name.clone(), owner.process.to_owned());
+            }
+        }
+
         // Listeners reported gone: back ones resolve, old ones are forgotten.
         let mut gone: BTreeMap<String, i64> = parse_counts(ctx.state.get(GONE_STATE));
         gone.retain(|name, at| {
             if current.contains_key(name) {
-                report.observations.push(Observation::returned(
+                let process = owners.get(name);
+                let back = Observation::returned(
                     target(name),
-                    format!("listener {name} is back"),
-                ));
+                    format!("listener {name} is back{}", owned_by(process)),
+                );
+                report.observations.push(with_process(back, process));
                 return false;
             }
             now.as_second() - *at < GONE_MEMORY.as_secs()
@@ -170,13 +205,18 @@ impl Check for ListenerGone {
             let runs = absent.remove(&name).unwrap_or(0) + 1;
             if runs >= RUNS_ABSENT {
                 // Reported once; a listener that comes back and goes again is a new event.
-                report.observations.push(gone_observation(&name, runs, now));
+                report
+                    .observations
+                    .push(gone_observation(&name, owners.get(&name), runs, now));
                 gone.insert(name, now.as_second());
             } else {
                 next_absent.insert(name.clone(), runs);
                 seen.insert(name);
             }
         }
+        // Names are kept only for listeners still tracked, so the state stays bounded.
+        owners.retain(|name, _| seen.contains(name) || gone.contains_key(name));
+        ctx.state.set(OWNERS_STATE, join_counts(&owners));
         ctx.state
             .set(SEEN_STATE, seen.into_iter().collect::<Vec<_>>().join("\n"));
         ctx.state.set(ABSENT_STATE, join_counts(&next_absent));

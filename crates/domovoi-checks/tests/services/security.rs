@@ -261,6 +261,69 @@ async fn a_listener_missing_in_two_runs_in_a_row_is_reported_gone_once() {
 }
 
 #[tokio::test]
+async fn a_gone_listener_and_its_return_name_the_process_last_seen_on_it() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    let fake = helper(Ok(vec![owned(
+        WireProto::Tcp,
+        "0.0.0.0",
+        8080,
+        "jellyfin",
+        4100,
+    )]));
+    h.privileged = Some(fake.clone());
+    h.run(&check).await;
+
+    // 8080 goes away and nothing owns it any more; the name seen before is kept.
+    fake.set(PrivilegedScript::default());
+    h.use_fs("proc/ports_base");
+    h.advance(SignedDuration::from_mins(1));
+    h.run(&check).await;
+    h.advance(SignedDuration::from_mins(1));
+    let report = h.run(&check).await;
+    let gone = find(&report, "0.0.0.0:8080/tcp");
+    assert_eq!(
+        gone.summary,
+        "expected listener 0.0.0.0:8080/tcp is gone (jellyfin)"
+    );
+    assert_eq!(text(gone, "process"), "jellyfin");
+
+    // Back, and the helper cannot answer this time: the remembered name still says what.
+    fake.set(PrivilegedScript {
+        listeners: Err(PrivilegedError::Failed(ReadToken::ToolMissing)),
+        ..PrivilegedScript::default()
+    });
+    h.use_fs("proc/ports_new");
+    h.advance(SignedDuration::from_mins(5));
+    let report = h.run(&check).await;
+    let back = find(&report, "0.0.0.0:8080/tcp");
+    assert!(back.returned);
+    assert_eq!(back.summary, "listener 0.0.0.0:8080/tcp is back (jellyfin)");
+    assert_eq!(text(back, "process"), "jellyfin");
+}
+
+#[tokio::test]
+async fn a_gone_listener_without_a_known_owner_reads_as_before() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    h.run(&check).await;
+    h.use_fs("proc/ports_base");
+    h.advance(SignedDuration::from_mins(1));
+    h.run(&check).await;
+    h.advance(SignedDuration::from_mins(1));
+    let report = h.run(&check).await;
+    let gone = find(&report, "0.0.0.0:8080/tcp");
+    assert_eq!(gone.summary, "expected listener 0.0.0.0:8080/tcp is gone");
+    assert!(gone.evidence.get("process").is_none());
+    assert_eq!(
+        h.state
+            .get(domovoi_checks::security::listener_gone::OWNERS_STATE),
+        Some(""),
+        "no owner was ever seen, so none is remembered"
+    );
+}
+
+#[tokio::test]
 async fn a_listener_that_comes_back_in_time_is_not_reported_gone() {
     let check = ListenerGone::new().unwrap();
     let mut h = Harness::new("proc/ports_new").await;
