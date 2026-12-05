@@ -10,7 +10,11 @@
 //!   reviewable group. Loopback listeners are ignored.
 //! - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
 //!   **Severity:** warning. **Class:** immediate.
-//! - **Evidence:** `address`, `port`, `proto`; `first_run` on the first run.
+//! - **Owner:** when the helper's `net.read` group answers, the owning process is named in the
+//!   summary (`new listener on 0.0.0.0:22/tcp (sshd)`) and in the evidence. Without it the
+//!   listener is reported without an owner.
+//! - **Evidence:** `address`, `port`, `proto`; `process` and `pid` when the owner is known;
+//!   `first_run` on the first run.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -21,6 +25,7 @@ use domovoi_core::ports::HostFs;
 use domovoi_core::{CheckKey, EvidenceValue, Severity, SignalClass, ValidationError};
 use jiff::SignedDuration;
 
+use super::owners::{owner_of, read_owners};
 use crate::framework::{Check, CheckContext, CheckError, CheckReport, Observation, key, target};
 
 /// The state key that says this agent has reported its listeners once.
@@ -239,20 +244,28 @@ impl Check for NewPorts {
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let _: PortThresholds = ctx.settings.thresholds()?;
         let current = listeners(ctx.fs).await;
+        let owners = read_owners(ctx.privileged, !current.is_empty()).await;
         // The first run on this agent marks what it finds, so the hub can record the whole
         // group as one reviewable list of expected listeners instead of one alert each.
         let first_run = ctx.state.get(REPORTED_STATE).is_none();
         let mut report = CheckReport::default();
         for listener in &current {
             let name = listener.to_string();
-            let mut observation = Observation::firing(
-                target(&name),
-                Severity::Warning,
-                format!("new listener on {name}"),
-            )
-            .with_text("address", listener.addr.to_string())
-            .with("port", EvidenceValue::Int(i64::from(listener.port)))
-            .with_text("proto", listener.proto.as_str());
+            let owner = owner_of(listener, &owners);
+            let summary = match owner {
+                Some(owner) => format!("new listener on {name} ({})", owner.process),
+                None => format!("new listener on {name}"),
+            };
+            let mut observation = Observation::firing(target(&name), Severity::Warning, summary)
+                .with_text("address", listener.addr.to_string())
+                .with("port", EvidenceValue::Int(i64::from(listener.port)))
+                .with_text("proto", listener.proto.as_str());
+            if let Some(owner) = owner {
+                observation = observation.with_text("process", owner.process);
+                if let Some(pid) = owner.pid {
+                    observation = observation.with("pid", EvidenceValue::Int(i64::from(pid)));
+                }
+            }
             if first_run {
                 observation = observation.with("first_run", EvidenceValue::Bool(true));
             }

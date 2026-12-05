@@ -1,14 +1,17 @@
 //! SSH logins, sudo failures, fail2ban and listening ports.
 
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use domovoi_checks::framework::{Check, CheckError};
 use domovoi_checks::security::{
     Fail2banBans, ListenerGone, Network, NewPorts, SshLogins, SudoFailures, classify_ip,
     parse_accepted, parse_sudo_failure,
 };
-use domovoi_core::ports::ProcessOutput;
+use domovoi_core::helper::read::{ListenerWire, ReadToken, WireProto};
+use domovoi_core::ports::{PrivilegedError, ProcessOutput};
 use domovoi_core::{EvidenceValue, Severity};
+use domovoi_testkit::{FakePrivilegedReads, PrivilegedCall, PrivilegedScript};
 use jiff::SignedDuration;
 
 use crate::harness::{
@@ -164,6 +167,64 @@ async fn every_listener_is_reported_every_run_and_only_the_first_run_is_marked()
     h.use_fs("proc/ports_new");
     h.advance(SignedDuration::from_mins(1));
     assert!(targets(&h.run(&check).await).contains(&"0.0.0.0:8080/tcp"));
+}
+
+fn owned(proto: WireProto, addr: &str, port: u16, process: &str, pid: u32) -> ListenerWire {
+    ListenerWire {
+        proto,
+        addr: addr.to_owned(),
+        port,
+        process: Some(process.to_owned()),
+        pid: Some(pid),
+    }
+}
+
+fn helper(listeners: Result<Vec<ListenerWire>, PrivilegedError>) -> Arc<FakePrivilegedReads> {
+    Arc::new(FakePrivilegedReads::new(PrivilegedScript {
+        listeners,
+        ..PrivilegedScript::default()
+    }))
+}
+
+#[tokio::test]
+async fn a_new_listener_names_the_process_that_owns_it_when_the_helper_answers() {
+    let check = NewPorts::new().unwrap();
+    let mut h = Harness::new("proc/ports_base").await;
+    let fake = helper(Ok(vec![
+        owned(WireProto::Tcp, "0.0.0.0", 22, "sshd", 812),
+        owned(WireProto::Tcp, "*", 443, "nginx", 1290),
+    ]));
+    h.privileged = Some(fake.clone());
+    let report = h.run(&check).await;
+
+    let ssh = find(&report, "0.0.0.0:22/tcp");
+    assert_eq!(ssh.summary, "new listener on 0.0.0.0:22/tcp (sshd)");
+    assert_eq!(text(ssh, "process"), "sshd");
+    assert_eq!(number(ssh, "pid"), 812.0);
+    // `ss` prints a dual-stack socket on `*`; the port and protocol still name its owner.
+    let web = find(&report, "[::]:443/tcp");
+    assert_eq!(web.summary, "new listener on [::]:443/tcp (nginx)");
+    // A listener the helper did not name is reported as before.
+    let dns = find(&report, "0.0.0.0:53/udp");
+    assert_eq!(dns.summary, "new listener on 0.0.0.0:53/udp");
+    assert!(dns.evidence.get("process").is_none());
+    assert!(dns.evidence.get("pid").is_none());
+    assert_eq!(fake.calls(), [PrivilegedCall::NetListeners]);
+}
+
+#[tokio::test]
+async fn listeners_are_still_reported_when_the_helper_cannot_name_owners() {
+    let check = NewPorts::new().unwrap();
+    let mut h = Harness::new("proc/ports_base").await;
+    h.privileged = Some(helper(Err(PrivilegedError::Failed(ReadToken::ToolMissing))));
+    let report = h.run(&check).await;
+    assert_eq!(
+        targets(&report),
+        ["0.0.0.0:22/tcp", "0.0.0.0:53/udp", "[::]:443/tcp"]
+    );
+    let ssh = find(&report, "0.0.0.0:22/tcp");
+    assert_eq!(ssh.summary, "new listener on 0.0.0.0:22/tcp");
+    assert!(ssh.evidence.get("process").is_none());
 }
 
 #[tokio::test]

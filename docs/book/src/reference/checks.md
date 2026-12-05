@@ -295,8 +295,10 @@ The check keeps no list of its own and learns nothing. It reports every non-loop
 
 `expiry_days` is still accepted in an existing config and has no effect.
 
+When the helper's `net.read` group answers, the incident names the process that owns the listener, such as "new listener on 0.0.0.0:22/tcp (sshd)", and the evidence carries its name and process id. Without the helper (an agent without the privilege boundary, such as a root or container agent, or with `net.read` turned off), or when it does not answer, the listener is reported without an owner.
+
 - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
-- **Evidence:** `address`, `port`, `proto`; `first_run` on the first run.
+- **Evidence:** `address`, `port`, `proto`; `process` and `pid` when the owner is known; `first_run` on the first run.
 
 ## `security.listener_gone`
 
