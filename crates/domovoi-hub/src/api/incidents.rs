@@ -168,6 +168,7 @@ pub(super) async fn detail(
         latest,
     );
     Ok(Json(IncidentDetail {
+        links: super::dto_links::IncidentLinksDto::of(&incident, current),
         incident: IncidentSummary::of(&incident, deps.config.incidents.confirm_runs),
         host: host.name.to_string(),
         report: report.as_ref().map(ReportDto::from),

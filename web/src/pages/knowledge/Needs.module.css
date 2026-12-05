@@ -10,6 +10,10 @@
   padding-block: var(--space-4);
 }
 
+.relation {
+  display: grid;
+}
+
 .kind {
   grid-column: 1;
   grid-row: 1;

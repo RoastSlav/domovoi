@@ -112,6 +112,7 @@ export function detail(
     timeline: [{ at: now, kind: "incident.created", summary: "disk.usage fired at 93%" }],
     operations: [],
     tools_used: [],
+    links: { affected: [], by_relation: false },
     ...over,
   };
 }

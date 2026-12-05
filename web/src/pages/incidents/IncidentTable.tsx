@@ -9,8 +9,21 @@ import styles from "./IncidentsPage.module.css";
 type Incident = Schemas["IncidentSummary"];
 
 /** One incident as a table row; the title link covers the row so a click or Enter opens it. */
-function IncidentRow({ incident, hostName }: { incident: Incident; hostName: string }) {
-  const verdict = verdictLook(incident);
+function IncidentRow({
+  incident,
+  hostName,
+  cause,
+}: {
+  incident: Incident;
+  hostName: string;
+  /** The title of the incident this one follows, when it is in the list. */
+  cause: string | undefined;
+}) {
+  // A follower is not triaged on its own: its cause speaks for both.
+  const verdict =
+    incident.follows && !incident.verdict
+      ? ({ label: "Follows its cause", tone: "soft", icon: "incidents" } as const)
+      : verdictLook(incident);
   const severity = severityLook(incident.severity);
   const state = stateLook(incident);
   return (
@@ -37,6 +50,11 @@ function IncidentRow({ incident, hostName }: { incident: Incident; hostName: str
           {incident.target ?? incident.check}
           {incident.first_scan && <span className={styles.firstScan}>First scan</span>}
         </span>
+        {incident.follows && (
+          <span className={styles.follows}>
+            Follows <Link to={`/incidents/${incident.follows}`}>{cause ?? "another incident"}</Link>
+          </span>
+        )}
       </td>
       <td>
         <StatusText tone={state.tone} icon={state.icon}>
@@ -79,6 +97,7 @@ export function IncidentTable({
         <tbody className="stagger">
           {items.map((incident) => (
             <IncidentRow
+              cause={items.find((i) => i.id === incident.follows)?.title}
               key={incident.id}
               incident={incident}
               hostName={hostNames.get(incident.host_id) ?? "Unknown host"}

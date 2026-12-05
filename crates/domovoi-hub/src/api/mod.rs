@@ -14,6 +14,7 @@ pub mod dto_containment;
 pub mod dto_experience;
 pub mod dto_helper;
 pub mod dto_knowledge;
+pub mod dto_links;
 pub mod dto_operations;
 pub mod dto_packages;
 pub mod dto_packages_jobs;
