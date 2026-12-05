@@ -39,3 +39,11 @@ Under [0030](0030-three-identities.md) the agent runs as `domovoi-agent`, withou
 - A raw Docker proxy in the helper: lets a compromised agent build any verb.
 - A second helper unit per group: narrower capabilities, but a larger socket and unit surface; revisit if the measurement shows `CAP_SYS_ADMIN` is needed only for NVMe.
 - Cache in the helper: a helper process lives for one request, so it would need a state file the agent could influence.
+
+## Amendment (2026-12-05)
+
+The helper unit gains the sandbox directives that close the easiest escape paths and need no syscall filter: `ProtectKernelTunables=yes`, `ProtectControlGroups=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6`, `ProtectClock=yes` and `ProtectHostname=yes`. `ProtectKernelLogs=no` is written out because the kernel-log read needs `/dev/kmsg`.
+
+Why: with `CAP_SYS_ADMIN` and no user namespace a root process can write `/proc/sys` (for example `kernel.core_pattern`), which is a root escape if code execution is ever gained in the helper. No helper operation writes a sysctl or a cgroup: unit restarts go through D-Bus and are done by PID 1. The address families are the unix sockets (Docker, D-Bus), netlink (`ss`, `ip`, `conntrack`, `nft`) and IP for an owner-set Docker endpoint. `UNIT-3` pins each directive.
+
+The `CapabilityBoundingSet` is unchanged. A syscall filter (and with it closing the `mount` remount path) waits for decision OD-1, the measured capability and syscall set on real SATA and NVMe hardware.

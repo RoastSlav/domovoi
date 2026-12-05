@@ -503,6 +503,19 @@ row_begin helper_unit_starts_under_the_shipped_directives
 )
 row_end $?
 
+row_begin helper_unit_cannot_write_proc_sys
+(
+    set -e
+    # No helper operation writes a sysctl, so there is no request to drive a write with: assert
+    # the loaded unit instead.
+    shown="$(systemctl show 'domovoi-helper@probe.service' -p ProtectKernelTunables -p ProtectControlGroups -p ProtectKernelLogs -p LockPersonality -p RestrictSUIDSGID -p RestrictRealtime -p ProtectClock -p ProtectHostname -p SystemCallArchitectures -p RestrictAddressFamilies)"
+    for want in ProtectKernelTunables=yes ProtectControlGroups=yes ProtectKernelLogs=no LockPersonality=yes RestrictSUIDSGID=yes RestrictRealtime=yes ProtectClock=yes ProtectHostname=yes SystemCallArchitectures=native; do
+        echo "$shown" | grep -qx "$want" || die "$want is not set: $shown"
+    done
+    echo "$shown" | grep -q '^RestrictAddressFamilies=.*AF_NETLINK' || die "RestrictAddressFamilies lacks AF_NETLINK: $shown"
+)
+row_end $?
+
 # The read operations (ADR 0036): the widened unit, SMART, the kernel log, listening sockets and
 # Docker through the real socket. These rows change a sysctl value and start a listener under a
 # probe account; both are put back by the row that changed them.
