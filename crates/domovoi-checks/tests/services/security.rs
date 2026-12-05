@@ -216,6 +216,70 @@ async fn a_listener_that_comes_back_in_time_is_not_reported_gone() {
 }
 
 #[tokio::test]
+async fn nothing_is_reported_gone_while_a_host_has_just_booted() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    h.run(&check).await;
+    // The host reboots; 8080 is not back yet. Within the grace nothing counts, however long.
+    h.use_fs("proc/ports_base_boot");
+    for _ in 0..5 {
+        h.advance(SignedDuration::from_mins(1));
+        assert!(h.run(&check).await.observations.is_empty());
+    }
+    // It comes back before the grace ends: never reported.
+    h.use_fs("proc/ports_new_boot");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+    h.use_fs("proc/ports_new");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+}
+
+#[tokio::test]
+async fn a_listener_still_missing_after_the_boot_grace_is_gone_and_its_return_resolves() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    h.run(&check).await;
+    h.use_fs("proc/ports_base_boot");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+    // The grace is over and 8080 is still missing: it must stay missing two more runs.
+    h.use_fs("proc/ports_base");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+    h.advance(SignedDuration::from_mins(1));
+    let gone = h.run(&check).await;
+    assert_firing(&gone, "0.0.0.0:8080/tcp", Severity::Warning);
+
+    // It comes back: reported as returned, which resolves the incident, and only once.
+    h.use_fs("proc/ports_new");
+    h.advance(SignedDuration::from_hours(5));
+    let back = h.run(&check).await;
+    assert_eq!(targets(&back), ["0.0.0.0:8080/tcp"]);
+    let obs = find(&back, "0.0.0.0:8080/tcp");
+    assert!(!obs.firing && obs.returned, "a return, not a new firing");
+    h.advance(SignedDuration::from_mins(1));
+    assert!(h.run(&check).await.observations.is_empty());
+}
+
+#[tokio::test]
+async fn a_listener_back_after_a_week_is_not_reported_as_returned() {
+    let check = ListenerGone::new().unwrap();
+    let mut h = Harness::new("proc/ports_new").await;
+    h.run(&check).await;
+    h.use_fs("proc/ports_base");
+    h.run(&check).await;
+    assert_eq!(targets(&h.run(&check).await), ["0.0.0.0:8080/tcp"]);
+    h.advance(SignedDuration::from_hours(8 * 24));
+    h.run(&check).await;
+    h.use_fs("proc/ports_new");
+    assert!(
+        h.run(&check).await.observations.is_empty(),
+        "forgotten: a person closes an incident that old"
+    );
+}
+
+#[tokio::test]
 async fn unreadable_listener_tables_never_report_everything_gone() {
     let check = ListenerGone::new().unwrap();
     let mut h = Harness::new("proc/ports_base").await;

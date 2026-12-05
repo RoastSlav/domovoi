@@ -86,7 +86,7 @@ pub use error::{TransitionError, ValidationError};
 pub use fingerprint::Fingerprint;
 pub use first_scan::{
     FIRST_RUN_KEY, FIRST_SCAN_KEY, FirstScanClass, first_scan_class, is_first_run, is_first_scan,
-    stamp_first_scan,
+    is_unreviewed_first_run, stamp_first_scan,
 };
 pub use history::EntityHistory;
 pub use host::{

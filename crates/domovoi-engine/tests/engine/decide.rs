@@ -444,8 +444,8 @@ fn an_expected_listener_going_away_opens_an_incident_that_later_runs_do_not_clos
     let incident = sim.only_active();
     assert_eq!(incident.status(), IncidentStatus::Open);
 
-    // Quiet time proves nothing: no resolved signal comes for an event check, and the
-    // incident stays until a person closes it.
+    // Quiet time proves nothing: the incident stays until the agent says the listener is
+    // back (a resolved signal) or a person closes it.
     sim.ingest(gone.firing(60), 60);
     assert_eq!(sim.only_active().status(), IncidentStatus::Open);
 }

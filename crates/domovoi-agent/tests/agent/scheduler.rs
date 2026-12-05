@@ -12,7 +12,7 @@ use domovoi_agent::spool::{SharedSpool, Spool};
 use domovoi_agent::store::CheckStore;
 use domovoi_checks::commands::Commands;
 use domovoi_checks::framework::{Check, CheckContext, CheckError, CheckReport, number_fact};
-use domovoi_core::{CheckKey, HostId, Severity, SignalClass, SignalStatus};
+use domovoi_core::{CheckKey, HostId, Severity, SignalClass, SignalStatus, TargetKey};
 use domovoi_proto::Message;
 use domovoi_testkit::{FakeClock, FakeProcessExecutor};
 use jiff::SignedDuration;
@@ -774,6 +774,27 @@ fn event_check_never_sends_a_recovery_while_a_state_check_does() {
     assert_eq!(signals[0].status(), SignalStatus::Resolved);
     let (signals, _) = signals_for(host, &state, &report(vec![ok("kuker")]), &previous, now);
     assert_eq!(signals[0].status(), SignalStatus::Resolved);
+}
+
+#[test]
+fn an_event_check_resolves_what_it_says_came_back() {
+    use std::collections::BTreeSet;
+
+    use domovoi_agent::scheduler::signals_for;
+    use domovoi_checks::framework::Observation;
+
+    let back = Observation::returned(TargetKey::parse("kuker").ok(), "kuker is back");
+    // Even with no memory of the target firing last run (it fired weeks ago).
+    let (signals, firing) = signals_for(
+        HostId::new(),
+        &EventCheck,
+        &report(vec![back]),
+        &BTreeSet::new(),
+        jiff::Timestamp::UNIX_EPOCH,
+    );
+    assert_eq!(signals.len(), 1);
+    assert_eq!(signals[0].status(), SignalStatus::Resolved);
+    assert!(firing.is_empty());
 }
 
 /// A journal check that cannot read the journal on its first run and can on the next.
