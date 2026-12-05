@@ -6,6 +6,15 @@ Discord keeps working as before. Notifiers are in addition to it.
 
 Alerts from other tools coming in are a different thing, the [webhooks](webhooks.md) section.
 
+## In the web UI
+
+Open **Settings**, **Notifications**, **Webhooks**. Each webhook is a row: its name, how it proves itself, the lowest severity it is sent, and whether its address and secret are saved. They are never shown again once saved.
+
+- **Add a webhook** takes a name, the address, the proof and its secret, the severity and the timeout. **Turn off**, **Turn on** and **Remove** change a webhook. These are unsaved changes like any other in Settings, and **Undo** takes one back.
+- Saving any of them asks for your password, because it changes where incidents are sent.
+- **Test** sends a test message and shows the receiver's answer in one line with how long it took, never what the receiver sent back. A saved webhook is tested at once. With unsaved values, Test asks for your password first, because it posts to an address that is not saved yet.
+- A webhook set in `hub.toml` or the environment shows a lock and is changed there.
+
 ## Configuration
 
 Each `[notifiers.<name>]` table adds one. Names use lowercase letters, digits, `-` and `_`. The notifier shows up as `webhook:<name>` in the log, in `domovoi notify test` and in the "Delivery to ... is failing" advisory, so each one succeeds or fails on its own.
