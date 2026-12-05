@@ -400,6 +400,7 @@ async fn main() -> Result<()> {
     let (bus, _) = broadcast::channel(256);
     let shutdown = CancellationToken::new();
     let (manager, _manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: Some(store.clone()),
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

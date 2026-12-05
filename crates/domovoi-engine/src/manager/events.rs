@@ -17,7 +17,9 @@ impl Builder<'_> {
     /// Asks for an investigation, unless the incident is a blind check: it already says why
     /// and how to fix it, and a model can read nothing the check could not.
     pub(super) fn request_triage(&mut self, incident: &Incident, notify: bool) {
-        if !incident.is_monitoring_blind() {
+        // An incident that followed its cause from the start is covered by the cause's triage.
+        let covered = incident.follows().is_some() && incident.untriaged();
+        if !incident.is_monitoring_blind() && !covered {
             self.event(EventKind::TriageRequested, incident, notify);
         }
     }

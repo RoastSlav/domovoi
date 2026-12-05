@@ -45,6 +45,7 @@ async fn incident_write_is_atomic_on_sqlite() {
     let (bus, mut events) = broadcast::channel(64);
     let shutdown = CancellationToken::new();
     let (manager, _task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

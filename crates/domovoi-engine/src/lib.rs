@@ -31,6 +31,7 @@ pub mod effects;
 pub mod events;
 pub mod evidence;
 pub mod knowledge;
+pub mod links;
 pub mod manager;
 pub mod notify;
 pub mod operations;

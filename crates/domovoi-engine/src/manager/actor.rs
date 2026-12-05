@@ -23,6 +23,9 @@ use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
 use crate::telemetry;
 
+/// The most relations read for linking incidents in one decision.
+const RELATIONS_READ: u32 = 2000;
+
 /// The flap counter's metric name.
 pub const FLAPS_METRIC: &str = "domovoi_incident_flaps_total";
 
@@ -37,6 +40,9 @@ pub struct ManagerDeps {
     pub versions: Arc<dyn VersionedRead>,
     /// Ack rules and maintenance windows.
     pub acks: Arc<dyn AckRepo>,
+    /// The knowledge graph, for the owner's relations that link incidents; `None` links
+    /// nothing.
+    pub knowledge: Option<Arc<dyn domovoi_core::ports::KnowledgeRead>>,
     /// Time.
     pub clock: Arc<dyn Clock>,
     /// Cleans signal summaries and text evidence before they are stored (INV-5).
@@ -336,11 +342,22 @@ impl IncidentManager {
         for host in hosts {
             windows.extend(self.deps.acks.windows_for(host).await?);
         }
+        let relations = match &self.deps.knowledge {
+            Some(knowledge) => knowledge
+                .all_live_relations(RELATIONS_READ)
+                .await?
+                .into_iter()
+                .map(|read| read.value)
+                .filter(crate::links::links_incidents)
+                .collect(),
+            None => Vec::new(),
+        };
         let state = State {
             active: self.active.clone(),
             resolved,
             acks,
             windows,
+            relations,
             triaged,
             timeline,
             fingerprints,

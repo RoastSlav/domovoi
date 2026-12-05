@@ -1,0 +1,171 @@
+//! The pass after every decision that links incidents by the owner's relations, and ends the
+//! links whose parent is gone while the child still fires.
+
+use std::sync::Arc;
+
+use domovoi_core::{Incident, IncidentId, IncidentStatus, LinkVia, RelationId};
+use jiff::SignedDuration;
+use serde_json::json;
+
+use super::decide::{Builder, Write};
+use crate::events::EventKind;
+use crate::links::{confirmed, parent_for};
+use crate::suppress::in_maintenance;
+
+/// How long a child may keep firing after its parent resolved before it speaks for itself:
+/// the two usually clear a check run or two apart.
+pub const LINK_GRACE: SignedDuration = SignedDuration::from_mins(5);
+
+impl Builder<'_> {
+    /// Ends the links whose parent is gone, then links what the owner's relations link.
+    pub(super) fn link_pass(&mut self) {
+        self.end_orphaned_links();
+        if !self.state.relations.is_empty() {
+            self.link_by_relations();
+        }
+    }
+
+    fn position(&self, id: IncidentId) -> Option<usize> {
+        self.state.active.iter().position(|i| i.id() == id)
+    }
+
+    fn notify_for_host(&self, incident: &Incident) -> bool {
+        !in_maintenance(incident.host(), &self.state.windows, self.now)
+    }
+
+    /// Whether `id` was announced in this decision, so nobody has seen its card yet.
+    fn announced_now(&self, id: IncidentId) -> bool {
+        self.out.events.iter().any(|e| {
+            e.incident.id() == id
+                && matches!(
+                    e.kind,
+                    EventKind::IncidentOpened | EventKind::IncidentReopened
+                )
+        })
+    }
+
+    /// Makes this decision's events for `child` carry it as linked, and drops the triage it
+    /// asked for: its parent's triage covers it.
+    fn quiet_events_of(&mut self, child: &Incident) {
+        self.out.events.retain(|e| {
+            !(e.incident.id() == child.id() && matches!(e.kind, EventKind::TriageRequested))
+        });
+        for event in &mut self.out.events {
+            if event.incident.id() == child.id() {
+                event.incident = child.clone();
+            }
+        }
+    }
+
+    fn title_of(&self, id: IncidentId) -> Option<String> {
+        self.state
+            .active
+            .iter()
+            .map(|i| &**i)
+            .chain(self.state.resolved.values())
+            .find(|i| i.id() == id)
+            .map(|i| i.title().to_owned())
+    }
+
+    fn link_by_relations(&mut self) {
+        let ids: Vec<IncidentId> = self.state.active.iter().map(|i| i.id()).collect();
+        for id in ids {
+            let Some(pos) = self.position(id) else {
+                continue;
+            };
+            let found = parent_for(
+                &self.state.active[pos],
+                &self.state.active,
+                &self.state.relations,
+            );
+            if let Some((parent, relation)) = found {
+                self.attach_child(pos, parent, relation);
+            }
+        }
+    }
+
+    fn attach_child(&mut self, pos: usize, parent: IncidentId, relation: RelationId) {
+        let mut child = Incident::clone(&self.state.active[pos]);
+        // A child nobody has been told about yet never gets a card or a triage of its own.
+        let fresh = child.status() == IncidentStatus::Pending || self.announced_now(child.id());
+        if !child.follow(parent, LinkVia::Relation { relation }, self.now) {
+            return;
+        }
+        if fresh {
+            child.set_untriaged(true);
+            self.quiet_events_of(&child);
+        }
+        let parent_title = self.title_of(parent).unwrap_or_default();
+        self.out.writes.push(Write::UpdateIncident(child.clone()));
+        self.timeline(
+            &child,
+            "incident.linked",
+            format!("follows {parent_title}"),
+            json!({ "parent": parent, "relation": relation }),
+        );
+        if let Some(parent) = self
+            .position(parent)
+            .map(|p| Arc::clone(&self.state.active[p]))
+        {
+            self.timeline(
+                &parent,
+                "incident.affects",
+                format!("also affected: {}", child.title()),
+                json!({ "child": child.id(), "relation": relation }),
+            );
+        }
+        let notify = self.notify_for_host(&child);
+        let kind = EventKind::IncidentLinked {
+            parent,
+            parent_title,
+            relation: Some(relation),
+        };
+        self.event(kind, &child, notify);
+        self.state.active[pos] = Arc::new(child);
+    }
+
+    /// Ends the links of children whose parent is no longer active, once they kept firing
+    /// for [`LINK_GRACE`] after it went.
+    fn end_orphaned_links(&mut self) {
+        for pos in 0..self.state.active.len() {
+            let Some(parent) = self.state.active[pos].follows() else {
+                continue;
+            };
+            if self.position(parent).is_some() {
+                continue;
+            }
+            let mut child = Incident::clone(&self.state.active[pos]);
+            let gone_at = child.note_parent_gone(self.now).unwrap_or(self.now);
+            if self.now.duration_since(gone_at) < LINK_GRACE {
+                if self.state.active[pos].parent_link() != child.parent_link() {
+                    self.out.writes.push(Write::UpdateIncident(child.clone()));
+                    self.state.active[pos] = Arc::new(child);
+                }
+                continue;
+            }
+            child.end_link();
+            let untriaged = child.untriaged();
+            child.set_untriaged(false);
+            let parent_title = self
+                .title_of(parent)
+                .unwrap_or_else(|| "its cause".to_owned());
+            self.out.writes.push(Write::UpdateIncident(child.clone()));
+            self.timeline(
+                &child,
+                "incident.unlinked",
+                format!("still failing after {parent_title} resolved"),
+                json!({ "parent": parent }),
+            );
+            let notify = self.notify_for_host(&child);
+            let kind = EventKind::IncidentOutlivedCause {
+                parent,
+                parent_title,
+            };
+            self.event(kind, &child, notify);
+            if untriaged && confirmed(&child) {
+                self.request_triage(&child, notify);
+            }
+            self.state.active[pos] = Arc::new(child);
+        }
+    }
+}

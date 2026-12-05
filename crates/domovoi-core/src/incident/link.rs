@@ -30,6 +30,9 @@ pub struct Link {
     pub via: LinkVia,
     /// When the link was made.
     pub at: Timestamp,
+    /// When the parent was first seen resolved or gone while this incident still fired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_gone_at: Option<Timestamp>,
 }
 
 /// Which way a proposed link points, seen from the incident triage looked at.
@@ -86,11 +89,22 @@ impl Incident {
         if !self.may_follow(parent) {
             return false;
         }
-        self.parent_link = Some(Link { parent, via, at });
+        self.parent_link = Some(Link {
+            parent,
+            via,
+            at,
+            parent_gone_at: None,
+        });
         if self.proposal.as_ref().is_some_and(|p| p.parent == parent) {
             self.proposal = None;
         }
         true
+    }
+
+    /// Notes that the parent is no longer active, and returns when that was first noted.
+    pub fn note_parent_gone(&mut self, at: Timestamp) -> Option<Timestamp> {
+        let link = self.parent_link.as_mut()?;
+        Some(*link.parent_gone_at.get_or_insert(at))
     }
 
     /// Ends the link, if any, and remembers the parent so the pair is not linked again in

@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use domovoi_core::{ExecutionId, Incident, Severity, SignalId, TriageOutcome, UserId};
+use domovoi_core::{
+    ExecutionId, Incident, IncidentId, RelationId, Severity, SignalId, TriageOutcome, UserId,
+};
 use jiff::Timestamp;
 
 /// What happened to an incident.
@@ -35,6 +37,23 @@ pub enum EventKind {
         /// What the signal that raised it said, when it came from a member of the incident
         /// rather than its own check: the card's title names something else.
         by: Option<String>,
+    },
+    /// The incident now follows the open incident that caused it, and goes quiet.
+    IncidentLinked {
+        /// The incident it follows.
+        parent: IncidentId,
+        /// The parent's title.
+        parent_title: String,
+        /// The owner's relation that linked them, if one did.
+        relation: Option<RelationId>,
+    },
+    /// The incident followed a parent that resolved or went away while it kept firing: the
+    /// link ended and it speaks for itself again.
+    IncidentOutlivedCause {
+        /// The incident it followed.
+        parent: IncidentId,
+        /// The parent's title.
+        parent_title: String,
     },
     /// A resolved incident fired again within the reopen window.
     IncidentReopened,

@@ -331,6 +331,7 @@ pub async fn run_with(drill: &Drill, model: Model, carrier: Carrier) -> Outcome 
         drill.setup.secret.clone(),
     )]));
     let (manager, _manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),
