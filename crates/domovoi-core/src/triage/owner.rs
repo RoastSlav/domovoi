@@ -102,11 +102,13 @@ impl TriageReport {
             AnswerChoice::Yes => (OWNER_CONFIRMED, Verdict::Expected),
             AnswerChoice::No => (OWNER_DENIED, Verdict::ActionNeeded),
         };
-        if self.details.starts_with(marker) {
-            return false;
-        }
+        // A report already rewritten keeps its details; only its wording is brought up to date
+        // (an earlier build wrote the time as an ISO string and repeated the cause in the summary).
+        let rewritten = self.details.starts_with(marker);
         let earlier = self.details.trim();
-        let kept = if earlier.contains(NOT_ACCEPTED) {
+        let kept = if rewritten {
+            String::new()
+        } else if earlier.contains(NOT_ACCEPTED) {
             earlier.to_owned()
         } else {
             let mut text = format!(
@@ -123,7 +125,9 @@ impl TriageReport {
             }
             text
         };
-        self.details = format!("{marker}\n\n{kept}");
+        if !rewritten {
+            self.details = format!("{marker}\n\n{kept}");
+        }
         // Stored times are UTC; the page shows them in the viewer's zone, as it does the headline's.
         let when = crate::clock_text::clock_in(answer.at, &jiff::tz::TimeZone::UTC);
         let (prefix, cause, next_step) = match answer.choice {
@@ -138,13 +142,24 @@ impl TriageReport {
                 "Change the affected credentials and close the way in.".to_owned(),
             ),
         };
-        self.verdict = verdict;
-        self.headline = format!("{prefix}{title}")
+        let headline: String = format!("{prefix}{title}")
             .chars()
             .take(HEADLINE_MAX_CHARS)
             .collect();
         // The cause is its own field; a summary that repeated it would be flagged as a repeat.
-        self.summary = format!("A security event was recorded: {title}.");
+        let summary = format!("A security event was recorded: {title}.");
+        if rewritten
+            && self.verdict == verdict
+            && self.headline == headline
+            && self.summary == summary
+            && self.cause == cause
+            && self.next_step == next_step
+        {
+            return false;
+        }
+        self.verdict = verdict;
+        self.headline = headline;
+        self.summary = summary;
         self.cause = cause;
         self.next_step = next_step;
         self.manual_steps.clear();

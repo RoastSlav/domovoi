@@ -407,6 +407,7 @@ fn without_an_answer_a_stored_report_is_capped_as_always() {
     let shown = shown_report(&entries, 0);
     assert_eq!(shown.verdict, Verdict::ActionNeeded);
     assert!(shown.details.starts_with(NOT_DECIDED));
+}
 
 fn rewritten(choice: crate::AnswerChoice) -> TriageReport {
     let mut r = report("EXPECTED");
@@ -434,4 +435,19 @@ fn a_report_rewritten_from_the_owners_answer_is_not_judged_a_repeat() {
         let r = rewritten(choice);
         assert!(r.field_problems().is_empty(), "{:?}", r.field_problems());
     }
+}
+
+#[test]
+fn a_report_rewritten_by_an_earlier_build_gets_the_clock_and_no_repeat_note() {
+    let mut r = rewritten(crate::AnswerChoice::Yes);
+    r.cause = "You confirmed you made this change (2026-12-05T22:48:21.266Z).".to_owned();
+    r.summary = format!("A security event was recorded: {TITLE}. {}", r.cause);
+    let answer = super::super::owner::OwnerAnswer {
+        choice: crate::AnswerChoice::Yes,
+        at: "2026-12-05T22:48:21.266Z".parse().expect("a timestamp"),
+    };
+    assert!(r.cap_security_with(&check("security.sudo_failure"), TITLE, Some(&answer)));
+    assert!(r.cause.contains("(22:48 UTC)"), "{}", r.cause);
+    assert!(r.field_problems().is_empty());
+    assert!(!r.cap_security_with(&check("security.sudo_failure"), TITLE, Some(&answer)));
 }
