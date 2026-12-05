@@ -1850,10 +1850,16 @@ async fn write_skill_on_an_agent_that_is_not_root_is_unavailable_with_the_reason
         fixture.skill_state("disk_report").await,
         Availability::Available
     );
-    // The reason says why nothing here may run it, what restarts a unit instead, and which
-    // writes have no helper operation at all.
+    // The reason says why nothing here may run it, what restarts a unit or a container instead, and which
+    // write has no helper operation at all.
     let reason = UnavailableReason::WriteSkillNeedsRoot.describe();
-    for part in ["never skill scripts", "unit.restart", "no helper operation"] {
+    for part in [
+        "never skill scripts",
+        "unit.restart",
+        "container.restart",
+        "write_containers",
+        "Vacuuming the journal has no helper operation",
+    ] {
         assert!(reason.contains(part), "{part}: {reason}");
     }
 }
