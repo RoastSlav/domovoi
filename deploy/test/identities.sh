@@ -894,6 +894,10 @@ else:
     for line in bytes.fromhex(a["report"]).decode().splitlines():
         if not line.startswith(("helper_key_id=", "nonce=", "config_hash=", "route_state_hash=", "computed_at=")):
             print("    report: " + line)' >&2 || true
+    for family in -4 -6; do
+        ip "$family" rule show 2>&1 | sed "s/^/    ip $family rule: /" >&2 || true
+        ip "$family" route show table all 2>&1 | sed "s/^/    ip $family route: /" >&2 || true
+    done
     journalctl --no-pager -n 15 -o cat -u 'domovoi-helper@*' 2>/dev/null | sed 's/^/    journal: /' >&2 || true
     stat -c '%a %u:%g %n' /etc/domovoi /etc/domovoi/helper.toml | sed 's/^/    etc: /' >&2 || true
 }
