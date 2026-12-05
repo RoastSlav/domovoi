@@ -402,3 +402,61 @@ per_hour_runs = 0
     );
     assert_eq!(errors.len(), 5, "{errors:?}");
 }
+
+const TELEGRAM: &str = "[telegram]\nbot_token = { env = \"BOT\" }\nchat_id = \"-1001234567890\"\n";
+
+#[test]
+fn telegram_is_off_by_default_and_needs_nothing_while_off() {
+    let env = MapEnv::new().with("BOT", "123:abc");
+    let (config, issues) = hub_with(TELEGRAM, &env).expect("valid");
+    let telegram = config.telegram.unwrap();
+    assert!(!telegram.enabled, "default is off");
+    assert!(telegram.allowed_user_ids.is_empty());
+    assert!(issues.iter().all(|i| !i.path.starts_with("telegram")));
+}
+
+#[test]
+fn telegram_enabled_requires_allowed_users() {
+    let env = MapEnv::new().with("BOT", "123:abc");
+    let errors = hub_with(&format!("{TELEGRAM}enabled = true\n"), &env).unwrap_err();
+    assert_issue(
+        &errors,
+        "telegram.allowed_user_ids",
+        "at least one Telegram user",
+    );
+    let (config, _) = hub_with(
+        &format!("{TELEGRAM}enabled = true\nallowed_user_ids = [42, \"43\"]\n"),
+        &env,
+    )
+    .expect("valid");
+    assert_eq!(config.telegram.unwrap().allowed_user_ids, [42, 43]);
+}
+
+#[test]
+fn telegram_chat_id_is_a_nonzero_number_written_as_text_or_a_number() {
+    let env = MapEnv::new().with("BOT", "123:abc");
+    let enabled = "enabled = true\nallowed_user_ids = [1]\n";
+    for (written, expected) in [
+        ("\"-1001234567890\"", Some(-1_001_234_567_890)),
+        ("-1001234567890", Some(-1_001_234_567_890)),
+        ("\"777\"", Some(777)),
+    ] {
+        let text =
+            format!("[telegram]\nbot_token = {{ env = \"BOT\" }}\nchat_id = {written}\n{enabled}");
+        let (config, _) = hub_with(&text, &env).expect("valid");
+        assert_eq!(config.telegram.unwrap().chat_id_number(), expected);
+    }
+    for bad in ["\"\"", "\"0\"", "\"@mychannel\"", "\"12x\""] {
+        let text =
+            format!("[telegram]\nbot_token = {{ env = \"BOT\" }}\nchat_id = {bad}\n{enabled}");
+        let errors = hub_with(&text, &env).unwrap_err();
+        assert_issue(&errors, "telegram.chat_id", "numeric id");
+    }
+}
+
+#[test]
+fn telegram_needs_its_token_and_chat() {
+    let env = MapEnv::new();
+    assert!(hub_with("[telegram]\nchat_id = \"1\"\n", &env).is_err());
+    assert!(hub_with("[telegram]\nbot_token = { env = \"BOT\" }\n", &env).is_err());
+}

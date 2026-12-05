@@ -72,6 +72,9 @@ pub struct HubConfig {
     /// The Discord bot. Omit to run without Discord.
     #[serde(default)]
     pub discord: Option<DiscordSection>,
+    /// The Telegram bot. Omit to run without Telegram.
+    #[serde(default)]
+    pub telegram: Option<TelegramSection>,
     /// Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your
     /// choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
     #[serde(default)]
@@ -310,6 +313,33 @@ pub struct DiscordSection {
     pub webhook_url: Option<Secret>,
 }
 
+/// `[telegram]`.
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TelegramSection {
+    /// Whether the bot runs. Default `false`.
+    #[serde(default)]
+    pub enabled: bool,
+    /// The bot token from @BotFather.
+    pub bot_token: Secret,
+    /// The chat incidents are posted to: the numeric id, negative for a group.
+    #[serde(deserialize_with = "crate::snowflake::signed_text")]
+    pub chat_id: String,
+    /// Telegram users, by numeric id, who may press buttons and run commands. Required when
+    /// enabled.
+    #[serde(default)]
+    #[serde(deserialize_with = "crate::snowflake::many")]
+    pub allowed_user_ids: Vec<u64>,
+}
+
+impl TelegramSection {
+    /// The chat id as a number, if `chat_id` is one other than zero.
+    #[must_use]
+    pub fn chat_id_number(&self) -> Option<i64> {
+        self.chat_id.parse().ok().filter(|id| *id != 0)
+    }
+}
+
 /// `[[probes]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -392,6 +422,9 @@ impl Secrets for HubConfig {
             if let Some(url) = discord.webhook_url.as_mut() {
                 visit("discord.webhook_url", url);
             }
+        }
+        if let Some(telegram) = self.telegram.as_mut() {
+            visit("telegram.bot_token", &mut telegram.bot_token);
         }
         for (name, notifier) in &mut self.notifiers {
             visit(&format!("notifiers.{name}.url"), &mut notifier.url);

@@ -156,6 +156,18 @@ allowed_user_ids = [234567890123456789]
 # (optional).
 webhook_url = { env = "DISCORD_WEBHOOK_URL" }
 
+# The Telegram bot (optional; omit the section to run without Telegram).
+[telegram]
+# Whether the bot runs. Default false.
+enabled = true
+# The bot token from @BotFather.
+bot_token = { env = "TELEGRAM_BOT_TOKEN" }
+# The chat incidents are posted to (example): the numeric id, negative for a group.
+chat_id = "-1001234567890"
+# Numeric Telegram user IDs (not usernames) allowed to press buttons and run commands;
+# required when enabled (example). Message @userinfobot to find yours.
+allowed_user_ids = [123456789]
+
 # Inbound webhooks, one table per name; the name appears in the URL
 # /hooks/<name>. Names use a-z, 0-9, '-' and '_' (example; optional).
 [webhooks.alerts]

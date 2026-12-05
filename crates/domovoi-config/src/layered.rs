@@ -214,7 +214,7 @@ fn stored_markers(table: &Table, prefix: &str, out: &mut Vec<String>) {
 
 /// A stored secret with no readable value leaves its setting unset: an optional secret
 /// is removed; a required one removes the whole thing it belongs to (a webhook, the
-/// heartbeat, Discord), so nothing ever runs with an empty secret.
+/// heartbeat, Discord, Telegram), so nothing ever runs with an empty secret.
 fn prune_missing_secrets(
     merged: &mut Table,
     stored_secrets: &dyn StoredSecrets,
@@ -239,6 +239,7 @@ fn prune_missing_secrets(
 fn required_secret_owner(path: &str) -> Option<&str> {
     match path {
         "discord.bot_token" => Some("discord"),
+        "telegram.bot_token" => Some("telegram"),
         "heartbeat.url" => Some("heartbeat"),
         _ => path
             .strip_suffix(".secret")
