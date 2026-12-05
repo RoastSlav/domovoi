@@ -38,7 +38,7 @@ Yes. Every setting can come from `hub.toml` and environment variables, and the w
 
 ## Is there Telegram, Matrix or email?
 
-No. Discord is the only chat platform. Other chats and notifiers are separate adapters that can be added without changing the rest.
+No. Discord is the only chat platform, so buttons and commands work only there. One-way messages (the digest and the summaries) can also go to any [generic JSON webhook](guide/notifiers.md), which covers ntfy, Home Assistant, n8n and similar tools. Other chat platforms would be separate adapters.
 
 ## How do I know triage is any good?
 

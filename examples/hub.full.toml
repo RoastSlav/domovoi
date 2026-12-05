@@ -173,6 +173,28 @@ require_timestamp = false
 # For Alertmanager, the label naming the host (default: "host", then "instance" without port).
 host_label = "host"
 
+# Outgoing JSON webhooks that receive the digest, the quiet-hours summary, the
+# first-findings summary and `domovoi notify test` (example; optional). One table per
+# name; names use a-z, 0-9, '-' and '_'. Not to be confused with [webhooks.<name>] above,
+# which receives alerts.
+[notifiers.ntfy]
+# Where requests are posted. It often embeds a token, so it is a secret.
+url = { env = "DOMOVOI_NTFY_URL" }
+# "none", "bearer" (Authorization: Bearer <secret>) or "hmac" (a signature the receiver
+# verifies with the same recipe as inbound webhooks). Default "none".
+auth = "bearer"
+# The bearer token or HMAC key. Required unless auth = "none".
+secret = { env = "DOMOVOI_NTFY_TOKEN" }
+# Set to false to stop sending here without deleting the table. Default true.
+enabled = true
+# How long one request may take, from "1s" to "60s". Default "15s".
+timeout = "15s"
+# Skip messages below this severity: "info", "warning" or "critical" (optional).
+min_severity = "info"
+# Allow plain http to a public address. http to loopback and private addresses is always
+# allowed. Default false.
+allow_http = false
+
 # Network probes run from the hub (example; optional, repeat the table for more).
 [[probes]]
 # The host the probe reports on.

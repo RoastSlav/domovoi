@@ -385,7 +385,7 @@ impl OfflineAdmin {
         )?;
         let notifier = FanOut::over(&notifiers).ok_or_else(|| {
             AdminError::Delivery(
-                "no notifier is configured (enable [discord] or set discord.webhook_url)"
+                "no notifier is configured (enable [discord], set discord.webhook_url, or add a [notifiers.<name>] table)"
                     .to_owned(),
             )
         })?;

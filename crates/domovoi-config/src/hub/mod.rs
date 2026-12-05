@@ -15,21 +15,28 @@ use crate::time::{LocalTime, TimeZone};
 
 mod backup;
 mod llm;
+mod notifiers;
 mod orchestration;
 mod packages;
 mod policy;
 mod retention;
 mod updates;
+mod webhooks;
 
 pub use backup::BackupSection;
 pub use llm::{
     CliConfig, CliPreset, LlmKind, LlmProvider, LlmSection, Price, TriageLimits, TriageSection,
+};
+pub(crate) use notifiers::validate as validate_notifier;
+pub use notifiers::{
+    MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS, NotifierAuth, NotifierConfig, NotifierSeverity,
 };
 pub use orchestration::{OrchestrationBudgets, OrchestrationSection};
 pub use packages::PackagesHubSection;
 pub use policy::HubPolicySection;
 pub use retention::{Applies, RETENTION_KEYS, RetentionKey, RetentionSection};
 pub use updates::UpdatesSection;
+pub use webhooks::{WebhookAuth, WebhookConfig, WebhookKind};
 
 /// Pre-migration backups kept when only the UI layer sets `backup.keep_pre_migrate`: that
 /// value lives in the database being opened, so it cannot govern the backup taken before
@@ -65,6 +72,10 @@ pub struct HubConfig {
     /// The Discord bot. Omit to run without Discord.
     #[serde(default)]
     pub discord: Option<DiscordSection>,
+    /// Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your
+    /// choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
+    #[serde(default)]
+    pub notifiers: BTreeMap<String, NotifierConfig>,
     /// Inbound webhooks, keyed by the name used in their URL.
     #[serde(default)]
     pub webhooks: BTreeMap<String, WebhookConfig>,
@@ -299,53 +310,6 @@ pub struct DiscordSection {
     pub webhook_url: Option<Secret>,
 }
 
-/// `[webhooks.<name>]`.
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WebhookConfig {
-    /// The payload format.
-    pub kind: WebhookKind,
-    /// How requests prove they are genuine.
-    pub auth: WebhookAuth,
-    /// The HMAC key or bearer token.
-    pub secret: Secret,
-    /// Host used when the payload names none. Optional.
-    #[serde(default)]
-    #[schemars(schema_with = "crate::schema::host_name")]
-    pub default_host: Option<HostName>,
-    /// For Alertmanager, the label that names the host. Default: `host`, then `instance`
-    /// without its port.
-    #[serde(default)]
-    pub host_label: Option<String>,
-    /// For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a
-    /// captured request cannot be sent again later. Default `false`, which still accepts
-    /// the older body-only signature; turn it on once every sender signs the timestamp.
-    #[serde(default)]
-    pub require_timestamp: bool,
-}
-
-/// An inbound webhook payload format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WebhookKind {
-    /// Domovoi's own JSON format.
-    Generic,
-    /// Prometheus Alertmanager.
-    Alertmanager,
-    /// Uptime Kuma.
-    UptimeKuma,
-}
-
-/// How an inbound webhook is authenticated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WebhookAuth {
-    /// An HMAC-SHA256 signature of the body.
-    Hmac,
-    /// An `Authorization: Bearer` token.
-    Bearer,
-}
-
 /// `[[probes]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -427,6 +391,12 @@ impl Secrets for HubConfig {
             visit("discord.bot_token", &mut discord.bot_token);
             if let Some(url) = discord.webhook_url.as_mut() {
                 visit("discord.webhook_url", url);
+            }
+        }
+        for (name, notifier) in &mut self.notifiers {
+            visit(&format!("notifiers.{name}.url"), &mut notifier.url);
+            if let Some(secret) = notifier.secret.as_mut() {
+                visit(&format!("notifiers.{name}.secret"), secret);
             }
         }
         for (name, hook) in &mut self.webhooks {

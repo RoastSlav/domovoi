@@ -21,7 +21,9 @@ pub async fn run(command: NotifyCommand) -> anyhow::Result<ExitCode> {
     let config = args.effective().await?;
     let outcomes = notify_test(&config, Arc::new(SystemClock)).await?;
     if outcomes.is_empty() {
-        println!("Nothing is configured to notify: enable [discord] or set a webhook_url.");
+        println!(
+            "Nothing is configured to notify: enable [discord], set discord.webhook_url, or add a [notifiers.<name>] table."
+        );
         return Ok(ExitCode::FAILURE);
     }
     let mut failed = false;

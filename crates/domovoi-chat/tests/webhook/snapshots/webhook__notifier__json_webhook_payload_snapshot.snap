@@ -1,0 +1,15 @@
+---
+source: crates/domovoi-chat/tests/webhook/main.rs
+expression: body
+---
+{
+  "hub": "home",
+  "id": "01920000-0000-7000-8000-000000000001",
+  "kind": "digest",
+  "markdown": "- nas: all quiet\n- web: 1 warning",
+  "sent_at": "2026-11-01T08:00:00Z",
+  "severity": "warning",
+  "title": "Daily digest, 2026-11-01",
+  "url": "https://domovoi.example.net/",
+  "version": 1
+}

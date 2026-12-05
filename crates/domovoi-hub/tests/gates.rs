@@ -1954,3 +1954,47 @@ fn registry_code_stays_free_of_forbidden_strings() {
         }
     }
 }
+
+/// A notifier only sends. The generic webhook names no interaction or approval type, builds
+/// no `Authorization`, and never reads what the receiver answers, so nothing a receiver
+/// returns can become an interaction or an approval (INV-1).
+#[test]
+fn no_notifier_path_produces_an_interaction_or_approval() {
+    let forbidden = [
+        "Interaction",
+        "InteractionSink",
+        "InteractionReply",
+        "HumanApproval",
+        "ApprovalChannel",
+        "Approval",
+        "Authorization::",
+        "ChatGateway",
+        "Card",
+        ".text()",
+        ".bytes()",
+        ".chunk()",
+        ".json::<",
+        "bytes_stream",
+    ];
+    let files = tree("crates/domovoi-chat/src/webhook");
+    assert!(
+        files.iter().any(|(path, _)| path.ends_with("mod.rs")),
+        "the webhook adapter exists"
+    );
+    for (path, text) in files {
+        for name in forbidden {
+            assert!(
+                !text.contains(name),
+                "{path} names {name}: a notifier must not produce an interaction or approval, or read a reply"
+            );
+        }
+    }
+    // The port itself returns nothing but success or an error.
+    let port =
+        std::fs::read_to_string(workspace_root().join("crates/domovoi-core/src/ports/chat.rs"))
+            .unwrap();
+    assert!(
+        squeezed(&port).contains("asyncfnsend(&self,msg:&OutboundMessage)->Result<(),ChatError>;"),
+        "Notifier::send returns no interaction"
+    );
+}

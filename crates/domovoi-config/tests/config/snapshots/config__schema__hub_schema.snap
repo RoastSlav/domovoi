@@ -1,5 +1,6 @@
 ---
 source: crates/domovoi-config/tests/config/schema.rs
+assertion_line: 5
 expression: "HubConfig::json_schema()"
 ---
 {
@@ -53,6 +54,13 @@ expression: "HubConfig::json_schema()"
     "metrics": {
       "description": "Who may read `/metrics`.",
       "$ref": "#/$defs/MetricsSection"
+    },
+    "notifiers": {
+      "description": "Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your\nchoosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/NotifierConfig"
+      }
     },
     "notify": {
       "description": "When people are notified.",
@@ -559,6 +567,100 @@ expression: "HubConfig::json_schema()"
         }
       },
       "additionalProperties": false
+    },
+    "NotifierAuth": {
+      "description": "How an outgoing webhook proves a request is genuine.",
+      "oneOf": [
+        {
+          "description": "No credentials.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "`Authorization: Bearer <secret>`.",
+          "type": "string",
+          "const": "bearer"
+        },
+        {
+          "description": "An HMAC-SHA256 signature of the timestamp and body, the same scheme inbound webhooks\nverify.",
+          "type": "string",
+          "const": "hmac"
+        }
+      ]
+    },
+    "NotifierConfig": {
+      "description": "`[notifiers.<name>]`: one outgoing JSON webhook. It receives the digest, the\nquiet-hours summary, the first-findings summary and `domovoi notify test`.",
+      "type": "object",
+      "properties": {
+        "allow_http": {
+          "description": "Allow plain `http` to a public address. `http` to loopback and private addresses is\nalways allowed. Default `false`.",
+          "type": "boolean",
+          "default": false
+        },
+        "auth": {
+          "description": "How the receiver knows a request came from this hub. Default `\"none\"`.",
+          "$ref": "#/$defs/NotifierAuth"
+        },
+        "enabled": {
+          "description": "Whether messages are sent here. Default `true`.",
+          "type": "boolean",
+          "default": true
+        },
+        "min_severity": {
+          "description": "Messages below this severity are skipped; messages with no severity always go.\nOptional.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotifierSeverity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secret": {
+          "description": "The bearer token or HMAC key. Required unless `auth = \"none\"`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Secret"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timeout": {
+          "description": "How long one request may take, from `\"1s\"` to `\"60s\"`. Default `\"15s\"`.",
+          "$ref": "#/$defs/Duration"
+        },
+        "url": {
+          "description": "The address requests are posted to. It often embeds a token, so it is a secret.",
+          "$ref": "#/$defs/Secret"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ]
+    },
+    "NotifierSeverity": {
+      "description": "The lowest severity a notifier receives.",
+      "oneOf": [
+        {
+          "description": "Everything.",
+          "type": "string",
+          "const": "info"
+        },
+        {
+          "description": "Warnings and critical alerts.",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "Critical alerts only.",
+          "type": "string",
+          "const": "critical"
+        }
+      ]
     },
     "NotifySection": {
       "description": "`[notify]`.",

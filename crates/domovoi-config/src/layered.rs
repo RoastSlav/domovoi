@@ -242,7 +242,11 @@ fn required_secret_owner(path: &str) -> Option<&str> {
         "heartbeat.url" => Some("heartbeat"),
         _ => path
             .strip_suffix(".secret")
-            .filter(|owner| owner.starts_with("webhooks.")),
+            .filter(|owner| owner.starts_with("webhooks.") || owner.starts_with("notifiers."))
+            .or_else(|| {
+                path.strip_suffix(".url")
+                    .filter(|owner| owner.starts_with("notifiers."))
+            }),
     }
 }
 
@@ -290,6 +294,14 @@ mod tests {
         assert_eq!(
             required_secret_owner("webhooks.alerts.secret"),
             Some("webhooks.alerts")
+        );
+        assert_eq!(
+            required_secret_owner("notifiers.ntfy.url"),
+            Some("notifiers.ntfy")
+        );
+        assert_eq!(
+            required_secret_owner("notifiers.ntfy.secret"),
+            Some("notifiers.ntfy")
         );
         assert_eq!(required_secret_owner("llm.primary.api_key"), None);
     }

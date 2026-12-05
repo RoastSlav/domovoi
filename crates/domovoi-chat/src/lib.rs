@@ -5,3 +5,4 @@
 //! See `ARCHITECTURE.md` §13 and ADR 0010.
 
 pub mod discord;
+pub mod webhook;

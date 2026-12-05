@@ -31,6 +31,7 @@
 - [Agents and enrollment](guide/agents.md)
 - [Webhooks](guide/webhooks.md)
 - [Discord](guide/discord.md)
+- [Notifiers](guide/notifiers.md)
 - [LLM providers](guide/llm-providers.md)
 - [Writing skills](guide/skills.md)
 - [Migrating from cron scripts](guide/migrating.md)
