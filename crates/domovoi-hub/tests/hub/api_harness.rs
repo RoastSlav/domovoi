@@ -51,7 +51,7 @@ use tower::ServiceExt;
 pub const ORIGIN: &str = "https://domovoi.example.net";
 
 /// Secret values the example config reads; none may ever appear in a response.
-pub const SECRETS: [(&str, &str); 9] = [
+pub const SECRETS: [(&str, &str); 10] = [
     ("ANTHROPIC_API_KEY", "sk-ant-test-0123456789abcdef"),
     ("DISCORD_BOT_TOKEN", "discord-bot-token-not-for-eyes"),
     (
@@ -70,6 +70,10 @@ pub const SECRETS: [(&str, &str); 9] = [
         "https://ntfy.example/topic-not-for-eyes",
     ),
     ("OLLAMA_API_KEY", "ollama-key-not-for-eyes"),
+    (
+        "TELEGRAM_BOT_TOKEN",
+        "123456789:telegram-token-not-for-eyes-0123456",
+    ),
 ];
 
 /// The admin's credentials.

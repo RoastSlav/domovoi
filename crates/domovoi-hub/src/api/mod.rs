@@ -404,6 +404,7 @@ pub fn routes_with(upload_limit: usize) -> OpenApiRouter<ApiState> {
         .routes(routes!(usage::show))
         .routes(routes!(settings_test::test_discord))
         .routes(routes!(settings_test::test_discord_webhook))
+        .routes(routes!(settings_test::test_telegram))
         .routes(routes!(settings_test::test_notifier))
         .routes(routes!(settings_test::test_llm))
         .routes(routes!(settings_test::list_models))

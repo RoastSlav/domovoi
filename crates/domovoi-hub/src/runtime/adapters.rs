@@ -204,8 +204,31 @@ pub(crate) fn build_chat(
             gateways.push(bot);
         }
     }
+    if let Some(telegram) = config.telegram.as_ref().filter(|t| t.enabled) {
+        let bot = Arc::new(telegram_gateway(telegram, public_url, clock)?);
+        notifiers.push(bot.clone());
+        gateways.push(bot);
+    }
     notifiers.extend(json_notifiers(config, clock)?);
     Ok((gateways, notifiers))
+}
+
+/// The Telegram bot for `[telegram]`, enabled or not.
+pub(crate) fn telegram_gateway(
+    telegram: &domovoi_config::hub::TelegramSection,
+    public_url: &url::Url,
+    clock: &Arc<dyn Clock>,
+) -> Result<domovoi_chat::telegram::TelegramGateway, RuntimeError> {
+    let chat_id = telegram.chat_id_number().ok_or_else(|| {
+        RuntimeError::Chat("telegram.chat_id must be a numeric chat id".to_owned())
+    })?;
+    domovoi_chat::telegram::TelegramGateway::new(
+        "telegram-gateway",
+        telegram.bot_token.value().clone(),
+        domovoi_chat::telegram::TelegramSettings::new(chat_id, public_url.clone()),
+        clock.clone(),
+    )
+    .map_err(|err| RuntimeError::Chat(err.to_string()))
 }
 
 /// One notifier per enabled `[notifiers.<name>]`, called `webhook:<name>`.
@@ -282,6 +305,23 @@ impl<'a> ChatReads<'a> {
     }
 }
 
+/// The user ids allowed to act through `platform`. Each platform has its own list: a Discord
+/// id and a Telegram id can be the same number.
+pub(crate) fn allowed_on(config: &HubConfig, platform: &str) -> BTreeSet<String> {
+    let ids: &[u64] = match platform {
+        domovoi_chat::discord::PLATFORM => config
+            .discord
+            .as_ref()
+            .map_or(&[], |discord| discord.allowed_user_ids.as_slice()),
+        domovoi_chat::telegram::PLATFORM => config
+            .telegram
+            .as_ref()
+            .map_or(&[], |telegram| telegram.allowed_user_ids.as_slice()),
+        _ => &[],
+    };
+    ids.iter().map(ToString::to_string).collect()
+}
+
 pub(crate) fn gateway_sinks(
     config: &HubConfig,
     services: &Services,
@@ -289,17 +329,6 @@ pub(crate) fn gateway_sinks(
     gateways: Vec<Arc<dyn ChatGateway>>,
 ) -> Vec<(Arc<dyn ChatGateway>, Arc<dyn InteractionSink>)> {
     let store = reads.store;
-    let allowed = config
-        .discord
-        .as_ref()
-        .map(|discord| {
-            discord
-                .allowed_user_ids
-                .iter()
-                .map(|id| id.to_string())
-                .collect::<BTreeSet<_>>()
-        })
-        .unwrap_or_default();
     gateways
         .into_iter()
         .map(|gateway| {
@@ -310,7 +339,7 @@ pub(crate) fn gateway_sinks(
                     notify: store.clone(),
                     audit: store.clone(),
                     gateway: gateway.clone(),
-                    allowed: allowed.clone(),
+                    allowed: allowed_on(config, gateway.platform()),
                     incidents: store.clone(),
                     hosts: store.clone(),
                     notifier: reads.notifier.clone(),
@@ -425,6 +454,71 @@ enabled = false
             ["discord-gateway", "webhook:home-assistant", "webhook:ntfy"],
             "the Discord rule is unchanged and the JSON notifiers follow it"
         );
+    }
+
+    fn telegram_text(enabled: bool) -> String {
+        format!(
+            "[telegram]\nenabled = {enabled}\nbot_token = {{ env = \"TG_TOKEN\" }}\nchat_id = \"-1001\"\nallowed_user_ids = [5678, 42]\n"
+        )
+    }
+
+    fn with_telegram(discord: bool, enabled: bool) -> HubConfig {
+        let base = if discord {
+            discord_text()
+        } else {
+            discord_text().replace("[discord]", "[discord_off_marker]")
+        };
+        let text = if discord {
+            format!("{base}{}", telegram_text(enabled))
+        } else {
+            format!(
+                "{}{}",
+                base.split("[discord_off_marker]").next().unwrap(),
+                telegram_text(enabled)
+            )
+        };
+        let env = MapEnv::new()
+            .with("BOT_TOKEN", "bot-token")
+            .with("TG_TOKEN", "123456:tg-token");
+        domovoi_config::parse(&text, &env).unwrap().0
+    }
+
+    #[tokio::test]
+    async fn telegram_alone_is_a_gateway_and_the_notifier_for_digests() {
+        let (gateways, notifiers) = adapters_for(&with_telegram(false, true));
+        assert_eq!(gateways.len(), 1);
+        assert_eq!(gateways[0].platform(), "telegram");
+        assert_eq!(ids(&notifiers), ["telegram-gateway"]);
+        assert!(!notifiers[0].replaces_held_cards());
+    }
+
+    #[tokio::test]
+    async fn discord_and_telegram_run_side_by_side() {
+        let (gateways, notifiers) = adapters_for(&with_telegram(true, true));
+        let platforms: Vec<&str> = gateways.iter().map(|g| g.platform()).collect();
+        assert_eq!(platforms, ["discord", "telegram"]);
+        assert_eq!(ids(&notifiers), ["discord-gateway", "telegram-gateway"]);
+    }
+
+    #[tokio::test]
+    async fn a_disabled_telegram_bot_is_neither_gateway_nor_notifier() {
+        let (gateways, notifiers) = adapters_for(&with_telegram(true, false));
+        assert_eq!(gateways.len(), 1, "only Discord");
+        assert_eq!(ids(&notifiers), ["discord-gateway"]);
+    }
+
+    #[test]
+    fn each_platform_has_its_own_allowlist() {
+        let config = with_telegram(true, true);
+        let discord = super::allowed_on(&config, "discord");
+        let telegram = super::allowed_on(&config, "telegram");
+        assert_eq!(discord.into_iter().collect::<Vec<_>>(), ["5678"]);
+        assert_eq!(telegram.into_iter().collect::<Vec<_>>(), ["42", "5678"]);
+        assert!(super::allowed_on(&config, "matrix").is_empty());
+        let no_telegram = with_telegram(true, true);
+        let mut no_telegram = no_telegram;
+        no_telegram.telegram = None;
+        assert!(super::allowed_on(&no_telegram, "telegram").is_empty());
     }
 
     #[tokio::test]

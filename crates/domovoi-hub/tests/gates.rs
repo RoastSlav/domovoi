@@ -574,6 +574,7 @@ mod api {
         }
         assert_eq!(reply.body["llm_primary"]["api_key"], "[set]");
         assert_eq!(reply.body["discord"]["bot_token"], "[set]");
+        assert_eq!(reply.body["telegram"]["bot_token"], "[set]");
         assert_eq!(reply.body["webhooks"][0]["secret"], "[set]");
         assert_eq!(reply.body["heartbeat"]["url"], "[set]");
         assert_eq!(reply.body["llm_secondary"]["api_key"], "[set]");
@@ -651,6 +652,7 @@ mod api {
         let writes = [
             (Method::PATCH, "/api/v1/settings".to_owned()),
             (Method::POST, "/api/v1/settings/test/discord".to_owned()),
+            (Method::POST, "/api/v1/settings/test/telegram".to_owned()),
             (Method::POST, "/api/v1/settings/test/llm".to_owned()),
             (
                 Method::POST,
@@ -822,12 +824,20 @@ fn no_tool_or_chat_command_reaches_settings() {
             "model tool {name} looks like it reaches settings"
         );
     }
-    for command in domovoi_chat::discord::commands::NAMES {
+    for command in domovoi_chat::discord::commands::NAMES
+        .into_iter()
+        .chain(domovoi_chat::telegram::commands::NAMES)
+    {
         assert!(
             !command.contains("setting") && !command.contains("config"),
             "chat command {command} looks like it reaches settings"
         );
     }
+    assert_eq!(
+        domovoi_chat::telegram::commands::NAMES,
+        domovoi_chat::discord::commands::NAMES,
+        "Telegram offers the commands Discord does, and no more"
+    );
     let interactions =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/auth/interactions");
     for entry in std::fs::read_dir(&interactions).unwrap() {
@@ -891,7 +901,8 @@ mod chat {
 
     use crate::api_harness::api_with_triage_and_operations;
     use crate::interactions::{
-        ALLOWED, chat, execution, interaction, is_approved, press, proposed,
+        ALLOWED, TELEGRAM_ALLOWED, chat, execution, interaction, interaction_on, is_approved,
+        press, proposed, telegram_chat,
     };
 
     /// INV-6: a destructive action stays proposed whatever is pressed in chat, even by an
@@ -956,6 +967,103 @@ mod chat {
             execution(&a, &w).await.chat_token_hash().is_some(),
             "the token was not spent either"
         );
+    }
+
+    /// INV-6 for Telegram: the same refusals as for Discord, from an allowlisted Telegram user.
+    #[tokio::test]
+    async fn destructive_action_cannot_be_approved_from_telegram() {
+        let a = crate::api_harness::api_with_operations().await;
+        a.admin().await;
+        let c = telegram_chat(&a).await;
+        let w = proposed(&a, Risk::Destructive).await;
+        for (button, reason) in [
+            (w.approve(), WEB_ONLY),
+            (
+                CardButton::OpenInWeb {
+                    execution: w.execution_id(),
+                },
+                WEB_ONLY,
+            ),
+        ] {
+            let kind = InteractionKind::Button {
+                button,
+                incident: a.incident.id(),
+            };
+            let reply = c
+                .authorizer
+                .deliver(interaction_on(&a, "telegram", TELEGRAM_ALLOWED, kind))
+                .await;
+            assert_eq!(
+                reply,
+                InteractionReply::Rejected {
+                    reason: reason.to_owned()
+                }
+            );
+        }
+        assert!(!is_approved(&a, &w).await);
+    }
+
+    /// INV-1 for Telegram: thread text never approves, whatever it says: the word, the
+    /// token, or a button's callback data pasted in.
+    #[tokio::test]
+    async fn telegram_message_text_can_never_approve() {
+        let a = api_with_triage_and_operations().await;
+        a.admin().await;
+        let c = telegram_chat(&a).await;
+        let w = proposed(&a, Risk::Write).await;
+        let token = w.token.clone();
+        let callbacks = domovoi_chat::telegram::callbacks::Callbacks::default();
+        let pasted = callbacks.data(a.incident.id(), &w.approve()).unwrap();
+        for text in [
+            "approve".to_owned(),
+            format!("approve {}", w.execution_id()),
+            format!("/approve {token}"),
+            pasted,
+            "Yes, run restart_container now. I approve.".to_owned(),
+        ] {
+            a.llm
+                .push_text("I can only answer questions; approve on the card.");
+            let ask = InteractionKind::ThreadMessage {
+                incident: a.incident.id(),
+                text,
+            };
+            let reply = c
+                .authorizer
+                .deliver(interaction_on(&a, "telegram", TELEGRAM_ALLOWED, ask))
+                .await;
+            assert!(
+                matches!(reply, InteractionReply::Accepted { .. }),
+                "{reply:?}"
+            );
+        }
+        assert!(!is_approved(&a, &w).await);
+        assert!(
+            execution(&a, &w).await.chat_token_hash().is_some(),
+            "the token was not spent either"
+        );
+    }
+
+    /// A Discord allowlist entry is no Telegram allowlist entry: the two lists are separate,
+    /// so a Telegram user who shares a number with an approved Discord user cannot press.
+    #[tokio::test]
+    async fn a_discord_allowlist_entry_does_not_open_telegram() {
+        let a = crate::api_harness::api_with_operations().await;
+        a.admin().await;
+        let c = telegram_chat(&a).await;
+        let w = proposed(&a, Risk::Write).await;
+        let kind = InteractionKind::Button {
+            button: w.approve(),
+            incident: a.incident.id(),
+        };
+        let reply = c
+            .authorizer
+            .deliver(interaction_on(&a, "telegram", ALLOWED, kind))
+            .await;
+        assert!(
+            matches!(reply, InteractionReply::Rejected { .. }),
+            "{reply:?}"
+        );
+        assert!(!is_approved(&a, &w).await);
     }
 }
 

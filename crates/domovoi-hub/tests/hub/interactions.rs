@@ -34,17 +34,30 @@ pub struct Chat {
 /// An authorizer for `a` with the incident's card and thread recorded, as the notifier
 /// would have left them.
 pub async fn chat(a: &Api) -> Chat {
-    let gateway = Arc::new(RecordingGateway::new("discord"));
+    chat_on(a, "discord", ALLOWED).await
+}
+
+/// The allowlisted Telegram user.
+pub const TELEGRAM_ALLOWED: &str = "123456789";
+
+/// [`chat`] for Telegram, whose allowlist holds only [`TELEGRAM_ALLOWED`].
+pub async fn telegram_chat(a: &Api) -> Chat {
+    chat_on(a, "telegram", TELEGRAM_ALLOWED).await
+}
+
+/// [`chat`] on `platform`, where only `allowed` may act.
+pub async fn chat_on(a: &Api, platform: &str, allowed: &str) -> Chat {
+    let gateway = Arc::new(RecordingGateway::new(platform));
     let thread = ThreadRef {
-        platform: "discord".to_owned(),
+        platform: platform.to_owned(),
         id: "1111".to_owned(),
     };
     let state = NotifyState {
         messages: BTreeMap::from([(
-            "discord".to_owned(),
+            platform.to_owned(),
             ChatRefs {
                 message: MessageRef {
-                    platform: "discord".to_owned(),
+                    platform: platform.to_owned(),
                     id: "1111".to_owned(),
                 },
                 thread: Some(thread.clone()),
@@ -62,7 +75,7 @@ pub async fn chat(a: &Api) -> Chat {
             notify: a.store.clone(),
             audit: a.store.clone(),
             gateway: gateway.clone(),
-            allowed: BTreeSet::from([ALLOWED.to_owned()]),
+            allowed: BTreeSet::from([allowed.to_owned()]),
             incidents: a.store.clone(),
             hosts: a.store.clone(),
             notifier: a.state.deps().notifier.clone(),
@@ -78,8 +91,13 @@ pub async fn chat(a: &Api) -> Chat {
 }
 
 pub fn interaction(a: &Api, user: &str, kind: InteractionKind) -> Interaction {
+    interaction_on(a, "discord", user, kind)
+}
+
+/// [`interaction`] from `platform`.
+pub fn interaction_on(a: &Api, platform: &str, user: &str, kind: InteractionKind) -> Interaction {
     Interaction {
-        platform: "discord".to_owned(),
+        platform: platform.to_owned(),
         platform_user: user.to_owned(),
         kind,
         received_at: a.now(),
@@ -474,4 +492,59 @@ async fn status_of_one_host_when_the_hub_collects_no_profiles() {
     );
     let absent = c.authorizer.deliver(command("status", &["pantry"])).await;
     assert_eq!(rejected(&absent), "No host pantry; the hosts are nas");
+}
+
+#[tokio::test]
+async fn telegram_users_are_checked_against_the_telegram_list_alone() {
+    let a = api_with_operations().await;
+    a.admin().await;
+    let c = telegram_chat(&a).await;
+    let w = proposed(&a, Risk::Write).await;
+    // The Discord id is on the Discord list, not on this one, and a stranger is no one.
+    for user in [ALLOWED, STRANGER] {
+        for button in [CardButton::Ack, w.approve()] {
+            let reply = c
+                .authorizer
+                .deliver(interaction_on(
+                    &a,
+                    "telegram",
+                    user,
+                    InteractionKind::Button {
+                        button,
+                        incident: a.incident.id(),
+                    },
+                ))
+                .await;
+            assert_eq!(rejected(&reply), NOT_ALLOWED, "{user}");
+        }
+    }
+    assert!(!is_approved(&a, &w).await);
+    assert!(audit_kinds(&a).await.is_empty(), "nothing was done");
+}
+
+#[tokio::test]
+async fn a_telegram_press_is_done_and_audited_as_that_telegram_user() {
+    let a = api().await;
+    a.admin().await;
+    let c = telegram_chat(&a).await;
+    let reply = c
+        .authorizer
+        .deliver(interaction_on(
+            &a,
+            "telegram",
+            TELEGRAM_ALLOWED,
+            InteractionKind::Button {
+                button: CardButton::Ack,
+                incident: a.incident.id(),
+            },
+        ))
+        .await;
+    assert!(accepted(&reply).is_some(), "{reply:?}");
+    assert_eq!(
+        audit_kinds(&a).await,
+        [(
+            "chat.ack".to_owned(),
+            format!("chat:telegram:{TELEGRAM_ALLOWED}")
+        )]
+    );
 }

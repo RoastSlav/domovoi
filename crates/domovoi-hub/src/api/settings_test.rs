@@ -1,4 +1,4 @@
-//! Connection tests for settings candidates (ADR 0017): Discord, the Discord webhook, a
+//! Connection tests for settings candidates (ADR 0017): Discord, the Discord webhook, Telegram, a
 //! model, the heartbeat and each notifier, plus model discovery. Nothing is stored and no
 //! result carries a secret.
 
@@ -61,6 +61,29 @@ pub(super) async fn test_discord(
 ) -> Result<Json<TestResultDto>, ApiError> {
     let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
     run_test(&state, &current, ip, Target::Discord, &req).await
+}
+
+/// Posts "Domovoi test message" with candidate Telegram settings.
+#[utoipa::path(
+    post, path = "/api/v1/settings/test/telegram", operation_id = "test_telegram", tag = "system",
+    request_body = TestRequest,
+    responses(
+        (status = 200, description = "Tried", body = TestResultDto),
+        (status = 400, description = "Invalid candidate", body = ErrorBody),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "A CLI candidate needs the password", body = ErrorBody),
+        (status = 429, description = "More than 10 tests a minute", body = ErrorBody),
+    )
+)]
+pub(super) async fn test_telegram(
+    State(state): State<ApiState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Authed(current): Authed,
+    Json(req): Json<TestRequest>,
+) -> Result<Json<TestResultDto>, ApiError> {
+    let ip = proxy::client_ip(peer, &headers, &state.auth.web().trusted_proxies);
+    run_test(&state, &current, ip, Target::Telegram, &req).await
 }
 
 /// Posts "Domovoi test message" through the candidate Discord webhook URL, not the bot.

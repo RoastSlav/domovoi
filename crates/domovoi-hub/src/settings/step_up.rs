@@ -48,6 +48,10 @@ pub const STEP_UP_SETTINGS: &[StepUpRule] = &[
         why: "widens who can approve actions from chat",
     },
     StepUpRule {
+        path: PathRule::Exact("telegram.allowed_user_ids"),
+        why: "widens who can approve actions from chat",
+    },
+    StepUpRule {
         path: PathRule::Exact("web.trusted_proxies"),
         why: "changes which client addresses the hub trusts",
     },
@@ -236,6 +240,8 @@ mod tests {
             // The wildcard needs exactly one segment.
             ("llm.cli", false),
             ("discord.allowed_user_ids", true),
+            ("telegram.allowed_user_ids", true),
+            ("telegram.chat_id", false),
             ("discord.channel_id", false),
         ];
         for (path, expected) in cases {

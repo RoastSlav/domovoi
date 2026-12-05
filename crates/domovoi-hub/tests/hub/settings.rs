@@ -1037,3 +1037,104 @@ async fn notifier_settings_change_is_audited() {
     assert!(changes.contains(&json!({ "path": "notifiers.pager.url", "secret": "set" })));
     assert!(changes.contains(&json!({ "path": "notifiers.pager.secret", "secret": "set" })));
 }
+
+const TELEGRAM_SECRET: &str = "987654321:telegram-ui-secret-not-for-eyes-0123";
+
+fn telegram_change() -> Value {
+    json!({ "telegram": {
+        "enabled": false,
+        "chat_id": "-1001234567890",
+        "bot_token": { "set": TELEGRAM_SECRET }
+    }})
+}
+
+async fn audit_text(a: &Api) -> String {
+    let rows = a
+        .store
+        .list(&AuditFilter::default(), &Page::first(Page::MAX_LIMIT))
+        .await
+        .unwrap();
+    format!("{:?}", rows.items)
+}
+
+#[tokio::test]
+async fn telegram_token_is_stored_encrypted_and_shown_only_as_set() {
+    let a = api().await;
+    let login = a.admin().await;
+    let reply = patch(&a, &login, 0, telegram_change(), Some(PASSWORD)).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+
+    let rows = a.store.list_prefix("").await.unwrap();
+    assert!(
+        !serde_json::to_string(&rows)
+            .unwrap()
+            .contains(TELEGRAM_SECRET),
+        "plaintext in the settings table"
+    );
+    assert!(
+        rows.iter()
+            .any(|(key, _)| key == "secret.telegram.bot_token")
+    );
+    let shown = a.get("/api/v1/settings", &login).await;
+    assert_eq!(shown.body["telegram"]["bot_token"], "[set]");
+    assert_eq!(shown.body["telegram"]["chat_id"], "-1001234567890");
+    assert_eq!(
+        shown.body["editable"]["values"]["telegram"]["bot_token"],
+        "[set]"
+    );
+    assert!(!shown.text.contains(TELEGRAM_SECRET), "{}", shown.text);
+    assert!(
+        !audit_text(&a).await.contains(TELEGRAM_SECRET),
+        "the token is in the audit log"
+    );
+}
+
+#[tokio::test]
+async fn changing_who_may_use_telegram_needs_the_password() {
+    let a = api().await;
+    let login = a.admin().await;
+    let mut change = telegram_change();
+    change["telegram"]["allowed_user_ids"] = json!(["42", "43"]);
+    let denied = patch(&a, &login, 0, change.clone(), None).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.text);
+    let allowed = patch(&a, &login, 0, change, Some(PASSWORD)).await;
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.text);
+    let saved = editable(&a, &login).await;
+    assert_eq!(
+        saved["values"]["telegram"]["allowed_user_ids"],
+        json!(["42", "43"])
+    );
+}
+
+#[tokio::test]
+async fn telegram_connection_test_needs_the_password_for_a_candidate_token() {
+    let a = api().await;
+    let login = a.admin().await;
+    let body = json!({ "changes": telegram_change() });
+    let reply = a.post("/api/v1/settings/test/telegram", &login, body).await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.text);
+    assert!(!reply.text.contains(TELEGRAM_SECRET));
+}
+
+#[tokio::test]
+async fn telegram_connection_test_reports_a_refusal_without_the_token() {
+    let a = api().await;
+    let login = a.admin().await;
+    let body = json!({ "changes": telegram_change(), "password": PASSWORD });
+    let reply = a.post("/api/v1/settings/test/telegram", &login, body).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["ok"], false, "the test token is not a real bot");
+    assert!(
+        reply.text.contains("Telegram refused"),
+        "the test reached Telegram's client: {}",
+        reply.text
+    );
+    for text in [&reply.text, &audit_text(&a).await] {
+        assert!(!text.contains(TELEGRAM_SECRET), "{text}");
+        assert!(!text.contains("telegram-ui-secret"), "{text}");
+    }
+    assert!(
+        a.store.list_prefix("").await.unwrap().is_empty(),
+        "nothing stored"
+    );
+}

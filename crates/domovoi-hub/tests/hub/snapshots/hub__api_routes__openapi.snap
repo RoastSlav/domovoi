@@ -7953,6 +7953,17 @@ expression: spec
             "$ref": "#/components/schemas/RetentionSettings",
             "description": "The retention periods in force and the backup counts."
           },
+          "telegram": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TelegramSettings",
+                "description": "Telegram, if configured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "triage": {
             "$ref": "#/components/schemas/TriageSettings",
             "description": "Triage limits."
@@ -8983,6 +8994,37 @@ expression: spec
             "type": "object"
           }
         ]
+      },
+      "TelegramSettings": {
+        "description": "Telegram.",
+        "properties": {
+          "allowed_user_ids": {
+            "description": "Telegram user ids allowed to press buttons.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bot_token": {
+            "description": "`[set]` or `[unset]`.",
+            "type": "string"
+          },
+          "chat_id": {
+            "description": "The chat cards go to.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether the bot runs.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "chat_id",
+          "allowed_user_ids",
+          "bot_token"
+        ],
+        "type": "object"
       },
       "TestRequest": {
         "description": "Candidate values for a connection test; nothing is saved.",
@@ -19698,6 +19740,77 @@ expression: spec
           }
         },
         "summary": "Sends a test message to the candidate `[notifiers.<name>]`, enabled or not.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/settings/test/telegram": {
+      "post": {
+        "operationId": "test_telegram",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultDto"
+                }
+              }
+            },
+            "description": "Tried"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid candidate"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A CLI candidate needs the password"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "More than 10 tests a minute"
+          }
+        },
+        "summary": "Posts \"Domovoi test message\" with candidate Telegram settings.",
         "tags": [
           "system"
         ]
