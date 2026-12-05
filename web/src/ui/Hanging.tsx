@@ -14,6 +14,9 @@ import styles from "./Hanging.module.css";
 /** A little longer than `--duration-exit`, so the card is gone only after it has faded. */
 const LEAVE_MS = 180;
 
+/** How long a card keeps following the layout after the window is resized. */
+const SETTLE_MS = 600;
+
 /** Room kept between the card and the window's sides. */
 const EDGE = 12;
 
@@ -72,20 +75,37 @@ export function Hanging({
       ?.querySelector<HTMLElement>(`[data-card] input, [data-card] button`)
       ?.focus({ preventScroll: true });
     const card = wrap.current?.querySelector<HTMLElement>("[data-card]");
-    if (card) {
-      // A card that would run past the window's side moves back inside it; its tie still points
-      // at the button.
+    // A card that would run past the window's side moves back inside it; its tie still points at
+    // the button. Placed again whenever the window changes size, so a card left open while the
+    // window narrows (a phone turned over, a resized window) does not stay where it was.
+    const place = () => {
+      if (!card || !wrap.current) return;
       card.style.setProperty("--shift", "0px");
       // Its layout box, not its drawn one: it is still scaled down while it enters.
-      const left = (wrap.current?.getBoundingClientRect().left ?? 0) + card.offsetLeft;
+      const left = wrap.current.getBoundingClientRect().left + card.offsetLeft;
       const right = left + card.offsetWidth;
       const over = right - (document.documentElement.clientWidth - EDGE);
       const under = EDGE - left;
       const shift = over > 0 ? -over : under > 0 ? under : 0;
       card.style.setProperty("--shift", `${shift}px`);
-      // Near the bottom of the window, the window follows the card so all of it can be read.
-      followBottom(card, wrap.current?.querySelector("button"));
-    }
+    };
+    place();
+    // Near the bottom of the window, the window follows the card so all of it can be read.
+    if (card) followBottom(card, wrap.current?.querySelector("button"));
+    // After a resize the page settles over a few frames (rows wrap and ease into place, the card
+    // changes its anchor), so the card is placed again on every frame until it has settled.
+    let frame = 0;
+    let until = 0;
+    const follow = () => {
+      place();
+      if (performance.now() < until) frame = window.requestAnimationFrame(follow);
+    };
+    const replace = () => {
+      until = performance.now() + SETTLE_MS;
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(follow);
+    };
+    window.addEventListener("resize", replace);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
@@ -99,6 +119,8 @@ export function Hanging({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("resize", replace);
+      window.cancelAnimationFrame(frame);
     };
   }, [open]);
 

@@ -60,7 +60,7 @@ export function CardSection({ detail }: { detail: Schemas["IncidentDetail"] }) {
                   <Icon name="question" size={14} />
                   Likely cause
                 </h3>
-                <Markdown text={report.cause} />
+                <Markdown text={localizeTimes(report.cause)} />
               </div>
             )}
             {next.text && (
