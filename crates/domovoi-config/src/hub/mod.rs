@@ -21,6 +21,7 @@ mod packages;
 mod policy;
 mod retention;
 mod updates;
+mod webhooks;
 
 pub use backup::BackupSection;
 pub use llm::{
@@ -35,6 +36,7 @@ pub use packages::PackagesHubSection;
 pub use policy::HubPolicySection;
 pub use retention::{Applies, RETENTION_KEYS, RetentionKey, RetentionSection};
 pub use updates::UpdatesSection;
+pub use webhooks::{WebhookAuth, WebhookConfig, WebhookKind};
 
 /// Pre-migration backups kept when only the UI layer sets `backup.keep_pre_migrate`: that
 /// value lives in the database being opened, so it cannot govern the backup taken before
@@ -306,53 +308,6 @@ pub struct DiscordSection {
     /// A webhook that carries digests and quiet-hours summaries instead of the bot. Optional.
     #[serde(default)]
     pub webhook_url: Option<Secret>,
-}
-
-/// `[webhooks.<name>]`.
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WebhookConfig {
-    /// The payload format.
-    pub kind: WebhookKind,
-    /// How requests prove they are genuine.
-    pub auth: WebhookAuth,
-    /// The HMAC key or bearer token.
-    pub secret: Secret,
-    /// Host used when the payload names none. Optional.
-    #[serde(default)]
-    #[schemars(schema_with = "crate::schema::host_name")]
-    pub default_host: Option<HostName>,
-    /// For Alertmanager, the label that names the host. Default: `host`, then `instance`
-    /// without its port.
-    #[serde(default)]
-    pub host_label: Option<String>,
-    /// For `auth = "hmac"`, refuse requests without an `X-Domovoi-Timestamp` header, so a
-    /// captured request cannot be sent again later. Default `false`, which still accepts
-    /// the older body-only signature; turn it on once every sender signs the timestamp.
-    #[serde(default)]
-    pub require_timestamp: bool,
-}
-
-/// An inbound webhook payload format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WebhookKind {
-    /// Domovoi's own JSON format.
-    Generic,
-    /// Prometheus Alertmanager.
-    Alertmanager,
-    /// Uptime Kuma.
-    UptimeKuma,
-}
-
-/// How an inbound webhook is authenticated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WebhookAuth {
-    /// An HMAC-SHA256 signature of the body.
-    Hmac,
-    /// An `Authorization: Bearer` token.
-    Bearer,
 }
 
 /// `[[probes]]`.

@@ -19,7 +19,7 @@ mod tests {
     }
 
     /// The variables the example configurations refer to.
-    const EXAMPLE_ENV: [(&str, &str); 8] = [
+    const EXAMPLE_ENV: [(&str, &str); 10] = [
         ("ANTHROPIC_API_KEY", "sk-ant-test"),
         ("DISCORD_BOT_TOKEN", "bot-token"),
         (
@@ -30,6 +30,8 @@ mod tests {
         ("DOMOVOI_HEARTBEAT_URL", "https://hc.example.net/ping/abc"),
         ("DOMOVOI_LOCAL_WEBHOOK_TOKEN", "local-token"),
         ("DOMOVOI_METRICS_TOKEN", "metrics-token"),
+        ("DOMOVOI_NTFY_TOKEN", "ntfy-token"),
+        ("DOMOVOI_NTFY_URL", "https://ntfy.example.net/domovoi"),
         ("OLLAMA_API_KEY", "ollama-key"),
     ];
 

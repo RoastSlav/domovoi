@@ -221,7 +221,7 @@ domovoi check run --only disk.free --json
 
 ### `domovoi notify test`
 
-Sends a test card to each enabled chat gateway and a test message to each notifier, with PASS or FAIL for each. It works next to a running hub. When nothing is configured to notify, it says so and exits 1.
+Sends a test card to each enabled chat gateway and a test message to each notifier (Discord's, and each `[notifiers.<name>]`, listed as `notifier:webhook:<name>`), with PASS or FAIL for each. It works next to a running hub. When nothing is configured to notify, it says so and exits 1.
 
 ```sh
 domovoi notify test --config /etc/domovoi/hub.toml
@@ -240,7 +240,7 @@ The run uses a temporary data directory, so it never touches the hub's database 
 
 ### `domovoi digest now`
 
-Builds today's digest and sends it to every notifier: the `[discord] webhook_url` if set, otherwise the bot. The hub must be stopped; with it running, use **Send it now** under **Settings**, **Notifications**, **Daily digest**.
+Builds today's digest and sends it to every notifier: the `[discord] webhook_url` if set, otherwise the bot, and every `[notifiers.<name>]` ([guide](../guide/notifiers.md)). The hub must be stopped; with it running, use **Send it now** under **Settings**, **Notifications**, **Daily digest**.
 
 ```sh
 domovoi digest now --config /etc/domovoi/hub.toml

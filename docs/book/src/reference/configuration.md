@@ -168,6 +168,20 @@ Who may read `/metrics`.
 | --- | --- | --- |
 | `token` | secret | Bearer token a Prometheus scraper sends as `Authorization: Bearer <token>`. Without it, only a logged-in web session can read `/metrics`. |
 
+### `[notifiers.<name>]`
+
+Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `allow_http` | boolean | Allow plain `http` to a public address. `http` to loopback and private addresses is always allowed. Default `false`. |
+| `auth` | `"none"` or `"bearer"` or `"hmac"` | How the receiver knows a request came from this hub. Default `"none"`. |
+| `enabled` | boolean | Whether messages are sent here. Default `true`. |
+| `min_severity` | `"info"` or `"warning"` or `"critical"` | Messages below this severity are skipped; messages with no severity always go. Optional. |
+| `secret` | secret | The bearer token or HMAC key. Required unless `auth = "none"`. |
+| `timeout` | duration | How long one request may take, from `"1s"` to `"60s"`. Default `"15s"`. |
+| `url` | secret | The address requests are posted to. It often embeds a token, so it is a secret. |
+
 ### `[notify]`
 
 When people are notified.

@@ -393,13 +393,12 @@ async fn notify_test_lists_each_notifier() {
             .mount(server)
             .await;
     }
-    let text = format!(
-        "[notifiers.ntfy]\nurl = {{ env = \"UP\" }}\n[notifiers.broken]\nurl = {{ env = \"DOWN\" }}\n"
-    );
+    let text =
+        "[notifiers.ntfy]\nurl = { env = \"UP\" }\n[notifiers.broken]\nurl = { env = \"DOWN\" }\n";
     let env = MapEnv::new()
         .with("UP", format!("{}/topic", up.uri()))
         .with("DOWN", format!("{}/gone", down.uri()));
-    let config = domovoi_config::parse(&text, &env).unwrap().0;
+    let config = domovoi_config::parse(text, &env).unwrap().0;
     let outcomes = super::notify::notify_test(&config, clock()).await.unwrap();
     let listed: Vec<(&str, bool)> = outcomes
         .iter()
