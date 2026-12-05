@@ -16,11 +16,17 @@ impl Dispatcher {
         items: &[(Incident, NotifyState)],
     ) {
         let sent = if self.has_notifiers() {
-            self.delivery.send_join_summary(&batch.summary).await
+            Some(self.delivery.send_join_summary(&batch.summary).await)
         } else {
-            0
+            None
         };
-        if sent > 0 {
+        // The findings count as summarized only when a notifier that can stand in for the
+        // cards took the summary, or no gateway would have posted them. A webhook that also
+        // gets each incident event only had an extra copy.
+        let summarized = sent.as_ref().is_some_and(|sent| {
+            sent.stand_in > 0 || (sent.accepted > 0 && !self.delivery.has_gateways())
+        });
+        if summarized {
             tracing::info!(
                 host = %batch.summary.host,
                 findings = batch.summary.findings.len(),
@@ -33,7 +39,8 @@ impl Dispatcher {
             }
             return;
         }
-        if self.has_notifiers() && !batch.overdue {
+        let any_accepted = sent.as_ref().is_some_and(|sent| sent.accepted > 0);
+        if self.has_notifiers() && !batch.overdue && !any_accepted {
             return;
         }
         tracing::warn!(

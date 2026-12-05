@@ -36,6 +36,44 @@ fn hub_modules_respect_the_module_edge_rule() {
     );
 }
 
+/// A notifier only ever receives an `OutboundMessage`: the code that sends incident events to
+/// notifiers names no interaction, callback, approval or chat command, so nothing a notifier
+/// gets, or answers, can approve or run anything (INV-1, ADR 0050).
+#[test]
+fn notifier_incident_events_never_create_interactions() {
+    const FORBIDDEN: [&str; 7] = [
+        "Interaction",
+        "HumanApproval",
+        "ApprovalChannel",
+        "InteractionSink",
+        "callback",
+        "approve",
+        "Caller",
+    ];
+    let sources = hub_sources();
+    let delivery: Vec<_> = sources
+        .iter()
+        .filter(|(rel, _)| {
+            rel.ends_with("runtime/delivery/notifier_events.rs")
+                || rel.ends_with("runtime/delivery/event_kinds.rs")
+        })
+        .collect();
+    assert_eq!(delivery.len(), 2, "the event delivery sources moved");
+    let delivery_text: String = delivery.iter().map(|(_, text)| text.as_str()).collect();
+    for (rel, text) in delivery {
+        for word in FORBIDDEN {
+            assert!(
+                !text.contains(word),
+                "{rel} mentions `{word}`: a notifier's events must not reach an interaction path"
+            );
+        }
+    }
+    assert!(
+        delivery_text.contains("OutboundMessage::new"),
+        "the event delivery no longer builds the one-way message"
+    );
+}
+
 /// The workspace-relative path of a file under the hub's `src/`.
 fn crate_path(rel: &str) -> String {
     format!("crates/{}/src/{rel}", env!("CARGO_PKG_NAME"))

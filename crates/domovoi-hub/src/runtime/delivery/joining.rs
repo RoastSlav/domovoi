@@ -10,7 +10,7 @@ use std::sync::{LazyLock, Mutex};
 
 use domovoi_engine::notify::{CONFIRM_SLACK, JoinedSummary, Joining, LATE_GATHER, NotifyAction};
 
-use super::Delivery;
+use super::{Accepted, Delivery};
 
 /// For each host, the first release time logged and how many findings its window holds, so a
 /// window is announced once and later findings only add a short line.
@@ -128,13 +128,13 @@ impl Delivery {
     }
 
     /// Sends one host's summary through every notifier; how many accepted it.
-    pub(in crate::runtime) async fn send_join_summary(&self, summary: &JoinedSummary) -> usize {
+    pub(in crate::runtime) async fn send_join_summary(&self, summary: &JoinedSummary) -> Accepted {
         let web = self.config.web.public_url.as_ref().map(ToString::to_string);
         let mut markdown = summary.render(web.as_deref());
         if let Some(line) = self.accepted_line(&summary.host).await {
             markdown.push_str(&line);
         }
-        self.send_all(OutboundMessage::new(
+        self.send_counted(OutboundMessage::new(
             MessageKind::JoinSummary,
             OutboundMessageId::new(),
             summary.title(),
