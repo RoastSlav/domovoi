@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { ConnectionTest } from "./ConnectionTest";
@@ -62,5 +63,37 @@ describe("ConnectionTest", () => {
     });
     rerender(view(client, state(4, "new/model", 4)));
     await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  });
+
+  it("tests the saved Discord webhook at once and asks the password for a new address", async () => {
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      data: { ok: true, message: "Discord accepted the message", latency_ms: 120 },
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    } as never);
+    const client = new QueryClient();
+    const hook = (s: SettingsState) => (
+      <QueryClientProvider client={client}>
+        <SettingsContext.Provider value={s}>
+          <ConnectionTest kind="discord-webhook" prefix="discord.webhook_url" label="Send it" />
+        </SettingsContext.Provider>
+      </QueryClientProvider>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(hook(state(3, "m", 3)));
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    expect(await screen.findByText(/Discord accepted the message/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/api/v1/settings/test/discord-webhook", {
+      body: { changes: {}, slot: undefined, password: undefined },
+    });
+
+    const changed = {
+      ...state(3, "m", 3),
+      drafts: { "discord.webhook_url": { set: "https://x" } },
+    };
+    rerender(hook(changed));
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    expect(screen.getByLabelText("Your password")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledOnce();
   });
 });

@@ -143,6 +143,7 @@ const STEP_UP: ReadonlyArray<[RegExp, string]> = [
   [/^discord\.allowed_user_ids$/, "widens who can approve actions from chat"],
   [/^web\.trusted_proxies$/, "changes which client addresses the hub trusts"],
   [/^webhooks(\.|$)/, "webhooks decide who can raise incidents"],
+  [/^notifiers(\.|$)/, "it changes where incidents are sent"],
   [/^llm\.[^.]+\.cli(\.|$)/, "the program the hub runs as the model"],
   [/^metrics(\.|$)/, "who can read the hub's metrics"],
   [/^retention(\.|$)/, "how long data is kept"],

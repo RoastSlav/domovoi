@@ -43,7 +43,7 @@ These are Discord's numeric snowflake IDs, not the names shown in the server mem
 
 ## Configure
 
-In the web UI, open **Settings**, **Notifications**, **Discord bot** and fill in the token, channel ID and **Who may press buttons**; **Send a test message** checks them. The digest webhook is under **Discord webhook** in the same group. The same settings in `hub.toml`:
+In the web UI, open **Settings**, **Notifications**, **Discord bot** and fill in the token, channel ID and **Who may press buttons**; **Send a test message** checks them. The digest webhook is under **Discord webhook** in the same group, with its own **Send a test message**. The same settings in `hub.toml`:
 
 ```toml
 [discord]

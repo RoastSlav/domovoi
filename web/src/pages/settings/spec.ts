@@ -29,11 +29,13 @@ export type FieldSpec = {
 /** Something a section offers besides its fields. */
 export type SectionExtra =
   | "test-discord"
+  | "test-discord-webhook"
   | "test-heartbeat"
   | "test-llm-primary"
   | "test-llm-secondary"
   | "digest"
   | "webhooks"
+  | "notifiers"
   | "probes"
   | "usage"
   | "retention"

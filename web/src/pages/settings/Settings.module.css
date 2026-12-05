@@ -1061,6 +1061,14 @@
   grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr) minmax(0, 1.3fr) 7.5rem;
 }
 
+.notifierRow {
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 1.3fr) minmax(0, 1fr) 17.5rem;
+}
+
+.notifierResult {
+  grid-column: 1 / -1;
+}
+
 .probeRow {
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7.5rem;
 }
@@ -1275,6 +1283,7 @@
 
   .hookRow,
   .probeRow,
+  .notifierRow,
   .commands li,
   .reviewRow {
     grid-template-columns: minmax(0, 1fr);

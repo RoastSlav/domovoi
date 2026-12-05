@@ -31,6 +31,7 @@ export function groupOf(path: string): GroupSpec | undefined {
       (s) =>
         s.fields.some((f) => f.path === path) ||
         (s.extra === "webhooks" && head === "webhooks") ||
+        (s.extra === "notifiers" && head === "notifiers") ||
         (s.extra === "probes" && head === "probes") ||
         (s.extra === "retention" && head === "retention") ||
         (s.extra?.startsWith("test-llm") && path.startsWith(`llm.${s.extra.slice(9)}.`)),
@@ -72,6 +73,16 @@ export function reviewRows(
       section = "Webhooks";
       was = saved(path) ? "exists" : "none";
       next = draft === null ? "removed" : "added";
+    } else if (head[0] === "notifiers" && head.length === 2) {
+      label = `Webhook ${head[1]}`;
+      section = "Webhooks";
+      was = saved(path) ? "exists" : "none";
+      next = draft === null ? "removed" : "added";
+    } else if (head[0] === "notifiers" && head[2] === "enabled") {
+      label = `Webhook ${head[1]}`;
+      section = "Webhooks";
+      was = saved(path) === false ? "off" : "on";
+      next = draft ? "on" : "off";
     } else if (head[0] === "probes") {
       label = "Probes";
       section = "Probes";

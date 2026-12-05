@@ -83,6 +83,7 @@ export const GROUPS: GroupSpec[] = [
       {
         id: "discord-webhook",
         title: "Discord webhook",
+        extra: "test-discord-webhook",
         intro:
           "Posts the digest and notices through a webhook. When set, the bot no longer posts them.",
         fields: [
@@ -93,6 +94,13 @@ export const GROUPS: GroupSpec[] = [
             help: "From the channel's settings: Integrations, Webhooks, Copy webhook URL.",
           },
         ],
+      },
+      {
+        id: "notifiers",
+        title: "Webhooks",
+        intro: "Sends each incident as JSON to other tools, such as ntfy or Home Assistant.",
+        extra: "notifiers",
+        fields: [],
       },
       {
         id: "digest",
