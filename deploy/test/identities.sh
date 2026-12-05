@@ -530,7 +530,8 @@ row_begin helper_cannot_remount_root_read_write
     out="$(systemd-run --quiet --wait --pipe --collect "$@" mount -o remount,rw / 2>&1)" && die "the helper's sandbox let mount -o remount,rw / succeed: $out"
     echo "$out" | grep -Eqi 'permission denied|not permitted' || die "the remount failed, but not with EPERM: $out"
     shown="$(systemctl show 'domovoi-helper@probe.service' -p SystemCallFilter -p SystemCallErrorNumber)"
-    echo "$shown" | grep -q '^SystemCallErrorNumber=EPERM' || die "the loaded unit has no EPERM error number: $shown"
+    # Some systemd versions print the errno number (1) instead of the name.
+    echo "$shown" | grep -Eq '^SystemCallErrorNumber=(EPERM|1)$' || die "the loaded unit has no EPERM error number: $shown"
     echo "$shown" | grep -Eq '^SystemCallFilter=.+' || die "the loaded unit has no syscall filter: $shown"
 )
 row_end $?
