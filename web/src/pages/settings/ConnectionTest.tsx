@@ -2,7 +2,7 @@
  * Tries a connection with the section's values as edited, saved or not: posts a test message,
  * pings the heartbeat or asks the model. For a model it can also fold open the provider's models,
  * where Use fills the Model field. A test of a changed local CLI runs a program, so it asks
- * for the password first. Once a model's saved settings change and the hub has restarted with
+ * for the password first, and so does a changed Discord webhook address. Once a model's saved settings change and the hub has restarted with
  * them, the model is asked once by itself, which shows at once whether it works.
  */
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +23,7 @@ export function ConnectionTest({
   prefix,
   label,
 }: {
-  kind: "discord" | "heartbeat" | "llm";
+  kind: "discord" | "discord-webhook" | "heartbeat" | "llm";
   slot?: "primary" | "secondary";
   prefix: string;
   label: string;
@@ -39,6 +39,8 @@ export function ConnectionTest({
   );
   const changes = patchOf(mine);
   const runsProgram = Object.keys(mine).some((p) => /^llm\.[^.]+\.cli(\.|$)/.test(p));
+  // A changed webhook address is a secret the hub will post to, so testing it asks for the password.
+  const needsPassword = runsProgram || (kind === "discord-webhook" && Object.keys(mine).length > 0);
   const run = (password?: string) => test.mutate({ changes, slot, password });
   const list = () =>
     models.mutate(
@@ -76,13 +78,19 @@ export function ConnectionTest({
   return (
     <div className={styles.testRow}>
       <div className={styles.testActions}>
-        {runsProgram ? (
+        {needsPassword ? (
           <PasswordConfirm
             label={label}
             icon="send"
-            question="Run the changed program?"
-            why="The test runs the CLI you entered on the hub."
-            confirm="Run the test"
+            question={
+              runsProgram ? "Run the changed program?" : "Send a test with the unsaved address?"
+            }
+            why={
+              runsProgram
+                ? "The test runs the CLI you entered on the hub."
+                : "The test posts to the address you entered, from the hub."
+            }
+            confirm={runsProgram ? "Run the test" : "Send the test"}
             disabledReason={why}
             onConfirm={run}
           />
@@ -95,7 +103,7 @@ export function ConnectionTest({
             {test.isPending ? "Testing…" : label}
           </Button>
         )}
-        {kind === "llm" && !runsProgram && (
+        {kind === "llm" && !needsPassword && (
           <Button
             icon={listOpen ? "chevronDown" : "chevron"}
             aria-expanded={listOpen}
@@ -125,7 +133,7 @@ export function ConnectionTest({
           )}
         </span>
       </div>
-      <Collapse open={listOpen && !runsProgram}>
+      <Collapse open={listOpen && !needsPassword}>
         <div className={styles.modelsSlot}>
           {models.isPending && offered === null && (
             <p className={styles.modelsHead}>Asking the provider for its list…</p>

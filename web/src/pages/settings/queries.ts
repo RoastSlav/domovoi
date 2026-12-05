@@ -85,12 +85,14 @@ export function useReady() {
 }
 
 /** A connection test with the values as edited (nothing is saved). */
-export function useConnectionTest(kind: "discord" | "heartbeat" | "llm") {
+export function useConnectionTest(kind: "discord" | "discord-webhook" | "heartbeat" | "llm") {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: { changes: Record<string, unknown>; slot?: string; password?: string }) => {
       const sent = { body: body as Schemas["TestRequest"] };
       if (kind === "discord") return unwrap(api.POST("/api/v1/settings/test/discord", sent));
+      if (kind === "discord-webhook")
+        return unwrap(api.POST("/api/v1/settings/test/discord-webhook", sent));
       if (kind === "heartbeat") return unwrap(api.POST("/api/v1/settings/test/heartbeat", sent));
       return unwrap(api.POST("/api/v1/settings/test/llm", sent));
     },
@@ -98,6 +100,19 @@ export function useConnectionTest(kind: "discord" | "heartbeat" | "llm") {
     onSettled: () => {
       if (kind === "llm") void client.invalidateQueries({ queryKey: [...settingsKey, "usage"] });
     },
+  });
+}
+
+/** A test message to one outgoing webhook, with the values as edited (nothing is saved). */
+export function useNotifierTest(name: string) {
+  return useMutation({
+    mutationFn: (body: { changes: Record<string, unknown>; password?: string }) =>
+      unwrap(
+        api.POST("/api/v1/settings/test/notifier/{name}", {
+          params: { path: { name } },
+          body: body as Schemas["TestRequest"],
+        }),
+      ),
   });
 }
 

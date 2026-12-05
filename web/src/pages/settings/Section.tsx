@@ -19,6 +19,7 @@ import { Probes } from "./Probes";
 import { providerShows, type FieldSpec, type SectionSpec } from "./spec";
 import { Updates } from "./Updates";
 import { Usage } from "./Usage";
+import { Notifiers } from "./Notifiers";
 import { Webhooks } from "./Webhooks";
 import styles from "./Settings.module.css";
 
@@ -62,6 +63,14 @@ function Extra({ section }: { section: SectionSpec }) {
   switch (section.extra) {
     case "test-discord":
       return <ConnectionTest kind="discord" prefix="discord" label="Send a test message" />;
+    case "test-discord-webhook":
+      return (
+        <ConnectionTest
+          kind="discord-webhook"
+          prefix="discord.webhook_url"
+          label="Send a test message"
+        />
+      );
     case "test-heartbeat":
       return <ConnectionTest kind="heartbeat" prefix="heartbeat" label="Ping it now" />;
     case "test-llm-primary":
@@ -76,6 +85,8 @@ function Extra({ section }: { section: SectionSpec }) {
       return <DigestPreview />;
     case "webhooks":
       return <Webhooks />;
+    case "notifiers":
+      return <Notifiers />;
     case "probes":
       return <Probes />;
     case "usage":
