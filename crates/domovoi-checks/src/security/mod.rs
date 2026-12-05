@@ -6,13 +6,15 @@
 
 pub mod fail2ban;
 pub mod ip;
+pub mod listener_gone;
 pub mod ports;
 pub mod ssh;
 pub mod sudo;
 
 pub use fail2ban::{Fail2banBans, JailStatus, parse_jail_status};
 pub use ip::{Network, classify_ip};
-pub use ports::{Listener, ListenerGone, NewPorts, Proto, parse_port_range, parse_proc_net};
+pub use listener_gone::ListenerGone;
+pub use ports::{Listener, NewPorts, Proto, parse_port_range, parse_proc_net};
 pub use ssh::{SshLogin, SshLogins, parse_accepted};
 pub use sudo::{SudoFailures, parse_sudo_failure};
 

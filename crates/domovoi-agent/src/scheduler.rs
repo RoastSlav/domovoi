@@ -5,8 +5,8 @@
 //! - A firing observation becomes a `firing` signal on every run; the hub folds repeats.
 //! - A target that was firing and is now fine, or no longer reported, gets one `resolved`
 //!   signal, except for an event check (`Check::resolves_itself` is false), whose incidents
-//!   only a person closes. A check that errors changes nothing, so its incidents stay as
-//!   they were.
+//!   only a person closes, unless the check says the thing it reported has come back. A
+//!   check that errors changes nothing, so its incidents stay as they were.
 //! - A check that cannot read the journal it watches raises its own warning, target
 //!   [`BLIND_TARGET`], and resolves it at its next successful read.
 //! - Each run's signals are one spool batch, and check state is saved only once that batch
@@ -145,7 +145,7 @@ pub fn signals_for(
                 now,
             );
             signals.push(signal.with_class(class).with_evidence(obs.evidence.clone()));
-        } else if previous.contains(&name) && check.resolves_itself() {
+        } else if obs.returned || (previous.contains(&name) && check.resolves_itself()) {
             let signal = Signal::resolved(
                 SourceKind::Agent,
                 host,
@@ -157,7 +157,7 @@ pub fn signals_for(
             signals.push(signal.with_class(class).with_evidence(obs.evidence.clone()));
         }
     }
-    // An event check never reports a recovery; only a person closes its incident.
+    // An event check reports a recovery only as a returned observation (above).
     signals.extend(blind::ended(host, check, previous, now));
     let gone_targets = if check.resolves_itself() {
         previous
