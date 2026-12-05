@@ -83,14 +83,22 @@ export function buildAttention(sources: AttentionSources): AttentionItem[] {
     const item = fromOperation(operation, sources, name);
     if (item) items.push(item);
   }
+  // An incident that follows its cause is listed under the cause, not on its own.
+  const followers = new Map<string, string[]>();
+  for (const incident of sources.incidents) {
+    if (!incident.follows || incident.status === "resolved") continue;
+    followers.set(incident.follows, [...(followers.get(incident.follows) ?? []), incident.title]);
+  }
   for (const incident of sources.incidents) {
     if (incident.status === "resolved" || incident.status === "pending") continue;
+    if (incident.follows) continue;
+    const also = followers.get(incident.id);
     items.push({
       key: `inc:${incident.id}`,
       kind: incident.severity === "critical" ? "critical" : "warning",
       host: name(incident.host_id),
       title: incident.title,
-      why: `Verdict: ${verdictLook(incident).label}`,
+      why: `Verdict: ${verdictLook(incident).label}${also ? ` · Also affecting: ${also.join(", ")}` : ""}`,
       since: incident.opened_at,
       expiresAt: null,
       to: `/incidents/${incident.id}`,

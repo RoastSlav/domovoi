@@ -81,6 +81,9 @@ pub(crate) struct LoopScope {
     pub(crate) questions_asked: u32,
     /// Where `search_experience` may look.
     pub(crate) experience: ExperienceAccess,
+    /// Whether the incident is a security event, the only kind a question may use the
+    /// confirmation form on.
+    pub(crate) security: bool,
 }
 
 /// One parsed read the loop made, with what it came to.
@@ -101,8 +104,9 @@ pub(crate) struct EvidenceRecord {
 pub(crate) enum LoopEnd {
     /// The model delivered its report.
     Report(TriageReport),
-    /// The model asked the person who runs the server a question.
-    Asked(String),
+    /// The model asked the person who runs the server a question; `confirm` when the person
+    /// picks "yes" or "no" instead of writing an answer.
+    Asked(String, bool),
 }
 
 /// What an investigation loop produced. Its evidence is kept by the caller, so reads made

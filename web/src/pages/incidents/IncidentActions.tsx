@@ -5,7 +5,8 @@ import { Collapse } from "../../ui/Collapse";
 import { Button } from "../../ui/kit";
 import { DismissForm } from "./DismissForm";
 import { MuteForm } from "./MuteForm";
-import { useIncidentCommands } from "./queries";
+import { suggestedReason } from "./answerReason";
+import { useIncident, useIncidentCommands } from "./queries";
 import { Result } from "./Result";
 import { ackBlocked, dismissBlocked, muteBlocked } from "./rules";
 import styles from "./Actions.module.css";
@@ -15,6 +16,8 @@ type Open = "mute" | "dismiss" | null;
 /** The command row of the incident header and the form of whichever command is open. */
 export function IncidentActions({ incident }: { incident: Schemas["IncidentSummary"] }) {
   const commands = useIncidentCommands(incident.id);
+  // Whatever the owner already said to the investigation's question starts the reason.
+  const reason = suggestedReason(useIncident(incident.id).data?.operations ?? []);
   const [open, setOpen] = useState<Open>(null);
   // The form last opened stays rendered while the collapse closes, so Cancel animates too.
   const [shown, setShown] = useState<Exclude<Open, null>>("mute");
@@ -87,6 +90,7 @@ export function IncidentActions({ incident }: { incident: Schemas["IncidentSumma
             check={incident.check}
             target={incident.target}
             pending={dismiss.isPending}
+            initialReason={reason}
             onCancel={() => setOpen(null)}
             onDismiss={(body) => dismiss.mutate(body, { onSuccess: () => setOpen(null) })}
           />

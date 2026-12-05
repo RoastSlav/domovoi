@@ -3942,6 +3942,61 @@
         }
       }
     },
+    "/api/v1/incidents/{id}/link/confirm": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Confirms the cause triage proposed: the incident follows it and goes quiet, and the\nrelation proposed with it becomes the owner's.",
+        "operationId": "confirm_incident_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The incident that follows",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Linked"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to confirm, or its cause resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{id}/mute": {
       "post": {
         "tags": [
@@ -4130,6 +4185,71 @@
           },
           "503": {
             "description": "Triage is not enabled, or investigations are off ([orchestration] enabled = false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/unlink": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Says the incident is not caused by the one it follows, or turns down the proposed cause.",
+        "operationId": "unlink_incident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The incident that follows, or would",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It follows nothing",
             "content": {
               "application/json": {
                 "schema": {
@@ -5222,6 +5342,68 @@
           },
           "401": {
             "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/relations/{id}/accept": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Makes a relation someone else stated, such as one triage proposed, the owner's own; it\nthen links incidents about its two ends.",
+        "operationId": "accept_relation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The relation id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's relation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such relation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not live, or someone changed it meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -6398,6 +6580,7 @@
           "operations"
         ],
         "summary": "Answers the question an operation is waiting on.",
+        "description": "A confirmation question (the `confirm`\nflag of the pending question) takes `choice` instead of free text: \"yes\" from the web\ndismisses the incident as expected, exactly as dismissing it does; \"no\" records the answer\nand leaves the incident open. The response's `effect` says which happened.",
         "operationId": "answer_operation_question",
         "parameters": [
           {
@@ -10267,16 +10450,66 @@
           }
         }
       },
+      "AnswerPick": {
+        "type": "string",
+        "description": "What a person picks on a confirmation question.",
+        "enum": [
+          "yes",
+          "no"
+        ]
+      },
       "AnswerStepRequest": {
         "type": "object",
         "description": "Answering the question an operation waits on.",
-        "required": [
-          "text"
-        ],
         "properties": {
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPick",
+                "description": "The pick on a confirmation question. \"Yes\" from a person who may dismiss incidents,\non the web, dismisses the incident as expected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": "string",
-            "description": "The answer, 1 to 2000 characters after trimming. It reaches the model as data."
+            "description": "The answer, 1 to 2000 characters after trimming. It reaches the model as data. With\n`choice` it is an optional note of at most 500 characters."
+          }
+        }
+      },
+      "AnsweredQuestionDto": {
+        "type": "object",
+        "description": "A question a person answered, with the answer.",
+        "required": [
+          "question",
+          "text",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When the answer was recorded."
+          },
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPick",
+                "description": "What the person picked on a confirmation question; absent for a written answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "question": {
+            "type": "string",
+            "description": "The question as asked, redacted."
+          },
+          "text": {
+            "type": "string",
+            "description": "The answer as the model read it, redacted when it was stored."
           }
         }
       },
@@ -13804,6 +14037,7 @@
         "description": "Everything about one incident.",
         "required": [
           "incident",
+          "links",
           "host",
           "card",
           "timeline",
@@ -13847,6 +14081,10 @@
               "null"
             ],
             "description": "The id of the known condition made when this incident was dismissed with a period, so\nthe page can link to it; null when it was not dismissed or no rule was made."
+          },
+          "links": {
+            "$ref": "#/components/schemas/IncidentLinksDto",
+            "description": "The incidents it follows, would follow, or that follow it."
           },
           "operations": {
             "type": "array",
@@ -13947,6 +14185,49 @@
           }
         }
       },
+      "IncidentLinksDto": {
+        "type": "object",
+        "description": "How one incident is linked to others.",
+        "required": [
+          "by_relation",
+          "affected"
+        ],
+        "properties": {
+          "affected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedIncidentDto"
+            },
+            "description": "The incidents that follow this one, oldest first."
+          },
+          "by_relation": {
+            "type": "boolean",
+            "description": "True when the owner's relation made the link, so undoing it may also remove that\nrelation."
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkedIncidentDto",
+                "description": "The cause this incident follows: it speaks for both."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedCauseDto",
+                "description": "The cause triage proposed, while the owner has not decided."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "IncidentPage": {
         "type": "object",
         "description": "One page of incidents, newest first.",
@@ -14014,6 +14295,13 @@
           "first_scan": {
             "type": "boolean",
             "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem."
+          },
+          "follows": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The incident this one follows: its cause, which speaks for both."
           },
           "host_id": {
             "type": "string",
@@ -14703,6 +14991,24 @@
           }
         }
       },
+      "LinkedIncidentDto": {
+        "type": "object",
+        "description": "Another incident, named.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          }
+        }
+      },
       "LlmSettings": {
         "type": "object",
         "description": "One language model provider.",
@@ -15289,6 +15595,13 @@
             "description": "The journal position read after the command and before the operation.",
             "minimum": 0
           },
+          "effect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a pick on a confirmation question did: `dismissed` (the incident closed as\nexpected), `escalated` (the answer was recorded and the incident stays), `recorded` (a\nplain answer: this channel may not dismiss) or `closed` (the incident had closed\nalready, so the answer changed nothing). Absent for every other control."
+          },
           "operation": {
             "$ref": "#/components/schemas/OperationSummaryDto",
             "description": "The refreshed operation."
@@ -15409,6 +15722,17 @@
           "updated_at"
         ],
         "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnsweredQuestionDto",
+                "description": "The newest answer a person gave to a question of this operation, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "When it was created."
@@ -16090,9 +16414,14 @@
         "required": [
           "step",
           "text",
-          "expires_at"
+          "expires_at",
+          "confirm"
         ],
         "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "True for a security event's confirmation question: the person picks \"Yes, this was me\"\nor \"No, I didn't do this\" (`choice` in the answer request) and may add a note."
+          },
           "expires_at": {
             "type": "string",
             "description": "When it stops waiting. After that the operation carries on without an answer."
@@ -16731,6 +17060,31 @@
           "skill": {
             "type": "string",
             "description": "Skill name."
+          }
+        }
+      },
+      "ProposedCauseDto": {
+        "type": "object",
+        "description": "The cause triage proposed, for the owner to confirm or turn down.",
+        "required": [
+          "incident",
+          "why"
+        ],
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/LinkedIncidentDto",
+            "description": "The incident that would be the cause."
+          },
+          "relation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lasting relation confirming would keep, in words (\"plexmediaserver.service needs\nnvidia-cdi-refresh.service\"), if triage proposed one."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why triage thinks so, in one sentence."
           }
         }
       },
@@ -19449,6 +19803,16 @@
           "latest": {
             "type": "string",
             "description": "The newest one, as its timeline line says it."
+          }
+        }
+      },
+      "UnlinkRequest": {
+        "type": "object",
+        "description": "How to undo a link.",
+        "properties": {
+          "remove_relation": {
+            "type": "boolean",
+            "description": "Also withdraw the owner's relation that made the link, so it links nothing again."
           }
         }
       },

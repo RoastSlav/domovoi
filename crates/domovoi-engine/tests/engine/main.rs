@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod actor;
 #[cfg(test)]
+mod bursts;
+#[cfg(test)]
 mod correlate;
 #[cfg(test)]
 mod decide;
@@ -16,7 +18,17 @@ mod journal_parity;
 #[cfg(test)]
 mod known_critical;
 #[cfg(test)]
+mod link_decisions;
+#[cfg(test)]
+mod links;
+#[cfg(test)]
+mod links_replay;
+#[cfg(test)]
+mod listener_reboot;
+#[cfg(test)]
 mod listener_twins;
+#[cfg(test)]
+mod outage_replay;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
@@ -49,6 +61,8 @@ mod policy_trace;
 mod policy_validation;
 #[cfg(test)]
 mod properties;
+#[cfg(test)]
+mod proposals;
 #[cfg(test)]
 #[path = "../support/shadow_env.rs"]
 mod shadow_env;

@@ -162,10 +162,10 @@ impl FakeAgent {
     pub async fn connect(addr: SocketAddr) -> Self {
         let verifier = Arc::new(AnyCert {
             seen: Mutex::new(None),
-            algorithms: rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            algorithms: domovoi_testkit::ring_provider().signature_verification_algorithms,
         });
         let config =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            ClientConfig::builder_with_provider(Arc::new(domovoi_testkit::ring_provider()))
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .unwrap()
                 .dangerous()

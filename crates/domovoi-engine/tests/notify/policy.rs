@@ -29,10 +29,43 @@ fn posted(at: Timestamp) -> NotifyState {
 }
 
 fn folded(n: u32) -> EventKind {
+    folded_after(n, SignedDuration::from_mins(1))
+}
+
+fn folded_after(n: u32, quiet_for: SignedDuration) -> EventKind {
     EventKind::IncidentFolded {
         signal: SignalId::new(),
         occurrences: n,
+        quiet_for,
     }
+}
+
+/// Feeds `folds` (minutes since `start`, lull before the firing) to the policy and returns
+/// every thread reply it made.
+fn replies_for(folds: &[(i64, SignedDuration)]) -> (Vec<String>, NotifyState) {
+    let start = ts("2026-10-31T12:00:00Z");
+    let incident = open(Severity::Warning, start);
+    let settings = NotifySettings::new(TimeZone::UTC);
+    let mut state = posted(start);
+    let mut said = Vec::new();
+    for (n, (mins, quiet_for)) in (2..).zip(folds) {
+        let now = start + SignedDuration::from_mins(*mins);
+        let out = plan(
+            &event(folded_after(n, *quiet_for), &incident),
+            &state,
+            &settings,
+            now,
+        );
+        assert!(
+            out.actions
+                .iter()
+                .all(|a| matches!(a, NotifyAction::ThreadReply { .. })),
+            "no new card"
+        );
+        said.extend(replies(&out.actions).into_iter().map(str::to_owned));
+        state = out.state;
+    }
+    (said, state)
 }
 
 fn replies(actions: &[NotifyAction]) -> Vec<&str> {
@@ -97,33 +130,55 @@ fn alerts_post_without_triage() {
 }
 
 #[test]
-fn folded_signal_replies_once_per_30_minutes_with_counter() {
-    let start = ts("2026-10-31T12:00:00Z");
-    let incident = open(Severity::Warning, start);
-    let settings = NotifySettings::new(TimeZone::UTC);
-    let mut state = posted(start);
-    let mut said = Vec::new();
-    for (mins, n) in [(5, 2), (10, 3), (20, 4), (36, 5), (40, 6)] {
-        let now = start + SignedDuration::from_mins(mins);
-        let out = plan(&event(folded(n), &incident), &state, &settings, now);
-        assert!(
-            out.actions
-                .iter()
-                .all(|a| matches!(a, NotifyAction::ThreadReply { .. })),
-            "no new card"
-        );
-        said.extend(replies(&out.actions).into_iter().map(str::to_owned));
-        state = out.state;
-    }
+fn a_condition_that_keeps_firing_every_minute_says_nothing_for_a_day() {
+    let minute = SignedDuration::from_mins(1);
+    let folds: Vec<(i64, SignedDuration)> = (1..=24 * 60).map(|m| (m, minute)).collect();
+    let (said, state) = replies_for(&folds);
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(state.folds_since_reply, 0);
+    assert_eq!(state.fold_cadence_secs, Some(60));
+}
+
+#[test]
+fn an_hourly_check_that_keeps_failing_says_nothing() {
+    let hour = SignedDuration::from_hours(1);
+    let folds: Vec<(i64, SignedDuration)> = (1..=12).map(|h| (h * 60, hour)).collect();
+    let (said, _) = replies_for(&folds);
+    // The first lull is the only one with no pace to compare with.
+    assert_eq!(said.len(), 1, "{said:?}");
+}
+
+#[test]
+fn a_resent_firing_is_not_a_return() {
+    let (said, _) = replies_for(&[
+        (1, SignedDuration::from_mins(1)),
+        (240, SignedDuration::ZERO),
+    ]);
+    assert!(said.is_empty(), "{said:?}");
+}
+
+#[test]
+fn a_condition_back_after_a_lull_replies_once_per_30_minutes_with_counter() {
+    let minute = SignedDuration::from_mins(1);
+    let lull = SignedDuration::from_mins(45);
+    let (said, state) = replies_for(&[
+        (1, minute),
+        (2, minute),
+        (47, lull),
+        (48, minute),
+        (60, SignedDuration::from_mins(12)),
+        (65, lull),
+        (130, lull),
+    ]);
     assert_eq!(
         said,
         [
-            "Again: plex restarted 7 times in 10 minutes (2nd time in 5m)",
-            "Again: plex restarted 7 times in 10 minutes (5th time in 36m, +2 more)",
+            "Back after 45m quiet: plex restarted 7 times in 10 minutes (4th time in 47m)",
+            "Back after 45m quiet: plex restarted 7 times in 10 minutes (8th time in 2h 10m, +1 more)",
         ]
     );
     assert!(said.iter().all(|s| !s.contains('\n')), "one line each");
-    assert_eq!(state.folds_since_reply, 1);
+    assert_eq!(state.folds_since_reply, 0);
 }
 
 #[test]
@@ -349,6 +404,7 @@ fn suppressed_events_never_notify() {
         EventKind::IncidentEscalated {
             from: Severity::Warning,
             to: Severity::Critical,
+            by: None,
         },
         EventKind::IncidentAcked { by: UserId::new() },
     ] {
@@ -394,6 +450,7 @@ fn escalation_replies_and_updates_and_breaks_through_quiet_hours() {
     let to_critical = EventKind::IncidentEscalated {
         from: Severity::Warning,
         to: Severity::Critical,
+        by: None,
     };
     let day = NotifySettings::new(TimeZone::UTC);
     let out = plan(

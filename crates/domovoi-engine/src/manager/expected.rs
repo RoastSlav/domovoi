@@ -7,11 +7,14 @@
 //!
 //! The reverse case is `security.listener_gone`: an agent says a listener it saw is gone. That
 //! matters only when a person said the listener was expected, so an incident opens only when
-//! a known condition for `security.new_port` names that exact listener on that host. Without
-//! one the signal is stored, with the reason, and goes no further.
+//! a known condition for `security.new_port` names that exact listener on that host and a
+//! person wrote or reviewed it. An entry the hub made by itself from a first run, still
+//! unreviewed, only records that the listener was there. Without a person's entry the signal
+//! is stored, with the reason, and goes no further.
 
 use domovoi_core::{
     AckRule, EvidenceValue, MATCHED_RULE_KEY, Signal, SignalStatus, is_expected_history_check,
+    is_unreviewed_first_run,
 };
 use jiff::Timestamp;
 
@@ -48,7 +51,7 @@ pub(super) enum Gone {
 
 /// Judges a firing `security.listener_gone` signal against the expected-listener entries: a
 /// host-scoped, unexpired `security.new_port` rule whose target is exactly the listener or its
-/// twin on the other address family.
+/// twin on the other address family, and that is not an unreviewed first-run entry.
 pub(super) fn gone_listener(acks: &[AckRule], signal: &Signal, now: Timestamp) -> Gone {
     if signal.status() != SignalStatus::Firing || signal.check().as_str() != GONE_CHECK {
         return Gone::NotApplicable;
@@ -56,7 +59,7 @@ pub(super) fn gone_listener(acks: &[AckRule], signal: &Signal, now: Timestamp) -
     let Some(target) = signal.target() else {
         return Gone::NotApplicable;
     };
-    let entry = acks.iter().find(|rule| {
+    let mut naming = acks.iter().filter(|rule| {
         rule.check.as_str() == LISTENER_CHECK
             && rule.host == Some(signal.host())
             && rule.expires_at.is_none_or(|at| now < at)
@@ -65,23 +68,25 @@ pub(super) fn gone_listener(acks: &[AckRule], signal: &Signal, now: Timestamp) -
                 .as_ref()
                 .is_some_and(|pattern| pattern.names_listener(LISTENER_CHECK, target.as_str()))
     });
+    let mut unreviewed = false;
+    let entry = naming.find(|rule| {
+        let skip = is_unreviewed_first_run(rule);
+        unreviewed |= skip;
+        !skip
+    });
     let mut evidence = signal.evidence().clone();
-    match entry {
-        Some(rule) => {
-            evidence.insert(EXPECTED_BY_KEY, EvidenceValue::Text(rule.id.to_string()));
-            Gone::Expected(signal.clone().with_evidence(evidence))
-        }
-        None => {
-            evidence.insert(
-                NOT_RAISED_KEY,
-                EvidenceValue::Text(
-                    "no known condition says this listener was expected, so nobody is told"
-                        .to_owned(),
-                ),
-            );
-            Gone::Unexpected(signal.clone().with_evidence(evidence))
-        }
+    if let Some(rule) = entry {
+        evidence.insert(EXPECTED_BY_KEY, EvidenceValue::Text(rule.id.to_string()));
+        return Gone::Expected(signal.clone().with_evidence(evidence));
     }
+    let why = if unreviewed {
+        "this listener is only in the list found on first run, which nobody has reviewed, so \
+         nobody is told"
+    } else {
+        "no known condition says this listener was expected, so nobody is told"
+    };
+    evidence.insert(NOT_RAISED_KEY, EvidenceValue::Text(why.to_owned()));
+    Gone::Unexpected(signal.clone().with_evidence(evidence))
 }
 
 #[cfg(test)]
@@ -155,6 +160,30 @@ mod tests {
             "unexpected",
             "an expired entry expects nothing"
         );
+    }
+
+    #[test]
+    fn an_unreviewed_first_run_entry_expects_nothing_until_a_person_reviews_it() {
+        use domovoi_core::first_scan::{FIRST_RUN_AUTHOR, FIRST_RUN_NOTE};
+        let nas = HostId::new();
+        let signal = gone(nas, "0.0.0.0:139/tcp");
+        let mut found = entry(Some(nas), "0.0.0.0:139/tcp", None);
+        found.note = FIRST_RUN_NOTE.to_owned();
+        found.created_by = Some(FIRST_RUN_AUTHOR.to_owned());
+        let Gone::Unexpected(kept) = gone_listener(std::slice::from_ref(&found), &signal, at(0))
+        else {
+            panic!("an unreviewed entry must not raise anything");
+        };
+        assert!(matches!(
+            kept.evidence().get(NOT_RAISED_KEY),
+            Some(EvidenceValue::Text(t)) if t.contains("nobody has reviewed")
+        ));
+        let mut reviewed = found.clone();
+        reviewed.note = "samba, expected".to_owned();
+        assert!(matches!(
+            gone_listener(&[found, reviewed], &signal, at(0)),
+            Gone::Expected(_)
+        ));
     }
 
     #[test]

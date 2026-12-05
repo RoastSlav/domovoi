@@ -111,6 +111,20 @@ export function useIncidentCommands(id: string) {
       mutationFn: () => unwrap(api.POST("/api/v1/incidents/{id}/unmute", path)),
       onSuccess: settle,
     }),
+    confirmLink: useMutation({
+      mutationFn: () => unwrap(api.POST("/api/v1/incidents/{id}/link/confirm", path)),
+      onSuccess: settle,
+    }),
+    unlink: useMutation({
+      mutationFn: (removeRelation: boolean) =>
+        unwrap(
+          api.POST("/api/v1/incidents/{id}/unlink", {
+            ...path,
+            body: { remove_relation: removeRelation },
+          }),
+        ),
+      onSuccess: settle,
+    }),
     dismiss: useMutation({
       mutationFn: (body: Schemas["DismissRequest"]) =>
         unwrap(api.POST("/api/v1/incidents/{id}/dismiss", { ...path, body })),

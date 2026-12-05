@@ -1,9 +1,10 @@
 //! Incident data: status, policy and the incident record itself.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::link::{Link, LinkProposal};
 use crate::fingerprint::Fingerprint;
 use crate::history::EntityHistory;
 use crate::id::{HostId, IncidentId};
@@ -103,6 +104,31 @@ pub struct Incident {
     /// time, so a person has to decide whether it is a problem.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) first_scan: bool,
+    /// When a fingerprint last joined this incident as a new member. With `opened_at` it
+    /// says whether the burst of problems the incident gathers is still going on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) last_grouped_at: Option<Timestamp>,
+    /// Members that joined but have not fired often enough yet to count, with the firings
+    /// seen. Until they do they keep nothing open and nobody is told about them, as a problem
+    /// of its own would stay pending.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) unconfirmed: BTreeMap<Fingerprint, u8>,
+    /// Which check and target each member is, for [`Self::subjects`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) member_targets: BTreeMap<Fingerprint, (CheckKey, Option<TargetKey>)>,
+    /// The incident this one follows; see [`Self::parent_link`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) parent_link: Option<Link>,
+    /// A link triage proposed that waits for the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) proposal: Option<LinkProposal>,
+    /// Parents this incident was unlinked from in this episode, never linked again until it
+    /// reopens.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) unlinked: BTreeSet<IncidentId>,
+    /// Whether triage was skipped because the incident followed its parent from the start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) untriaged: bool,
 }
 
 impl Incident {
@@ -133,6 +159,13 @@ impl Incident {
             source: Some(signal.source().clone()),
             members: BTreeMap::new(),
             first_scan: crate::first_scan::is_first_scan(signal.evidence()),
+            last_grouped_at: None,
+            unconfirmed: BTreeMap::new(),
+            member_targets: BTreeMap::new(),
+            parent_link: None,
+            proposal: None,
+            unlinked: BTreeSet::new(),
+            untriaged: false,
         }
     }
 
@@ -157,6 +190,58 @@ impl Incident {
             self.members.insert(self.fingerprint, primary_firing);
         }
         self.members.insert(fingerprint, firing);
+    }
+
+    /// When the newest member joined, or when the incident opened if none has: the last time
+    /// it gathered a new problem.
+    #[must_use]
+    pub fn last_gathered_at(&self) -> Timestamp {
+        self.last_grouped_at.unwrap_or(self.opened_at)
+    }
+
+    /// Notes that a new member joined at `at`; see [`Self::last_gathered_at`].
+    pub fn note_grouped(&mut self, at: Timestamp) {
+        self.last_grouped_at = Some(self.last_gathered_at().max(at));
+    }
+
+    /// Groups `fingerprint` in as a member that does not count yet, having fired once.
+    pub fn relate_unconfirmed(&mut self, fingerprint: Fingerprint) {
+        self.relate(fingerprint, false);
+        self.unconfirmed.insert(fingerprint, 1);
+    }
+
+    /// Whether `fingerprint` is a member that does not count yet.
+    #[must_use]
+    pub fn is_unconfirmed(&self, fingerprint: &Fingerprint) -> bool {
+        self.unconfirmed.contains_key(fingerprint)
+    }
+
+    /// Counts another firing of the unconfirmed member `fingerprint` and returns whether it
+    /// now has `runs` and counts; it is then an ordinary member.
+    pub fn count_unconfirmed(&mut self, fingerprint: Fingerprint, runs: u8) -> bool {
+        let Some(seen) = self.unconfirmed.get_mut(&fingerprint) else {
+            return false;
+        };
+        *seen = seen.saturating_add(1);
+        if *seen < runs {
+            return false;
+        }
+        self.unconfirmed.remove(&fingerprint);
+        true
+    }
+
+    /// Makes the unconfirmed member `fingerprint` an ordinary member at once, however few
+    /// firings it had: an immediate signal counts on its own.
+    pub fn confirm_member(&mut self, fingerprint: &Fingerprint) {
+        self.unconfirmed.remove(fingerprint);
+    }
+
+    /// Takes the unconfirmed member `fingerprint` out again: it cleared before it counted.
+    pub fn drop_unconfirmed(&mut self, fingerprint: &Fingerprint) {
+        if self.unconfirmed.remove(fingerprint).is_some() {
+            self.members.remove(fingerprint);
+            self.member_targets.remove(fingerprint);
+        }
     }
 
     /// Records whether the member `fingerprint` is firing, and returns whether any member

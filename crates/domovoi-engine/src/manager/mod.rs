@@ -16,13 +16,17 @@ mod expected;
 mod flaps;
 mod fold;
 mod handle;
+mod join;
+mod link;
 mod notify_for;
+mod proposal;
 mod redact;
+mod relations;
 mod transitions;
 mod twins;
 
 pub use actor::{IncidentManager, ManagerDeps};
-pub use command::{Command, CommandError};
+pub use command::{Command, CommandError, OwnerAnswerRef};
 pub use decide::{Decision, State, Write, decide};
 pub use flaps::{FLAP_THRESHOLD, FLAP_WINDOW, FlapLog, Flapping};
 pub use handle::{COMMAND_QUEUE, ManagerHandle};

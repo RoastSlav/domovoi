@@ -129,6 +129,12 @@ confirm_runs = 2
 reopen_window = "6h"
 # Signals on one host this close together are grouped into one notification.
 grouping_window = "5m"
+# Problems that start together on one host become one incident: one card, one thread and
+# one triage run, with each new problem a line under it.
+group_bursts = true
+# How recently a host's incident must have opened or taken in a new problem for the next one
+# to join it. A burst gathers for at most three times this.
+burst_window = "10m"
 # Incidents with no new signal for this long resolve (example; optional, default never).
 default_ttl = "3d"
 

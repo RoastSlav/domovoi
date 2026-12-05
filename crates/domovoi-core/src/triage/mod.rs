@@ -2,8 +2,10 @@
 
 mod claims;
 mod coverage;
+mod owner;
 mod report;
 mod security;
+mod staleness;
 mod tool_call;
 mod tool_schema;
 mod tools;
@@ -15,15 +17,19 @@ pub use coverage::{
     SECURITY_EVENT_KIND, SEEN_UNTIL_KEY, is_security_event, reports_security_events,
     uncovered_events,
 };
+pub use owner::{
+    OWNER_ANSWERED_KIND, OWNER_CONFIRMED, OWNER_DENIED, OwnerAnswer, answer_detail, owner_answer,
+};
 pub use report::{
-    ActionProposal, EvidenceRef, HEADLINE_MAX_CHARS, MANUAL_STEP_MAX_CHARS, MAX_EVIDENCE,
-    MAX_MANUAL_STEPS, MAX_PROPOSALS, NEXT_STEP_MAX_CHARS, TriageBudget, TriageOutcome,
-    TriageReport,
+    ActionProposal, EvidenceRef, HEADLINE_MAX_CHARS, LINK_WHY_MAX_CHARS, MANUAL_STEP_MAX_CHARS,
+    MAX_EVIDENCE, MAX_MANUAL_STEPS, MAX_PROPOSALS, NEXT_STEP_MAX_CHARS, ProposedLink,
+    ProposedRelation, TriageBudget, TriageOutcome, TriageReport,
 };
 pub use security::{
     NOT_DECIDED, NOT_REUSED, NOT_VERIFIED, cached_summary, current_episode, is_security_check,
     show_timeline,
 };
+pub use staleness::changed_since_report;
 pub use tool_call::{
     MAX_DEVICE_CHARS, MAX_HISTORY, MAX_LINES, MAX_NAME_CHARS, MAX_NOTES, MAX_QUERY_CHARS,
     MAX_SINCE_MINUTES, MAX_SKILL_ARGS, ReadToolCall, ToolArgError,

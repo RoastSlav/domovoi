@@ -10,6 +10,7 @@ use domovoi_core::{ExecutionRecord, Operation, OperationSnapshot, StepRecord};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use super::dto_answers::{AnswerPick, AnsweredQuestionDto};
 use super::dto_experience::ResolutionBriefDto;
 use super::dto_trace::name;
 pub use super::dto_trace::{
@@ -70,6 +71,8 @@ pub struct OperationSummaryDto {
     pub resolution: Option<ResolutionBriefDto>,
     /// The question the operation waits on, only while it waits for a person's answer.
     pub question: Option<PendingQuestionDto>,
+    /// The newest answer a person gave to a question of this operation, if any.
+    pub answer: Option<AnsweredQuestionDto>,
 }
 
 /// A question that triage asked the owner and still waits on.
@@ -81,6 +84,9 @@ pub struct PendingQuestionDto {
     pub text: String,
     /// When it stops waiting. After that the operation carries on without an answer.
     pub expires_at: String,
+    /// True for a security event's confirmation question: the person picks "Yes, this was me"
+    /// or "No, I didn't do this" (`choice` in the answer request) and may add a note.
+    pub confirm: bool,
 }
 
 impl PendingQuestionDto {
@@ -93,14 +99,20 @@ impl PendingQuestionDto {
             {
                 return None;
             }
-            let domovoi_core::StepIntent::Question { text, expires_at } = &record.step.intent
-            else {
-                return None;
+            let (text, expires_at, confirm) = match &record.step.intent {
+                domovoi_core::StepIntent::Question { text, expires_at } => {
+                    (text, expires_at, false)
+                }
+                domovoi_core::StepIntent::ConfirmQuestion { text, expires_at } => {
+                    (text, expires_at, true)
+                }
+                _ => return None,
             };
             Some(Self {
                 step: record.step.id.to_string(),
                 text: text.clone(),
                 expires_at: expires_at.to_string(),
+                confirm,
             })
         })
     }
@@ -138,6 +150,7 @@ impl OperationSummaryDto {
             updated_at: operation.updated_at.to_string(),
             resolution: None,
             question: snapshot.and_then(PendingQuestionDto::of),
+            answer: snapshot.and_then(AnsweredQuestionDto::of),
         }
     }
 }
@@ -449,8 +462,14 @@ pub struct ResumeOperationRequest {
 /// Answering the question an operation waits on.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct AnswerStepRequest {
-    /// The answer, 1 to 2000 characters after trimming. It reaches the model as data.
+    /// The answer, 1 to 2000 characters after trimming. It reaches the model as data. With
+    /// `choice` it is an optional note of at most 500 characters.
+    #[serde(default)]
     pub text: String,
+    /// The pick on a confirmation question. "Yes" from a person who may dismiss incidents,
+    /// on the web, dismisses the incident as expected.
+    #[serde(default)]
+    pub choice: Option<AnswerPick>,
 }
 
 /// The operation after a control, and the journal position it was read at.
@@ -460,4 +479,10 @@ pub struct OperationControlDto {
     pub as_of_seq: u64,
     /// The refreshed operation.
     pub operation: OperationSummaryDto,
+    /// What a pick on a confirmation question did: `dismissed` (the incident closed as
+    /// expected), `escalated` (the answer was recorded and the incident stays), `recorded` (a
+    /// plain answer: this channel may not dismiss) or `closed` (the incident had closed
+    /// already, so the answer changed nothing). Absent for every other control.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
 }

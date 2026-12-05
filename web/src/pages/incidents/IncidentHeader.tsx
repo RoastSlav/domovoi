@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { HostName, Panel, StatusText, Tag } from "../../ui/kit";
+import { ShortId } from "../../ui/ShortId";
 import { IncidentActions } from "./IncidentActions";
 import { needsAction, severityLook, stateLook, verdictLook } from "./tone";
 import { Time } from "./Time";
@@ -55,6 +56,10 @@ export function IncidentHeader({ detail }: { detail: Schemas["IncidentDetail"] }
           ·
         </span>
         <span className={styles.soft}>{incident.check}</span>
+        <span className={styles.dot} aria-hidden="true">
+          ·
+        </span>
+        <ShortId id={incident.id} what="Incident" />
       </p>
       <dl className={styles.times}>
         <div>

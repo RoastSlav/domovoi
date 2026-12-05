@@ -7,6 +7,7 @@
 //! web UI instead (INV-6).
 
 use domovoi_core::clock_text::clock_in;
+use domovoi_core::triage::OWNER_CONFIRMED;
 use std::collections::BTreeMap;
 
 use domovoi_core::ports::IncidentTimelineEntry;
@@ -40,10 +41,39 @@ pub struct CardLinks {
     pub uncovered: Option<Uncovered>,
     /// When the triage report the card quotes was written. The report's headline and next
     /// step are frozen at that moment while the fields beside them are refreshed, so a card
-    /// shows the time when the condition has since changed or the incident is resolved.
+    /// shows the time when the incident has changed since or is resolved.
     pub report_at: Option<Timestamp>,
+    /// Whether the incident materially changed after that report (see
+    /// [`domovoi_core::triage::changed_since_report`]). Seeing the same condition again is
+    /// not a change.
+    pub changed: bool,
     /// The zone the card names times in: the hub's `hub.timezone`.
     pub zone: jiff::tz::TimeZone,
+    /// What each problem that joined the incident said, oldest first (see [`grouped`]).
+    pub grouped: Vec<String>,
+    /// The title of the incident this one follows (see [`crate::links::follows_title`]).
+    pub follows: Option<String>,
+    /// The titles of the incidents that follow this one (see [`crate::links::affected`]).
+    pub affected: Vec<String>,
+    /// The title of the incident triage proposed this one follows (see
+    /// [`crate::links::proposed_title`]).
+    pub proposed: Option<String>,
+}
+
+impl CardLinks {
+    /// These links with what the incident's current episode of the timeline says: when its
+    /// report was written, which problems joined it, which incident it follows and which
+    /// follow it.
+    #[must_use]
+    pub fn of_episode(mut self, incident: &Incident, current: &[IncidentTimelineEntry]) -> Self {
+        self.report_at = report_time(current);
+        self.changed = domovoi_core::triage::changed_since_report(incident.check(), current);
+        self.grouped = grouped(current);
+        self.follows = crate::links::follows_title(incident, current);
+        self.affected = crate::links::affected(current);
+        self.proposed = crate::links::proposed_title(incident, current);
+        self
+    }
 }
 
 impl Default for CardLinks {
@@ -54,13 +84,57 @@ impl Default for CardLinks {
             steps: Vec::new(),
             uncovered: None,
             report_at: None,
+            changed: false,
             zone: jiff::tz::TimeZone::UTC,
+            grouped: Vec::new(),
+            follows: None,
+            affected: Vec::new(),
+            proposed: None,
         }
     }
 }
 
-/// How long after the report a still-firing signal makes the report's words an older reading.
-const REPORT_STALE_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
+/// The timeline kind of a problem joining an incident.
+const GROUPED_KIND: &str = "incident.grouped";
+
+/// What each problem that joined the incident said, oldest first, from the current episode of
+/// its timeline. A listener's twin, which is the same problem, is not one of them.
+#[must_use]
+pub fn grouped(entries: &[IncidentTimelineEntry]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|e| e.kind == GROUPED_KIND)
+        .filter_map(|e| e.detail.get("summary")?.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Most joined problems a card names; the rest are counted.
+const GROUPED_NAMED: usize = 3;
+
+/// The card line naming the problems that joined the incident.
+fn grouped_bullet(grouped: &[String]) -> Option<String> {
+    named_bullet("Together with", grouped)
+}
+
+/// A card line naming the first few of `grouped` after `label`, counting the rest.
+fn named_bullet(label: &str, grouped: &[String]) -> Option<String> {
+    if grouped.is_empty() {
+        return None;
+    }
+    let named: Vec<&str> = grouped
+        .iter()
+        .take(GROUPED_NAMED)
+        .map(String::as_str)
+        .collect();
+    let more = match grouped.len().saturating_sub(GROUPED_NAMED) {
+        0 => String::new(),
+        n => format!(" (+{n} more)"),
+    };
+    Some(clip(
+        &format!("{label}: {}{more}", named.join("; ")),
+        REASON_MAX_CHARS,
+    ))
+}
 
 /// When the newest triage report among `entries` (the current episode of the timeline) was
 /// written.
@@ -73,30 +147,29 @@ pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
         .map(|e| e.at)
 }
 
-/// A line of a report (its headline or its next step) quoted at `report_at`: untouched while
-/// the report is current, otherwise prefixed with the time it was written and marked
-/// superseded, with what has changed since. The model's words stay; they are only dated.
-fn dated(
-    text: &str,
-    report_at: Option<Timestamp>,
-    resolved: bool,
-    latest: Option<&Signal>,
-    zone: &jiff::tz::TimeZone,
-) -> String {
-    let Some(at) = report_at else {
+/// A line of a report (its headline or its next step) quoted as of when it was written:
+/// untouched while the report speaks for the incident, otherwise prefixed with the time it was
+/// written and marked superseded. The one place that decides it: the incident page, chat
+/// cards and digests all read the card. The model's words stay; they are only dated.
+fn dated(text: &str, resolved: bool, links: &CardLinks, report: &TriageReport) -> String {
+    // A report rewritten from the owner's "yes" already tells that it is settled.
+    let Some(at) = links
+        .report_at
+        .filter(|_| !report.details.starts_with(OWNER_CONFIRMED))
+    else {
         return text.to_owned();
     };
     let since = if resolved {
         "now resolved"
-    } else if latest.is_some_and(|s| {
-        at.checked_add(REPORT_STALE_AFTER)
-            .is_ok_and(|limit| s.observed_at() > limit)
-    }) {
+    } else if links.changed || links.uncovered.is_some() {
         "since updated"
     } else {
         return text.to_owned();
     };
-    format!("As of {}, superseded ({since}): {text}", clock_in(at, zone))
+    format!(
+        "As of {}, superseded ({since}): {text}",
+        clock_in(at, &links.zone)
+    )
 }
 
 /// Security events that came after the report a card shows.
@@ -316,7 +389,7 @@ pub fn build_card(
     let headline = clip(
         &report.map_or_else(
             || incident.title().to_owned(),
-            |r| dated(&r.headline, links.report_at, resolved, latest, &links.zone),
+            |r| dated(&r.headline, resolved, links, r),
         ),
         HEADLINE_MAX_CHARS,
     );
@@ -339,6 +412,14 @@ pub fn build_card(
             buttons.push(CardButton::Mute1h);
         }
     }
+    if !resolved {
+        if incident.proposal().is_some() {
+            buttons.push(CardButton::ConfirmLink);
+            buttons.push(CardButton::NotRelated);
+        } else if incident.follows().is_some() {
+            buttons.push(CardButton::NotRelated);
+        }
+    }
     buttons.push(CardButton::Details);
     let (plans, waiting_buttons) = waiting_plans_and_buttons(links);
     buttons.extend(waiting_buttons);
@@ -351,19 +432,32 @@ pub fn build_card(
             Some(notice) => vec![clip(&format!("Why: {}", notice.why), REASON_MAX_CHARS)],
             None => {
                 let mut bullets = bullets(report, latest);
+                if let Some(affected) = named_bullet("Also affected", &links.affected) {
+                    bullets.insert(0, affected);
+                }
+                if let Some(together) = grouped_bullet(&links.grouped) {
+                    bullets.insert(0, together);
+                }
+                if let Some(parent) = &links.proposed {
+                    let line = format!("Probably caused by: {parent} (confirm or say not related)");
+                    bullets.insert(0, clip(&line, REASON_MAX_CHARS));
+                }
+                if let Some(parent) = &links.follows {
+                    bullets.insert(0, clip(&format!("Follows: {parent}"), REASON_MAX_CHARS));
+                }
                 if let Some(found) = links.uncovered.as_ref().filter(|_| report.is_some()) {
                     bullets.insert(0, clip(&found.bullet(), REASON_MAX_CHARS));
-                    bullets.truncate(MAX_BULLETS);
                 }
+                bullets.truncate(MAX_BULLETS);
                 bullets
             }
         },
         next_step: match blind {
             Some(notice) => Some(notice.fix),
-            None => report
-                .map(|r| r.next_step.trim())
-                .filter(|s| !s.is_empty())
-                .map(|s| dated(s, links.report_at, resolved, latest, &links.zone)),
+            None => report.and_then(|r| {
+                let step = r.next_step.trim();
+                (!step.is_empty()).then(|| dated(step, resolved, links, r))
+            }),
         },
         buttons,
         plans,

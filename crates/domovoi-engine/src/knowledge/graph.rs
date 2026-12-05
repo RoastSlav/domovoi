@@ -31,7 +31,7 @@ pub struct RelationDraft {
     pub evidence: Option<EvidenceRef>,
 }
 
-fn relation_journal(
+pub(super) fn relation_journal(
     id: RelationId,
     change: &str,
     kind: RelationKind,
@@ -82,7 +82,10 @@ fn audit(
 }
 
 impl KnowledgeService {
-    async fn load_relation(&self, id: RelationId) -> Result<Versioned<Relation>, KnowledgeError> {
+    pub(super) async fn load_relation(
+        &self,
+        id: RelationId,
+    ) -> Result<Versioned<Relation>, KnowledgeError> {
         self.deps
             .read
             .relation(id)
@@ -99,7 +102,7 @@ impl KnowledgeService {
     }
 
     /// Writes or refreshes one edge. The caller holds the mutation lock.
-    async fn write_relation(
+    pub(super) async fn write_relation(
         &self,
         draft: &RelationDraft,
         actor: &Actor,

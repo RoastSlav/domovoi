@@ -77,8 +77,10 @@ How signals become incidents.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
+| `burst_window` | duration | How recently a host's incident must have opened or taken in a new problem for the next one to join it. A burst gathers for at most three times this. Default `"10m"`. |
 | `confirm_runs` | integer | Consecutive failing runs before an incident opens. Default 2. |
 | `default_ttl` | duration | Incidents with no new signal for this long resolve. Optional. |
+| `group_bursts` | boolean | Problems that start together on one host become one incident: a card, a thread and a triage run, with each new problem a line under it. Default `true`. |
 | `grouping_window` | duration | Signals on one host this close together are grouped. Default `"5m"`. |
 | `reopen_window` | duration | A resolved incident that fails again within this window reopens. Default `"6h"`. |
 

@@ -89,4 +89,23 @@ describe("IncidentsPage", () => {
     expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
   });
+
+  it("says which cause an incident follows, instead of a verdict it was never meant to get", async () => {
+    const gpu = incident({ id: "inc-gpu", title: "GPU unit failed", verdict: null });
+    const plex = incident({
+      id: "inc-plex",
+      title: "Plex is down",
+      verdict: null,
+      follows: "inc-gpu",
+    });
+    mockApi(listWith([gpu, plex]));
+    renderAt("/incidents?tab=all", routes);
+    const row = (await screen.findByText("Plex is down")).closest("tr");
+    if (!row) throw new Error("no row");
+    expect(within(row).getByText("Follows its cause")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "GPU unit failed" })).toHaveAttribute(
+      "href",
+      "/incidents/inc-gpu",
+    );
+  });
 });

@@ -5,6 +5,7 @@
 //! history (a login that already happened), and the rest is a real problem a person must look
 //! at. Every check declares which, so a new check cannot be added without deciding.
 
+use crate::ack::AckRule;
 use crate::signal::{CheckKey, Evidence, EvidenceValue};
 
 /// The evidence key the hub sets on a signal that was first seen during a host's first scan.
@@ -85,6 +86,17 @@ pub fn is_first_run(evidence: &Evidence) -> bool {
     matches!(evidence.get(FIRST_RUN_KEY), Some(EvidenceValue::Bool(true)))
 }
 
+/// Whether `rule` is a known condition the hub made by itself, from a first run or a
+/// re-baseline, that no person has reviewed yet (its note is still [`FIRST_RUN_NOTE`]). Such an
+/// entry records what was there; it is not anyone saying the thing is expected.
+#[must_use]
+pub fn is_unreviewed_first_run(rule: &AckRule) -> bool {
+    matches!(
+        rule.created_by.as_deref(),
+        Some(FIRST_RUN_AUTHOR | REBASELINE_AUTHOR)
+    ) && rule.note == FIRST_RUN_NOTE
+}
+
 /// Whether `evidence` says the signal was first seen during a host's first scan.
 #[must_use]
 pub fn is_first_scan(evidence: &Evidence) -> bool {
@@ -153,6 +165,38 @@ mod tests {
         };
         assert!(Incident::new_pending(&signal(true), now).first_scan());
         assert!(!Incident::new_pending(&signal(false), now).first_scan());
+    }
+
+    #[test]
+    fn only_an_untouched_entry_the_hub_made_itself_is_unreviewed() {
+        let rule = |by: Option<&str>, note: &str| AckRule {
+            id: crate::AckRuleId::new(),
+            host: None,
+            check: CheckKey::parse("security.new_port").unwrap(),
+            target_pattern: None,
+            predicates: Vec::new(),
+            note: note.to_owned(),
+            expires_at: None,
+            created_at: None,
+            created_by: by.map(str::to_owned),
+        };
+        assert!(is_unreviewed_first_run(&rule(
+            Some(FIRST_RUN_AUTHOR),
+            FIRST_RUN_NOTE
+        )));
+        assert!(is_unreviewed_first_run(&rule(
+            Some(REBASELINE_AUTHOR),
+            FIRST_RUN_NOTE
+        )));
+        assert!(!is_unreviewed_first_run(&rule(
+            Some(FIRST_RUN_AUTHOR),
+            "ssh, expected"
+        )));
+        assert!(
+            !is_unreviewed_first_run(&rule(Some("rostislav"), FIRST_RUN_NOTE)),
+            "a person wrote it, whatever the note says"
+        );
+        assert!(!is_unreviewed_first_run(&rule(None, "expected")));
     }
 
     #[test]

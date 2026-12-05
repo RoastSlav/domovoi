@@ -130,7 +130,10 @@ export function AskSection({ id }: { id: string }) {
           )
         )}
         <form className={composer.composer} onSubmit={submit}>
-          <div className={composer.box} data-blocked={ask.isPending ? "" : undefined}>
+          <div
+            className={`${composer.box} ${styles.askBox}`}
+            data-blocked={ask.isPending ? "" : undefined}
+          >
             <label className={composer.label} htmlFor={`ask-${id}`}>
               Your question
             </label>
@@ -144,8 +147,8 @@ export function AskSection({ id }: { id: string }) {
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={onKeyDown}
             />
-            <div className={composer.footer}>
-              <span className={composer.hint}>
+            <div className={`${composer.footer} ${styles.askFooter}`}>
+              <span className={`${composer.hint} ${styles.askHint}`}>
                 About this incident · read-only · Enter sends, Shift+Enter adds a line
               </span>
               <span className={styles.askActions}>

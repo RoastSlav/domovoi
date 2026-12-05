@@ -12,7 +12,7 @@ use domovoi_core::{ExecutionId, IncidentId, Signal, TriageOutcome, UserId, Verdi
 use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 
-use super::command::{Command, CommandError};
+use super::command::{Command, CommandError, OwnerAnswerRef};
 use super::flaps::{FlapLog, Flapping};
 
 /// Commands that may wait for the manager before senders wait too.
@@ -82,6 +82,27 @@ impl ManagerHandle {
         .await
     }
 
+    /// Makes `incident` follow the cause triage proposed, as `by` confirmed; `relation` is
+    /// the owner's relation the confirmation stored, if any.
+    pub async fn confirm_link(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        relation: Option<domovoi_core::RelationId>,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ConfirmLink {
+            incident,
+            by,
+            relation,
+        })
+        .await
+    }
+
+    /// Unlinks `incident` from its cause, or turns down the proposed one, as `by` said.
+    pub async fn unlink(&self, incident: IncidentId, by: UserId) -> Result<(), CommandError> {
+        self.send(Command::Unlink { incident, by }).await
+    }
+
     /// Lifts the mute on `incident`.
     pub async fn unmute(&self, incident: IncidentId) -> Result<(), CommandError> {
         self.send(Command::Unmute { incident }).await
@@ -99,6 +120,40 @@ impl ManagerHandle {
             incident,
             by,
             reason,
+        })
+        .await
+    }
+
+    /// Closes the security incident `incident` because `by` answered "yes, this was me" to
+    /// the investigation's question: [`ManagerHandle::dismiss`] with the answer on the timeline.
+    pub async fn confirm_by_owner(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        reason: String,
+        answer: OwnerAnswerRef,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ConfirmByOwner {
+            incident,
+            by,
+            reason,
+            answer,
+        })
+        .await
+    }
+
+    /// Records that `by` answered "no, I didn't do this" about the security incident
+    /// `incident`. The incident stays as it is.
+    pub async fn deny_by_owner(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        answer: OwnerAnswerRef,
+    ) -> Result<(), CommandError> {
+        self.send(Command::DenyByOwner {
+            incident,
+            by,
+            answer,
         })
         .await
     }

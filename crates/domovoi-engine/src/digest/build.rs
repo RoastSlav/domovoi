@@ -235,7 +235,7 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
                 facts_history.iter().filter(|f| f.host == host.id).collect();
             let open = open_incidents
                 .iter()
-                .filter(|i| i.host() == host.id)
+                .filter(|i| i.host() == host.id && i.follows().is_none())
                 .count();
             let new_advisories = advisories
                 .iter()
@@ -244,7 +244,11 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
             host_digest(host, &today, &history, open, new_advisories, start, now)
         })
         .collect();
-    let mut incidents: Vec<&Incident> = open_incidents.iter().collect();
+    // An incident that follows its cause is named on the cause's line, not one of its own.
+    let mut incidents: Vec<&Incident> = open_incidents
+        .iter()
+        .filter(|i| i.follows().is_none())
+        .collect();
     incidents.sort_by_key(|i| i.opened_at());
     let open_lines = incidents
         .into_iter()
@@ -256,9 +260,19 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
                 .verdict()
                 .map_or_else(|| i.severity().to_string(), |v| v.label().to_lowercase());
             let age = human(now.duration_since(i.opened_at()));
+            let followers: Vec<&str> = open_incidents
+                .iter()
+                .filter(|f| f.follows() == Some(i.id()))
+                .map(Incident::title)
+                .collect();
+            let with = if followers.is_empty() {
+                String::new()
+            } else {
+                format!(", also affecting {}", followers.join("; "))
+            };
             (
                 i.id(),
-                format!("{host}: {} (open {age}, {state})", i.title()),
+                format!("{host}: {} (open {age}, {state}{with})", i.title()),
             )
         })
         .collect();

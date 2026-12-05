@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use domovoi_core::{ExecutionId, Incident, Severity, SignalId, TriageOutcome, UserId};
+use domovoi_core::{
+    ExecutionId, Incident, IncidentId, RelationId, Severity, SignalId, TriageOutcome, UserId,
+};
 use jiff::Timestamp;
 
 /// What happened to an incident.
@@ -16,6 +18,15 @@ pub enum EventKind {
         signal: SignalId,
         /// Firing signals folded so far.
         occurrences: u32,
+        /// How long the incident had not fired before this signal; see
+        /// [`domovoi_core::IncidentChange::Folded`].
+        quiet_for: jiff::SignedDuration,
+    },
+    /// Another problem joined an open incident as a new member: another view of the same
+    /// target, or part of the same burst on its host.
+    IncidentGrouped {
+        /// What the joining signal said.
+        summary: String,
     },
     /// An active incident's severity rose.
     IncidentEscalated {
@@ -23,6 +34,55 @@ pub enum EventKind {
         from: Severity,
         /// The severity now.
         to: Severity,
+        /// What the signal that raised it said, when it came from a member of the incident
+        /// rather than its own check: the card's title names something else.
+        by: Option<String>,
+    },
+    /// The incident now follows the open incident that caused it, and goes quiet.
+    IncidentLinked {
+        /// The incident it follows.
+        parent: IncidentId,
+        /// The parent's title.
+        parent_title: String,
+        /// The owner's relation that linked them, if one did.
+        relation: Option<RelationId>,
+    },
+    /// Triage proposed the incident this one follows; the owner decides.
+    LinkProposed {
+        /// The incident it would follow.
+        parent: IncidentId,
+        /// Its title.
+        parent_title: String,
+        /// Triage's reason.
+        why: String,
+    },
+    /// An incident that followed this one no longer does: the owner said it was not caused
+    /// by it.
+    IncidentUnaffected {
+        /// The incident that followed.
+        child: IncidentId,
+    },
+    /// The owner unlinked the incident from its cause, or turned down a proposed one.
+    IncidentUnlinked {
+        /// The incident it followed, or would have.
+        parent: IncidentId,
+        /// Whether only a proposal was turned down: the incident never went quiet.
+        proposal: bool,
+    },
+    /// Another incident now follows this one: this one caused it.
+    IncidentAffects {
+        /// The incident that follows.
+        child: IncidentId,
+        /// Its title.
+        child_title: String,
+    },
+    /// The incident followed a parent that resolved or went away while it kept firing: the
+    /// link ended and it speaks for itself again.
+    IncidentOutlivedCause {
+        /// The incident it followed.
+        parent: IncidentId,
+        /// The parent's title.
+        parent_title: String,
     },
     /// A resolved incident fired again within the reopen window.
     IncidentReopened,

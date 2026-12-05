@@ -14,6 +14,10 @@ use crate::plan::{PlanScope, PlanValidator, PlannedStep};
 use crate::triage::agent::{NO_CALLS_LEFT, ToolUse};
 use crate::triage::tools::{ToolResult, finish};
 
+/// Why the confirmation form is refused outside a security event.
+const CONFIRM_REFUSED: &str =
+    "error: the confirmation form is only for security events; ask a plain question";
+
 /// Longest question put to the person who runs the server, in characters.
 const QUESTION_CHARS: usize = 500;
 
@@ -43,6 +47,8 @@ pub(crate) struct State<'a> {
     pub(super) refusals: Vec<Logged>,
     pub(super) evidence_left: Option<u32>,
     pub(super) questions_asked: u32,
+    /// Whether the incident is a security event: the confirmation form may be used.
+    pub(super) security: bool,
     pub(super) ledger: ReadLedger,
     pub(super) repeats: RepeatGuard,
     pub(super) experience: ExperienceAccess,
@@ -70,6 +76,7 @@ impl<'a> State<'a> {
             refusals: Vec::new(),
             evidence_left: scope.evidence_left,
             questions_asked: scope.questions_asked,
+            security: scope.security,
             ledger: ReadLedger::new(),
             repeats: RepeatGuard::default(),
             experience: scope.experience,
@@ -88,6 +95,7 @@ impl<'a> State<'a> {
             refusals: Vec::new(),
             evidence_left: None,
             questions_asked: 0,
+            security: false,
             ledger: ReadLedger::new(),
             repeats: RepeatGuard::default(),
             experience,
@@ -103,8 +111,8 @@ pub(super) enum Handled {
     Finish(Box<TriageReport>),
     /// A `finish` whose report did not validate, with why.
     FinishRejected(String),
-    /// An accepted question.
-    Asked(String),
+    /// An accepted question, and whether it uses the confirmation form.
+    Asked(String, bool),
 }
 
 fn error(ctx: &Ctx<'_>, text: &str) -> ToolResult {
@@ -199,7 +207,7 @@ pub(super) async fn handle(
             None,
         ),
         MetaToolCall::ProposePlan(plan) => (propose(ctx, state, &plan).await, None),
-        MetaToolCall::AskUser { question } => ask(ctx, state, &question),
+        MetaToolCall::AskUser { question, confirm } => ask(ctx, state, &question, confirm),
         MetaToolCall::Finish(report) => return Handled::Finish(report),
     };
     let mut recorded = record::recorded(name, &input, ctx.skills, result.is_error, false);
@@ -209,7 +217,7 @@ pub(super) async fn handle(
     }
     used.push(recorded);
     match asked {
-        Some(question) => Handled::Asked(question),
+        Some((question, confirm)) => Handled::Asked(question, confirm),
         None => Handled::Result(result),
     }
 }
@@ -225,9 +233,20 @@ fn question_refusal(staged: usize, asked: u32) -> Option<&'static str> {
 }
 
 /// `ask_user`: accepted only before any step is staged and while questions remain.
-fn ask(ctx: &Ctx<'_>, state: &State<'_>, question: &str) -> (ToolResult, Option<String>) {
+///
+/// The confirmation form (`confirm`) is for security events only: the person's pick is what
+/// lets them call such an event expected, so anywhere else it is refused.
+fn ask(
+    ctx: &Ctx<'_>,
+    state: &State<'_>,
+    question: &str,
+    confirm: bool,
+) -> (ToolResult, Option<(String, bool)>) {
     if let Some(why) = question_refusal(state.staged.len(), state.questions_asked) {
         return (error(ctx, why), None);
+    }
+    if confirm && !state.security {
+        return (error(ctx, CONFIRM_REFUSED), None);
     }
     let text: String = ctx
         .shared
@@ -242,7 +261,7 @@ fn ask(ctx: &Ctx<'_>, state: &State<'_>, question: &str) -> (ToolResult, Option<
             content: "The question was put to the person who runs the server.".to_owned(),
             is_error: false,
         },
-        Some(text),
+        Some((text, confirm)),
     )
 }
 

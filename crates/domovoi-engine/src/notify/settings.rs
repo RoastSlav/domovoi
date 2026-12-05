@@ -24,13 +24,19 @@ pub struct NotifySettings {
     pub remind_warning: SignedDuration,
     /// How often an open critical incident is mentioned again.
     pub remind_critical: SignedDuration,
-    /// At most one "again" reply per incident this often; repeats in between are counted.
+    /// At most one "again" reply per incident this often; returns in between are counted.
     pub fold_every: SignedDuration,
+    /// The shortest lull after which a firing counts as the condition coming back rather than
+    /// going on. The lull must also be well over the incident's own pace (see
+    /// [`domovoi_core::NotifyState::fold_cadence_secs`]), so an hourly check that keeps
+    /// failing stays quiet too.
+    pub fold_quiet_gap: SignedDuration,
 }
 
 impl NotifySettings {
     /// Defaults in `tz`: no quiet hours, reminders every 24 h (warning) and 4 h (critical),
-    /// one folded reply per 30 minutes.
+    /// one folded reply per 30 minutes, and only for a condition that came back after at least
+    /// 30 quiet minutes.
     #[must_use]
     pub fn new(tz: TimeZone) -> Self {
         Self {
@@ -39,6 +45,7 @@ impl NotifySettings {
             remind_warning: SignedDuration::from_hours(24),
             remind_critical: SignedDuration::from_hours(4),
             fold_every: SignedDuration::from_mins(30),
+            fold_quiet_gap: SignedDuration::from_mins(30),
         }
     }
 }

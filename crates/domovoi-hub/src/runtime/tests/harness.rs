@@ -132,7 +132,7 @@ impl Harness {
         notifier: Option<RecordingNotifier>,
     ) -> Self {
         // The binary installs the process-wide provider; tests stand in for it.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
         let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let dir = tempfile::tempdir().unwrap();
         // The gateway a test reaches for directly. It is the hub's only one unless the test
@@ -159,6 +159,7 @@ public_url = "wss://testhub:7421"
 
 [incidents]
 confirm_runs = {confirm_runs}
+group_bursts = {group_bursts}
 
 [llm.primary]
 kind = "cli"
@@ -176,6 +177,9 @@ secret = {{ env = "TEST_SECRET" }}
                 .lines()
                 .find_map(|line| line.strip_prefix("#confirm_runs="))
                 .unwrap_or("1"),
+            // The webhooks here stand in for unrelated findings, often an agent's first scan,
+            // which never gathers into a burst; a test of bursts asks for them.
+            group_bursts = extra.lines().any(|line| line == "#group_bursts"),
         );
         let env = env.with("TEST_SECRET", SECRET);
         let (config, _) = domovoi_config::parse(&config_text, &env).unwrap();

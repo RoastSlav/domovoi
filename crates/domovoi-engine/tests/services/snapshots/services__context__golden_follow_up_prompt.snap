@@ -47,6 +47,10 @@ None.
 from: declared by a person note:[uuid], observed [time]
 docker container nginx: restart it after a config change
 
+## Other open incidents on this host (other_open_incidents)
+
+None.
+
 ## What changed in the last 24 hours
 
 [evidence | changes | known] Container events (24 h)

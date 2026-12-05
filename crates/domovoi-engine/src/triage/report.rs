@@ -148,6 +148,7 @@ mod guard_tests {
             manual_steps: Vec::new(),
             proposals: Vec::new(),
             details: "reasoning".to_owned(),
+            related: None,
         }
     }
 
@@ -319,6 +320,7 @@ mod attribution_tests {
             manual_steps: Vec::new(),
             proposals: Vec::new(),
             details: "reasoning".to_owned(),
+            related: None,
         }
     }
 

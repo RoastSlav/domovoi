@@ -14,7 +14,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn config(router: &str, public: bool) -> HubConfig {
     // The binary installs this at start; a test run alone has nothing else that does.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let text = format!(
         "[llm]\npublic_prices = {public}\n\
          [llm.primary]\nkind = \"openai_compatible\"\nbase_url = \"{router}/v1\"\n\

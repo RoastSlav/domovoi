@@ -40,13 +40,17 @@ impl Builder<'_> {
                     self.event(EventKind::IncidentReopened, incident, notify);
                     self.request_triage(incident, notify);
                 }
-                IncidentChange::Folded { occurrences } => {
+                IncidentChange::Folded {
+                    occurrences,
+                    quiet_for,
+                } => {
                     if let Some(signal) = signal {
                         let row = folded_row(incident, signal, *occurrences, self.now);
                         self.out.writes.push(Write::Journal(row));
                         let kind = EventKind::IncidentFolded {
                             signal: signal.id(),
                             occurrences: *occurrences,
+                            quiet_for: *quiet_for,
                         };
                         self.event(kind, incident, notify);
                     }
@@ -54,9 +58,13 @@ impl Builder<'_> {
                 IncidentChange::SeverityChanged { from, to } => {
                     let still_pending = incident.status() == IncidentStatus::Pending;
                     if !still_pending && !confirmed && !reopened {
+                        let by = signal
+                            .filter(|s| s.fingerprint() != incident.fingerprint())
+                            .map(|s| s.summary().to_owned());
                         let kind = EventKind::IncidentEscalated {
                             from: *from,
                             to: *to,
+                            by,
                         };
                         self.event(kind, incident, notify);
                         self.request_triage(incident, notify);

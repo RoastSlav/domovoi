@@ -141,6 +141,15 @@ export function timelineLook(kind: string): Look {
       return { label: "Dismissed", tone: "sage", icon: "personCheck" };
     case "first_scan.decided":
       return { label: "First scan decided", tone: "sage", icon: "personCheck" };
+    case "incident.linked":
+      return { label: "Follows its cause", tone: "soft", icon: "incidents" };
+    case "incident.affects":
+      return { label: "Also affected", tone: "soft", icon: "incidents" };
+    case "incident.link_proposed":
+      return { label: "Cause proposed", tone: "blue", icon: "incidents" };
+    case "incident.unaffected":
+    case "incident.unlinked":
+      return { label: "Link ended", tone: "soft", icon: "incidents" };
     case "known_condition.not_applied":
       return { label: "Known condition not applied", tone: "ochre", icon: "shield" };
     default:
@@ -166,6 +175,9 @@ function timelineWords(summary: string): string {
     [new RegExp(`^dismissed ${by}: (.+)$`), (m) => `Dismissed as expected by you: ${m[1] ?? ""}`],
     [new RegExp(`^cleared ${by}$`), () => "Questions cleared by you"],
     [new RegExp(`^reviewed ${by}: (.+)$`), (m) => `Reviewed by you: ${m[1] ?? ""}`],
+    [new RegExp(`^link confirmed ${by}$`), () => "Cause confirmed by you"],
+    [new RegExp(`^unlinked ${by}$`), () => "Unlinked by you"],
+    [new RegExp(`^proposed link turned down ${by}$`), () => "Proposed cause turned down by you"],
   ];
   for (const [pattern, words] of rules) {
     const match = summary.match(pattern);

@@ -104,6 +104,34 @@ fn immediate_signal_opens_without_confirmation() {
 }
 
 #[test]
+fn a_fold_says_how_long_the_incident_was_quiet_and_a_resend_was_not() {
+    let policy = IncidentPolicy::default();
+    let mut inc = open_incident(&policy);
+    let quiet = |changes: &[IncidentChange]| {
+        changes.iter().find_map(|c| match c {
+            IncidentChange::Folded { quiet_for, .. } => Some(*quiet_for),
+            _ => None,
+        })
+    };
+    let later = run(
+        &mut inc,
+        firing(Severity::Warning, at(3_660)),
+        &policy,
+        at(3_660),
+    );
+    assert_eq!(quiet(&later), Some(SignedDuration::from_hours(1)));
+    // A source that resends a firing it already reported (Alertmanager keeps `startsAt`)
+    // repeats an observation time the incident has seen.
+    let resend = run(
+        &mut inc,
+        firing(Severity::Warning, at(60)),
+        &policy,
+        at(3_700),
+    );
+    assert_eq!(quiet(&resend), Some(SignedDuration::ZERO));
+}
+
+#[test]
 fn pending_resolved_before_confirmation_is_dropped() {
     let policy = IncidentPolicy::default();
     let mut inc = pending(at(0));
@@ -126,7 +154,8 @@ fn open_firing_folds_and_raises_severity() {
     assert_eq!(inc.severity(), Severity::Critical);
     assert_eq!(inc.occurrences(), before + 1);
     assert!(changes.contains(&IncidentChange::Folded {
-        occurrences: before + 1
+        occurrences: before + 1,
+        quiet_for: SignedDuration::from_secs(60),
     }));
     assert!(changes.contains(&IncidentChange::SeverityChanged {
         from: Severity::Warning,

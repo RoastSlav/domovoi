@@ -2,7 +2,7 @@
 
 use domovoi_core::triage::reports_security_events;
 use domovoi_core::{HeldItem, Incident, IncidentId, NotifyState, Severity};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::joining::Joining;
 use super::quiet::in_quiet_hours;
@@ -127,9 +127,42 @@ fn opened(
     vec![NotifyAction::PostCard { incident: id }]
 }
 
+/// How many times its usual pace a lull must be before a firing counts as a return.
+const RETURN_PACES: i32 = 3;
+
+/// The incident's pace between firings: the shortest lull seen, or, before the first fold,
+/// the time its confirmation took (one check interval for a check that confirms on its
+/// second run).
+fn cadence(incident: &Incident, state: &NotifyState) -> Option<SignedDuration> {
+    state
+        .fold_cadence_secs
+        .map(SignedDuration::from_secs)
+        .or_else(|| {
+            incident
+                .confirmed_at()
+                .map(|at| at.duration_since(incident.opened_at()))
+        })
+        .filter(|pace| pace.is_positive())
+}
+
+/// Whether a firing after `quiet_for` without one is the condition coming back, not going on.
+fn came_back(
+    quiet_for: SignedDuration,
+    pace: Option<SignedDuration>,
+    settings: &NotifySettings,
+) -> bool {
+    let floor = pace
+        .and_then(|pace| pace.checked_mul(RETURN_PACES))
+        .map_or(settings.fold_quiet_gap, |paces| {
+            paces.max(settings.fold_quiet_gap)
+        });
+    quiet_for >= floor
+}
+
 fn folded(
     incident: &Incident,
     occurrences: u32,
+    quiet_for: SignedDuration,
     state: &mut NotifyState,
     settings: &NotifySettings,
     now: Timestamp,
@@ -145,6 +178,17 @@ fn folded(
             incident: incident.id(),
         });
     }
+    let pace = cadence(incident, state);
+    let returned = came_back(quiet_for, pace, settings);
+    if quiet_for.is_positive() {
+        let shortest = pace.map_or(quiet_for, |pace| pace.min(quiet_for));
+        state.fold_cadence_secs = Some(shortest.as_secs());
+    }
+    // A condition that is simply still there was said when it opened; the card shows it and
+    // the reminder repeats it. Only its return is news.
+    if !returned {
+        return actions;
+    }
     let due = state
         .last_fold_reply_at
         .is_none_or(|last| now.duration_since(last) >= settings.fold_every);
@@ -158,7 +202,8 @@ fn folded(
         n => format!(", +{n} more"),
     };
     let text = format!(
-        "Again: {} ({} time in {}{more})",
+        "Back after {} quiet: {} ({} time in {}{more})",
+        human(quiet_for),
         incident.title(),
         ordinal(occurrences),
         human(now.duration_since(since))
@@ -202,13 +247,98 @@ pub fn plan_with(
     }
     let incident = &event.incident;
     let id = incident.id();
+    if let Some(actions) = super::follow::quiet(incident, &event.kind, &mut state) {
+        return Plan { actions, state };
+    }
     let actions = match &event.kind {
         EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false, joining),
         EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true, joining),
-        EventKind::IncidentFolded { occurrences, .. } => {
-            folded(incident, *occurrences, &mut state, settings, now)
+        EventKind::IncidentFolded {
+            occurrences,
+            quiet_for,
+            ..
+        } => folded(
+            incident,
+            *occurrences,
+            *quiet_for,
+            &mut state,
+            settings,
+            now,
+        ),
+        // Linking is said on the parent, through its own event; a proposal waits on the card
+        // for the owner.
+        EventKind::IncidentLinked { .. } | EventKind::LinkProposed { .. } => {
+            card_changed(incident, &state)
+                .into_iter()
+                .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+                .collect()
         }
-        EventKind::IncidentEscalated { to, .. } => {
+        EventKind::IncidentAffects { child_title, .. } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Also affected: {child_title}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                Vec::new()
+            }
+        }
+        EventKind::IncidentUnaffected { .. } => card_changed(incident, &state)
+            .into_iter()
+            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+            .collect(),
+        // A turned-down proposal only leaves the card; an unlinked incident speaks again.
+        EventKind::IncidentUnlinked { proposal: true, .. } => card_changed(incident, &state)
+            .into_iter()
+            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+            .collect(),
+        EventKind::IncidentUnlinked {
+            proposal: false, ..
+        } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: "Unlinked: this is its own problem again".to_owned(),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                opened(incident, &mut state, settings, now, false, joining)
+            }
+        }
+        // The cause is gone and this is still failing: it speaks for itself again.
+        EventKind::IncidentOutlivedCause { parent_title, .. } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Still failing after its cause resolved: {parent_title}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                opened(incident, &mut state, settings, now, false, joining)
+            }
+        }
+        // A new problem in the incident is said once, under its card, which lists it too.
+        EventKind::IncidentGrouped { summary } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Also part of this: {summary}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                Vec::new()
+            }
+        }
+        EventKind::IncidentEscalated { to, by, .. } => {
             if let Some(held) = &mut state.held {
                 held.severity = *to;
                 held.line = held_line(incident);
@@ -226,7 +356,10 @@ pub fn plan_with(
                 state.first_alert_at = Some(now);
                 vec![NotifyAction::PostCard { incident: id }]
             } else if posted(&state) {
-                let text = format!("Escalated to {to}: {}", incident.title());
+                let text = format!(
+                    "Escalated to {to}: {}",
+                    by.as_deref().unwrap_or(incident.title())
+                );
                 vec![
                     NotifyAction::ThreadReply { incident: id, text },
                     NotifyAction::UpdateCard { incident: id },

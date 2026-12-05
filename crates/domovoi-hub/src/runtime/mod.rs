@@ -48,12 +48,11 @@ use tokio::{sync::broadcast, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_server::{AgentServer, AgentServerDeps, RealNetProbes, ServerSettings};
-use caps::{action_caps, evidence_caps, observer_of};
-
 use crate::api::{ApiDeps, ApiState, MetricsRender};
 use crate::auth::{AuthState, WebIdentity};
 use crate::digest::DigestDeps;
 use crate::runtime::updates::UpdateChecker;
+use caps::{action_caps, evidence_caps, observer_of};
 
 pub(crate) use dispatcher::Dispatcher;
 pub use error::RuntimeError;
@@ -168,6 +167,7 @@ impl HubRuntime {
         let delivery_shutdown = CancellationToken::new();
         let intake_shutdown = CancellationToken::new();
         let (manager, manager_task) = IncidentManager::spawn(ManagerDeps {
+            knowledge: Some(store.clone()),
             incidents: store.clone(),
             uow: store.clone(),
             versions: store.clone(),
@@ -449,8 +449,7 @@ impl HubRuntime {
             manager.clone(),
             updates,
         );
-        let knowledge_task =
-            knowledge::spawn_sweeper(knowledge, clock.clone(), intake_shutdown.clone());
+        let knowledge_task = knowledge::spawn(knowledge, &clock, &bus, &intake_shutdown);
         let profile_task = crate::profile::spawn(profile_deps, intake_shutdown.clone());
         helper::schedule(helper_hub, &store, intake_shutdown.clone());
         Ok(Self {

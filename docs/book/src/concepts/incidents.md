@@ -14,9 +14,12 @@ A signal goes to the first of these that applies:
 
 1. **An active incident with the same fingerprint.** A firing signal is folded in: the incident counts it, keeps the highest severity seen, and records the signal's `value` evidence in its history. A resolved signal resolves it.
 2. **The same fingerprint resolved within the reopen window** (6 hours by default). A firing signal reopens that incident instead of starting a new one.
-3. **An active incident about the same thing from another source.** If an Uptime Kuma monitor for `https://plex.example:32400` goes down and, within 5 minutes, the agent reports container `media_plex_1` unhealthy on the same host, both are about `plex`, so they become one incident.
-4. **Nothing.** A resolved signal with nothing to resolve is stored and otherwise ignored.
-5. **A new incident.**
+3. **An active incident about the same thing, opened in the last 5 minutes on the same host.** If an Uptime Kuma monitor for `https://plex.example:32400` goes down and the agent then reports container `media_plex_1` unhealthy, both are about `plex`, so they become one incident. The same goes for two checks of one source (a container that is both restarting and down) and for two replicas of one service. A security check groups only with other security checks, so it keeps its stricter triage rules. A signal that would not have opened an incident of its own, such as a listener nobody said was expected or an event a known condition explains, does not join one either.
+4. **An incident on the same host that is still gathering a burst.** Problems that start together usually have one cause: an unattended driver upgrade fails a GPU helper unit, the media server that needs it crashes, its listeners go and its exporter crash-loops, all within a few minutes. A firing signal joins the host's incident that opened or took in a new problem in the last 10 minutes (`incidents.burst_window`), for at most 30 minutes after it opened. You get one card and one thread, each new problem is one line in it ("Also part of this: …"), the card lists them ("Together with: …"), and triage looks at all of them together. Gone listeners gather only with other gone listeners, so a security check keeps its own incident and its stricter triage rules; other security events (a login, a failed `sudo`) never join a burst. Nor do a host's first-scan findings, which you review one by one, or a check that cannot see. A new problem never joins an incident you acknowledged or muted. Set `incidents.group_bursts = false` to turn bursts off.
+5. **Nothing.** A resolved signal with nothing to resolve is stored and otherwise ignored.
+6. **A new incident.**
+
+A problem that joins an incident counts only once it is confirmed, the way a problem of its own would be: after 2 firing signals, or at once for an immediate one. Until then nobody is told about it and it keeps nothing open, and if it clears first it is dropped as a flap. So two problems that each fire once never open an incident between them.
 
 To decide that two targets are about the same thing, Domovoi lowercases them and strips URL schemes, credentials, ports, paths and domains, replica suffixes (`plex-1`, `plex_2`) and compose project prefixes (`media_plex_1`). `plex`, `plex-1`, `media_plex_1` and `https://plex.example:32400` are all `plex`.
 
@@ -38,6 +41,30 @@ The incident still changes and is still stored, but its events are marked as not
 
 - **Maintenance windows:** while a window covers the host.
 - **Ack rules:** while an ack rule matches the signal by host, check, target pattern and evidence, for example "`disk.free` on `/backup`, where filling up is expected".
+
+## When one incident causes another
+
+Bursts make problems that start together one incident. Problems that start apart can still have one cause: Plex fails because the GPU helper unit `nvidia-cdi-refresh.service` failed an hour earlier, or the GPU unit fails after Plex already has its own card. Domovoi can **link** the two: the downstream incident **follows** its cause and goes quiet, and the cause speaks for both.
+
+A link comes from one of two places:
+
+- **Triage proposes it.** The model is shown the other open incidents on the host and may say this incident is *caused by* one of them, or is *causing* one of them, with one sentence on why and, when the cause is lasting, the relation behind it ("unit plexmediaserver.service depends on unit nvidia-cdi-refresh.service"). This happens inside the triage run that already happens; there is no extra model call. The proposal is checked against the incidents that were really in the context, the same host, and incidents still open; a relation whose ends are not the two incidents' units or containers is dropped and the link is proposed without it. Nothing goes quiet on a proposal: you decide. **Confirm cause** links the two and, when a relation came with the proposal, makes it yours. **Not related** turns the proposal down; a relation that came with it is withdrawn and not proposed again.
+- **A relation of yours links them, with no model.** Whenever an incident opens, reopens, confirms or takes in a new problem, Domovoi looks for one of your own relations (`depends on`, `runs on`, `stores on`) between its units or containers and those of another open incident on the host, in either direction: the cause may open first or second. A relation you confirmed never expires for this, and each time it links two incidents it is marked as seen again. Inferred relations never link anything until you make them yours.
+
+A link needs a cause that is confirmed (open, acknowledged or muted); the incident that follows may still be pending. Security incidents never follow anything. Links do not chain into cycles, and each incident follows at most one other.
+
+While an incident follows its cause:
+
+- It never gets a card of its own if it had none yet: the cause's thread says `Also affected: …` once and the cause's card lists it. If it already had a card, the card is edited to `Follows: …` and keeps a **Not related** button.
+- It sends no reminders, no "Back after" lines, no escalation lines and no resolve message of its own. Its timeline still records everything.
+- It is not triaged if it was linked by your relation before its triage ran: the cause's triage covers it. If it is unlinked later, it is triaged then.
+- On the Attention and Home pages it is listed under its cause and not counted on its own. The digest mentions it only on the cause's line.
+
+When the cause resolves and the follower has cleared too, it resolves quietly. If the follower is still failing a few minutes later, the link ends and it speaks up on its own card: `Still failing after its cause resolved: …`, and from then on it behaves like any incident. A follower that resolves first does so quietly and stays linked for the record.
+
+**Not related** on the card or the incident page undoes a link: the incident's card says `Unlinked: this is its own problem again`, it resumes reminders, and it is triaged if it never was. If your relation made the link, the incident page asks whether to remove the relation too. Either way, the two are not linked again until the follower resolves. Withdrawing a relation on the Knowledge page only stops future links; incidents already linked stay linked until you unlink them or they resolve.
+
+Through the API: `POST /api/v1/incidents/{id}/link/confirm` confirms the proposed cause, and `POST /api/v1/incidents/{id}/unlink` with `{"remove_relation": true|false}` undoes a link or turns a proposal down. The incident detail carries `links` (what it follows, what was proposed, what follows it). Links between hosts are not made yet.
 
 ## Known conditions
 

@@ -28,6 +28,10 @@ pub struct State {
     pub acks: Vec<AckRule>,
     /// Maintenance windows of the hosts involved.
     pub windows: Vec<MaintenanceWindow>,
+    /// The owner's relations that may link incidents; see [`crate::links`].
+    pub relations: Vec<domovoi_core::knowledge::Relation>,
+    /// For [`Command::AttachTriage`]: relations the owner turned down, never proposed again.
+    pub refused: Vec<domovoi_core::ProposedEdge>,
     /// For [`Command::AttachTriage`] and [`Command::SetVerdict`]: the incident, loaded even
     /// when resolved.
     pub triaged: Option<Incident>,
@@ -118,13 +122,15 @@ impl Builder<'_> {
             };
             correlate_with(signal, &fingerprint, &candidates, self.policy, self.now)
         };
-        if matches!(target, Target::New | Target::Reopen(_))
-            && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
+        // Grouping never lets a signal past the rules that would have kept it from opening an
+        // incident of its own.
+        let opens = matches!(target, Target::New | Target::Reopen(_) | Target::Join(_));
+        if opens && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
         {
             return self.out.writes.push(Write::InsertSignal(kept, None));
         }
         // A vanished listener opens an incident only when a person said it was expected.
-        let expected_gone = if matches!(target, Target::New | Target::Reopen(_)) {
+        let expected_gone = if opens {
             match super::expected::gone_listener(&self.state.acks, signal, self.now) {
                 super::expected::Gone::Unexpected(kept) => {
                     return self.out.writes.push(Write::InsertSignal(kept, None));
@@ -143,7 +149,8 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) => self.fold_into(signal, fingerprint, id),
+            Target::Existing(id) => self.fold_into(signal, fingerprint, id, false),
+            Target::Join(id) => self.fold_into(signal, fingerprint, id, true),
             Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
@@ -182,7 +189,7 @@ impl Builder<'_> {
         self.state.active.push(Arc::new(incident));
     }
 
-    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
+    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId, join: bool) {
         let Some(pos) = self.state.active.iter().position(|i| i.id() == id) else {
             self.out
                 .writes
@@ -191,8 +198,15 @@ impl Builder<'_> {
         };
         let mut incident = Incident::clone(&self.state.active[pos]);
         let firing = signal.status() == SignalStatus::Firing;
-        if !incident.is_member(&fingerprint) {
+        if join || incident.is_unconfirmed(&fingerprint) {
+            if self.join(&mut incident, signal, fingerprint) {
+                self.state.active[pos] = Arc::new(incident);
+                return;
+            }
+        } else if !incident.is_member(&fingerprint) {
+            // A listener's twin: the same problem, a member at once.
             incident.relate(fingerprint, firing);
+            incident.describe_member(signal);
             self.timeline(
                 &incident,
                 "incident.grouped",
@@ -353,7 +367,28 @@ pub fn decide(
             by,
             reason,
         } => return super::dismiss::dismiss(state, *incident, *by, reason, policy, now),
+        Command::ConfirmByOwner {
+            incident,
+            by,
+            reason,
+            answer,
+        } => {
+            return super::dismiss::confirm_by_owner(
+                state, *incident, *by, reason, answer, policy, now,
+            );
+        }
+        Command::DenyByOwner {
+            incident,
+            by,
+            answer,
+        } => return super::dismiss::deny_by_owner(state, *incident, *by, answer, now),
         Command::Tick => builder.tick(),
+        Command::ConfirmLink {
+            incident,
+            by,
+            relation,
+        } => builder.confirm_link(*incident, *by, *relation)?,
+        Command::Unlink { incident, by } => builder.unlink(*incident, *by)?,
         Command::AttachTriage {
             incident,
             outcome,
@@ -385,5 +420,6 @@ pub fn decide(
             return super::annotate::review_first_scan(state, *incident, *by, now);
         }
     }
+    builder.link_pass();
     Ok(builder.out)
 }

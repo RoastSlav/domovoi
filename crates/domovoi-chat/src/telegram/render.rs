@@ -130,6 +130,8 @@ pub fn keyboard(
                 CardButton::Mute1h => ("Mute 1h".to_owned(), false),
                 CardButton::Unmute => ("Unmute".to_owned(), false),
                 CardButton::Details => ("Details".to_owned(), false),
+                CardButton::ConfirmLink => ("Confirm cause".to_owned(), false),
+                CardButton::NotRelated => ("Not related".to_owned(), false),
                 CardButton::Approve { execution, .. } => {
                     (plan_label(card, *execution, "Approve"), false)
                 }

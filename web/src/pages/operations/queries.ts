@@ -189,14 +189,28 @@ export function useOperationCommands(id: string) {
       onSuccess: settle,
     }),
     answer: useMutation({
-      mutationFn: ({ step, text }: { step: string; text: string }) =>
+      mutationFn: ({
+        step,
+        text,
+        choice,
+      }: {
+        step: string;
+        text: string;
+        choice?: Schemas["AnswerPick"];
+      }) =>
         unwrap(
           api.POST("/api/v1/operations/{id}/steps/{step}/answer", {
             ...stepPath(step),
-            body: { text },
+            body: { text, choice },
           }),
         ),
-      onSuccess: settle,
+      // A pick can close the incident, so what shows it refreshes too.
+      onSuccess: () =>
+        Promise.all([
+          settle(),
+          client.invalidateQueries({ queryKey: keys.incidents }),
+          client.invalidateQueries({ queryKey: keys.overview }),
+        ]),
     }),
     approve: useMutation({
       mutationFn: ({ step, body }: { step: string; body: Schemas["ApproveStepRequest"] }) =>

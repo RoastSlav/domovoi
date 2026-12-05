@@ -106,3 +106,25 @@
   font-size: var(--size-heading);
   font-weight: 600;
 }
+
+/*
+ * Linked incidents. Parts open and close in place, so the spacing lives inside each part: a
+ * closed part takes no room at all.
+ */
+.links {
+  padding: var(--space-5) var(--space-6);
+}
+
+.linkPart {
+  padding-top: var(--space-3);
+}
+
+.links ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+.links [role="status"],
+.links [role="alert"] {
+  margin-top: var(--space-3);
+}

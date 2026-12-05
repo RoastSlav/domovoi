@@ -91,7 +91,7 @@ The hottest CPU sensor. The check reads hwmon devices whose driver is `coretemp`
 
 ## Event checks and state checks
 
-A **state** check describes how things are now: a full disk, a failed unit. When a later run no longer reports the target, the agent sends a `resolved` signal and the incident closes by itself. An **event** check reports something that happened: a quiet run proves nothing about it. Seven checks are events: `system.reboot`, `kernel.errors`, `container.new`, `security.ssh_login`, `security.sudo_failure`, `security.new_port` and `security.listener_gone`. The agent never sends a recovery for them, so their incidents stay open until a person acknowledges, dismisses or resolves them. (The one exception is the "cannot read the journal" warning below, which is about the check and not about an event.) Acknowledging keeps the incident open; dismissing or resolving closes it. The incident counts further events of the same target (a second login by the same user) instead of opening another card.
+A **state** check describes how things are now: a full disk, a failed unit. When a later run no longer reports the target, the agent sends a `resolved` signal and the incident closes by itself. An **event** check reports something that happened: a quiet run proves nothing about it. Seven checks are events: `system.reboot`, `kernel.errors`, `container.new`, `security.ssh_login`, `security.sudo_failure`, `security.new_port` and `security.listener_gone`. The agent never sends a recovery for them, so their incidents stay open until a person acknowledges, dismisses or resolves them. (The exceptions are the "cannot read the journal" warning below, which is about the check and not about an event, and a gone listener that comes back.) Acknowledging keeps the incident open; dismissing or resolving closes it. The incident counts further events of the same target (a second login by the same user) instead of opening another card.
 
 ## `system.reboot`
 
@@ -295,16 +295,23 @@ The check keeps no list of its own and learns nothing. It reports every non-loop
 
 `expiry_days` is still accepted in an existing config and has no effect.
 
+When the helper's `net.read` group answers, the incident names the process that owns the listener, such as "new listener on 0.0.0.0:22/tcp (sshd)", and the evidence carries its name and process id. Without the helper (an agent without the privilege boundary, such as a root or container agent, or with `net.read` turned off), or when it does not answer, the listener is reported without an owner.
+
 - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
-- **Evidence:** `address`, `port`, `proto`; `first_run` on the first run.
+- **Evidence:** `address`, `port`, `proto`; `process` and `pid` when the owner is known; `first_run` on the first run.
 
 ## `security.listener_gone`
 
 Tells the hub that a listener the agent saw before is no longer there. The check remembers the non-loopback listeners of its previous run. A listener that is missing in two runs in a row is reported once, with warning severity.
 
-- **Target:** the listener, such as `0.0.0.0:22/tcp`. **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`.
+- **After a boot:** services and the interfaces they bind to (Docker's bridges, a VPN) come back over minutes. For the first 10 minutes of uptime nothing is reported gone and the listeners from before the boot stay remembered; after that, a listener still missing in two runs in a row is gone.
+- **Coming back:** when a listener reported gone is listening again within 7 days, the agent says so and its incident resolves by itself. Back after longer, a person closes the incident.
+
+- **Owner:** when the helper's `net.read` group names the process that owns a listener, the check remembers the name while it tracks the listener. Nothing owns a socket that is gone, so "gone" and "back" name the process last seen on it: "expected listener 0.0.0.0:445/tcp is gone (smbd)". Without the helper they read as before.
+
+- **Target:** the listener, such as `0.0.0.0:22/tcp`. **Evidence:** `address`, `port`, `proto`, `runs_absent`, `gone_noticed_at`; `process` when the owner is known.
 - A read failure is never "gone": when none of the listener tables can be read, the run fails and the check keeps what it remembered.
-- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener, or its twin on the other address family (`0.0.0.0` and `[::]` on the same port), on that host (no wildcard, no entry for every host, not expired). That entry is how a person said "this listener is expected". The incident reads "expected listener ... is gone", never closes by itself, and closes when you acknowledge and dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
+- The hub opens an incident **only** when a known condition for `security.new_port` names that exact listener, or its twin on the other address family (`0.0.0.0` and `[::]` on the same port), on that host (no wildcard, no entry for every host, not expired), and a person wrote or reviewed that entry. That entry is how a person said "this listener is expected". The list the hub records from an agent's first run does not count until it is reviewed: it only says what was there. The incident reads "expected listener ... is gone" and closes when the listener comes back, or when you dismiss it. To stop expecting the listener, delete or edit its known condition through the API (`DELETE` or `PATCH /api/v1/ack-rules/{id}`); dismissing with **always** instead silences future "gone" reports for it.
 - When both twins go away, they share one incident, as for new listeners.
 - A listener nobody expected going away opens nothing and tells nobody, but the signal is stored with the reason (`not_raised`), so it stays in the host's history.
 

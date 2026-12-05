@@ -31,6 +31,9 @@ pub struct Observation {
     pub summary: String,
     /// Measurements and details. Volatile values belong here, never in the target.
     pub evidence: Evidence,
+    /// The thing an event check reported has come back, such as a listener that was gone:
+    /// the target's incident resolves even though the check does not resolve by itself.
+    pub returned: bool,
 }
 
 impl Observation {
@@ -48,6 +51,7 @@ impl Observation {
             class: None,
             summary: summary.into(),
             evidence: Evidence::new(),
+            returned: false,
         }
     }
 
@@ -61,6 +65,18 @@ impl Observation {
             class: None,
             summary: summary.into(),
             evidence: Evidence::new(),
+            returned: false,
+        }
+    }
+
+    /// An event check's report that what it reported earlier has come back: unlike
+    /// [`ok`](Self::ok), this resolves the target's incident even though the check's incidents
+    /// do not close by themselves.
+    #[must_use]
+    pub fn returned(target: Option<TargetKey>, summary: impl Into<String>) -> Self {
+        Self {
+            returned: true,
+            ..Self::ok(target, summary)
         }
     }
 

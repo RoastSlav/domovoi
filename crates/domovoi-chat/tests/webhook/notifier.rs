@@ -19,7 +19,7 @@ const HOOK: &str = "/hook/url-token-9f3a";
 const START: &str = "2026-11-01T08:00:00Z";
 
 fn tls() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
 }
 
 fn message(severity: Option<Severity>) -> OutboundMessage {

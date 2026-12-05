@@ -177,7 +177,7 @@ pub(crate) async fn investigate(
                         return Ok(accept(ctx, state, *report, Carrier::Finish).await);
                     }
                 }
-                Handled::Asked(question) => return Ok(asked(state, question)),
+                Handled::Asked(question, confirm) => return Ok(asked(state, question, confirm)),
                 Handled::FinishRejected(why) => {
                     repair(&mut repairs_left, &why)?;
                     crate::triage::tools::ToolResult {

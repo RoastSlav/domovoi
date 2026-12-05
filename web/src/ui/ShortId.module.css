@@ -1,0 +1,93 @@
+/* The short id is a quiet mono word; its full form unfolds by width, and Copy fades in after it. */
+.root {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  gap: 0 var(--space-2);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  margin: 0 calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--size-small);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.toggle:hover,
+.root[data-open] .toggle {
+  color: var(--text);
+  background: var(--surface-inset);
+}
+
+.toggle:focus-visible {
+  outline: 1.5px solid var(--text-soft);
+  outline-offset: 1px;
+}
+
+/* The part before the last eight characters, unfolded by width. */
+.head {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  min-width: 0;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--duration-exit) var(--ease-in),
+    opacity var(--duration-exit) var(--ease-in);
+}
+
+.headText {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.root[data-open] .head {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-columns var(--duration-slow) var(--ease-out),
+    opacity var(--duration-slow) var(--ease-out);
+}
+
+.tail {
+  flex: none;
+  white-space: nowrap;
+}
+
+.copy {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--duration-exit) var(--ease-in),
+    opacity var(--duration-exit) var(--ease-in);
+}
+
+.copyInner {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.root[data-open] .copy {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-columns var(--duration-slow) var(--ease-out),
+    opacity var(--duration-slow) var(--ease-out);
+}

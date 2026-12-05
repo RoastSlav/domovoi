@@ -98,7 +98,7 @@ fn each_rule_and_its_precedence() {
     let active = [web_open.clone()];
     assert_eq!(
         pick(&container, true, &active, None, 60),
-        Target::Existing(web_open.id())
+        Target::Join(web_open.id())
     );
     assert_eq!(
         pick(&container, true, &active, None, 301),
@@ -107,10 +107,25 @@ fn each_rule_and_its_precedence() {
     );
     // A resolved signal does not join a group it was never part of.
     assert_eq!(pick(&container, false, &active, None, 60), Target::Ignore);
-    // The same source does not group: two agent checks are separate problems.
+    // The same source through another check groups: one container restarting and down is
+    // one problem.
     let restart = Sig::new(host, "container.restart_loop", Some("plex"));
     let agent_open = open(&container, 0);
-    assert_eq!(pick(&restart, true, &[agent_open], None, 60), Target::New);
+    assert_eq!(
+        pick(&restart, true, std::slice::from_ref(&agent_open), None, 60),
+        Target::Join(agent_open.id())
+    );
+    // The same check on another replica of it groups too.
+    let replica = Sig::new(host, "container.unhealthy", Some("media_plex_2"));
+    assert_eq!(
+        pick(&replica, true, std::slice::from_ref(&agent_open), None, 60),
+        Target::Join(agent_open.id())
+    );
+    // A security check does not group with another kind, either way.
+    let gone = Sig::new(host, "security.listener_gone", Some("plex"));
+    assert_eq!(pick(&gone, true, &[agent_open], None, 60), Target::New);
+    let gone_open = open(&gone, 0);
+    assert_eq!(pick(&container, true, &[gone_open], None, 60), Target::New);
     // Another host does not group.
     let elsewhere = Sig::new(HostId::new(), "container.unhealthy", Some("plex"));
     assert_eq!(pick(&elsewhere, true, &active, None, 60), Target::New);

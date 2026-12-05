@@ -68,6 +68,7 @@ fn report() -> TriageOutcome {
         manual_steps: Vec::new(),
         proposals: Vec::new(),
         details: String::new(),
+        related: None,
     })
 }
 

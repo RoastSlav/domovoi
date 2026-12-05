@@ -139,6 +139,26 @@ impl InteractionAuthorizer {
                 Ok(Accepted::new("unmute", subject, "Unmuted"))
             }
             CardButton::Details => self.details(incident, subject).await,
+            CardButton::ConfirmLink => {
+                self.services
+                    .incidents
+                    .confirm_link(&actor.caller(), incident)
+                    .await
+                    .map_err(|e| e.person_text())?;
+                Ok(Accepted::new(
+                    "link.confirm",
+                    subject,
+                    "It now follows its cause",
+                ))
+            }
+            CardButton::NotRelated => {
+                self.services
+                    .incidents
+                    .unlink(&actor.caller(), incident, false)
+                    .await
+                    .map_err(|e| e.person_text())?;
+                Ok(Accepted::new("link.refuse", subject, "Noted: not related"))
+            }
             CardButton::Approve {
                 execution,
                 token,

@@ -10,9 +10,13 @@
 //!   reviewable group. Loopback listeners are ignored.
 //! - **Target:** `addr:port/proto`, such as `0.0.0.0:22/tcp` or `[::]:443/tcp`.
 //!   **Severity:** warning. **Class:** immediate.
-//! - **Evidence:** `address`, `port`, `proto`; `first_run` on the first run.
+//! - **Owner:** when the helper's `net.read` group answers, the owning process is named in the
+//!   summary (`new listener on 0.0.0.0:22/tcp (sshd)`) and in the evidence. Without it the
+//!   listener is reported without an owner.
+//! - **Evidence:** `address`, `port`, `proto`; `process` and `pid` when the owner is known;
+//!   `first_run` on the first run.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -21,6 +25,7 @@ use domovoi_core::ports::HostFs;
 use domovoi_core::{CheckKey, EvidenceValue, Severity, SignalClass, ValidationError};
 use jiff::SignedDuration;
 
+use super::owners::{owner_of, read_owners};
 use crate::framework::{Check, CheckContext, CheckError, CheckReport, Observation, key, target};
 
 /// The state key that says this agent has reported its listeners once.
@@ -239,149 +244,34 @@ impl Check for NewPorts {
     async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
         let _: PortThresholds = ctx.settings.thresholds()?;
         let current = listeners(ctx.fs).await;
+        let owners = read_owners(ctx.privileged, !current.is_empty()).await;
         // The first run on this agent marks what it finds, so the hub can record the whole
         // group as one reviewable list of expected listeners instead of one alert each.
         let first_run = ctx.state.get(REPORTED_STATE).is_none();
         let mut report = CheckReport::default();
         for listener in &current {
             let name = listener.to_string();
-            let mut observation = Observation::firing(
-                target(&name),
-                Severity::Warning,
-                format!("new listener on {name}"),
-            )
-            .with_text("address", listener.addr.to_string())
-            .with("port", EvidenceValue::Int(i64::from(listener.port)))
-            .with_text("proto", listener.proto.as_str());
+            let owner = owner_of(listener, &owners);
+            let summary = match owner {
+                Some(owner) => format!("new listener on {name} ({})", owner.process),
+                None => format!("new listener on {name}"),
+            };
+            let mut observation = Observation::firing(target(&name), Severity::Warning, summary)
+                .with_text("address", listener.addr.to_string())
+                .with("port", EvidenceValue::Int(i64::from(listener.port)))
+                .with_text("proto", listener.proto.as_str());
+            if let Some(owner) = owner {
+                observation = observation.with_text("process", owner.process);
+                if let Some(pid) = owner.pid {
+                    observation = observation.with("pid", EvidenceValue::Int(i64::from(pid)));
+                }
+            }
             if first_run {
                 observation = observation.with("first_run", EvidenceValue::Bool(true));
             }
             report.observations.push(observation);
         }
         ctx.state.set(REPORTED_STATE, "1");
-        Ok(report)
-    }
-}
-
-/// The state key holding the listeners the previous run saw, one `addr:port/proto` per line.
-pub const SEEN_STATE: &str = "seen";
-/// The state key holding listeners that were missing in earlier runs, `listener<TAB>count`.
-pub const ABSENT_STATE: &str = "absent";
-/// Consecutive runs a listener must be missing before it is reported gone.
-pub const RUNS_ABSENT: u32 = 2;
-
-/// The `security.listener_gone` check: a listener seen before is no longer there.
-///
-/// A listener seen in an earlier run and missing in two runs in a row is reported once as a
-/// firing event. Whether that matters is the hub's decision: it opens an incident only when
-/// a known condition names that exact listener. The check never reports a listener gone when
-/// the listener tables cannot be read; that run fails instead and changes nothing.
-pub struct ListenerGone {
-    key: CheckKey,
-}
-
-impl ListenerGone {
-    /// The check.
-    pub fn new() -> Result<Self, ValidationError> {
-        Ok(Self {
-            key: key("security.listener_gone")?,
-        })
-    }
-}
-
-fn parse_seen(text: Option<&str>) -> BTreeSet<String> {
-    text.unwrap_or_default()
-        .lines()
-        .filter(|l| !l.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-fn parse_absent(text: Option<&str>) -> BTreeMap<String, u32> {
-    text.unwrap_or_default()
-        .lines()
-        .filter_map(|line| {
-            let (name, count) = line.split_once('\t')?;
-            Some((name.to_owned(), count.parse().ok()?))
-        })
-        .collect()
-}
-
-#[async_trait]
-impl Check for ListenerGone {
-    fn key(&self) -> CheckKey {
-        self.key.clone()
-    }
-
-    fn default_cadence(&self) -> SignedDuration {
-        SignedDuration::from_mins(1)
-    }
-
-    fn class(&self) -> SignalClass {
-        SignalClass::Immediate
-    }
-
-    fn first_scan_class(&self) -> domovoi_core::FirstScanClass {
-        domovoi_core::FirstScanClass::Real
-    }
-
-    fn resolves_itself(&self) -> bool {
-        false
-    }
-
-    async fn run(&self, ctx: &mut CheckContext<'_>) -> Result<CheckReport, CheckError> {
-        // Fails before touching the state: an unreadable table is not "everything is gone".
-        let current: BTreeMap<String, Listener> = try_listeners(ctx.fs)
-            .await?
-            .into_iter()
-            .map(|l| (l.to_string(), l))
-            .collect();
-        let mut absent = parse_absent(ctx.state.get(ABSENT_STATE));
-        let mut tracked = parse_seen(ctx.state.get(SEEN_STATE));
-        tracked.extend(absent.keys().cloned());
-        let mut report = CheckReport::default();
-        let mut seen: BTreeSet<String> = current.keys().cloned().collect();
-        let mut next_absent = BTreeMap::new();
-        for name in tracked {
-            if current.contains_key(&name) {
-                continue;
-            }
-            let runs = absent.remove(&name).unwrap_or(0) + 1;
-            if runs >= RUNS_ABSENT {
-                // Reported once; a listener that comes back and goes again is a new event.
-                let mut observation = Observation::firing(
-                    target(&name),
-                    Severity::Warning,
-                    format!("expected listener {name} is gone"),
-                )
-                .with("runs_absent", EvidenceValue::Int(i64::from(runs)))
-                .with_text("gone_noticed_at", ctx.clock.now().to_string());
-                if let Some((addr, rest)) = name.rsplit_once(':') {
-                    observation =
-                        observation.with_text("address", addr.trim_matches(['[', ']']).to_owned());
-                    if let Some((port, proto)) = rest.split_once('/') {
-                        if let Ok(port) = port.parse::<i64>() {
-                            observation = observation.with("port", EvidenceValue::Int(port));
-                        }
-                        observation = observation.with_text("proto", proto.to_owned());
-                    }
-                }
-                report.observations.push(observation);
-            } else {
-                next_absent.insert(name.clone(), runs);
-                seen.insert(name);
-            }
-        }
-        ctx.state
-            .set(SEEN_STATE, seen.into_iter().collect::<Vec<_>>().join("\n"));
-        ctx.state.set(
-            ABSENT_STATE,
-            next_absent
-                .iter()
-                .map(|(name, runs)| format!("{name}\t{runs}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
         Ok(report)
     }
 }

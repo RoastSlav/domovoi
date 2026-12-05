@@ -162,13 +162,13 @@ pub(super) async fn detail(
         &CardLinks {
             steps,
             uncovered: Uncovered::of(&uncovered),
-            report_at: domovoi_engine::cards::report_time(current),
             zone: state.deps.config.hub.timezone.zone().clone(),
-            ..CardLinks::default()
+            ..CardLinks::default().of_episode(&incident, current)
         },
         latest,
     );
     Ok(Json(IncidentDetail {
+        links: super::dto_links::IncidentLinksDto::of(&incident, current),
         incident: IncidentSummary::of(&incident, deps.config.incidents.confirm_runs),
         host: host.name.to_string(),
         report: report.as_ref().map(ReportDto::from),

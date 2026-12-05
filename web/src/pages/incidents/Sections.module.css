@@ -204,6 +204,31 @@
   background: transparent;
 }
 
+/* The incident's Ask is a card, not the Operator's centred column: its box fills the card. */
+.askCard .askBox {
+  max-width: none;
+  margin-inline: 0;
+}
+
+/* Narrow: the hint takes its own line, whole, and the buttons stay at the right end below it. */
+@media (max-width: 640px) {
+  .askCard .askFooter {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .askCard .askHint {
+    flex: 1 0 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .askCard .askActions {
+    margin-left: auto;
+  }
+}
+
 .askActions {
   display: inline-flex;
   flex: none;

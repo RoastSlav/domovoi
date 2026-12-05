@@ -311,7 +311,7 @@ fn dev_logs() -> Vec<LogLine> {
 async fn main() -> Result<()> {
     // The binary installs the process-wide provider; here nothing else does, and the
     // release checker builds an HTTP client.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let dir = tempfile::tempdir()?;
     let db = dir.path().join("hub.db");
     let store = Arc::new(Store::open(&db, StoreOptions::beside(&db, Timestamp::now())).await?);
@@ -400,6 +400,7 @@ async fn main() -> Result<()> {
     let (bus, _) = broadcast::channel(256);
     let shutdown = CancellationToken::new();
     let (manager, _manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: Some(store.clone()),
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

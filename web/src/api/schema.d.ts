@@ -988,6 +988,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{id}/link/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms the cause triage proposed: the incident follows it and goes quiet, and the
+         *     relation proposed with it becomes the owner's.
+         */
+        post: operations["confirm_incident_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{id}/mute": {
         parameters: {
             query?: never;
@@ -1036,6 +1056,23 @@ export interface paths {
          *     went. A report already cached for unchanged evidence is reused unless `fresh` is true.
          */
         post: operations["retry_triage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Says the incident is not caused by the one it follows, or turns down the proposed cause. */
+        post: operations["unlink_incident"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1230,6 +1267,26 @@ export interface paths {
         put?: never;
         /** States a relation as the owner. */
         post: operations["assert_relation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/relations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes a relation someone else stated, such as one triage proposed, the owner's own; it
+         *     then links incidents about its two ends.
+         */
+        post: operations["accept_relation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1494,7 +1551,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the question an operation is waiting on. */
+        /**
+         * Answers the question an operation is waiting on.
+         * @description A confirmation question (the `confirm`
+         *     flag of the pending question) takes `choice` instead of free text: "yes" from the web
+         *     dismisses the incident as expected, exactly as dismissing it does; "no" records the answer
+         *     and leaves the incident open. The response's `effect` says which happened.
+         */
         post: operations["answer_operation_question"];
         delete?: never;
         options?: never;
@@ -2496,9 +2559,28 @@ export interface components {
             /** @description One line. */
             title: string;
         };
+        /**
+         * @description What a person picks on a confirmation question.
+         * @enum {string}
+         */
+        AnswerPick: "yes" | "no";
         /** @description Answering the question an operation waits on. */
         AnswerStepRequest: {
-            /** @description The answer, 1 to 2000 characters after trimming. It reaches the model as data. */
+            choice?: components["schemas"]["AnswerPick"] | null;
+            /**
+             * @description The answer, 1 to 2000 characters after trimming. It reaches the model as data. With
+             *     `choice` it is an optional note of at most 500 characters.
+             */
+            text?: string;
+        };
+        /** @description A question a person answered, with the answer. */
+        AnsweredQuestionDto: {
+            /** @description When the answer was recorded. */
+            at: string;
+            choice?: components["schemas"]["AnswerPick"] | null;
+            /** @description The question as asked, redacted. */
+            question: string;
+            /** @description The answer as the model read it, redacted when it was stored. */
             text: string;
         };
         /** @description Approving an execution step. */
@@ -3918,6 +4000,8 @@ export interface components {
              *     the page can link to it; null when it was not dismissed or no rule was made.
              */
             known_condition?: string | null;
+            /** @description The incidents it follows, would follow, or that follow it. */
+            links: components["schemas"]["IncidentLinksDto"];
             /** @description Operations about this incident, newest first. */
             operations: components["schemas"]["OperationSummaryDto"][];
             report?: components["schemas"]["ReportDto"] | null;
@@ -3956,6 +4040,18 @@ export interface components {
              */
             pending: number;
         };
+        /** @description How one incident is linked to others. */
+        IncidentLinksDto: {
+            /** @description The incidents that follow this one, oldest first. */
+            affected: components["schemas"]["LinkedIncidentDto"][];
+            /**
+             * @description True when the owner's relation made the link, so undoing it may also remove that
+             *     relation.
+             */
+            by_relation: boolean;
+            follows?: components["schemas"]["LinkedIncidentDto"] | null;
+            proposed?: components["schemas"]["ProposedCauseDto"] | null;
+        };
         /** @description One page of incidents, newest first. */
         IncidentPage: {
             /**
@@ -3988,6 +4084,8 @@ export interface components {
              *     page until a person decides whether it is a problem.
              */
             first_scan: boolean;
+            /** @description The incident this one follows: its cause, which speaks for both. */
+            follows?: string | null;
             /** @description Host id. */
             host_id: string;
             /** @description Incident id. */
@@ -4270,6 +4368,13 @@ export interface components {
             /** @description Applied, but something it configures did not start (a chat gateway). */
             warnings?: string[];
         };
+        /** @description Another incident, named. */
+        LinkedIncidentDto: {
+            /** @description Its id. */
+            id: string;
+            /** @description Its title. */
+            title: string;
+        };
         /** @description One language model provider. */
         LlmSettings: {
             /** @description `[set]` or `[unset]`. */
@@ -4496,6 +4601,13 @@ export interface components {
              * @description The journal position read after the command and before the operation.
              */
             as_of_seq: number;
+            /**
+             * @description What a pick on a confirmation question did: `dismissed` (the incident closed as
+             *     expected), `escalated` (the answer was recorded and the incident stays), `recorded` (a
+             *     plain answer: this channel may not dismiss) or `closed` (the incident had closed
+             *     already, so the answer changed nothing). Absent for every other control.
+             */
+            effect?: string | null;
             /** @description The refreshed operation. */
             operation: components["schemas"]["OperationSummaryDto"];
         };
@@ -4550,6 +4662,7 @@ export interface components {
         };
         /** @description One operation in a list or on the incident page. */
         OperationSummaryDto: {
+            answer?: components["schemas"]["AnsweredQuestionDto"] | null;
             /** @description When it was created. */
             created_at: string;
             /**
@@ -4842,6 +4955,11 @@ export interface components {
         };
         /** @description A question that triage asked the owner and still waits on. */
         PendingQuestionDto: {
+            /**
+             * @description True for a security event's confirmation question: the person picks "Yes, this was me"
+             *     or "No, I didn't do this" (`choice` in the answer request) and may add a note.
+             */
+            confirm: boolean;
             /** @description When it stops waiting. After that the operation carries on without an answer. */
             expires_at: string;
             /** @description The question step; answer it with `POST /api/v1/operations/{id}/steps/{step}/answer`. */
@@ -5070,6 +5188,18 @@ export interface components {
             reason: string;
             /** @description Skill name. */
             skill: string;
+        };
+        /** @description The cause triage proposed, for the owner to confirm or turn down. */
+        ProposedCauseDto: {
+            /** @description The incident that would be the cause. */
+            incident: components["schemas"]["LinkedIncidentDto"];
+            /**
+             * @description The lasting relation confirming would keep, in words ("plexmediaserver.service needs
+             *     nvidia-cdi-refresh.service"), if triage proposed one.
+             */
+            relation?: string | null;
+            /** @description Why triage thinks so, in one sentence. */
+            why: string;
         };
         /** @description Publish the draft. */
         PublishRequest: {
@@ -6129,6 +6259,11 @@ export interface components {
             events: number;
             /** @description The newest one, as its timeline line says it. */
             latest: string;
+        };
+        /** @description How to undo a link. */
+        UnlinkRequest: {
+            /** @description Also withdraw the owner's relation that made the link, so it links nothing again. */
+            remove_relation?: boolean;
         };
         /** @description The owner's request to unpin the helper key. */
         UnpinKeyRequest: {
@@ -9449,6 +9584,54 @@ export interface operations {
             };
         };
     };
+    confirm_incident_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The incident that follows */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Linked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No active incident */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing to confirm, or its cause resolved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     mute_incident: {
         parameters: {
             query?: never;
@@ -9589,6 +9772,58 @@ export interface operations {
             };
             /** @description Triage is not enabled, or investigations are off ([orchestration] enabled = false) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlink_incident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The incident that follows, or would */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No active incident */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It follows nothing */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10407,6 +10642,56 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_relation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The relation id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The owner's relation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such relation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not live, or someone changed it meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -50,7 +50,8 @@ export function HomePage() {
     return <FirstRun />;
   }
   const operations = attention.operations.data ?? [];
-  const incidents = attention.incidents.data?.items ?? [];
+  // An incident that follows its cause counts with the cause.
+  const incidents = (attention.incidents.data?.items ?? []).filter((i) => !i.follows);
   const needs = attention.items.filter((item) => HOME_KINDS.has(item.kind));
   const work = operations.filter((operation) => !waitsOnOwner(operation));
 

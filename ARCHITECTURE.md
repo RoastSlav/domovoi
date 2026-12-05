@@ -39,7 +39,10 @@ flowchart LR
   EXT[Alertmanager, other sources] -- signed webhooks --> H
   H <--> LLM[LLM provider]
   H <--> D[Discord]
+  H <--> T[Telegram]
+  H --> M[Matrix room, one way]
   U[You] <--> D
+  U <--> T
   U <--> W[Web UI, embedded React SPA] <--> H
 ```
 
@@ -53,7 +56,7 @@ flowchart LR
 | `domovoi-engine` | Application services: correlation, incident manager, notification policy, triage orchestration, approvals, digest, and the `policy_shadow` module that records shadow decisions for Execution steps in a sweep (it enforces nothing) | core |
 | `domovoi-store` | SQLite adapter for the repository ports. Policy tables: `policy_versions`, `policy_rules`, `policy_acknowledgements`, `policy_shadow_decisions`, `policy_shadow_state` | core |
 | `domovoi-llm` | LLM provider adapters: Anthropic, OpenAI-compatible, CLI | core |
-| `domovoi-chat` | Chat gateway and notifier adapters: Discord (bot and webhook), generic JSON webhook | core |
+| `domovoi-chat` | Chat gateway and notifier adapters: Discord (bot and webhook), Telegram bot, generic JSON webhook, Matrix room | core |
 | `domovoi-checks` | Built-in checks. Feature `host` (agent-side host checks), feature `net` (network probes, also used by the hub) | core |
 | `domovoi-runner` | The only crate that spawns processes: skill manifests, argument validation, sandboxed execution. Its `serve` module also hosts the runner side of the skill-runner socket (one request per connection, run, cancel) | core |
 | `domovoi-helper` | The root helper: socket adoption and serving, the start checks, the repair command, the host inspection adapter, the isolation self-test and the safety attestation (key, state, route observation). It runs only `ip`, `smartctl`, `dmesg` and `ss`, through the `ProcessExecutor` port, and reads Docker through a read-only Engine client (external dependencies `bollard` and `futures`, ADR 0036) | core, config |
@@ -245,7 +248,7 @@ All ports are `async_trait` traits in `domovoi-core::ports`, object-safe, `Send 
 | `ChatModel` (engine trait) | One Operator answer for a conversation turn; writes through an `AnswerSink` | hub (triage handle), engine (disabled model) | engine |
 | `LivePublisher` | Publishes the ephemeral `live.*` events of an answer being written. Lossy: never blocks the writer, and nothing is replayed | hub (live bus), testkit (recording) | engine |
 | `ChatGateway` | Post or update a card, reply in a thread, receive interactions and messages | chat, testkit (recording) | engine, hub |
-| `Notifier` | One-way message: digest, quiet-hours and join summaries, test messages, and (JSON webhooks only) incident events. It never receives input back (ADR 0050) | chat, testkit | engine |
+| `Notifier` | One-way message: digest, quiet-hours and join summaries, test messages, and (JSON webhooks and Matrix) incident events. It never receives input back (ADR 0050) | chat, testkit | engine |
 | `AgentLink` | Hub side of an agent connection: send a tool or skill request, receive results and signals | hub (WebSocket and in-memory), testkit | engine |
 | `ContextSource` | Read-only context items with provenance and status (what was read, where it came from, whether it is known or unknown); later sources (knowledge, experience) register through `TriageDeps.extra_context` | engine (`EvidenceSource`), testkit (fake) | engine |
 | `CapabilityRegistry` | Read-only availability of one contract on one host, its effective effect class, enablement and the offered skills; never evaluates policy or approves | hub (the capability registry), testkit (fake) | engine, hub |
@@ -405,11 +408,13 @@ Helper attestation (ADR 0032): the hub's nonce goes to the helper through the ag
 
 - `ChatGateway` maps `Card` to the platform's message format, creates one thread per incident, posts follow-ups in that thread and turns button presses and thread messages into `Interaction`s.
 - Discord: one channel, one thread per incident, buttons for Ack, Mute 1 h, Approve, Deny, Details. The chat adapter only translates platform events into `Interaction`s; the hub's interaction authorizer accepts them only from allowlisted user IDs. Approval buttons carry a single-use token that expires with the step. Thread messages from allowlisted users become follow-up questions to the triage agent (read tools only).
-- `Notifier` adapters send one-way messages (`OutboundMessage`, each with a `kind` and a stable `id` kept across retries). There are two kinds of adapter:
+- Telegram (ADR 0052, `docs/adr/0052-telegram-bot-next-to-discord.md`, `domovoi-chat/src/telegram/`): one chat, a forum topic per incident when the group is a forum and replies to the card otherwise, the same buttons (inline keyboard, rows of two) and commands as Discord, and the card edited in place. It receives updates by long polling (no inbound port); on start it skips what piled up while the hub was down. It has its own allowlist (`telegram.allowed_user_ids`), checked by its own interaction authorizer, so a Discord id never opens Telegram. An approval button carries a short id that the gateway maps back to its token (kept in memory, the newest 1,024), so an approval button on a card drawn before a restart answers "expired" until the card is redrawn; Telegram's 64-byte callback data cannot hold the token. Destructive steps stay behind **Approve in web UI**. The bot token sits in every request URL, so `BotApi` is the only place a URL is built and it removes the token from every error. It is a `Notifier` for digests too. Both gateways can run at once, and each digest lands in both chats.
+- `Notifier` adapters send one-way messages (`OutboundMessage`, each with a `kind` and a stable `id` kept across retries). There are three kinds of adapter:
   - **Discord webhook** (`discord.webhook_url`): receives the digest and the quiet-hours, join and test messages, posted with Discord mentions turned off. It gets no incident events. With no webhook configured, `DiscordGateway` is the Discord notifier too, so the same bot posts digests. The webhook or the bot carries them, never both, so a message is not posted twice. The bot does not replace cards: incidents held during quiet hours still get theirs when quiet hours end.
   - **JSON webhook** (`[notifiers.<name>]`, any number): posts a versioned JSON body (`version`, `id`, `kind`, `hub`, `sent_at`, `title`, `severity`, `markdown`, `url`) to a URL the owner chose. It authenticates with nothing, a bearer token or an HMAC-SHA256 signature (`X-Domovoi-Signature`, `X-Domovoi-Timestamp`), and sends the message id as `Idempotency-Key`. The notifier does not follow redirects, always verifies certificates, resolves names through a guard that refuses link-local and metadata addresses, and ignores proxy settings. `min_severity` skips messages below it. It gets the digest and the quiet-hours, join and test messages, and also the incident events below.
-- **Incident events** (ADR 0050, `docs/adr/0050-one-way-incident-events-for-notifiers.md`): a JSON webhook receives `incident.opened`, `incident.escalated`, `incident.reopened` and `incident.resolved`, each with an `incident` object (id, host, severity, previous severity, title, status, sequence, time) and no triage text, evidence or logs. They are tracked per notifier and per incident in `notifier_events`, sent in order, replayed after a restart with the same message id, and limited to 30 a minute per notifier. Events for incidents held by quiet hours, or suppressed by a maintenance window or ack rule, are dropped; the quiet summary covers them. A notifier added later is not told about incidents that were already open.
-- Digests and summaries count as sent when any notifier accepts them; incident events do not use that rule. The join summary marks findings as summarized only when a notifier that stands in for cards accepted it (a JSON webhook never does), so a webhook alone does not hide the cards from a gateway. Delivery retries a failed send with backoff and gives up at once on a permanent refusal.
+  - **Matrix** (`[notifiers.<name>]` with `kind = "matrix"`, ADR 0053, `docs/adr/0053-matrix-notifications.md`, `domovoi-chat/src/matrix/`): posts one `m.room.message` per message to a room (`PUT .../rooms/{room}/send/m.room.message/{txn}`, the message id as the transaction id, so a retry is the same event) with a bearer `access_token`, to the room id on `homeserver`. It gets what a JSON webhook gets (digest, quiet-hours, join and test messages, and the incident events below), honours `enabled`, `timeout` and `min_severity`, and uses the webhook's guard: no redirects, certificates verified, names resolved through the destination guard, proxy settings ignored. Unencrypted rooms only, and nothing said in the room reaches Domovoi. The token is a secret value, sent only in a sensitive `Authorization` header. Its id is `matrix:<name>`.
+- **Incident events** (ADR 0050, `docs/adr/0050-one-way-incident-events-for-notifiers.md`): a JSON webhook or a Matrix notifier receives `incident.opened`, `incident.escalated`, `incident.reopened` and `incident.resolved`, each with an `incident` object (id, host, severity, previous severity, title, status, sequence, time) and no triage text, evidence or logs. They are tracked per notifier and per incident in `notifier_events`, sent in order, replayed after a restart with the same message id, and limited to 30 a minute per notifier. Events for incidents held by quiet hours, or suppressed by a maintenance window or ack rule, are dropped; the quiet summary covers them. A notifier added later is not told about incidents that were already open.
+- Digests and summaries count as sent when any notifier accepts them; incident events do not use that rule. The join summary marks findings as summarized only when a notifier that stands in for cards accepted it (a JSON webhook or a Matrix room never does), so a webhook alone does not hide the cards from a gateway. Delivery retries a failed send with backoff and gives up at once on a permanent refusal.
 - Quiet hours hold non-critical notifications and release them as one batch when they end.
 
 ## 14. Configuration (`domovoi-config`)
@@ -530,7 +535,7 @@ All time-dependent logic takes a `Clock`; tests use the fake clock from `domovoi
 
 | Later feature | Plugs in at |
 | --- | --- |
-| Telegram, Matrix gateways | new adapters of `ChatGateway` in `domovoi-chat` |
+| A gateway for another chat platform | a new adapter of `ChatGateway` in `domovoi-chat`, as Telegram was (ADR 0052) |
 | Native ntfy, Gotify, email notifiers | new `Notifier` adapters (a receiver that accepts the JSON webhook body works today) |
 | MCP server and client | new adapter crate depending on core; MCP never gets an approve tool (INV-1) |
 | Unattended capabilities beyond `unit.restart` and `firewall.block_source` | a new entry in `POLICY_DISPATCHABLE`, which needs an ADR (INV-1, INV-6) |

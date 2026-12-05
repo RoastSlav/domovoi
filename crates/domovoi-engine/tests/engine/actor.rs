@@ -153,6 +153,7 @@ fn start_with(policy: EnginePolicy, redactor: Arc<dyn Redactor>) -> Running {
     let watched = Arc::new(Watched::new(store.clone(), bus.clone()));
     let shutdown = CancellationToken::new();
     let deps = ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: watched.clone(),
         versions: watched.clone(),
@@ -761,6 +762,7 @@ fn report() -> TriageReport {
         manual_steps: Vec::new(),
         proposals: Vec::new(),
         details: String::new(),
+        related: None,
     }
 }
 

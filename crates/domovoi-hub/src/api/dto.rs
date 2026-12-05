@@ -57,6 +57,8 @@ pub struct IncidentSummary {
     /// How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
     /// `pending` incident is still waiting for them.
     pub confirm_runs_needed: u8,
+    /// The incident this one follows: its cause, which speaks for both.
+    pub follows: Option<String>,
 }
 
 impl IncidentSummary {
@@ -106,6 +108,7 @@ impl From<&Incident> for IncidentSummary {
                 0
             },
             confirm_runs_needed: domovoi_core::IncidentPolicy::default().confirm_runs,
+            follows: i.follows().map(|id| id.to_string()),
         }
     }
 }
@@ -302,6 +305,8 @@ impl From<&IncidentTimelineEntry> for TimelineEntryDto {
 pub struct IncidentDetail {
     /// The incident.
     pub incident: IncidentSummary,
+    /// The incidents it follows, would follow, or that follow it.
+    pub links: super::dto_links::IncidentLinksDto,
     /// The host's name.
     pub host: String,
     /// The latest triage report, if any.

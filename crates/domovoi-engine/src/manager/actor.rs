@@ -37,6 +37,9 @@ pub struct ManagerDeps {
     pub versions: Arc<dyn VersionedRead>,
     /// Ack rules and maintenance windows.
     pub acks: Arc<dyn AckRepo>,
+    /// The knowledge graph, for the owner's relations that link incidents; `None` links
+    /// nothing.
+    pub knowledge: Option<Arc<dyn domovoi_core::ports::KnowledgeRead>>,
     /// Time.
     pub clock: Arc<dyn Clock>,
     /// Cleans signal summaries and text evidence before they are stored (INV-5).
@@ -310,8 +313,12 @@ impl IncidentManager {
             | Command::Mute { .. }
             | Command::Unmute { .. }
             | Command::Dismiss { .. }
+            | Command::ConfirmByOwner { .. }
+            | Command::DenyByOwner { .. }
             | Command::RecordToolUse { .. }
-            | Command::ClearFollowUps { .. } => {}
+            | Command::ClearFollowUps { .. }
+            | Command::ConfirmLink { .. }
+            | Command::Unlink { .. } => {}
             // A recording follow-up needs the live timeline so deciding can tell whether
             // a clear landed while the model was still answering.
             Command::RecordFollowUp { incident, .. } => {
@@ -321,7 +328,12 @@ impl IncidentManager {
             | Command::SetVerdict { incident, .. }
             | Command::ReviewFirstScan { incident, .. }
             | Command::RecapSecurityVerdict { incident } => {
-                if matches!(command, Command::RecapSecurityVerdict { .. }) {
+                // Attaching needs the timeline too: a report written after the owner's answer
+                // is rewritten from it.
+                if matches!(
+                    command,
+                    Command::RecapSecurityVerdict { .. } | Command::AttachTriage { .. }
+                ) {
                     timeline = self.deps.incidents.timeline(*incident).await?;
                 }
                 if !self.active.iter().any(|i| i.id() == *incident)
@@ -336,11 +348,16 @@ impl IncidentManager {
         for host in hosts {
             windows.extend(self.deps.acks.windows_for(host).await?);
         }
+        let attaching = matches!(command, Command::AttachTriage { .. });
+        let (relations, refused) =
+            super::relations::load(self.deps.knowledge.as_ref(), attaching).await?;
         let state = State {
             active: self.active.clone(),
             resolved,
             acks,
             windows,
+            relations,
+            refused,
             triaged,
             timeline,
             fingerprints,

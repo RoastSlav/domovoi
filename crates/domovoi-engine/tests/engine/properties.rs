@@ -40,6 +40,7 @@ async fn run_steps(steps: Vec<Step>) {
     policy.incident.ttl = Some(SignedDuration::from_hours(1));
     let shutdown = CancellationToken::new();
     let (handle, _task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

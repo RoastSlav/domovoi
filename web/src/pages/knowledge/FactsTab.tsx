@@ -9,6 +9,7 @@ import { SectionHeading } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { KnownHosts, relationHost } from "./KnownHosts";
 import { NeedsYou } from "./NeedsYou";
+import { ProposedRelations } from "./ProposedRelations";
 import { useEntities, useFacts, useNames, useRelations } from "./queries";
 import { isOwners, LIVE } from "./tone";
 import { hostOf, relationVerb, subjectName } from "./words";
@@ -65,6 +66,10 @@ export function FactsTab({
   return (
     <>
       <NeedsYou facts={here.filter((f) => LIVE.includes(f.status))} names={names} />
+      <ProposedRelations
+        relations={(relations.data ?? []).filter((r) => !host || relationHost(r) === host.id)}
+        names={names}
+      />
       <section className={styles.section} aria-labelledby="known-title">
         <div className={styles.sectionBar}>
           <SectionHeading id="known-title" note="what investigations and the Operator read">

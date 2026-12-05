@@ -86,7 +86,7 @@ pub use error::{TransitionError, ValidationError};
 pub use fingerprint::Fingerprint;
 pub use first_scan::{
     FIRST_RUN_KEY, FIRST_SCAN_KEY, FirstScanClass, first_scan_class, is_first_run, is_first_scan,
-    stamp_first_scan,
+    is_unreviewed_first_run, stamp_first_scan,
 };
 pub use history::EntityHistory;
 pub use host::{
@@ -102,7 +102,8 @@ pub use id::{
     RequestId, SignalId, StepId, TurnId, UserId,
 };
 pub use incident::{
-    Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, apply,
+    Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, Link,
+    LinkDirection, LinkProposal, LinkVia, ProposedEdge, apply, subject_of,
 };
 pub use install::{
     ArtifactGuard, ArtifactSource, CapabilityHandoff, HostPackage, InstallJob, InstallKind,
@@ -115,12 +116,12 @@ pub use meta::{MetaTool, ToolSet};
 pub use note::Note;
 pub use notify::{ChatRefs, HeldItem, NotifyState};
 pub use operation::{
-    BudgetKind, BudgetLimits, BudgetUsed, Budgets, EdgeError, EdgeKind, ExecutionApproval,
-    ExecutionError, ExecutionIntent, ExecutionParts, ExecutionRecord, ExecutionState,
-    FinishOutcome, Operation, OperationKind, OperationSnapshot, OperationStatus, OperationTrace,
-    PauseReason, PinnedSubject, RetryOf, Step, StepEdge, StepIntent, StepKind, StepOutcome,
-    StepProgress, StepRecord, StepUsage, StoredPermit, TRACE_SCHEMA_VERSION, TraceEdge,
-    TraceOperation, TraceRef, TraceStep, WaitKind, build_trace, check_edge,
+    AnswerChoice, BudgetKind, BudgetLimits, BudgetUsed, Budgets, EdgeError, EdgeKind,
+    ExecutionApproval, ExecutionError, ExecutionIntent, ExecutionParts, ExecutionRecord,
+    ExecutionState, FinishOutcome, Operation, OperationKind, OperationSnapshot, OperationStatus,
+    OperationTrace, PauseReason, PinnedSubject, RetryOf, Step, StepEdge, StepIntent, StepKind,
+    StepOutcome, StepProgress, StepRecord, StepUsage, StoredPermit, TRACE_SCHEMA_VERSION,
+    TraceEdge, TraceOperation, TraceRef, TraceStep, WaitKind, build_trace, check_edge,
 };
 pub use severity::Severity;
 pub use sha256::ScriptDigest;
@@ -132,8 +133,8 @@ pub use skill::{
     RevertSpec, Risk, SkillManifest, SkillName, SkillSummary, ValidatedArgs, VerifySpec,
 };
 pub use triage::{
-    ActionProposal, EvidenceRef, ReadTool, ReadToolCall, ToolArgError, TriageBudget, TriageOutcome,
-    TriageReport,
+    ActionProposal, EvidenceRef, ProposedLink, ProposedRelation, ReadTool, ReadToolCall,
+    ToolArgError, TriageBudget, TriageOutcome, TriageReport,
 };
 pub use user::{Session, User};
 pub use verdict::Verdict;

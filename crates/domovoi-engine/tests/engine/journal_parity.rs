@@ -37,6 +37,7 @@ fn start() -> Run {
     let (bus, events) = broadcast::channel(256);
     let shutdown = CancellationToken::new();
     let deps = ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),
@@ -101,6 +102,7 @@ fn report() -> TriageReport {
         manual_steps: Vec::new(),
         proposals: Vec::new(),
         details: String::new(),
+        related: None,
     }
 }
 

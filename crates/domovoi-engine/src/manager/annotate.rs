@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::triage::{CLEAR_KIND, FOLLOW_UP_KIND, ToolUse, count_clear};
 use domovoi_core::ports::IncidentTimelineEntry;
-use domovoi_core::triage::{cached_summary, current_episode, is_security_check};
+use domovoi_core::triage::{cached_summary, current_episode, is_security_check, owner_answer};
 use domovoi_core::{
     ExecutionId, Incident, IncidentId, IncidentStatus, TriageOutcome, UserId, Verdict,
 };
@@ -135,12 +135,26 @@ pub(crate) fn attach(
     // Every outcome passes here, however it was made: nothing stores a security event as
     // expected or answers it with another event's report.
     let mut outcome = outcome.clone();
-    outcome.cap_security(found.check(), found.title());
+    // A report written after the owner's answer speaks from it; any other is capped as always.
+    let answer = owner_answer(found.check(), &state.timeline);
+    outcome.cap_security_with(
+        found.check(),
+        found.title(),
+        answer.as_ref().map(|(_, answer)| answer),
+    );
     let outcome = &outcome;
     if let TriageOutcome::Report(report) | TriageOutcome::Cached { report, .. } = outcome {
         found.set_verdict(Some(report.verdict));
         out.writes.push(Write::UpdateIncident(found.clone()));
     }
+    // A link proposed by a fresh report: a cached one was proposed when it was made.
+    let mut proposed = Decision::default();
+    if let TriageOutcome::Report(report) = outcome
+        && let Some(link) = &report.related
+    {
+        super::proposal::propose(state, &mut found, link, now, &mut proposed);
+    }
+    out.writes.append(&mut proposed.writes);
     let (kind, summary) = timeline_line(outcome);
     out.writes.push(Write::Timeline(IncidentTimelineEntry {
         incident,
@@ -157,6 +171,7 @@ pub(crate) fn attach(
         &found,
         true,
     ));
+    out.events.append(&mut proposed.events);
     Ok(out)
 }
 
