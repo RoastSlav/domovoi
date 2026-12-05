@@ -4,6 +4,54 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/RoastSlav/domovoi/compare/v0.1.2...v0.1.3) - 2026-12-05
+
+### Added
+
+- *(notify)* Matrix notifications ([#255](https://github.com/RoastSlav/domovoi/pull/255))
+- *(chat)* Telegram bot ([#254](https://github.com/RoastSlav/domovoi/pull/254))
+- *(chat)* JSON webhook notifier with [notifiers.<name>] config ([#244](https://github.com/RoastSlav/domovoi/pull/244))
+- *(installer)* pin the archive hash in install.sh and domovoi upgrade ([#235](https://github.com/RoastSlav/domovoi/pull/235))
+- *(incidents)* the owner's "that was me" resolves a security event as expected ([#273](https://github.com/RoastSlav/domovoi/pull/273))
+- *(hub)* confirm or undo a link between incidents ([#266](https://github.com/RoastSlav/domovoi/pull/266))
+- *(engine)* let triage propose what caused an incident ([#265](https://github.com/RoastSlav/domovoi/pull/265))
+- *(engine)* link an incident to the open incident it depends on ([#263](https://github.com/RoastSlav/domovoi/pull/263))
+- *(core)* give an incident a parent it can follow ([#262](https://github.com/RoastSlav/domovoi/pull/262))
+- *(hub)* send incident opened, escalated and resolved events to notifiers ([#247](https://github.com/RoastSlav/domovoi/pull/247))
+- *(agent)* gate skills by platform tier under the privilege boundary ([#236](https://github.com/RoastSlav/domovoi/pull/236))
+- *(agent)* warn when the local webhook relay has no token ([#240](https://github.com/RoastSlav/domovoi/pull/240))
+- *(web)* show and decide links between incidents ([#267](https://github.com/RoastSlav/domovoi/pull/267))
+- *(engine)* let an incident that follows its cause stay quiet ([#264](https://github.com/RoastSlav/domovoi/pull/264))
+- *(checks)* name the service whose listener is gone ([#271](https://github.com/RoastSlav/domovoi/pull/271))
+- *(checks)* name the process that owns a new listener ([#270](https://github.com/RoastSlav/domovoi/pull/270))
+- *(hub)* settings API, test endpoint and step-up for notifiers ([#246](https://github.com/RoastSlav/domovoi/pull/246))
+
+### Fixed
+
+- *(runner)* check the mount mask at start ([#241](https://github.com/RoastSlav/domovoi/pull/241))
+- small leftovers from the notifier and owner-confirmation work ([#275](https://github.com/RoastSlav/domovoi/pull/275))
+- *(incidents)* mark a report superseded only when the incident changed ([#274](https://github.com/RoastSlav/domovoi/pull/274))
+- *(checks)* stop a reboot from opening an incident per listener ([#269](https://github.com/RoastSlav/domovoi/pull/269))
+- *(engine)* gather problems that start together on one host into one incident ([#261](https://github.com/RoastSlav/domovoi/pull/261))
+- *(engine)* say nothing in the thread while a condition simply goes on ([#259](https://github.com/RoastSlav/domovoi/pull/259))
+- *(core)* say container restart goes through the helper in the refusal text ([#249](https://github.com/RoastSlav/domovoi/pull/249))
+- *(helper)* require an allowlist for docker.write ([#234](https://github.com/RoastSlav/domovoi/pull/234))
+- *(engine)* group another check or replica of the same target into one incident ([#260](https://github.com/RoastSlav/domovoi/pull/260))
+- *(chat)* turn mentions off in Discord webhook messages ([#225](https://github.com/RoastSlav/domovoi/pull/225))
+- *(hub)* refuse skills on a container agent even when it runs as root ([#226](https://github.com/RoastSlav/domovoi/pull/226))
+- *(hub)* stop retrying rejected deliveries and honour retry-after ([#227](https://github.com/RoastSlav/domovoi/pull/227))
+
+### Other
+
+- *(deps)* keep the ring TLS provider ahead of rustls 0.23.48 ([#276](https://github.com/RoastSlav/domovoi/pull/276))
+- *(readme)* what can change a host by layout, and install by download-read-run ([#251](https://github.com/RoastSlav/domovoi/pull/251))
+- say what runs without a person, what leaves the network, and what the beta lacks ([#229](https://github.com/RoastSlav/domovoi/pull/229))
+- *(architecture)* package skills run, add container.restart, mark ADR 0034 partly superseded ([#250](https://github.com/RoastSlav/domovoi/pull/250))
+- *(architecture)* bring notifiers in line with what is built ([#248](https://github.com/RoastSlav/domovoi/pull/248))
+- *(core)* give outbound messages a kind and a stable id ([#243](https://github.com/RoastSlav/domovoi/pull/243))
+- update Cargo.toml dependencies
+- *(helper)* run the privileged rows CI was skipping and assert the platform tier ([#230](https://github.com/RoastSlav/domovoi/pull/230))
+
 ## [0.1.2](https://github.com/RoastSlav/domovoi/compare/v0.1.1...v0.1.2) - 2026-12-04
 
 ### Fixed
