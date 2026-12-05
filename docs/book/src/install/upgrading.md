@@ -26,6 +26,8 @@ sudo systemctl restart domovoi-hub
 
 **An agent on the three-identities layout.** The new helper unit gives the helper the device access and capabilities that SMART, kernel-log and listening-socket reads need. Until the unit is replaced those three answer `command_failed`. An agent already on the new layout is checked on every rerun: the installer reports any path with a wrong mode or owner and changes nothing.
 
+**Skills after `domovoi upgrade`.** An agent on the three-identities layout runs skills on an untested platform only when `agent.toml` has `[platform]` and `acknowledge_untested = true`. Rerunning install.sh adds it for you; `domovoi upgrade` does not. After upgrading such an agent that way, add the two lines yourself and restart the agent (`sudo systemctl restart domovoi-agent`), or its skills stay off and the host shows `platform_untested`.
+
 **The skill runner's unit.** Running the installer again re-renders the skill runner unit with the current `skills_dir` and `packages_dir` from `agent.toml` and the current sandbox settings. If you change either directory in `agent.toml` and do not run the installer, the unit still names the old ones: the agent reports `runner_roots_differ` and skills stop, and `domovoi agent selftest` reports `unit_modified` naming `bind_paths` (check ST-07). Run the installer again, then restart the agent. `domovoi upgrade` replaces only the binary, so new runner processes use the new version at once while a running agent keeps the old protocol until you restart it; the agent shows `runner_protocol_mismatch` in between.
 
 **Containers.** Pull the new image and recreate the container on the same volume:

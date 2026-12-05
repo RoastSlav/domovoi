@@ -76,10 +76,34 @@ fns="$work/install-functions.sh"
 grep '^\(say\|say_always\|log_line\|show_file\|show_file_err\|fail\)() {' "$installer" >"$fns" # one-line functions
 for fn in err fail_with failed_checks runner_service_unit render_runner_service runner_prefix_ok \
     runner_dirs place_unit restart_replaced_socket start_sockets selftest_hint manifest_add mkdir_rec \
-    rollback_disarm check_helper_toml warn; do
+    rollback_disarm check_helper_toml warn acknowledge_untested_platform; do
     sed -n "/^$fn() {/,/^}/p" "$installer" >>"$fns"
 done
-check "the runner functions were extracted" test "$(grep -c '^[a-z_]*() {' "$fns")" -eq 22
+check "the runner functions were extracted" test "$(grep -c '^[a-z_]*() {' "$fns")" -eq 23
+
+# The acknowledgement of an untested platform, written to agent.toml only on the boundary layout.
+ack_run() {
+    sh -c ". '$fns'; layout='$1'; agent_toml='$work/ack-agent.toml'; $2" >"$work/ack.out" 2>&1
+}
+printf '[agent]\nhost_name = "nas"\n' >"$work/ack-agent.toml"
+ack_run migrated acknowledge_untested_platform
+check "an agent.toml with no [platform] table gets the acknowledgement" \
+    grep -qx 'acknowledge_untested = true' "$work/ack-agent.toml"
+ack_run migrated acknowledge_untested_platform
+check "a second run does not write it twice" \
+    test "$(grep -c acknowledge_untested "$work/ack-agent.toml")" -eq 1
+printf '[agent]\nhost_name = "nas"\n[platform]\nacknowledge_untested = false\n' >"$work/ack-agent.toml"
+ack_run fresh acknowledge_untested_platform
+check "an owner's [platform] table is left as written" \
+    grep -qx 'acknowledge_untested = false' "$work/ack-agent.toml"
+printf '[agent]\nhost_name = "nas"\n' >"$work/ack-agent.toml"
+ack_run hub acknowledge_untested_platform
+check "a root agent layout is not touched" \
+    sh -c "! grep -q platform '$work/ack-agent.toml'"
+rm -f "$work/ack-agent.toml"
+ack_run fresh acknowledge_untested_platform
+check "without an agent.toml the owner is told the line to add" \
+    grep -q 'acknowledge_untested = true' "$work/ack.out"
 
 rendered="$work/rendered.service"
 render_with() {

@@ -11,7 +11,8 @@ use domovoi_core::capability::{
     TargetKind, UnavailableReason, VerificationHint, builtin_contracts, catalog_hash,
 };
 use domovoi_core::ports::{
-    AgentLink, CapabilityRegistry, HelperState, HostRepo, HostWords, Presence, SettingsRepo,
+    AgentLink, CapabilityRegistry, HelperState, HostRepo, HostWords, Presence, RunnerState,
+    SettingsRepo,
 };
 use domovoi_core::{Host, HostId, Risk, ScriptDigest, SkillName, SkillSummary};
 use domovoi_hub::capability::{HubRegistry, RegistryDeps, host_skills_key};
@@ -1692,6 +1693,54 @@ async fn container_agent_skill_is_refused_with_agent_in_container() {
     assert_eq!(
         fixture.skill_state("prune_logs").await,
         missing(UnavailableReason::AgentInContainer)
+    );
+}
+
+#[tokio::test]
+async fn skill_shows_platform_blocked_reason() {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture
+        .link
+        .set_skills(fixture.host_id(), vec![summary("prune_logs", Risk::Read)]);
+    fixture.complete(&[("skill.prune_logs", 1)]);
+    fixture.words(HostWords {
+        runner: RunnerState::PlatformBlocked,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.skill_state("prune_logs").await,
+        missing(UnavailableReason::PlatformBlocked)
+    );
+    fixture.words(HostWords {
+        runner: RunnerState::PlatformUntested,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.skill_state("prune_logs").await,
+        missing(UnavailableReason::PlatformUntested)
+    );
+    assert!(
+        UnavailableReason::PlatformBlocked
+            .describe()
+            .contains("domovoi agent selftest")
+    );
+}
+
+#[tokio::test]
+async fn root_agent_skill_ignores_the_platform_tier_words() {
+    let fixture = Fixture::new(Vec::new()).await;
+    fixture
+        .link
+        .set_skills(fixture.host_id(), vec![summary("prune_logs", Risk::Read)]);
+    fixture.complete(&[("skill.prune_logs", 1)]);
+    fixture.words(HostWords {
+        runs_as_root: true,
+        runner: RunnerState::Absent,
+        ..HostWords::default()
+    });
+    assert_eq!(
+        fixture.skill_state("prune_logs").await,
+        Availability::Available
     );
 }
 

@@ -46,6 +46,12 @@ enabled = "auto"
 # the usual Docker and Podman sockets are tried.
 # endpoint = "unix:///var/run/docker.sock"
 
+[platform]
+# An agent that runs as domovoi-agent runs skills on an untested platform only after you
+# acknowledge it here. A blocked platform never runs them. The installer sets this after
+# printing the notice. Default false.
+acknowledge_untested = false
+
 # Per-check settings, one table per check key (example; optional). Quote keys that
 # contain dots.
 [checks."disk.usage"]

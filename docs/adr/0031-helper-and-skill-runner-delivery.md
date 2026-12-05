@@ -60,6 +60,18 @@ Behaviours of systemd that shaped the units, all measured with stand-in programs
 
 10. **Sandbox mechanism.** systemd builds the runner's sandbox from the unit; no user namespaces are created at launch. No AppArmor or SELinux profile ships: the design holds by file permissions and namespaces alone. Yama is reported, not required.
 
+## Amendment: the skill gate applies under the boundary only
+
+Decision 6 reads as if every Blocked host refused skills. That is enforced only for an agent that runs under the privilege boundary, as `domovoi-agent` with the skill runner. A root agent is always Blocked (the check that the agent is not root fails), so the same rule there would turn skills off on every hub host and every single-box install. Those agents keep the local path under the "privilege boundary not in effect" label, whatever the tier. A container agent runs no skill at all (decision 8).
+
+Under the boundary:
+
+- Blocked refuses every skill.
+- Untested runs skills only when `[platform] acknowledge_untested = true` is set in `agent.toml`. The installer sets it after printing the untested-platform notice, because the person running the installer is the one acknowledging it. An owner can remove it.
+- When the agent cannot learn the tier (no helper, or the helper's platform record is missing or stale), skills are refused, as the helper's write groups are.
+
+The agent checks this before it sends a skill to the runner and reports the refusal in its skill runner status as `unsupported` with the reason `platform_blocked` or `platform_untested`; the hub shows the matching explanation on the host's skills.
+
 ## Consequences
 
 - A host proves its isolation at run time. A distribution drop-in, a changed mount layout or a missing mask shows up as a failed check, and skills stop rather than leak.

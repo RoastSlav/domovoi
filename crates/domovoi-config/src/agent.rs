@@ -26,6 +26,9 @@ pub struct AgentConfig {
     /// The Docker integration.
     #[serde(default)]
     pub docker: DockerSection,
+    /// What the owner acknowledges about this host's platform.
+    #[serde(default)]
+    pub platform: PlatformSection,
     /// Per-check settings, keyed by check key such as `disk.free`.
     #[serde(default)]
     #[schemars(schema_with = "crate::schema::checks")]
@@ -118,6 +121,18 @@ impl Default for PolicySection {
             allow_risk: default_allow_risk(),
         }
     }
+}
+
+/// `[platform]`: the owner's acknowledgement about the platform tier.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformSection {
+    /// Whether the owner accepts that this platform has not been release-tested. An agent that
+    /// runs as `domovoi-agent` runs skills on an untested platform only when this is `true`;
+    /// on a blocked platform it never runs them. Root and container agents ignore it. The
+    /// installer sets it after printing the notice. Default `false`.
+    #[serde(default)]
+    pub acknowledge_untested: bool,
 }
 
 /// `[docker]`: the container runtime integration. It speaks the Docker Engine API, which

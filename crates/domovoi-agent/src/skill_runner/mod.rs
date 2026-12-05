@@ -6,11 +6,13 @@
 //! and never falls back to a local run. A root agent keeps the labelled legacy path.
 
 mod client;
+mod platform;
 mod route;
 mod state;
 mod status;
 
 pub use client::{ClientError, RunnerClient};
+pub use platform::PlatformGate;
 pub use route::{MAX_CONCURRENT_RUNS, RouteError, RunnerRoute, SkillRoute};
 pub use state::RunnerState;
 pub use status::{

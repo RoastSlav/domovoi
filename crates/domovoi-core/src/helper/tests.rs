@@ -476,3 +476,63 @@ fn signed_attestation_refuses_uppercase_and_wrong_length_hex() {
         );
     }
 }
+
+#[test]
+fn skills_tier_gate_refuses_blocked() {
+    for ack in [false, true] {
+        assert_eq!(
+            skills_tier_gate(PlatformRecordState::Ok, PlatformTier::Blocked, ack),
+            Err(SkillsTierRefusal::PlatformBlocked)
+        );
+    }
+}
+
+#[test]
+fn skills_tier_gate_needs_ack_on_untested() {
+    assert_eq!(
+        skills_tier_gate(PlatformRecordState::Ok, PlatformTier::Untested, false),
+        Err(SkillsTierRefusal::NeedsAcknowledgement)
+    );
+    assert_eq!(
+        skills_tier_gate(PlatformRecordState::Ok, PlatformTier::Untested, true),
+        Ok(())
+    );
+}
+
+#[test]
+fn skills_tier_gate_allows_supported() {
+    for ack in [false, true] {
+        assert_eq!(
+            skills_tier_gate(PlatformRecordState::Ok, PlatformTier::Supported, ack),
+            Ok(())
+        );
+    }
+}
+
+#[test]
+fn skills_tier_gate_refuses_missing_or_stale_record() {
+    for record in [PlatformRecordState::Missing, PlatformRecordState::Stale] {
+        for tier in [
+            PlatformTier::Supported,
+            PlatformTier::Untested,
+            PlatformTier::Blocked,
+        ] {
+            assert_eq!(
+                skills_tier_gate(record, tier, true),
+                Err(SkillsTierRefusal::PlatformBlocked),
+                "{record:?} {tier:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn skills_tier_refusal_codes_round_trip() {
+    for refusal in [
+        SkillsTierRefusal::PlatformBlocked,
+        SkillsTierRefusal::NeedsAcknowledgement,
+    ] {
+        assert_eq!(SkillsTierRefusal::from_code(refusal.code()), Some(refusal));
+    }
+    assert_eq!(SkillsTierRefusal::from_code("runner_roots_differ"), None);
+}

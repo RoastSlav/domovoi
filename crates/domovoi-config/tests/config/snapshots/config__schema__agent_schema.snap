@@ -54,6 +54,10 @@ expression: "AgentConfig::json_schema()"
         }
       ]
     },
+    "platform": {
+      "description": "What the owner acknowledges about this host's platform.",
+      "$ref": "#/$defs/PlatformSection"
+    },
     "policy": {
       "description": "What skills this agent is willing to run.",
       "$ref": "#/$defs/PolicySection"
@@ -368,6 +372,18 @@ expression: "AgentConfig::json_schema()"
           "items": {
             "$ref": "#/$defs/TrustedKey"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlatformSection": {
+      "description": "`[platform]`: the owner's acknowledgement about the platform tier.",
+      "type": "object",
+      "properties": {
+        "acknowledge_untested": {
+          "description": "Whether the owner accepts that this platform has not been release-tested. An agent that\nruns as `domovoi-agent` runs skills on an untested platform only when this is `true`;\non a blocked platform it never runs them. Root and container agents ignore it. The\ninstaller sets it after printing the notice. Default `false`.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false
