@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-25
 
+> Partly superseded: package skills are enabled per host by a person and run through the runner's `package` source. The Consequences bullet on package skills below no longer holds; see the [packages guide](../book/src/guide/packages.md).
+
 ## Context
 
 [0030](0030-three-identities.md) and [0031](0031-helper-and-skill-runner-delivery.md) decide that skills run as the unprivileged `domovoi-skill` account, in a sandbox that systemd builds from a socket-activated unit. This record decides the program, the protocol between the agent and the runner and the enforcement of the rules. The agent's hub link carries a `skill_runner_status`, and the hub derives availability from it.

@@ -29,7 +29,7 @@ flowchart LR
   subgraph Guarded host
     A[domovoi agent] --> R[runner: skills, read tools]
     A --> C[built-in checks]
-    S1[Netdata / Uptime Kuma] -- webhooks on localhost --> A
+    S1[Uptime Kuma, cron jobs, other tools] -- webhooks to the agent's local relay --> A
   end
   subgraph Hub machine
     H[domovoi hub] --> DB[(SQLite)]
@@ -160,7 +160,7 @@ stateDiagram-v2
 
 ### 5.6 Skills and executions
 
-- **Capability contracts are hub-owned.** `domovoi_core::capability` compiles in one `CapabilityContract` per known capability: the eight read tools an agent executes, the two the hub answers itself (`incident.history`, `notes.search`), the helper-backed `unit.restart` and `firewall.block_source` families, and the `skill.<name>` family, whose contract is built per host from the skill's manifest and the hub's raise-only floor. An agent reports implementation facts only (its catalogue ids and versions, its `hello.skills` summaries); nothing it sends can create a contract or set an effect class.
+- **Capability contracts are hub-owned.** `domovoi_core::capability` compiles in one `CapabilityContract` per known capability: the eight read tools an agent executes, the two the hub answers itself (`incident.history`, `notes.search`), the helper-backed `unit.restart`, `container.restart` and `firewall.block_source` families, and the `skill.<name>` family, whose contract is built per host from the skill's manifest and the hub's raise-only floor. An agent reports implementation facts only (its catalogue ids and versions, its `hello.skills` summaries); nothing it sends can create a contract or set an effect class.
 - `SkillManifest`: `name`, `description`, `risk: Read | Write | Destructive`, `entry`, `params: Vec<ParamSpec>`, `timeout`, `run_as`, `hosts`, `applies_to: Vec<CheckKey>`, optional `verify`, optional `revert` + `confirm_window`, `max_output`.
 - `ParamSpec`: `name`, `kind: String { pattern, max_len } | Integer { min, max } | Boolean | Enum { values }`, `description`.
 - An **execution** (§5.8) is the only thing that changes a host. Its `ExecutionState` is derived from its row and its step's outcome and is never stored: `proposed`, `awaiting_approval`, `authorized`, `dispatched`, then one of `succeeded`, `failed`, `outcome_unknown`, `not_run`, `refused`, `unavailable`, `skipped` or `cancelled`. `outcome_unknown` is never turned into a success or a failure; a person settles it, or the agent's journal answers it when the host reconnects.
@@ -181,7 +181,7 @@ stateDiagram-v2
 - **Edges** (`depends_on`, `caused_by`, `verifies`, `retry_of`, `answers`) point from a later step to an earlier step of the same operation. The ordinal rule makes the graph acyclic, and the store refuses an edge that points forward.
 - A step's outcome is the only execution state: `pending`, `running`, `succeeded`, `failed`, `refused`, `not_run`, `unavailable`, `outcome_unknown`, `skipped` or `cancelled`. An **execution** is an Execution step with one `executions` row (host, contract, plan hash, approval, dispatch facts); its execution id is the step id.
 - The operation status (`queued`, `running`, `waiting_approval`, `waiting_user`, `waiting_agent`, `waiting_timer`, `paused`, `succeeded`, `failed`, `escalated`, `cancelled`) is derived from open steps and the pause state by a pure function and stored only as a cache of that derivation. `paused` carries one reason: `budget`, `outcome_unknown`, `global_pause` or `error`.
-- Executions run `skill.<name>`, `unit.restart`, `firewall.block_source` and package contracts, against pinned targets. An execution runs after an approval by a human, or, for `unit.restart` and `firewall.block_source` only, after a policy permit that the hub's one permit issuer grants inside hard limits (ADR 0025, 0037, 0038).
+- Executions run `skill.<name>`, `unit.restart`, `container.restart`, `firewall.block_source` and package contracts, against pinned targets. An execution runs after an approval by a human, or, for `unit.restart` and `firewall.block_source` only (`container.restart` is human-approved only, ADR 0045), after a policy permit that the hub's one permit issuer grants inside hard limits (ADR 0025, 0037, 0038).
 - Every change is one `UnitOfWork` commit. `build_trace` gives a frozen, read-only view (schema version 1) that carries no output, intent or plan hash.
 
 ### 5.9 Knowledge
@@ -391,7 +391,7 @@ Helper attestation (ADR 0032): the hub's nonce goes to the helper through the ag
 ## 12. Skills and actions
 
 - Manifests live on the agent host in `skills/<name>/skill.toml`. The hub only ever sees names, hashes and metadata.
-- Packages are owner-signed archives of skills, installed under `packages_dir` beside the skill catalogue. Package skills are not added to the catalogue or `hello.skills`, and nothing runs them: the runner implements the `package` source but no request names it (ADR 0034).
+- Packages are owner-signed archives of skills, installed under `packages_dir` beside the skill catalogue. Installing a package enables nothing. A person enables it per host (`agent.package.enable`, bound to the host, the package and the version); the agent then checks the signer and the tree digest it recorded at install, records the decision in `.enabled.toml` in `packages_dir`, and reports the skills in a `skills_update`. Enabled package skills run through the runner's `package` source like owner skills and follow the same approval rules; an owner skill of the same name wins. Each listing or run checks the files and the signer again, and a changed tree or a revoked key switches the skills off (ADR 0034, partly superseded).
 - Parameters are validated against `ParamSpec` and passed as separate argv elements and as `DOMOVOI_PARAM_<NAME>` environment variables. The entry is executed directly, never through a shell.
 - Execution: dedicated user (`run_as`), cleared environment plus an allowlist, working directory inside the skill folder, own process group killed on timeout, stdout and stderr capped at `max_output`, output redacted. Under the privilege boundary the user is always `domovoi-skill`, and a `run_as` naming anyone else is refused (`run_as_unsupported`).
 - **The skill-runner socket** (`/run/domovoi-skill-runner.sock`, ADR 0034). One request per connection, a 4-byte big-endian length then JSON, versioned by `RUNNER_PROTOCOL`. The request is `health`, `probe` or `run`; a `run` carries the skill name and source, the implementation hash, the validated arguments and caps for time and output, and no path, environment or user. The reply is one buffered frame (`health`, `run`, `probe` or `refused` with a code), and the agent bounds, parses and re-redacts it. The agent keeps its write side open until it has read the reply; closing the connection earlier is the **cancel**: the runner kills the process group and exits without a reply. Every defined outcome exits 0, so a `failed` instance means a defect.

@@ -165,7 +165,7 @@ The approved skill then goes to the runner, which has the final say:
 
 ## Packages
 
-The hub can send the agent a signed package: an archive of skills. The agent checks the signature, then installs or removes it. Installing a package never enables it or runs anything. Package skills are not added to the skill catalogue, and they cannot run in this release.
+The hub can send the agent a signed package: an archive of skills. The agent checks the signature, then installs or removes it. Installing a package never enables it or runs anything. A person enables a package per host; its skills then appear on the host's Skills tab and follow the same approval rules as owner skills (see [Packages](../guide/packages.md)).
 
 Packages are off unless `agent.toml` has a `[packages]` section. Without it the agent installs nothing and advertises no package capabilities. Listing installed packages works whenever the section is present.
 
