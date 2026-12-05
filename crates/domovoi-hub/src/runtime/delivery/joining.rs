@@ -1,7 +1,8 @@
 //! Hub side of a host's join summary: when an incident belongs to a host that has just
 //! enrolled, and how its summary is sent.
 
-use domovoi_core::ports::{HostRepo, OutboundMessage};
+use domovoi_core::OutboundMessageId;
+use domovoi_core::ports::{HostRepo, MessageKind, OutboundMessage};
 use domovoi_engine::events::{DomainEvent, EventKind};
 use jiff::{SignedDuration, Timestamp};
 use std::collections::BTreeMap;
@@ -133,11 +134,13 @@ impl Delivery {
         if let Some(line) = self.accepted_line(&summary.host).await {
             markdown.push_str(&line);
         }
-        self.send_all(OutboundMessage {
-            title: summary.title(),
+        self.send_all(OutboundMessage::new(
+            MessageKind::JoinSummary,
+            OutboundMessageId::new(),
+            summary.title(),
             markdown,
-            severity: Some(summary.severity()),
-        })
+            Some(summary.severity()),
+        ))
         .await
     }
 }

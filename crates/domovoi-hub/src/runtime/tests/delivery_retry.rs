@@ -151,3 +151,58 @@ async fn rate_limited_without_retry_after_uses_the_backoff() {
     wait_for_attempts(&gateway, 2).await;
     harness.stop().await;
 }
+
+#[tokio::test]
+async fn outbound_message_id_is_stable_across_retries() {
+    let mut harness = Harness::new(
+        "[notify.digest]\nenabled = true\ntime = \"09:00\"",
+        at("2026-10-31T08:59:00Z"),
+    )
+    .await;
+    harness
+        .notifier
+        .fail_next(ChatError::Transport("down".to_owned()));
+    harness
+        .notifier
+        .fail_next(ChatError::Transport("down".to_owned()));
+    harness.start_schedulers();
+    harness.clock.set(at("2026-10-31T09:00:00Z"));
+    guard(async {
+        while harness.notifier.attempts().len() < 3 {
+            advance(&harness, SignedDuration::from_secs(5)).await;
+        }
+    })
+    .await;
+    let attempts = harness.notifier.attempts();
+    assert_eq!(attempts.len(), 3);
+    assert_eq!(harness.notifier.sent().len(), 1);
+    assert!(attempts.iter().all(|m| m.id == attempts[0].id));
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn each_digest_gets_a_new_message_id() {
+    let mut harness = Harness::new(
+        "[notify.digest]\nenabled = true\ntime = \"09:00\"",
+        at("2026-10-31T08:59:00Z"),
+    )
+    .await;
+    harness.start_schedulers();
+    harness.clock.set(at("2026-10-31T09:00:00Z"));
+    guard(async {
+        while harness.notifier.sent().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    harness.clock.set(at("2026-11-01T09:00:00Z"));
+    guard(async {
+        while harness.notifier.sent().len() < 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let sent = harness.notifier.sent();
+    assert_ne!(sent[0].id, sent[1].id);
+    harness.stop().await;
+}

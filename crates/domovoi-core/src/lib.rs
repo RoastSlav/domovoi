@@ -98,8 +98,8 @@ pub use host_icon::{HostIcon, IconHint};
 pub use id::{
     AckRuleId, AdvisoryId, AgentId, AgentSessionId, ConversationId, EffectId, EntityId,
     ExecutionId, FactRecordId, HostId, IncidentId, InstallJobId, InstallTargetId, MessageId,
-    NoteId, OperationId, PackageArtifactId, PolicyVersionId, RelationId, RequestId, SignalId,
-    StepId, TurnId, UserId,
+    NoteId, OperationId, OutboundMessageId, PackageArtifactId, PolicyVersionId, RelationId,
+    RequestId, SignalId, StepId, TurnId, UserId,
 };
 pub use incident::{
     Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, apply,

@@ -4,7 +4,8 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use domovoi_core::ports::OutboundMessage;
+use domovoi_core::OutboundMessageId;
+use domovoi_core::ports::{MessageKind, OutboundMessage};
 
 use super::dto_admin::{AdvisoryDto, DigestHostDto, DigestPreview};
 use super::error::{ApiError, ErrorBody};
@@ -103,11 +104,13 @@ pub(super) async fn digest_send(
         )
     })?;
     let digest = build(&state).await?;
-    let message = OutboundMessage {
-        title: format!("Daily digest for {}", digest.date),
-        markdown: digest.markdown.clone(),
-        severity: None,
-    };
+    let message = OutboundMessage::new(
+        MessageKind::Digest,
+        OutboundMessageId::new(),
+        format!("Daily digest for {}", digest.date),
+        digest.markdown.clone(),
+        None,
+    );
     notifier
         .send(&message)
         .await

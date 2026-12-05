@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use domovoi_chat::discord::DiscordWebhookNotifier;
 use domovoi_chat::discord::webhook::MAX_TRIES;
-use domovoi_core::ports::{ChatError, Notifier, OutboundMessage};
+use domovoi_core::OutboundMessageId;
+use domovoi_core::ports::{ChatError, MessageKind, Notifier, OutboundMessage};
 use domovoi_testkit::FakeClock;
 use jiff::SignedDuration;
 use secrecy::SecretString;
@@ -19,11 +20,13 @@ fn tls() {
 
 fn digest() -> OutboundMessage {
     let line = format!("- {}", "x".repeat(97));
-    OutboundMessage {
-        title: "Daily digest, 2026-11-01".to_owned(),
-        markdown: vec![line; 30].join("\n"),
-        severity: None,
-    }
+    OutboundMessage::new(
+        MessageKind::Digest,
+        OutboundMessageId::new(),
+        "Daily digest, 2026-11-01",
+        vec![line; 30].join("\n"),
+        None,
+    )
 }
 
 async fn notifier(server: &MockServer, clock: Arc<FakeClock>) -> DiscordWebhookNotifier {

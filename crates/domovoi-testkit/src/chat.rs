@@ -133,6 +133,7 @@ pub struct RecordingNotifier {
     id: String,
     replaces_held_cards: bool,
     sent: Mutex<Vec<OutboundMessage>>,
+    attempts: Mutex<Vec<OutboundMessage>>,
     failures: Mutex<VecDeque<ChatError>>,
 }
 
@@ -144,6 +145,7 @@ impl RecordingNotifier {
             id: id.into(),
             replaces_held_cards: true,
             sent: Mutex::new(Vec::new()),
+            attempts: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
         }
     }
@@ -167,6 +169,12 @@ impl RecordingNotifier {
     pub fn sent(&self) -> Vec<OutboundMessage> {
         lock(&self.sent).clone()
     }
+
+    /// Every send attempt so far, failed ones included, oldest first.
+    #[must_use]
+    pub fn attempts(&self) -> Vec<OutboundMessage> {
+        lock(&self.attempts).clone()
+    }
 }
 
 #[async_trait]
@@ -180,6 +188,7 @@ impl Notifier for RecordingNotifier {
     }
 
     async fn send(&self, msg: &OutboundMessage) -> Result<(), ChatError> {
+        lock(&self.attempts).push(msg.clone());
         if let Some(error) = lock(&self.failures).pop_front() {
             return Err(error);
         }
@@ -190,7 +199,8 @@ impl Notifier for RecordingNotifier {
 
 #[cfg(test)]
 mod tests {
-    use domovoi_core::{CardButton, IncidentId, InteractionKind};
+    use domovoi_core::ports::MessageKind;
+    use domovoi_core::{CardButton, IncidentId, InteractionKind, OutboundMessageId};
     use jiff::Timestamp;
 
     use super::*;
@@ -260,11 +270,13 @@ mod tests {
     #[tokio::test]
     async fn recording_notifier_records_sent_messages() {
         let notifier = RecordingNotifier::new("webhook");
-        let msg = OutboundMessage {
-            title: "Digest".to_owned(),
-            markdown: "all quiet".to_owned(),
-            severity: None,
-        };
+        let msg = OutboundMessage::new(
+            MessageKind::Digest,
+            OutboundMessageId::new(),
+            "Digest",
+            "all quiet",
+            None,
+        );
         notifier.fail_next(ChatError::Transport("down".to_owned()));
         assert!(notifier.send(&msg).await.is_err());
         notifier.send(&msg).await.unwrap();

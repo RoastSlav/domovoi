@@ -318,11 +318,13 @@ mod tests {
     }
 
     fn message(markdown: String) -> OutboundMessage {
-        OutboundMessage {
-            title: TITLE.to_owned(),
+        OutboundMessage::new(
+            domovoi_core::ports::MessageKind::Test,
+            domovoi_core::OutboundMessageId::new(),
+            TITLE,
             markdown,
-            severity: Some(Severity::Warning),
-        }
+            Some(Severity::Warning),
+        )
     }
 
     fn long_digest() -> String {

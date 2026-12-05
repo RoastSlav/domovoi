@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use domovoi_config::HubConfig;
 use domovoi_core::ports::{
-    Clock, IncidentFilter, IncidentRepo, Notifier, NotifyStateRepo, OutboundMessage, Page,
+    Clock, IncidentFilter, IncidentRepo, MessageKind, Notifier, NotifyStateRepo, OutboundMessage,
+    Page,
 };
-use domovoi_core::{Incident, IncidentId, IncidentStatus, NotifyState};
+use domovoi_core::{Incident, IncidentId, IncidentStatus, NotifyState, OutboundMessageId};
 use domovoi_engine::events::DomainEvent;
 use domovoi_engine::notify::{self, NotifyAction, NotifySettings};
 use domovoi_store::Store;
@@ -268,11 +269,13 @@ impl Dispatcher {
         let summary_sent = summary_due
             && self
                 .delivery
-                .send_all(OutboundMessage {
-                    title: "While you were away".to_owned(),
-                    markdown: text,
-                    severity: None,
-                })
+                .send_all(OutboundMessage::new(
+                    MessageKind::QuietSummary,
+                    OutboundMessageId::new(),
+                    "While you were away",
+                    text,
+                    None,
+                ))
                 .await
                 > 0;
         // Every incident still open gets a card, because its buttons and reminders hang off
@@ -306,11 +309,13 @@ impl Dispatcher {
     /// accepted it.
     pub(crate) async fn digest(&self, date: String, markdown: String) -> bool {
         self.delivery
-            .send_all(OutboundMessage {
-                title: format!("Daily digest for {date}"),
+            .send_all(OutboundMessage::new(
+                MessageKind::Digest,
+                OutboundMessageId::new(),
+                format!("Daily digest for {date}"),
                 markdown,
-                severity: None,
-            })
+                None,
+            ))
             .await
             > 0
     }
