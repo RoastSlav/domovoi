@@ -262,7 +262,21 @@ pub fn plan_with(
             settings,
             now,
         ),
-        EventKind::IncidentEscalated { to, .. } => {
+        // A new problem in the incident is said once, under its card, which lists it too.
+        EventKind::IncidentGrouped { summary } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Also part of this: {summary}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                Vec::new()
+            }
+        }
+        EventKind::IncidentEscalated { to, by, .. } => {
             if let Some(held) = &mut state.held {
                 held.severity = *to;
                 held.line = held_line(incident);
@@ -280,7 +294,10 @@ pub fn plan_with(
                 state.first_alert_at = Some(now);
                 vec![NotifyAction::PostCard { incident: id }]
             } else if posted(&state) {
-                let text = format!("Escalated to {to}: {}", incident.title());
+                let text = format!(
+                    "Escalated to {to}: {}",
+                    by.as_deref().unwrap_or(incident.title())
+                );
                 vec![
                     NotifyAction::ThreadReply { incident: id, text },
                     NotifyAction::UpdateCard { incident: id },

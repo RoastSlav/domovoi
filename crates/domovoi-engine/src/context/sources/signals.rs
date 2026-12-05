@@ -13,6 +13,9 @@ use crate::triage::TriageDeps;
 
 /// Most signals listed.
 const SIGNALS: u16 = 10;
+/// Most signals read to pick them from: a grouped incident's members each fire on their own
+/// schedule, and one that fires every minute must not crowd the others out.
+const READ: u16 = 200;
 
 /// The recent signals of the incident, newest first, as one item.
 #[derive(Clone)]
@@ -54,10 +57,11 @@ impl ContextSource for SignalsSource {
         if maker.expired(self.deps.clock.now()) {
             return maker.gap_batch("timed out");
         }
-        let limit = query.limit.min(SIGNALS);
-        let Ok(signals) = self.deps.signals.list_for_incident(id, limit).await else {
+        let limit = usize::from(query.limit.min(SIGNALS));
+        let Ok(read) = self.deps.signals.list_for_incident(id, READ).await else {
             return maker.gap_batch("the recent signals could not be read");
         };
+        let signals = newest_per_member(read, limit);
         let Some(newest) = signals.first().map(|s| s.observed_at()) else {
             return ContextBatch::default();
         };
@@ -91,4 +95,19 @@ impl ContextSource for SignalsSource {
             gaps: Vec::new(),
         }
     }
+}
+
+/// The newest signal of each check and target, newest first, at most `limit` of them: one
+/// line per problem the incident holds, not the last few runs of the noisiest.
+fn newest_per_member(
+    signals: Vec<domovoi_core::Signal>,
+    limit: usize,
+) -> Vec<domovoi_core::Signal> {
+    // Every signal of an incident is about its host, so the fingerprint names the member.
+    let mut seen = std::collections::BTreeSet::new();
+    signals
+        .into_iter()
+        .filter(|s| seen.insert(s.fingerprint()))
+        .take(limit)
+        .collect()
 }

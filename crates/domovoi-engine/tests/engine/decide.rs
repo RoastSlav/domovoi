@@ -104,20 +104,34 @@ fn uptime_kuma_down_and_container_unhealthy_group_into_one_incident() {
 
     sim.ingest(web.firing(0), 0);
     let id = sim.only_active().id();
+    // The container's first firing joins without counting yet: nobody is told.
     let joined = sim.ingest(container.firing(60), 60);
     assert_eq!(sim.state.active.len(), 1, "one incident, not two");
-    assert_eq!(incident_ids(&joined), [id]);
-    assert!(folded(&kinds(&joined)));
-    assert!(joined.writes.iter().any(|w| matches!(
+    assert!(joined.events.is_empty(), "{:?}", kinds(&joined));
+    let incident = sim.only_active();
+    assert!(incident.is_member(&container.firing(0).fingerprint()));
+    assert!(incident.is_unconfirmed(&container.firing(0).fingerprint()));
+
+    // Its second firing confirms it: it is said once, triaged again and counted.
+    let counted = sim.ingest(container.firing(120), 120);
+    assert_eq!(incident_ids(&counted), [id, id, id]);
+    assert!(matches!(
+        kinds(&counted).as_slice(),
+        [
+            EventKind::IncidentGrouped { .. },
+            TriageRequested,
+            IncidentFolded { .. }
+        ]
+    ));
+    assert!(counted.writes.iter().any(|w| matches!(
         w,
         Write::Timeline(entry) if entry.kind == "incident.grouped"
     )));
-    let incident = sim.only_active();
-    assert!(incident.is_member(&container.firing(0).fingerprint()));
 
-    // Further container signals keep folding into the same incident.
-    let again = sim.ingest(container.firing(120), 120);
+    // Further container signals only fold into the same incident.
+    let again = sim.ingest(container.firing(150), 150);
     assert_eq!(incident_ids(&again), [id]);
+    assert!(folded(&kinds(&again)));
 
     // The web check recovers but the container is still unhealthy: still open.
     let half = sim.ingest(web.resolved(180), 180);
@@ -276,7 +290,8 @@ fn escalation_requests_triage() {
         [
             IncidentEscalated {
                 from: Severity::Warning,
-                to: Severity::Critical
+                to: Severity::Critical,
+                by: None,
             },
             TriageRequested
         ]

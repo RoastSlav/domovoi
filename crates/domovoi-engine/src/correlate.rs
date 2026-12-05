@@ -9,8 +9,10 @@
 //!    another source, another check or another replica, opened within the grouping window:
 //!    `Join`. A security
 //!    check groups only with security checks, so its stricter triage rules keep applying.
-//! 4. A resolved signal with nothing active to resolve: `Ignore`.
-//! 5. Otherwise: `New`.
+//! 4. A firing signal on a host whose incident is still gathering a burst of problems that
+//!    started together: `Join` (see [`crate::burst`]).
+//! 5. A resolved signal with nothing active to resolve: `Ignore`.
+//! 6. Otherwise: `New`.
 
 use std::sync::Arc;
 
@@ -83,6 +85,12 @@ pub fn correlate_with(
         return Target::Reopen(resolved.id());
     }
     if firing && let Some(incident) = group_with(signal, candidates.active, policy, now) {
+        return Target::Join(incident.id());
+    }
+    if firing
+        && let Some(incident) =
+            crate::burst::burst_with(signal, candidates.active, policy.burst_window, now)
+    {
         return Target::Join(incident.id());
     }
     if firing { Target::New } else { Target::Ignore }

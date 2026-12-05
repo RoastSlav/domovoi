@@ -244,6 +244,7 @@ fn a_summarized_incident_gets_no_card_from_a_triage_result_but_a_critical_escala
         EventKind::IncidentEscalated {
             from: Severity::Warning,
             to: Severity::Critical,
+            by: None,
         },
         &incident,
     );

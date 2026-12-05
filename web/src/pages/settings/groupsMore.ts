@@ -14,6 +14,12 @@ export const MORE_GROUPS: GroupSpec[] = [
         fields: [
           { path: "incidents.confirm_runs", label: "Failing runs before opening", kind: "number" },
           { path: "incidents.grouping_window", label: "Group signals within", kind: "duration" },
+          {
+            path: "incidents.group_bursts",
+            label: "Problems that start together are one incident",
+            kind: "bool",
+          },
+          { path: "incidents.burst_window", label: "Gather a burst within", kind: "duration" },
           { path: "incidents.reopen_window", label: "Reopen within", kind: "duration" },
           { path: "incidents.default_ttl", label: "Resolve when silent for", kind: "duration" },
         ],

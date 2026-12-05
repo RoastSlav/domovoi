@@ -16,6 +16,7 @@ mod expected;
 mod flaps;
 mod fold;
 mod handle;
+mod join;
 mod notify_for;
 mod redact;
 mod transitions;

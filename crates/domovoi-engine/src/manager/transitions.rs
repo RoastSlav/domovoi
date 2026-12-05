@@ -58,9 +58,13 @@ impl Builder<'_> {
                 IncidentChange::SeverityChanged { from, to } => {
                     let still_pending = incident.status() == IncidentStatus::Pending;
                     if !still_pending && !confirmed && !reopened {
+                        let by = signal
+                            .filter(|s| s.fingerprint() != incident.fingerprint())
+                            .map(|s| s.summary().to_owned());
                         let kind = EventKind::IncidentEscalated {
                             from: *from,
                             to: *to,
+                            by,
                         };
                         self.event(kind, incident, notify);
                         self.request_triage(incident, notify);

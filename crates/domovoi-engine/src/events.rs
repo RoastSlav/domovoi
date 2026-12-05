@@ -20,12 +20,21 @@ pub enum EventKind {
         /// [`domovoi_core::IncidentChange::Folded`].
         quiet_for: jiff::SignedDuration,
     },
+    /// Another problem joined an open incident as a new member: another view of the same
+    /// target, or part of the same burst on its host.
+    IncidentGrouped {
+        /// What the joining signal said.
+        summary: String,
+    },
     /// An active incident's severity rose.
     IncidentEscalated {
         /// The severity before.
         from: Severity,
         /// The severity now.
         to: Severity,
+        /// What the signal that raised it said, when it came from a member of the incident
+        /// rather than its own check: the card's title names something else.
+        by: Option<String>,
     },
     /// A resolved incident fired again within the reopen window.
     IncidentReopened,

@@ -7,7 +7,8 @@ use domovoi_core::ports::{HostRepo, IncidentRepo, IncidentTimelineEntry, SignalR
 use domovoi_core::triage::{current_episode, uncovered_events};
 use domovoi_core::{Card, Incident, TriageOutcome};
 use domovoi_engine::cards::{
-    CardLinks, MAX_PLANS, Uncovered, build_card, card_signal, report_time, signals_for_card,
+    CardLinks, MAX_PLANS, Uncovered, build_card, card_signal, grouped, report_time,
+    signals_for_card,
 };
 use domovoi_engine::operations::waiting_steps;
 
@@ -56,6 +57,7 @@ impl Delivery {
                 uncovered,
                 report_at: report_time(current_episode(incident.check(), &entries)),
                 zone: self.config.hub.timezone.zone().clone(),
+                grouped: grouped(current_episode(incident.check(), &entries)),
             },
             card_signal(incident, &signals),
         ))

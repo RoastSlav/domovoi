@@ -20,6 +20,10 @@ pub(super) fn engine(config: &HubConfig) -> EnginePolicy {
             ttl: config.incidents.default_ttl.map(|ttl| ttl.as_signed()),
         },
         grouping_window: config.incidents.grouping_window.as_signed(),
+        burst_window: config
+            .incidents
+            .group_bursts
+            .then(|| config.incidents.burst_window.as_signed()),
         tick_every: SignedDuration::from_secs(30),
     }
 }
