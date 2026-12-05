@@ -28,6 +28,10 @@ pub fn kind_name(kind: MessageKind) -> &'static str {
         MessageKind::QuietSummary => "quiet_summary",
         MessageKind::JoinSummary => "join_summary",
         MessageKind::Test => "test",
+        MessageKind::IncidentOpened => "incident.opened",
+        MessageKind::IncidentEscalated => "incident.escalated",
+        MessageKind::IncidentReopened => "incident.reopened",
+        MessageKind::IncidentResolved => "incident.resolved",
         // Kinds added later; a receiver should treat an unknown name as informational.
         _ => "other",
     }
@@ -36,6 +40,25 @@ pub fn kind_name(kind: MessageKind) -> &'static str {
 /// The body for `msg`, sent at `sent_at` by the hub called `hub`.
 #[must_use]
 pub fn body(msg: &OutboundMessage, hub: &str, sent_at: Timestamp, url: Option<&str>) -> Value {
+    let Some(incident) = &msg.incident else {
+        return envelope(msg, hub, sent_at, url.map(str::to_owned));
+    };
+    let link = url.map(|base| format!("{}/incidents/{}", base.trim_end_matches('/'), incident.id));
+    let mut value = envelope(msg, hub, sent_at, link);
+    value["incident"] = json!({
+        "id": incident.id.to_string(),
+        "host": incident.host,
+        "severity": incident.severity.to_string(),
+        "previous_severity": incident.previous_severity.map(|s| s.to_string()),
+        "title": incident.title,
+        "status": incident.status,
+        "sequence": incident.sequence,
+        "occurred_at": incident.occurred_at.to_string(),
+    });
+    value
+}
+
+fn envelope(msg: &OutboundMessage, hub: &str, sent_at: Timestamp, url: Option<String>) -> Value {
     json!({
         "version": VERSION,
         "id": msg.id.as_uuid().to_string(),

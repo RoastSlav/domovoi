@@ -208,3 +208,30 @@ mod tests {
         assert_eq!(id.as_uuid().get_version_num(), 7);
     }
 }
+
+impl OutboundMessageId {
+    /// The id of the event a notifier is sent for the incident event numbered `seq`. It is
+    /// derived from the notifier's name and the number, so a send repeated after a crash
+    /// carries the same `Idempotency-Key` and body `id`.
+    #[must_use]
+    pub fn for_incident_event(notifier: &str, seq: u64) -> Self {
+        /// Namespace of ids derived from a notifier and an incident event number.
+        const NAMESPACE: Uuid = Uuid::from_u128(0x6f1c_2d84_5b3a_4e07_9c11_d0a7_3b52_e8f4);
+        let name = format!("{notifier}\0{seq}");
+        Self::from_uuid(Uuid::new_v5(&NAMESPACE, name.as_bytes()))
+    }
+}
+
+#[cfg(test)]
+mod incident_event_id_tests {
+    use super::OutboundMessageId;
+
+    #[test]
+    fn an_incident_event_id_is_stable_and_differs_by_notifier_and_number() {
+        let id = OutboundMessageId::for_incident_event("webhook:a", 7);
+        assert_eq!(id, OutboundMessageId::for_incident_event("webhook:a", 7));
+        assert_ne!(id, OutboundMessageId::for_incident_event("webhook:b", 7));
+        assert_ne!(id, OutboundMessageId::for_incident_event("webhook:a", 8));
+        assert_eq!(id.as_uuid().get_version_num(), 5);
+    }
+}

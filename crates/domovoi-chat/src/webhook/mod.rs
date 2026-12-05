@@ -150,8 +150,19 @@ impl Notifier for JsonWebhookNotifier {
         &self.id
     }
 
+    fn receives_incident_events(&self) -> bool {
+        true
+    }
+
+    fn min_severity(&self) -> Option<Severity> {
+        self.min_severity
+    }
+
     async fn send(&self, msg: &OutboundMessage) -> Result<(), ChatError> {
-        if let (Some(min), Some(severity)) = (self.min_severity, msg.severity)
+        // The hub applies the floor to each incident event, and lets an announced
+        // incident's later events through; every other message is filtered here.
+        if msg.incident.is_none()
+            && let (Some(min), Some(severity)) = (self.min_severity, msg.severity)
             && severity < min
         {
             return Ok(());

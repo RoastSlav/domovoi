@@ -51,6 +51,8 @@ mod metric_samples;
 #[cfg(test)]
 mod migrations;
 #[cfg(test)]
+mod notifier_events;
+#[cfg(test)]
 mod operations;
 #[cfg(test)]
 mod paging;

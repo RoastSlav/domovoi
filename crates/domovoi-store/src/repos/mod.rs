@@ -13,6 +13,7 @@ mod incidents_list;
 mod install;
 mod knowledge;
 mod notes;
+mod notifier_events;
 mod notify;
 mod operations;
 mod operations_load;

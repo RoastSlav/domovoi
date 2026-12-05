@@ -15,6 +15,7 @@ pub const PURGED_TABLES: &[&str] = &[
     "signals",
     "incident_events",
     "notify_state",
+    "notifier_events",
     "triage_cache",
     "advisories",
     "maintenance_windows",
@@ -98,6 +99,8 @@ const DELETE_TIMELINE: &str = "DELETE FROM incident_events WHERE at < ? AND kind
 const DELETE_CONVERSATIONS: &str = "DELETE FROM incident_events WHERE at < ? AND kind IN (?, ?)";
 const DELETE_NOTIFICATIONS: &str = "DELETE FROM notify_state WHERE updated_at < ? AND held = 0 \
     AND incident_id IN (SELECT id FROM incidents WHERE status = 'resolved')";
+const DELETE_NOTIFIER_EVENTS: &str = "DELETE FROM notifier_events WHERE sent_at < ? \
+    AND incident_id <> '' AND incident_id IN (SELECT id FROM incidents WHERE status = 'resolved')";
 const DELETE_TRIAGE: &str = "DELETE FROM triage_cache WHERE stored_at < ?";
 const DELETE_ADVISORIES: &str =
     "DELETE FROM advisories WHERE resolved_at IS NOT NULL AND resolved_at < ?";
@@ -118,7 +121,7 @@ fn keep_for(table: &str, policy: &RetentionPolicy) -> Option<SignedDuration> {
     match table {
         "signals" => Some(policy.signals),
         "incident_events" => Some(policy.timeline),
-        "notify_state" => Some(policy.notifications),
+        "notify_state" | "notifier_events" => Some(policy.notifications),
         "triage_cache" => Some(policy.triage),
         "advisories" => Some(policy.resolved_advisories),
         "messages" | "conversations" => Some(policy.conversations),
@@ -167,7 +170,13 @@ impl Store {
             .await
             .map_err(db)?
             .rows_affected();
-        let notifications = sqlx::query(DELETE_NOTIFICATIONS)
+        let mut notifications = sqlx::query(DELETE_NOTIFICATIONS)
+            .bind(cutoff(now, policy.notifications))
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?
+            .rows_affected();
+        notifications += sqlx::query(DELETE_NOTIFIER_EVENTS)
             .bind(cutoff(now, policy.notifications))
             .execute(&mut *tx)
             .await

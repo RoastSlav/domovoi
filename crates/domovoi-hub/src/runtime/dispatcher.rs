@@ -141,6 +141,8 @@ impl Dispatcher {
         shutdown: CancellationToken,
     ) {
         let mut running = JoinSet::new();
+        self.delivery.start_notifier_events().await;
+        self.queue_incident_events(&mut running).await;
         loop {
             // Forget finished deliveries, so the set holds only work still in flight.
             while running.try_join_next().is_some() {}
@@ -174,6 +176,16 @@ impl Dispatcher {
         while running.join_next().await.is_some() {}
     }
 
+    /// Queues, per incident, the incident events notifiers have not been sent yet.
+    async fn queue_incident_events(&self, running: &mut JoinSet<()>) {
+        for id in self.delivery.pending_incidents().await {
+            let delivery = self.delivery.clone();
+            self.submit(running, id, async move {
+                delivery.notifier_events_for(id).await;
+            });
+        }
+    }
+
     /// Queues a card refresh for every open, confirmed incident.
     async fn recover(&self, running: &mut JoinSet<()>) {
         let open = IncidentFilter {
@@ -204,9 +216,19 @@ impl Dispatcher {
         }
     }
 
-    /// Runs reminders and quiet-hours release once.
+    /// Runs reminders and quiet-hours release once, then sends incident events that are
+    /// waiting for a retry, a release or the rate limit.
     pub(crate) async fn tick(&self) {
         let _serial = self.tick_lock.lock().await;
+        self.tick_notifications().await;
+        for id in self.delivery.pending_incidents().await {
+            let delivery = self.delivery.clone();
+            self.in_order(id, async move { delivery.notifier_events_for(id).await })
+                .await;
+        }
+    }
+
+    async fn tick_notifications(&self) {
         let items = self.notification_items().await;
         let plan = notify::tick(&items, &self.settings, self.clock.now());
         for batch in &plan.joined {

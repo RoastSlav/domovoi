@@ -132,6 +132,8 @@ impl ChatGateway for RecordingGateway {
 pub struct RecordingNotifier {
     id: String,
     replaces_held_cards: bool,
+    incident_events: bool,
+    min_severity: Option<domovoi_core::Severity>,
     sent: Mutex<Vec<OutboundMessage>>,
     attempts: Mutex<Vec<OutboundMessage>>,
     failures: Mutex<VecDeque<ChatError>>,
@@ -144,6 +146,8 @@ impl RecordingNotifier {
         Self {
             id: id.into(),
             replaces_held_cards: true,
+            incident_events: false,
+            min_severity: None,
             sent: Mutex::new(Vec::new()),
             attempts: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
@@ -157,6 +161,15 @@ impl RecordingNotifier {
             replaces_held_cards: false,
             ..Self::new(id)
         }
+    }
+
+    /// Makes this notifier take incident events, like a JSON webhook, and drop the ones
+    /// below `min_severity` that the hub filters.
+    #[must_use]
+    pub fn with_incident_events(mut self, min_severity: Option<domovoi_core::Severity>) -> Self {
+        self.incident_events = true;
+        self.min_severity = min_severity;
+        self
     }
 
     /// Makes the next send fail with `error`. Failed messages are not recorded as sent.
@@ -185,6 +198,14 @@ impl Notifier for RecordingNotifier {
 
     fn replaces_held_cards(&self) -> bool {
         self.replaces_held_cards
+    }
+
+    fn receives_incident_events(&self) -> bool {
+        self.incident_events
+    }
+
+    fn min_severity(&self) -> Option<domovoi_core::Severity> {
+        self.min_severity
     }
 
     async fn send(&self, msg: &OutboundMessage) -> Result<(), ChatError> {

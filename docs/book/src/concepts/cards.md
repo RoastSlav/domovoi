@@ -40,7 +40,7 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 
 ## A new host's first ten minutes
 
-A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where you can acknowledge or mute it. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary.
+A host that has just enrolled finds a burst of things that were already true: a full disk, swap in use, a service that was down. For the first ten minutes after its agent enrolled, its warning and info findings are held and go out together as one message, `<host> joined: N findings`, with the worst first and a link to each incident's page, where you can acknowledge or mute it. A critical finding is never held: it gets its own card at once, as always. A finding that becomes critical later also gets a card. After the ten minutes everything behaves as described below. If the summary cannot be delivered for another ten minutes, each finding gets its own card instead. Nothing is held when no notifier is configured to take the summary. A JSON webhook gets the summary as an extra copy, but it does not stand in for the cards: with a chat gateway configured, the findings still get their cards unless a notifier that can replace them took the summary.
 
 A finding told only in that summary is not forgotten: if it is still open after the usual reminder interval (24 hours for a warning) it gets a card, and if it resolves first a card says so.
 
@@ -57,6 +57,8 @@ While you were away: 2 alerts
 Alerts still open also get their cards, so they have buttons and reminders. Alerts that resolved while held are listed as resolved instead of being posted, unless that message cannot be delivered, in which case they get cards too. An alert that escalates to critical during quiet hours goes out at once. Quiet hours use `[hub] timezone`, may span midnight, and follow daylight-saving changes.
 
 ## Delivery guarantees
+
+Notifiers that take [incident events](../guide/notifiers.md#incident-events) are tracked on their own and do not follow this section's card rules: their events are dropped, not delayed, for incidents held by quiet hours, and resume after a restart from a marker kept per notifier.
 
 Delivery is at least once. The hub records that a card was sent only after the chat platform confirmed it, so a card that could not be delivered is planned again the next time the incident changes, and a reminder or a held alert the next time that minute's tick runs. The same holds for the "while you were away" message: an alert stays held until its card or the summary reached you. A message that a platform accepted but the hub could not record is sent again, so a duplicate is possible after a crash. Discord deduplicates a retried message only if the hub sends a nonce, which it does not, so a duplicate card is possible after a crash.
 

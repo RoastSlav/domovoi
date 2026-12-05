@@ -18,7 +18,9 @@ use domovoi_store::Store;
 use jiff::SignedDuration;
 
 mod card;
+mod event_kinds;
 mod joining;
+mod notifier_events;
 mod public_url;
 mod state;
 
@@ -35,6 +37,20 @@ pub(super) fn state_error(op: &'static str) {
     metrics::counter!("domovoi_notify_state_errors_total", "op" => op).increment(1);
 }
 
+/// How many notifiers accepted a message.
+pub(super) struct Accepted {
+    /// Every notifier that accepted it.
+    pub(super) accepted: usize,
+    /// Those among them that can stand in for the cards of a gateway.
+    pub(super) stand_in: usize,
+}
+
+/// Whether `notifier`'s acceptance of a summary can stand in for the cards a gateway would
+/// post. A webhook that also gets each incident event is an extra copy, never a stand-in.
+fn stands_in_for_cards(notifier: &dyn Notifier) -> bool {
+    notifier.replaces_held_cards() && !notifier.receives_incident_events()
+}
+
 #[derive(Clone)]
 pub(super) struct Delivery {
     config: Arc<HubConfig>,
@@ -45,6 +61,7 @@ pub(super) struct Delivery {
     settings: NotifySettings,
     failures: Arc<Mutex<BTreeMap<String, u32>>>,
     url_checked: Arc<AtomicBool>,
+    sent_events: notifier_events::SendLog,
 }
 
 impl Delivery {
@@ -65,6 +82,7 @@ impl Delivery {
             settings,
             failures: Arc::new(Mutex::new(BTreeMap::new())),
             url_checked: Arc::new(AtomicBool::new(false)),
+            sent_events: Arc::default(),
         }
     }
 
@@ -89,13 +107,15 @@ impl Delivery {
         let now = self.clock.now();
         let plan = notify::plan_with(&event, &base, &self.settings, now, joining.as_ref());
         self.announce_holds(&plan.actions);
+        let incident_event = notifier_events::event_kind(&event.kind);
         let tokens = match event.kind {
             EventKind::TriageCompleted { tokens, .. } => tokens,
             _ => BTreeMap::new(),
         };
+        let planned = plan.state.clone();
         let delivered = self
             .actions(
-                event.incident,
+                event.incident.clone(),
                 plan.actions,
                 Working {
                     base: base.clone(),
@@ -105,6 +125,11 @@ impl Delivery {
             )
             .await;
         self.save_after(id, &base, delivered).await;
+        if incident_event.is_some() {
+            let silent = incident_event.filter(|_| !event.notify);
+            self.notifier_events(&event.incident, Some(&planned), silent)
+                .await;
+        }
     }
 
     /// Delivers a tick's actions for one incident and saves the planned state only when every
@@ -348,24 +373,40 @@ impl Delivery {
 
     /// Sends `message` through every notifier and returns how many accepted it.
     pub(super) async fn send_all(&self, message: OutboundMessage) -> usize {
+        self.send_counted(message).await.accepted
+    }
+
+    /// Sends `message` through every notifier. A notifier whose `min_severity` is above the
+    /// message's severity is skipped and does not count as having accepted it.
+    pub(super) async fn send_counted(&self, message: OutboundMessage) -> Accepted {
         let jobs = self.notifiers.iter().map(|notifier| async {
+            if let (Some(min), Some(severity)) = (notifier.min_severity(), message.severity)
+                && severity < min
+            {
+                return (false, false);
+            }
             match self.retry(|| notifier.send(&message)).await {
                 Ok(()) => {
                     self.succeeded(notifier.id()).await;
-                    true
+                    (true, stands_in_for_cards(notifier.as_ref()))
                 }
                 Err(err) => {
                     tracing::warn!(%err, notifier = %notifier.id(), "notification failed after retries");
                     self.failed(notifier.id()).await;
-                    false
+                    (false, false)
                 }
             }
         });
-        futures::future::join_all(jobs)
-            .await
-            .into_iter()
-            .filter(|sent| *sent)
-            .count()
+        let done = futures::future::join_all(jobs).await;
+        Accepted {
+            accepted: done.iter().filter(|(sent, _)| *sent).count(),
+            stand_in: done.iter().filter(|(_, stand_in)| *stand_in).count(),
+        }
+    }
+
+    /// Whether a gateway posts cards.
+    pub(super) fn has_gateways(&self) -> bool {
+        !self.gateways.is_empty()
     }
 
     async fn retry<T, F>(&self, mut call: impl FnMut() -> F) -> Result<T, ChatError>

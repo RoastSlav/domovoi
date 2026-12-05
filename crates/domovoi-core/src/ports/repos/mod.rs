@@ -40,7 +40,7 @@ pub use knowledge::{
     AckRepo, AdvisoryRepo, BaselineRepo, MetricSampleRepo, NoteHit, NoteRepo, retire_via,
     retired_via,
 };
-pub use notify::NotifyStateRepo;
+pub use notify::{NotifierEventRepo, NotifierMarker, NotifyStateRepo, StoredIncidentEvent};
 pub use operations::{OperationFilter, OperationRepo};
 pub use permit::{AutonomyRow, PermitRepo, RuleFailures, UnresolvedUnknown};
 pub use policy::PolicyRepo;

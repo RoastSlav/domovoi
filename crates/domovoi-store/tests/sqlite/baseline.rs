@@ -80,5 +80,5 @@ async fn a_fresh_database_is_created_by_the_baseline_and_the_migrations_after_it
         .fetch_all(fresh.store.pool_for_tests())
         .await
         .unwrap();
-    assert_eq!(versions, vec![(1,), (2,), (3,), (4,)]);
+    assert_eq!(versions, vec![(1,), (2,), (3,), (4,), (5,)]);
 }

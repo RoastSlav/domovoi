@@ -411,7 +411,7 @@ async fn restore_migrates_an_older_backup_forward() {
     .await
     .unwrap();
     assert_eq!(
-        report.migrations_applied_after, 4,
+        report.migrations_applied_after, 5,
         "the restore migrates the backup forward"
     );
     assert!(

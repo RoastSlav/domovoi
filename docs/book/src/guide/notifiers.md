@@ -1,6 +1,6 @@
 # Notifiers
 
-A notifier sends one-way messages to a URL you choose: the daily digest, the quiet-hours summary, the summary of a new host's first findings, and `domovoi notify test`. Use one for ntfy, Home Assistant, n8n or any receiver that accepts JSON. They are not chat: a notifier cannot approve anything, and nothing a receiver answers is ever read.
+A notifier sends one-way messages to a URL you choose: the daily digest, the quiet-hours summary, the summary of a new host's first findings, incident events, and `domovoi notify test`. Use one for ntfy, Home Assistant, n8n or any receiver that accepts JSON. They are not chat: a notifier cannot approve anything, and nothing a receiver answers is ever read.
 
 Discord keeps working as before. Notifiers are in addition to it.
 
@@ -15,7 +15,7 @@ Each `[notifiers.<name>]` table adds one. Names use lowercase letters, digits, `
 url = { env = "DOMOVOI_NTFY_URL" }     # often contains a token, so it is a secret
 auth = "bearer"                         # "none" (default), "bearer" or "hmac"
 secret = { env = "DOMOVOI_NTFY_TOKEN" } # required unless auth = "none"
-min_severity = "warning"                # optional: skip anything below this
+min_severity = "warning"                # optional: skip anything below this (see "Incident events")
 timeout = "15s"                         # 1s to 60s
 ```
 
@@ -46,10 +46,54 @@ One `POST` per message, with `Content-Type: application/json`:
 }
 ```
 
-- `kind` is `digest`, `quiet_summary`, `join_summary` or `test`. Treat any other value as informational.
+- `kind` is `digest`, `quiet_summary`, `join_summary`, `test` or one of the four incident events below. Treat any other value as informational.
 - `severity` is `info`, `warning`, `critical` or `null`.
 - `url` is `[web] public_url`, or `null` when it is not set.
 - `Idempotency-Key` carries the same `id`. A retry sends the same `id`, so drop a message whose `id` you already handled.
+
+## Incident events
+
+Every JSON notifier is also told when an incident opens, rises in severity, reopens and resolves. The Discord webhook is not: cards need buttons, edits and threads, and the Discord bot already posts them.
+
+| `kind` | When |
+|---|---|
+| `incident.opened` | an incident is confirmed |
+| `incident.escalated` | its severity rose; `incident.previous_severity` says from what |
+| `incident.reopened` | a resolved incident fired again |
+| `incident.resolved` | it cleared, or someone dismissed it |
+
+Acknowledging, muting, folded signals and triage results are not events. The body is the one above plus an `incident` object, and `version` stays 1, so ignore fields you do not know:
+
+```json
+{
+  "version": 1,
+  "id": "f184506c-20e4-5b37-856b-289ad3bba372",
+  "kind": "incident.escalated",
+  "hub": "home",
+  "sent_at": "2026-11-01T08:00:00Z",
+  "title": "Disk almost full",
+  "severity": "critical",
+  "markdown": "[critical] Disk almost full on nas",
+  "url": "https://domovoi.example.net/incidents/01920000-0000-7000-8000-0000000000aa",
+  "incident": {
+    "id": "01920000-0000-7000-8000-0000000000aa",
+    "host": "nas",
+    "severity": "critical",
+    "previous_severity": "warning",
+    "title": "Disk almost full",
+    "status": "open",
+    "sequence": 42,
+    "occurred_at": "2026-11-01T07:59:30Z"
+  }
+}
+```
+
+The body never carries the triage summary, evidence or log lines, because they can hold host data and a webhook is a lower-trust channel than the signed-in UI. Follow `url` for the detail.
+
+- **Order and repeats.** Each notifier is tracked on its own, and the events of one incident arrive in `sequence` order. After a restart Domovoi carries on where each notifier stopped, and an event it cannot tell was received is sent again with the same `id` and `Idempotency-Key`, so drop an `id` you already handled. A failed event is tried again on the next tick and holds back only that incident's later events. A refused one (4xx) is skipped with an advisory, and an event still undelivered after 24 hours is dropped with one.
+- **Quiet hours.** Events of incidents held for quiet hours are dropped, not delayed: the quiet summary covers them. An incident that is still open when quiet hours end is announced then. A notifier that never heard an incident opened (held, summarized in a host's join summary, or older than the notifier) hears none of its later events.
+- **`min_severity`.** It applies to each event's own severity. Once you have been told about an incident, its later events always arrive, so an incident you heard open you also hear resolve. An escalation that crosses the threshold is the first event you get, with `previous_severity` below it, so do not assume `incident.opened` comes first.
+- **Rate.** At most 30 events a minute per notifier. The rest wait for the next tick, in order. A waiting `incident.escalated` that a later escalation of the same incident replaces is skipped. Opened, reopened and resolved events are never skipped.
 
 ## Authentication
 

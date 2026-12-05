@@ -2,6 +2,7 @@ mod delivery_retry;
 mod delivery_state;
 mod gateway_login;
 mod harness;
+mod incident_events;
 mod joining;
 mod json_notifiers;
 mod logging;

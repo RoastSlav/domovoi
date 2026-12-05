@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use domovoi_chat::webhook::{JsonWebhookNotifier, WebhookAuth, WebhookSettings};
-use domovoi_core::ports::{ChatError, MessageKind, Notifier, OutboundMessage};
+use domovoi_core::ports::{ChatError, IncidentNotice, MessageKind, Notifier, OutboundMessage};
 use domovoi_core::{OutboundMessageId, Severity};
 use domovoi_testkit::FakeClock;
 use hmac::{Hmac, KeyInit, Mac};
@@ -326,4 +326,110 @@ async fn json_webhook_skips_messages_below_min_severity() {
         .unwrap();
     notifier.send(&message(None)).await.unwrap();
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+fn incident_event(
+    kind: MessageKind,
+    severity: Severity,
+    previous: Option<Severity>,
+) -> OutboundMessage {
+    let incident = IncidentNotice {
+        id: domovoi_core::IncidentId::from_uuid(Uuid::from_u128(
+            0x0192_0000_0000_7000_8000_0000_0000_00aa,
+        )),
+        host: "nas".to_owned(),
+        severity,
+        previous_severity: previous,
+        title: "Disk almost full".to_owned(),
+        status: if kind == MessageKind::IncidentResolved {
+            "resolved"
+        } else {
+            "open"
+        },
+        sequence: 42,
+        occurred_at: "2026-11-01T07:59:30Z".parse().unwrap(),
+    };
+    OutboundMessage::new(
+        kind,
+        OutboundMessageId::for_incident_event("webhook:test", 42),
+        "Disk almost full",
+        format!("[{severity}] Disk almost full on nas"),
+        Some(severity),
+    )
+    .with_incident(incident)
+}
+
+async fn incident_body(
+    message: OutboundMessage,
+    min: Option<Severity>,
+) -> Option<serde_json::Value> {
+    let server = server_with(ResponseTemplate::new(204)).await;
+    let mut s = settings(format!("{}{HOOK}", server.uri()), WebhookAuth::None);
+    s.min_severity = min;
+    notifier(s).unwrap().send(&message).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    requests
+        .first()
+        .map(|request| serde_json::from_slice(&request.body).unwrap())
+}
+
+#[tokio::test]
+async fn incident_opened_payload_snapshot() {
+    let message = incident_event(MessageKind::IncidentOpened, Severity::Warning, None);
+    insta::assert_json_snapshot!(incident_body(message, None).await.unwrap());
+}
+
+#[tokio::test]
+async fn incident_escalated_payload_snapshot() {
+    let message = incident_event(
+        MessageKind::IncidentEscalated,
+        Severity::Critical,
+        Some(Severity::Warning),
+    );
+    insta::assert_json_snapshot!(incident_body(message, None).await.unwrap());
+}
+
+#[tokio::test]
+async fn incident_reopened_payload_snapshot() {
+    let message = incident_event(MessageKind::IncidentReopened, Severity::Warning, None);
+    insta::assert_json_snapshot!(incident_body(message, None).await.unwrap());
+}
+
+#[tokio::test]
+async fn incident_resolved_payload_snapshot() {
+    let message = incident_event(MessageKind::IncidentResolved, Severity::Warning, None);
+    insta::assert_json_snapshot!(incident_body(message, None).await.unwrap());
+}
+
+#[tokio::test]
+async fn incident_payload_carries_no_triage_text_and_the_message_id_is_stable() {
+    let first = incident_body(
+        incident_event(MessageKind::IncidentOpened, Severity::Warning, None),
+        None,
+    )
+    .await
+    .unwrap();
+    let again = incident_body(
+        incident_event(MessageKind::IncidentOpened, Severity::Warning, None),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(first["id"], again["id"], "the same event keeps its id");
+    let text = first.to_string();
+    for word in ["triage", "verdict", "evidence", "next_step"] {
+        assert!(!text.contains(word), "{word} must not leave in an event");
+    }
+    assert_eq!(first["version"], 1);
+}
+
+#[tokio::test]
+async fn json_webhook_leaves_the_severity_floor_of_incident_events_to_the_hub() {
+    let message = incident_event(MessageKind::IncidentResolved, Severity::Info, None);
+    assert!(
+        incident_body(message, Some(Severity::Warning))
+            .await
+            .is_some(),
+        "an announced incident's later events go out whatever their severity"
+    );
 }
