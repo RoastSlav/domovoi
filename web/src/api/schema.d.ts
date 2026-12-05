@@ -2155,6 +2155,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/test/discord-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Posts "Domovoi test message" through the candidate Discord webhook URL, not the bot. */
+        post: operations["test_discord_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/test/heartbeat": {
         parameters: {
             query?: never;
@@ -2183,6 +2200,23 @@ export interface paths {
         put?: never;
         /** One minimal call to the candidate model provider of the requested slot. */
         post: operations["test_llm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/test/notifier/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a test message to the candidate `[notifiers.<name>]`, enabled or not. */
+        post: operations["test_notifier"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4408,6 +4442,25 @@ export interface components {
             /** @description The host the notes are about, by name; absent for global notes. */
             host?: string | null;
         };
+        /** @description One outgoing JSON webhook, `[notifiers.<name>]`. */
+        NotifierSettings: {
+            /** @description Whether plain `http` to a public address is allowed. */
+            allow_http: boolean;
+            /** @description `none`, `bearer` or `hmac`. */
+            auth: string;
+            /** @description Whether messages are sent here. */
+            enabled: boolean;
+            /** @description `info`, `warning` or `critical`; messages below it are skipped. Absent means all. */
+            min_severity?: string | null;
+            /** @description The name in the config; its id is `webhook:<name>`. */
+            name: string;
+            /** @description `[set]` or `[unset]`. */
+            secret: string;
+            /** @description How long one request may take, such as `15s`. */
+            timeout: string;
+            /** @description `[set]` or `[unset]`. The address often embeds a token, so it is never shown. */
+            url: string;
+        };
         /** @description The operation after a control, and the journal position it was read at. */
         OperationControlDto: {
             /**
@@ -5427,6 +5480,8 @@ export interface components {
             hub: components["schemas"]["HubSettings"];
             llm_primary?: components["schemas"]["LlmSettings"] | null;
             llm_secondary?: components["schemas"]["LlmSettings"] | null;
+            /** @description Outgoing JSON webhooks. */
+            notifiers: components["schemas"]["NotifierSettings"][];
             /** @description The retention periods in force and the backup counts. */
             retention: components["schemas"]["RetentionSettings"];
             /** @description Triage limits. */
@@ -13480,6 +13535,66 @@ export interface operations {
             };
         };
     };
+    test_discord_webhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRequest"];
+            };
+        };
+        responses: {
+            /** @description Tried */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResultDto"];
+                };
+            };
+            /** @description Invalid candidate */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A candidate secret needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 10 tests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     test_heartbeat: {
         parameters: {
             query?: never;
@@ -13581,6 +13696,69 @@ export interface operations {
                 };
             };
             /** @description A CLI candidate needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 10 tests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_notifier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notifier name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRequest"];
+            };
+        };
+        responses: {
+            /** @description Tried */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResultDto"];
+                };
+            };
+            /** @description Invalid candidate */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A candidate secret needs the password */
             403: {
                 headers: {
                     [name: string]: unknown;

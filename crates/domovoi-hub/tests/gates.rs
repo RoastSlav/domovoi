@@ -614,6 +614,14 @@ mod api {
             (Method::PATCH, "/api/v1/settings".to_owned()),
             (Method::POST, "/api/v1/settings/test/discord".to_owned()),
             (Method::POST, "/api/v1/settings/test/llm".to_owned()),
+            (
+                Method::POST,
+                "/api/v1/settings/test/discord-webhook".to_owned(),
+            ),
+            (
+                Method::POST,
+                "/api/v1/settings/test/notifier/pager".to_owned(),
+            ),
             (Method::POST, "/api/v1/settings/models".to_owned()),
             (Method::POST, "/api/v1/settings/test/heartbeat".to_owned()),
             (Method::PUT, "/api/v1/hosts/nas/checks".to_owned()),

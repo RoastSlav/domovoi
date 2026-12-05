@@ -56,6 +56,10 @@ pub const STEP_UP_SETTINGS: &[StepUpRule] = &[
         why: "webhook secrets and sources decide who can raise incidents",
     },
     StepUpRule {
+        path: PathRule::Under("notifiers"),
+        why: "notifiers decide where digests and summaries are sent",
+    },
+    StepUpRule {
         path: PathRule::Under("llm.*.cli"),
         why: "the program (and its arguments) the hub runs as the model",
     },
@@ -221,6 +225,9 @@ mod tests {
             ("webhooks.grafana.secret", true),
             ("webhooks", true),
             ("webhooks_other", false),
+            ("notifiers.ntfy.url", true),
+            ("notifiers", true),
+            ("notifiers_other", false),
             ("metrics.token", true),
             ("metrics", true),
             ("retention.signals_days", true),

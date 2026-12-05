@@ -5256,6 +5256,56 @@ expression: spec
         ],
         "type": "object"
       },
+      "NotifierSettings": {
+        "description": "One outgoing JSON webhook, `[notifiers.<name>]`.",
+        "properties": {
+          "allow_http": {
+            "description": "Whether plain `http` to a public address is allowed.",
+            "type": "boolean"
+          },
+          "auth": {
+            "description": "`none`, `bearer` or `hmac`.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether messages are sent here.",
+            "type": "boolean"
+          },
+          "min_severity": {
+            "description": "`info`, `warning` or `critical`; messages below it are skipped. Absent means all.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name in the config; its id is `webhook:<name>`.",
+            "type": "string"
+          },
+          "secret": {
+            "description": "`[set]` or `[unset]`.",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "How long one request may take, such as `15s`.",
+            "type": "string"
+          },
+          "url": {
+            "description": "`[set]` or `[unset]`. The address often embeds a token, so it is never shown.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "auth",
+          "secret",
+          "enabled",
+          "timeout",
+          "allow_http"
+        ],
+        "type": "object"
+      },
       "OperationControlDto": {
         "description": "The operation after a control, and the journal position it was read at.",
         "properties": {
@@ -7892,6 +7942,13 @@ expression: spec
               }
             ]
           },
+          "notifiers": {
+            "description": "Outgoing JSON webhooks.",
+            "items": {
+              "$ref": "#/components/schemas/NotifierSettings"
+            },
+            "type": "array"
+          },
           "retention": {
             "$ref": "#/components/schemas/RetentionSettings",
             "description": "The retention periods in force and the backup counts."
@@ -7916,6 +7973,7 @@ expression: spec
           "hub",
           "triage",
           "webhooks",
+          "notifiers",
           "heartbeat",
           "usage",
           "retention"
@@ -19350,6 +19408,77 @@ expression: spec
         ]
       }
     },
+    "/api/v1/settings/test/discord-webhook": {
+      "post": {
+        "operationId": "test_discord_webhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultDto"
+                }
+              }
+            },
+            "description": "Tried"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid candidate"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A candidate secret needs the password"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "More than 10 tests a minute"
+          }
+        },
+        "summary": "Posts \"Domovoi test message\" through the candidate Discord webhook URL, not the bot.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/settings/test/heartbeat": {
       "post": {
         "operationId": "test_heartbeat",
@@ -19487,6 +19616,88 @@ expression: spec
           }
         },
         "summary": "One minimal call to the candidate model provider of the requested slot.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/settings/test/notifier/{name}": {
+      "post": {
+        "operationId": "test_notifier",
+        "parameters": [
+          {
+            "description": "Notifier name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultDto"
+                }
+              }
+            },
+            "description": "Tried"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid candidate"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A candidate secret needs the password"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "More than 10 tests a minute"
+          }
+        },
+        "summary": "Sends a test message to the candidate `[notifiers.<name>]`, enabled or not.",
         "tags": [
           "system"
         ]

@@ -850,3 +850,190 @@ async fn a_model_test_that_succeeds_clears_the_unreachable_notice() {
         "the notice is gone after a model answered"
     );
 }
+
+const NOTIFIER_URL: &str = "http://127.0.0.1:9/hook/notifier-url-secret-token";
+const NOTIFIER_KEY: &str = "notifier-key-secret-not-for-eyes";
+
+fn notifier_change() -> Value {
+    json!({ "notifiers": { "pager": {
+        "url": { "set": NOTIFIER_URL },
+        "auth": "bearer",
+        "secret": { "set": NOTIFIER_KEY },
+        "min_severity": "warning",
+        "allow_http": true,
+    }}})
+}
+
+fn notifier_named<'a>(body: &'a Value, name: &str) -> &'a Value {
+    body["notifiers"]
+        .as_array()
+        .and_then(|all| all.iter().find(|n| n["name"] == name))
+        .unwrap_or(&Value::Null)
+}
+
+async fn add_notifier(a: &Api, login: &Login) -> u64 {
+    let added = patch(a, login, 0, notifier_change(), Some(PASSWORD)).await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.text);
+    added.body["revision"].as_u64().unwrap()
+}
+
+#[tokio::test]
+async fn notifier_settings_never_return_secrets() {
+    let a = api().await;
+    let login = a.admin().await;
+    add_notifier(&a, &login).await;
+    let reply = a.get("/api/v1/settings", &login).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    // `ntfy` comes from the test hub's own configuration; `pager` was just saved.
+    let notifier = notifier_named(&reply.body, "ntfy");
+    assert_eq!(notifier["url"], "[set]");
+    assert_eq!(notifier["secret"], "[set]");
+    assert_eq!(notifier["auth"], "bearer");
+    assert_eq!(notifier["enabled"], true);
+    let saved = editable(&a, &login).await;
+    assert_eq!(saved["values"]["notifiers"]["pager"]["url"], "[set]");
+    assert_eq!(saved["values"]["notifiers"]["pager"]["secret"], "[set]");
+    assert!(
+        !reply.text.contains("notifier-url-secret-token"),
+        "{}",
+        reply.text
+    );
+    assert!(!reply.text.contains(NOTIFIER_KEY), "{}", reply.text);
+}
+
+#[tokio::test]
+async fn changing_notifier_needs_step_up() {
+    let a = api().await;
+    let login = a.admin().await;
+    let rev = add_notifier(&a, &login).await;
+    let change = json!({ "notifiers": { "pager": { "enabled": false } } });
+    let denied = patch(&a, &login, rev, change.clone(), None).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.text);
+    let allowed = patch(&a, &login, rev, change, Some(PASSWORD)).await;
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.text);
+    let saved = editable(&a, &login).await;
+    assert_eq!(saved["values"]["notifiers"]["pager"]["enabled"], false);
+}
+
+#[tokio::test]
+async fn removing_notifier_needs_step_up() {
+    let a = api().await;
+    let login = a.admin().await;
+    let rev = add_notifier(&a, &login).await;
+    let change = json!({ "notifiers": { "pager": null } });
+    let denied = patch(&a, &login, rev, change.clone(), None).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.text);
+    let allowed = patch(&a, &login, rev, change, Some(PASSWORD)).await;
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.text);
+    let saved = editable(&a, &login).await;
+    assert!(saved["values"]["notifiers"].get("pager").is_none());
+}
+
+#[tokio::test]
+async fn notifier_test_endpoint_scrubs_secrets_and_is_rate_limited() {
+    let a = api().await;
+    let login = a.admin().await;
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::any())
+        .respond_with(
+            wiremock::ResponseTemplate::new(500)
+                .set_body_string("echo notifier-key-secret-not-for-eyes"),
+        )
+        .mount(&server)
+        .await;
+    let url = format!("{}/hook/notifier-url-secret-token", server.uri());
+    let body = json!({
+        "changes": { "notifiers": { "pager": {
+            "url": { "set": url },
+            "auth": "bearer",
+            "secret": { "set": NOTIFIER_KEY },
+            "allow_http": true,
+        }}},
+        "password": PASSWORD,
+    });
+    let path = "/api/v1/settings/test/notifier/pager";
+    let reply = a.post(path, &login, body.clone()).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["ok"], false, "{}", reply.text);
+    assert!(reply.text.contains("500"), "{}", reply.text);
+    for leaked in [NOTIFIER_KEY, "notifier-url-secret-token", "127.0.0.1"] {
+        assert!(
+            !reply.text.contains(leaked),
+            "{leaked} leaked: {}",
+            reply.text
+        );
+    }
+    assert!(
+        a.store.list_prefix("").await.unwrap().is_empty(),
+        "nothing stored"
+    );
+    let unknown = a
+        .post(
+            "/api/v1/settings/test/notifier/nope",
+            &login,
+            json!({ "changes": {} }),
+        )
+        .await;
+    assert_eq!(unknown.body["ok"], false, "{}", unknown.text);
+    for _ in 2..10 {
+        a.post(path, &login, body.clone()).await;
+    }
+    let limited = a.post(path, &login, body).await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn discord_webhook_test_posts_through_webhook_not_bot() {
+    let a = api().await;
+    let login = a.admin().await;
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .and(wiremock::matchers::path("/api/webhooks/1/hook-secret"))
+        .respond_with(wiremock::ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let body = json!({
+        "changes": { "discord": {
+            "enabled": true,
+            "channel_id": 42,
+            "bot_token": { "set": DISCORD_SECRET },
+            "webhook_url": { "set": format!("{}/api/webhooks/1/hook-secret", server.uri()) },
+        }},
+        "password": PASSWORD,
+    });
+    let reply = a
+        .post("/api/v1/settings/test/discord-webhook", &login, body)
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.body["ok"], true, "{}", reply.text);
+    assert!(!reply.text.contains("hook-secret"), "{}", reply.text);
+    let seen = server.received_requests().await.unwrap();
+    assert_eq!(seen.len(), 1, "one post to the webhook, none to the bot");
+    assert!(
+        String::from_utf8_lossy(&seen[0].body).contains("Domovoi test message"),
+        "{:?}",
+        seen[0].body
+    );
+}
+
+#[tokio::test]
+async fn notifier_settings_change_is_audited() {
+    let a = api().await;
+    let login = a.admin().await;
+    add_notifier(&a, &login).await;
+    let filter = AuditFilter {
+        kind: Some("settings.changed".to_owned()),
+        ..AuditFilter::default()
+    };
+    let events = AuditLog::list(&*a.store, &filter, &Page::first(10))
+        .await
+        .unwrap()
+        .items;
+    assert_eq!(events.len(), 1);
+    let detail = events[0].detail.to_string();
+    assert!(!detail.contains(NOTIFIER_KEY), "{detail}");
+    assert!(!detail.contains("notifier-url-secret-token"), "{detail}");
+    let changes = events[0].detail["changes"].as_array().unwrap();
+    assert!(changes.contains(&json!({ "path": "notifiers.pager.url", "secret": "set" })));
+    assert!(changes.contains(&json!({ "path": "notifiers.pager.secret", "secret": "set" })));
+}
