@@ -332,6 +332,11 @@ check "dry run created no binary" test ! -e /usr/local/bin/domovoi
 check "dry run created no user" sh -c "! id domovoi >/dev/null 2>&1"
 check "dry run created no directory" sh -c "test ! -e /etc/domovoi && test ! -e /var/lib/domovoi && test ! -e /var/lib/domovoi-agent"
 check "dry run installed no unit" sh -c "test ! -e /etc/systemd/system/domovoi-hub.service && test ! -e /etc/systemd/system/domovoi-agent.service"
+# A download cut at a line boundary must not run part of the installer: the flow is in main, which
+# is called on the last line.
+head -n -1 "$installer" >"$work/truncated.sh"
+check "a script truncated before its last line does nothing" \
+    sh -c "sh '$work/truncated.sh' --role hub --version v9.9.1 >'$work/trunc.out' 2>&1; test ! -s '$work/trunc.out' && test ! -e /usr/local/bin/domovoi && ! id domovoi >/dev/null 2>&1 && test ! -e /etc/domovoi && test ! -e /var/lib/domovoi && test ! -e /etc/systemd/system/domovoi-hub.service"
 check_json() {
     python3 -I -c '
 import json, sys
