@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use domovoi_core::identity::HostDirs;
+use domovoi_core::identity::{HostDirs, expected_paths};
 use domovoi_core::ports::{Access, HostInspect, Probe};
 use domovoi_core::skill_runner::{RUNNER_SOCKET_PATH, Refusal, RefusalCode};
 
@@ -27,11 +27,16 @@ pub(super) fn check(inspect: &dyn HostInspect, binds: &[&Path]) -> Result<(), Re
         (dirs.etc_dir.join("helper.toml"), Probe::Open),
         (dirs.state_dir.clone(), Probe::Stat),
         (dirs.helper_dir.clone(), Probe::Stat),
-        (dirs.helper_dir.join("attest.key"), Probe::Stat),
         (dirs.helper_socket.clone(), Probe::Stat),
         (PathBuf::from(RUNNER_SOCKET_PATH), Probe::Stat),
     ];
-    for (path, how) in hidden {
+    // Everything the path table puts inside the two state directories, the helper key included.
+    let state_paths = expected_paths(&dirs)
+        .into_iter()
+        .map(|spec| spec.path)
+        .filter(|path| path.starts_with(&dirs.state_dir) || path.starts_with(&dirs.helper_dir))
+        .map(|path| (path, Probe::Stat));
+    for (path, how) in hidden.into_iter().chain(state_paths) {
         let access = inspect.probe(&path, how);
         if access != Access::NotFound {
             faults.push(format!("{} is not hidden ({access:?})", path.display()));
