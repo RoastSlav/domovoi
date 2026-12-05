@@ -855,10 +855,14 @@ print(json.dumps({"state": "verified", "fingerprint": fp, "boot_id": kv["boot_id
 nft_prepare() {
     command -v nft >/dev/null 2>&1 || die "nft is not installed"
     command -v ip >/dev/null 2>&1 || die "ip is not installed"
-    mgmt_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)"
-    [ -n "$mgmt_ip" ] || die "cannot tell this machine's address"
+    # The management network is the one this machine is connected to, as an owner would write it. The
+    # machine's own address is no choice: the kernel answers a lookup of it with a local route, which the
+    # safety report cannot express.
+    mgmt_dev="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)"
+    mgmt_net="$(ip -4 -o route show dev "$mgmt_dev" proto kernel scope link 2>/dev/null | awk 'NR == 1 {print $1}')"
+    case "$mgmt_net" in */*) ;; *) die "cannot tell this machine's connected network (device '$mgmt_dev')" ;; esac
     hc_reset
-    hc_cidrs="\"$mgmt_ip/32\""
+    hc_cidrs="\"$mgmt_net\""
     hc_write
     # The safety report reads the hub's address from agent.toml (to exclude it from a block), which an
     # unenrolled host does not have; a literal documentation address, not the blocked target.
