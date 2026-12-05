@@ -26,7 +26,9 @@
 # them the agent is not started; the only things started for it are the helper and skill
 # runner sockets on a systemd host, the second one only after the self-test passes. For an
 # agent it writes exactly one config file, /etc/domovoi/helper.toml, and only when it is
-# absent (enrolling writes agent.toml). Running it again upgrades the binary and leaves
+# absent (enrolling writes agent.toml). On the three-identities layout it also adds
+# `[platform] acknowledge_untested = true` to agent.toml when that file has no [platform]
+# table (see acknowledge_untested_platform). Running it again upgrades the binary and leaves
 # everything else alone.
 #
 # The 0.1.0 release replaces the whole database schema, so a hub database written by an
@@ -1249,6 +1251,31 @@ install_identities() {
     start_sockets
 }
 
+# Records the owner's acknowledgement that this platform is not release-tested, in agent.toml
+# as `[platform] acknowledge_untested = true`: an agent that runs as domovoi-agent runs skills
+# on an untested platform only then. The install reaches this point only after the self-test
+# passed, so the platform is not blocked. An agent.toml that already has a [platform] table is
+# left as the owner wrote it; one that does not exist yet (the agent is enrolled later) gets
+# the line when the installer enrolls the agent, or is told to the owner.
+acknowledge_untested_platform() {
+    case "$layout" in fresh | migrated) ;; *) return 0 ;; esac
+    if [ ! -e "$agent_toml" ]; then
+        say_always "This platform has not been release-tested. Skills run on it only after you acknowledge that:"
+        say_always "  after enrolling, add this to $agent_toml and restart the agent:"
+        say_always "    [platform]"
+        say_always "    acknowledge_untested = true"
+        return 0
+    fi
+    if grep -q '^[[:space:]]*\[platform\]' "$agent_toml"; then
+        say "Kept the [platform] settings in $agent_toml."
+        return 0
+    fi
+    say_always "This platform has not been release-tested. Installing here acknowledges that: skills run on it."
+    printf '\n[platform]\nacknowledge_untested = true\n' >>"$agent_toml" ||
+        warn "could not write the acknowledgement to $agent_toml; add [platform] acknowledge_untested = true by hand, or skills stay off"
+    say "Set acknowledge_untested = true in $agent_toml."
+}
+
 # Starts the two sockets of the three-identities install. The helper socket starts first and
 # the self-test judges it; the skill runner socket starts only after that check has passed,
 # when its units are installed and the daemon has reloaded. The check runs once more with
@@ -2320,6 +2347,7 @@ build_plan() {
             plan_unit domovoi-skill-runner@.service render_runner_service
             plan_unit domovoi-agent.service agent_unit
             plan_add start "domovoi-helper.socket, then the self-test, then domovoi-skill-runner.socket"
+            plan_add note "an agent.toml with no [platform] table gets acknowledge_untested = true: the platform is not release-tested, and skills run on it only with that"
             ;;
         *)
             plan_dir /etc/domovoi 0750 root:root
@@ -2909,6 +2937,7 @@ enroll_and_start_agent() {
     fi
     show_file "$tmp/enroll.shown"
     if [ "$es_had_toml" -eq 0 ]; then manifest_add file "$agent_toml"; fi
+    acknowledge_untested_platform
     enrolled_host="$enroll_name"
     ensure_agent_journal step
     rollback_disarm
@@ -3503,7 +3532,11 @@ if [ "$hub_part" -eq 1 ]; then
 else
     classify_host
     case "$layout" in
-    fresh | migrated) install_identities ;;
+    fresh | migrated)
+        install_identities
+        # With --hub the acknowledgement follows the enrollment, which writes agent.toml.
+        if [ "$enroll_on" -eq 0 ]; then acknowledge_untested_platform; fi
+        ;;
     *)
         create_root_agent_layout
         place_unit "$unit_name" root_agent_unit
