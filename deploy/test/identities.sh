@@ -863,12 +863,20 @@ nft_prepare() {
     sed 's/^/    | /' "$work/nft-selftest.out" >&2
     show_answer firewall_list_blocks "$(helper_call domovoi-agent firewall_list_blocks || true)"
     # What the helper observes about itself, which is where the exclusions come from.
-    helper_call domovoi-agent safety_attest "{\"nonce\":\"$(python3 -c 'import os; print(os.urandom(32).hex())')\"}" | python3 -c '
+    attest_answer="$(helper_call domovoi-agent safety_attest "{\"nonce\":\"$(python3 -c 'import os; print(os.urandom(32).hex())')\"}" || true)"
+    printf '%s' "$attest_answer" | python3 -c '
 import json, sys
-a = json.load(sys.stdin).get("attestation", {})
-for line in bytes.fromhex(a.get("report", "")).decode().splitlines():
-    if not line.startswith(("helper_key_id=", "nonce=", "config_hash=", "route_state_hash=", "computed_at=")):
-        print("    report: " + line)' >&2 || true
+text = sys.stdin.read()
+try:
+    a = json.loads(text).get("attestation")
+except ValueError:
+    a = None
+if not a:
+    print("    attest: " + text[:600])
+else:
+    for line in bytes.fromhex(a["report"]).decode().splitlines():
+        if not line.startswith(("helper_key_id=", "nonce=", "config_hash=", "route_state_hash=", "computed_at=")):
+            print("    report: " + line)' >&2 || true
 }
 # A firewall_apply of the test target under the block id in hc_block; the optional argument is the
 # expected_safety object.
