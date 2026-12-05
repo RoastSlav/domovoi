@@ -51,23 +51,25 @@ fn colour(severity: Option<Severity>) -> u32 {
 }
 
 /// The JSON bodies that carry `msg`: the first has the title as an embed, and the
-/// Markdown is split into messages Discord accepts.
+/// Markdown is split into messages Discord accepts. Every body turns mentions off, so
+/// alert text such as `@everyone` pings no one.
 #[must_use]
 pub fn payloads(msg: &OutboundMessage) -> Vec<Value> {
     let title: String = msg.title.chars().take(MAX_TITLE).collect();
     let embed = json!({ "title": title, "color": colour(msg.severity) });
+    let no_mentions = json!({ "parse": [] });
     let parts = split_message(&msg.markdown, MAX_MESSAGE);
     if parts.is_empty() {
-        return vec![json!({ "embeds": [embed] })];
+        return vec![json!({ "embeds": [embed], "allowed_mentions": no_mentions })];
     }
     parts
         .into_iter()
         .enumerate()
         .map(|(i, part)| {
             if i == 0 {
-                json!({ "content": part, "embeds": [embed] })
+                json!({ "content": part, "embeds": [embed], "allowed_mentions": no_mentions })
             } else {
-                json!({ "content": part })
+                json!({ "content": part, "allowed_mentions": no_mentions })
             }
         })
         .collect()

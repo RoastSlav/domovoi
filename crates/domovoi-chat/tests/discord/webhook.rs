@@ -149,3 +149,31 @@ async fn webhook_gives_up_on_endless_rate_limits_and_hides_the_url() {
     assert!(matches!(err, ChatError::Transport(_)));
     assert!(!format!("{err} {err:?}").contains("hook-secret"), "{err}");
 }
+
+#[tokio::test]
+async fn every_webhook_message_part_turns_mentions_off() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(HOOK))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let clock = Arc::new(FakeClock::new("2026-11-01T08:00:00Z".parse().unwrap()));
+    let hook = notifier(&server, clock).await;
+
+    let mut long = digest();
+    long.markdown = format!("@everyone <@&123>\n{}", long.markdown);
+    hook.send(&long).await.unwrap();
+    let embed_only = OutboundMessage {
+        markdown: String::new(),
+        ..digest()
+    };
+    hook.send(&embed_only).await.unwrap();
+
+    let sent = bodies(&server.received_requests().await.unwrap());
+    assert!(sent.len() >= 3, "{} bodies", sent.len());
+    assert!(sent.iter().any(|b| b.get("content").is_none()));
+    for body in sent {
+        assert_eq!(body["allowed_mentions"]["parse"], json!([]), "{body}");
+    }
+}
