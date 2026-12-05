@@ -118,13 +118,15 @@ impl Builder<'_> {
             };
             correlate_with(signal, &fingerprint, &candidates, self.policy, self.now)
         };
-        if matches!(target, Target::New | Target::Reopen(_))
-            && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
+        // Grouping never lets a signal past the rules that would have kept it from opening an
+        // incident of its own.
+        let opens = matches!(target, Target::New | Target::Reopen(_) | Target::Join(_));
+        if opens && let Some(kept) = super::expected::explained(&self.state.acks, signal, self.now)
         {
             return self.out.writes.push(Write::InsertSignal(kept, None));
         }
         // A vanished listener opens an incident only when a person said it was expected.
-        let expected_gone = if matches!(target, Target::New | Target::Reopen(_)) {
+        let expected_gone = if opens {
             match super::expected::gone_listener(&self.state.acks, signal, self.now) {
                 super::expected::Gone::Unexpected(kept) => {
                     return self.out.writes.push(Write::InsertSignal(kept, None));
@@ -143,7 +145,7 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) => self.fold_into(signal, fingerprint, id),
+            Target::Existing(id) | Target::Join(id) => self.fold_into(signal, fingerprint, id),
             Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
