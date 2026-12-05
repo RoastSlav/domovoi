@@ -21,11 +21,25 @@ export const keys = {
   policy: ["policy"] as const,
 };
 
+/**
+ * An operation finishing changes the incident it works on (its report, header, facts, timeline
+ * and work list), so an operation row also refreshes the open incident pages. Only the detail
+ * queries: the lists change when the incident itself does.
+ */
+const INCIDENT_DETAIL = [...keys.incidents, "detail"] as const;
+
 const TOPIC_KEYS: Record<string, ReadonlyArray<readonly string[]>> = {
   incidents: [keys.incidents, keys.overview],
-  approvals: [keys.operations, keys.overview],
-  operations: [keys.operations, keys.overview],
+  approvals: [keys.operations, keys.overview, INCIDENT_DETAIL],
+  operations: [keys.operations, keys.overview, INCIDENT_DETAIL],
 };
+
+/** Refetches the queries a journal row on `topic` (for example `operation:<id>`) changes. */
+export function invalidateTopic(client: QueryClient, topic: string): void {
+  for (const key of TOPIC_KEYS[topic.split(":")[0] ?? ""] ?? []) {
+    void client.invalidateQueries({ queryKey: key });
+  }
+}
 
 /** The shared query client: data is fresh for 10 s and areas without live topics poll every 30 s. */
 export function createQueryClient(): QueryClient {
@@ -59,9 +73,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     source.addEventListener("journal", (event) => {
       const row = JSON.parse((event as MessageEvent<string>).data) as { topics?: string[] };
       for (const topic of row.topics ?? []) {
-        for (const key of TOPIC_KEYS[topic.split(":")[0] ?? ""] ?? []) {
-          void client.invalidateQueries({ queryKey: key });
-        }
+        invalidateTopic(client, topic);
       }
     });
     source.addEventListener("reset", () => void client.invalidateQueries());
