@@ -404,6 +404,7 @@ fn suppressed_events_never_notify() {
         EventKind::IncidentEscalated {
             from: Severity::Warning,
             to: Severity::Critical,
+            by: None,
         },
         EventKind::IncidentAcked { by: UserId::new() },
     ] {
@@ -449,6 +450,7 @@ fn escalation_replies_and_updates_and_breaks_through_quiet_hours() {
     let to_critical = EventKind::IncidentEscalated {
         from: Severity::Warning,
         to: Severity::Critical,
+        by: None,
     };
     let day = NotifySettings::new(TimeZone::UTC);
     let out = plan(

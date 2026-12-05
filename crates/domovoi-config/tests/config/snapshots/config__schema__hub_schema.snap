@@ -377,6 +377,10 @@ expression: "HubConfig::json_schema()"
       "description": "`[incidents]`.",
       "type": "object",
       "properties": {
+        "burst_window": {
+          "description": "How recently a host's incident must have opened or taken in a new problem for the next\none to join it. A burst gathers for at most three times this. Default `\"10m\"`.",
+          "$ref": "#/$defs/Duration"
+        },
         "confirm_runs": {
           "description": "Consecutive failing runs before an incident opens. Default 2.",
           "type": "integer",
@@ -395,6 +399,11 @@ expression: "HubConfig::json_schema()"
               "type": "null"
             }
           ]
+        },
+        "group_bursts": {
+          "description": "Problems that start together on one host become one incident: a card, a thread and a\ntriage run, with each new problem a line under it. Default `true`.",
+          "type": "boolean",
+          "default": true
         },
         "grouping_window": {
           "description": "Signals on one host this close together are grouped. Default `\"5m\"`.",

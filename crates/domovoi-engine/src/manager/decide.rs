@@ -145,7 +145,8 @@ impl Builder<'_> {
                     .push(Write::InsertSignal(signal.clone(), None));
             }
             Target::New => self.open_new(signal),
-            Target::Existing(id) | Target::Join(id) => self.fold_into(signal, fingerprint, id),
+            Target::Existing(id) => self.fold_into(signal, fingerprint, id, false),
+            Target::Join(id) => self.fold_into(signal, fingerprint, id, true),
             Target::Reopen(id) => self.reopen(signal, fingerprint, id),
         }
     }
@@ -184,7 +185,7 @@ impl Builder<'_> {
         self.state.active.push(Arc::new(incident));
     }
 
-    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId) {
+    fn fold_into(&mut self, signal: &Signal, fingerprint: Fingerprint, id: IncidentId, join: bool) {
         let Some(pos) = self.state.active.iter().position(|i| i.id() == id) else {
             self.out
                 .writes
@@ -193,7 +194,13 @@ impl Builder<'_> {
         };
         let mut incident = Incident::clone(&self.state.active[pos]);
         let firing = signal.status() == SignalStatus::Firing;
-        if !incident.is_member(&fingerprint) {
+        if join || incident.is_unconfirmed(&fingerprint) {
+            if self.join(&mut incident, signal, fingerprint) {
+                self.state.active[pos] = Arc::new(incident);
+                return;
+            }
+        } else if !incident.is_member(&fingerprint) {
+            // A listener's twin: the same problem, a member at once.
             incident.relate(fingerprint, firing);
             self.timeline(
                 &incident,

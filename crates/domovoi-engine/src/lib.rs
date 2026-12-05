@@ -19,6 +19,7 @@
 //!   removes secrets from everything that reaches a prompt or leaves the hub.
 
 pub mod advisories;
+pub mod burst;
 pub mod cards;
 pub mod chat_token;
 pub mod containment;

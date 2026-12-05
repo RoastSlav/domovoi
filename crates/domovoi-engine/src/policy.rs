@@ -41,6 +41,12 @@ pub struct EnginePolicy {
     /// How recently an incident from another source must have opened for a signal about
     /// the same target to join it.
     pub grouping_window: SignedDuration,
+    /// How recently an incident on a host must have opened or taken in a new problem for a
+    /// new problem on that host to join it as part of the same burst; `None` turns bursts
+    /// off. See [`crate::burst`]. Off by default here; the hub turns it on from
+    /// `incidents.group_bursts` and `incidents.burst_window`, which default to on and 10
+    /// minutes.
+    pub burst_window: Option<SignedDuration>,
     /// How often the manager ticks, expiring mutes and resolving quiet incidents.
     pub tick_every: SignedDuration,
 }
@@ -50,6 +56,7 @@ impl Default for EnginePolicy {
         Self {
             incident: IncidentPolicy::default(),
             grouping_window: SignedDuration::from_mins(5),
+            burst_window: None,
             tick_every: SignedDuration::from_secs(30),
         }
     }

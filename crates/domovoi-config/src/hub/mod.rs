@@ -14,6 +14,7 @@ use crate::secret::{Secret, Secrets};
 use crate::time::{LocalTime, TimeZone};
 
 mod backup;
+mod incidents;
 mod llm;
 mod notifiers;
 mod orchestration;
@@ -24,6 +25,7 @@ mod updates;
 mod webhooks;
 
 pub use backup::BackupSection;
+pub use incidents::IncidentsSection;
 pub use llm::{
     CliConfig, CliPreset, LlmKind, LlmProvider, LlmSection, Price, TriageLimits, TriageSection,
 };
@@ -193,35 +195,6 @@ impl Default for AgentServerSection {
             public_url: None,
             self_check: default_self_check(),
             heartbeat: default_agent_heartbeat(),
-        }
-    }
-}
-
-/// `[incidents]`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IncidentsSection {
-    /// Consecutive failing runs before an incident opens. Default 2.
-    #[serde(default = "default_confirm_runs")]
-    pub confirm_runs: u8,
-    /// A resolved incident that fails again within this window reopens. Default `"6h"`.
-    #[serde(default = "default_reopen_window")]
-    pub reopen_window: Duration,
-    /// Signals on one host this close together are grouped. Default `"5m"`.
-    #[serde(default = "default_grouping_window")]
-    pub grouping_window: Duration,
-    /// Incidents with no new signal for this long resolve. Optional.
-    #[serde(default)]
-    pub default_ttl: Option<Duration>,
-}
-
-impl Default for IncidentsSection {
-    fn default() -> Self {
-        Self {
-            confirm_runs: default_confirm_runs(),
-            reopen_window: default_reopen_window(),
-            grouping_window: default_grouping_window(),
-            default_ttl: None,
         }
     }
 }
@@ -467,15 +440,6 @@ fn default_self_check() -> String {
 }
 fn default_agent_heartbeat() -> Duration {
     Duration::secs(10)
-}
-fn default_confirm_runs() -> u8 {
-    2
-}
-fn default_reopen_window() -> Duration {
-    Duration::secs(6 * 3600)
-}
-fn default_grouping_window() -> Duration {
-    Duration::secs(5 * 60)
 }
 fn default_renotify_warning() -> Duration {
     Duration::secs(24 * 3600)

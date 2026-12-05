@@ -44,6 +44,8 @@ pub struct CardLinks {
     pub report_at: Option<Timestamp>,
     /// The zone the card names times in: the hub's `hub.timezone`.
     pub zone: jiff::tz::TimeZone,
+    /// What each problem that joined the incident said, oldest first (see [`grouped`]).
+    pub grouped: Vec<String>,
 }
 
 impl Default for CardLinks {
@@ -55,8 +57,46 @@ impl Default for CardLinks {
             uncovered: None,
             report_at: None,
             zone: jiff::tz::TimeZone::UTC,
+            grouped: Vec::new(),
         }
     }
+}
+
+/// The timeline kind of a problem joining an incident.
+const GROUPED_KIND: &str = "incident.grouped";
+
+/// What each problem that joined the incident said, oldest first, from the current episode of
+/// its timeline. A listener's twin, which is the same problem, is not one of them.
+#[must_use]
+pub fn grouped(entries: &[IncidentTimelineEntry]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|e| e.kind == GROUPED_KIND)
+        .filter_map(|e| e.detail.get("summary")?.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Most joined problems a card names; the rest are counted.
+const GROUPED_NAMED: usize = 3;
+
+/// The card line naming the problems that joined the incident.
+fn grouped_bullet(grouped: &[String]) -> Option<String> {
+    if grouped.is_empty() {
+        return None;
+    }
+    let named: Vec<&str> = grouped
+        .iter()
+        .take(GROUPED_NAMED)
+        .map(String::as_str)
+        .collect();
+    let more = match grouped.len().saturating_sub(GROUPED_NAMED) {
+        0 => String::new(),
+        n => format!(" (+{n} more)"),
+    };
+    Some(clip(
+        &format!("Together with: {}{more}", named.join("; ")),
+        REASON_MAX_CHARS,
+    ))
 }
 
 /// How long after the report a still-firing signal makes the report's words an older reading.
@@ -351,10 +391,13 @@ pub fn build_card(
             Some(notice) => vec![clip(&format!("Why: {}", notice.why), REASON_MAX_CHARS)],
             None => {
                 let mut bullets = bullets(report, latest);
+                if let Some(together) = grouped_bullet(&links.grouped) {
+                    bullets.insert(0, together);
+                }
                 if let Some(found) = links.uncovered.as_ref().filter(|_| report.is_some()) {
                     bullets.insert(0, clip(&found.bullet(), REASON_MAX_CHARS));
-                    bullets.truncate(MAX_BULLETS);
                 }
+                bullets.truncate(MAX_BULLETS);
                 bullets
             }
         },

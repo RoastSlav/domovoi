@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod actor;
 #[cfg(test)]
+mod bursts;
+#[cfg(test)]
 mod correlate;
 #[cfg(test)]
 mod decide;
@@ -17,6 +19,8 @@ mod journal_parity;
 mod known_critical;
 #[cfg(test)]
 mod listener_twins;
+#[cfg(test)]
+mod outage_replay;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
