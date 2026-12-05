@@ -73,11 +73,11 @@ pub fn from_error(err: &ClientError) -> SkillRunnerStatus {
         ClientError::Absent => SkillRunnerStatus::Absent,
         ClientError::PermissionDenied => error(REASON_SOCKET_PERMISSION),
         ClientError::Refused(refusal) => match refusal.code {
-            RefusalCode::RunnerGroupsExtra | RefusalCode::RunnerPrivileges => {
-                SkillRunnerStatus::Unsupported {
-                    reason: refusal.code.as_str().to_owned(),
-                }
-            }
+            RefusalCode::RunnerGroupsExtra
+            | RefusalCode::RunnerPrivileges
+            | RefusalCode::IsolationMaskMissing => SkillRunnerStatus::Unsupported {
+                reason: refusal.code.as_str().to_owned(),
+            },
             RefusalCode::ProtocolMismatch => error(REASON_PROTOCOL_MISMATCH),
             _ => error(REASON_UNREACHABLE),
         },

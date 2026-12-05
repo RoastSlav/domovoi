@@ -2,10 +2,12 @@
 
 use std::time::Duration;
 
+use domovoi_core::ports::{Access, Probe};
 use domovoi_core::skill_runner::{
     Header, ProbeRequest, RUNNER_PROTOCOL, RefusalCode, RunnerReply, RunnerRequest,
 };
 use domovoi_runner::serve::{RequestKind, peer_allowed};
+use domovoi_testkit::FakeHostInspect;
 use tokio::io::AsyncWriteExt;
 
 use crate::serve_common::{
@@ -146,7 +148,11 @@ async fn peer_rule_is_applied_to_every_request_kind_on_the_wire() {
 }
 
 async fn health_reply_with(env: &Env, groups: &[u32], status: &str) -> RunnerReply {
-    let ctx = env.ctx_with(inspect_with(groups, status), StubProbe::new());
+    let inspect = inspect_with(groups, status)
+        .dir("/etc/domovoi", &[])
+        .dir("/var/lib", &[])
+        .dir("/run", &[]);
+    let ctx = env.ctx_with(inspect, StubProbe::new());
     let mut conn = connect(ctx, Some(AGENT_UID));
     send(&mut conn.client, &health()).await;
     let reply = read_reply(&mut conn.client).await.unwrap();
@@ -258,4 +264,75 @@ async fn probe_returns_the_collector_report_unchanged() {
     };
     assert_eq!(*report, sample_report());
     assert_eq!(*stub.asked.lock().unwrap(), vec![Some(4242)]);
+}
+
+async fn reply_with_inspect(
+    env: &Env,
+    inspect: FakeHostInspect,
+    request: RunnerRequest,
+) -> RunnerReply {
+    let ctx = env.ctx_with(inspect, StubProbe::new());
+    let mut conn = connect(ctx, Some(AGENT_UID));
+    send(&mut conn.client, &request).await;
+    let reply = read_reply(&mut conn.client).await.unwrap();
+    finish(conn.server).await;
+    reply
+}
+
+#[tokio::test]
+async fn runner_starts_when_mask_in_effect() {
+    let env = Env::new();
+    let reply = reply_with_inspect(&env, good_inspect(), health()).await;
+    assert!(matches!(reply, RunnerReply::Health(_)), "{reply:?}");
+}
+
+/// A host where the mask is missing in the way case `index` describes.
+fn host_without_mask(index: usize) -> FakeHostInspect {
+    match index {
+        // The agent state is visible.
+        0 => good_inspect().access("/var/lib/domovoi-agent", Probe::Stat, Access::Allowed),
+        // The helper key exists but is unreadable: EACCES is a failed mask, not a hidden path.
+        1 => good_inspect().access(
+            "/var/lib/domovoi-helper/attest.key",
+            Probe::Stat,
+            Access::Denied,
+        ),
+        // The helper socket is visible.
+        2 => good_inspect().access("/run/domovoi-helper.sock", Probe::Stat, Access::Allowed),
+        // The configuration shows through /etc/domovoi.
+        3 => good_inspect().access("/etc/domovoi/agent.toml", Probe::Open, Access::Allowed),
+        4 => good_inspect().dir("/etc/domovoi", &["agent.toml"]),
+        5 => good_inspect().dir("/var/lib", &["domovoi-agent"]),
+        6 => good_inspect().dir("/run", &["domovoi-helper.sock"]),
+        // A parent that cannot be listed at all is not a pass.
+        _ => inspect_with(&[SKILL_ID], &proc_status(ZERO, ZERO, 1)),
+    }
+}
+
+#[tokio::test]
+async fn runner_refuses_every_request_when_mask_missing() {
+    let env = Env::new();
+    write_skill(env.skills.path(), "never_runs", &SkillSpec::new("true")).await;
+    for index in 0..8 {
+        for request in [
+            health(),
+            probe(Some(1)),
+            RunnerRequest::Run(run_request(env.skills.path(), "never_runs", &[])),
+        ] {
+            let reply = reply_with_inspect(&env, host_without_mask(index), request).await;
+            let RunnerReply::Refused(refusal) = reply else {
+                panic!("case {index} not refused: {reply:?}");
+            };
+            assert_eq!(
+                refusal.code,
+                RefusalCode::IsolationMaskMissing,
+                "case {index}"
+            );
+            assert!(
+                refusal.detail.contains("domovoi agent selftest"),
+                "{}",
+                refusal.detail
+            );
+        }
+    }
 }

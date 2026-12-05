@@ -52,7 +52,7 @@ where
         Ok(request) => request,
         Err(detail) => return Ok(refused(RefusalCode::BadRequest, detail)),
     };
-    if let Err(refusal) = start_checks::run(&*ctx.inspect) {
+    if let Err(refusal) = start_checks::run(&*ctx.inspect, &ctx.skills_root, &ctx.packages_root) {
         return Ok(Answer::Reply(RunnerReply::Refused(refusal)));
     }
     if request.protocol() != RUNNER_PROTOCOL {

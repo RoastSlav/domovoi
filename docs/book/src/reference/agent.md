@@ -54,7 +54,7 @@ On an agent that does not run as root, skills run in a separate process, the ski
 | --- | --- |
 | `Absent` | No runner socket exists on this host. Skills are unavailable. |
 | `Ok` | The runner answered, speaks the same protocol, and serves the same `skills_dir` and `packages_dir` as `agent.toml`. The value carries its version. |
-| `Unsupported` | The runner refuses every request because its own start check failed. The reason is `runner_groups_extra` or `runner_privileges`. |
+| `Unsupported` | The runner refuses every request because its own start check failed. The reason is `runner_groups_extra`, `runner_privileges` or `isolation_mask_missing`. |
 | `Error` | The runner is there but cannot be used. The reason is `runner_socket_permission`, `runner_protocol_mismatch`, `runner_roots_differ` or `runner_unreachable`. |
 
 The reasons and what to do about each are in [Troubleshooting](../troubleshooting.md#skills-are-unavailable-the-skill-runner). The runner takes both directories from its unit, not from `agent.toml`, so a changed `skills_dir` or `packages_dir` shows up as `runner_roots_differ` until the installer renders the unit again.

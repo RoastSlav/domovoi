@@ -20,6 +20,9 @@ pub enum RunnerObservation {
     /// The runner refused every request because its start check found capabilities or
     /// missing `NoNewPrivs`.
     Privileges(String),
+    /// The runner refused every request because its start check saw host state through a
+    /// missing mount mask.
+    MaskMissing(String),
     /// The socket does not exist: no runner is installed.
     NotInstalled,
     /// The runner could not be asked or did not answer well; the text is the reason.
@@ -98,6 +101,15 @@ pub fn runner_results(observation: &RunnerObservation) -> Vec<CheckResult> {
             detail,
             CheckId::St05,
         ),
+        RunnerObservation::MaskMissing(detail) => vec![
+            // The mask check runs after ST-05 and ST-06, so the refusal means both passed.
+            CheckResult::new(CheckId::St05, Outcome::Pass),
+            CheckResult::new(CheckId::St06, Outcome::Pass),
+            CheckResult::new(
+                CheckId::St13,
+                Outcome::fail(CheckToken::RunnerNotIsolated, detail),
+            ),
+        ],
         RunnerObservation::NotInstalled => nd_runner("runner_not_installed"),
         RunnerObservation::NotAsked => {
             nd_runner("needs_root: only root asks the skill runner for its probe")

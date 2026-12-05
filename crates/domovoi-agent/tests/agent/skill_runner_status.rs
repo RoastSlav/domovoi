@@ -91,6 +91,7 @@ async fn status_unsupported_on_start_check_refusals() {
     for code in [
         RefusalCode::RunnerGroupsExtra,
         RefusalCode::RunnerPrivileges,
+        RefusalCode::IsolationMaskMissing,
     ] {
         let dir = tempfile::tempdir().unwrap();
         let runner = FakeRunner::start(dir.path(), always(Action::Reply(refused(code, "no"))));

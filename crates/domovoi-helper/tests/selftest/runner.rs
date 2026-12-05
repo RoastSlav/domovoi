@@ -91,6 +91,20 @@ async fn selftest_turns_runner_start_refusals_into_st05_and_st06_failures() {
 }
 
 #[tokio::test]
+async fn selftest_fails_st13_when_the_runner_refuses_for_a_missing_mask() {
+    let report = observed(&RunnerObservation::MaskMissing(
+        "/var/lib/domovoi-agent is not hidden".into(),
+    ))
+    .await;
+    let st13 = report.result(CheckId::St13).expect("ST-13");
+    assert_eq!(
+        failed_token(&st13.outcome),
+        Some(CheckToken::RunnerNotIsolated)
+    );
+    assert!(report.any_failed());
+}
+
+#[tokio::test]
 async fn selftest_st13_is_nd_when_the_probe_connection_fails() {
     let report = observed(&RunnerObservation::Unavailable("timed out".into())).await;
     let Outcome::Nd { reason } = &report.result(CheckId::St13).expect("ST-13").outcome else {

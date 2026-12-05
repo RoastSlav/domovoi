@@ -6,6 +6,7 @@
 //! cancel, a vanished peer) returns `Ok`, so the process exits 0 and leaves no failed unit.
 
 mod connection;
+mod mask;
 mod peer;
 mod roots;
 mod run;

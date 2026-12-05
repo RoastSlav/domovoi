@@ -296,6 +296,7 @@ impl RunnerRoute {
             refusal.code,
             RefusalCode::RunnerGroupsExtra
                 | RefusalCode::RunnerPrivileges
+                | RefusalCode::IsolationMaskMissing
                 | RefusalCode::ProtocolMismatch
         ) {
             self.state
