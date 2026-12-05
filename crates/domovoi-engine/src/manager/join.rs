@@ -30,6 +30,7 @@ impl Builder<'_> {
                 return false;
             }
             incident.note_grouped(self.now);
+            incident.describe_member(signal);
             if signal.class() == SignalClass::Immediate || self.policy.incident.confirm_runs <= 1 {
                 incident.relate(fingerprint, true);
                 self.counted(incident, signal, fingerprint);

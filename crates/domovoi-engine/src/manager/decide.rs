@@ -202,6 +202,7 @@ impl Builder<'_> {
         } else if !incident.is_member(&fingerprint) {
             // A listener's twin: the same problem, a member at once.
             incident.relate(fingerprint, firing);
+            incident.describe_member(signal);
             self.timeline(
                 &incident,
                 "incident.grouped",

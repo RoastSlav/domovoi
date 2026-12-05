@@ -1,9 +1,10 @@
 //! Incident data: status, policy and the incident record itself.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::link::{Link, LinkProposal};
 use crate::fingerprint::Fingerprint;
 use crate::history::EntityHistory;
 use crate::id::{HostId, IncidentId};
@@ -112,6 +113,22 @@ pub struct Incident {
     /// of its own would stay pending.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) unconfirmed: BTreeMap<Fingerprint, u8>,
+    /// Which check and target each member is, for [`Self::subjects`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) member_targets: BTreeMap<Fingerprint, (CheckKey, Option<TargetKey>)>,
+    /// The incident this one follows; see [`Self::parent_link`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) parent_link: Option<Link>,
+    /// A link triage proposed that waits for the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) proposal: Option<LinkProposal>,
+    /// Parents this incident was unlinked from in this episode, never linked again until it
+    /// reopens.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) unlinked: BTreeSet<IncidentId>,
+    /// Whether triage was skipped because the incident followed its parent from the start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) untriaged: bool,
 }
 
 impl Incident {
@@ -144,6 +161,11 @@ impl Incident {
             first_scan: crate::first_scan::is_first_scan(signal.evidence()),
             last_grouped_at: None,
             unconfirmed: BTreeMap::new(),
+            member_targets: BTreeMap::new(),
+            parent_link: None,
+            proposal: None,
+            unlinked: BTreeSet::new(),
+            untriaged: false,
         }
     }
 
@@ -218,6 +240,7 @@ impl Incident {
     pub fn drop_unconfirmed(&mut self, fingerprint: &Fingerprint) {
         if self.unconfirmed.remove(fingerprint).is_some() {
             self.members.remove(fingerprint);
+            self.member_targets.remove(fingerprint);
         }
     }
 
