@@ -1,4 +1,5 @@
-//! The runner's start checks ST-05 and ST-06, read through [`HostInspect`]. Neither is repaired.
+//! The runner's start checks ST-05, ST-06 and the mount mask of ST-13, read through
+//! [`HostInspect`]. None is repaired.
 
 use std::path::Path;
 
@@ -6,6 +7,8 @@ use domovoi_core::identity::{SKILL_ACCOUNT, evaluate_runner_groups};
 use domovoi_core::isolation::{RunnerFault, evaluate_runner_startup, parse_proc_status};
 use domovoi_core::ports::HostInspect;
 use domovoi_core::skill_runner::{Refusal, RefusalCode};
+
+use super::mask;
 
 const PROC_STATUS: &str = "/proc/self/status";
 
@@ -16,10 +19,15 @@ fn refuse(code: RefusalCode, detail: impl Into<String>) -> Refusal {
     }
 }
 
-/// ST-05 then ST-06. The first failure is returned and answers every request.
-pub(super) fn run(inspect: &dyn HostInspect) -> Result<(), Refusal> {
+/// ST-05, ST-06, then the mask. The first failure is returned and answers every request.
+pub(super) fn run(
+    inspect: &dyn HostInspect,
+    skills_root: &Path,
+    packages_root: &Path,
+) -> Result<(), Refusal> {
     check_groups(inspect)?;
-    check_privileges(inspect)
+    check_privileges(inspect)?;
+    mask::check(inspect, &[skills_root, packages_root])
 }
 
 /// ST-05: the process holds no supplementary group besides the skill account's own.

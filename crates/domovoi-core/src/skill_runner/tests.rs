@@ -208,7 +208,7 @@ fn refusal_codes_are_unique_snake_case() {
         let json = serde_json::to_string(code).expect("json");
         assert_eq!(json, format!("\"{token}\""));
     }
-    assert_eq!(seen.len(), 12);
+    assert_eq!(seen.len(), 13);
 }
 
 #[test]

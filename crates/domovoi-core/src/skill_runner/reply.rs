@@ -99,6 +99,8 @@ refusal_codes! {
     RunnerGroupsExtra => "runner_groups_extra",
     /// The start check found capabilities or a missing `NoNewPrivs`.
     RunnerPrivileges => "runner_privileges",
+    /// The start check found the isolation mask missing: host state is visible to the runner.
+    IsolationMaskMissing => "isolation_mask_missing",
     /// No such skill folder under the root, or it resolves outside the root.
     SkillNotFound => "skill_not_found",
     /// The manifest or entry script failed a catalogue check.

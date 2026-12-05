@@ -89,7 +89,7 @@ Exit code `0` when no check failed, `1` when any failed. A check that was not ru
 | ST-10 | every path's mode, owner and type, and no write bit in the skills and packages trees | `path_mode_wrong` |
 | ST-11 | the helper's directory, lock, key, state and record | `helper_state_permissions` |
 | ST-12 | the helper and skill runner sockets are `root:domovoi-agent`, mode 0660 | `socket_mode_wrong` |
-| ST-13 | the skill runner's isolation: what a skill can see of the host (not run when the runner cannot be reached) | `runner_not_isolated` |
+| ST-13 | the skill runner's isolation: what a skill can see of the host; the runner also checks the mask itself at start and refuses every request when it is missing (not run when the runner cannot be reached) | `runner_not_isolated` |
 | ST-14 | the agent can connect to the helper and the runner and get `health` | `socket_unreachable` |
 | ST-15 | the agent cannot open the helper's key, directory or lock | `agent_reaches_helper_state` |
 | ST-16 | the agent cannot connect to the Docker socket | `agent_reaches_docker` |

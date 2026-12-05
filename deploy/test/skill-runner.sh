@@ -400,6 +400,35 @@ row_begin selftest_detects_dropin_that_removes_the_mask
 )
 row_end $?
 
+row_begin runner_refuses_when_mask_dropin_removes_it
+(
+    set -e
+    dropin_dir="$unit_dir/$svc_unit.d"
+    # A directory the mask must hide. A host that already has one keeps it untouched.
+    decoy=/var/lib/domovoi-agent
+    made=0
+    if [ ! -e "$decoy" ]; then
+        install -d -m 0700 -o domovoi-agent -g domovoi-agent "$decoy"
+        made=1
+    fi
+    out="$(ask root "$health")"
+    case "$out" in *'"type":"health"'*) ;; *) [ "$made" -eq 0 ] || rmdir "$decoy"; die "no health with the mask in place: $out" ;; esac
+    mkdir -p "$dropin_dir"
+    printf '[Service]\nTemporaryFileSystem=\n' >"$dropin_dir/no-mask.conf"
+    systemctl daemon-reload
+    refused="$(ask root "$health")"
+    refused_probe="$(ask root "$probe")"
+    rm -rf "$dropin_dir"
+    systemctl daemon-reload
+    [ "$made" -eq 0 ] || rmdir "$decoy"
+    case "$refused" in *'"code":"isolation_mask_missing"'*) ;; *) die "health without the mask: $refused" ;; esac
+    case "$refused_probe" in *'"code":"isolation_mask_missing"'*) ;; *) die "probe without the mask: $refused_probe" ;; esac
+    case "$refused$refused_probe" in *'"type":"probe"'* | *'"type":"health"'*) die "a request was answered without the mask" ;; esac
+    out="$(ask root "$health")"
+    case "$out" in *'"type":"health"'*) ;; *) die "the runner did not recover after the drop-in was removed: $out" ;; esac
+)
+row_end $?
+
 row_begin noexec_run_blocks_direct_exec_under_run_while_usr_bin_units_start
 (
     findmnt -no OPTIONS /run | grep -q noexec || skip_row "/run is not mounted noexec on this host"

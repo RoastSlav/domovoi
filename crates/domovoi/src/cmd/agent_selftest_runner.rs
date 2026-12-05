@@ -24,6 +24,7 @@ pub fn observation_from(result: Result<IsolationReport, ClientError>) -> RunnerO
         Err(ClientError::Refused(refusal)) => match refusal.code {
             RefusalCode::RunnerGroupsExtra => RunnerObservation::GroupsExtra(refusal.detail),
             RefusalCode::RunnerPrivileges => RunnerObservation::Privileges(refusal.detail),
+            RefusalCode::IsolationMaskMissing => RunnerObservation::MaskMissing(refusal.detail),
             other => RunnerObservation::Unavailable(format!(
                 "refused {}: {}",
                 other.as_str(),
@@ -102,6 +103,10 @@ mod tests {
         assert!(matches!(
             observation_from(Err(refused(RefusalCode::RunnerPrivileges))),
             RunnerObservation::Privileges(_)
+        ));
+        assert!(matches!(
+            observation_from(Err(refused(RefusalCode::IsolationMaskMissing))),
+            RunnerObservation::MaskMissing(_)
         ));
     }
 

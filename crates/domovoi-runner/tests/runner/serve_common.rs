@@ -47,6 +47,10 @@ pub fn good_inspect() -> FakeHostInspect {
         &[SKILL_ID],
         &proc_status("0000000000000000", "0000000000000000", 1),
     )
+    // The mask is in effect: the three masked parents show nothing.
+    .dir("/etc/domovoi", &[])
+    .dir("/var/lib", &[])
+    .dir("/run", &[])
 }
 
 /// A host with the given supplementary groups and `/proc/self/status` text.
