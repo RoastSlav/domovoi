@@ -3975,6 +3975,8 @@ export interface components {
              *     the page can link to it; null when it was not dismissed or no rule was made.
              */
             known_condition?: string | null;
+            /** @description The incidents it follows, would follow, or that follow it. */
+            links: components["schemas"]["IncidentLinksDto"];
             /** @description Operations about this incident, newest first. */
             operations: components["schemas"]["OperationSummaryDto"][];
             report?: components["schemas"]["ReportDto"] | null;
@@ -4012,6 +4014,18 @@ export interface components {
              * @description Not confirmed yet.
              */
             pending: number;
+        };
+        /** @description How one incident is linked to others. */
+        IncidentLinksDto: {
+            /** @description The incidents that follow this one, oldest first. */
+            affected: components["schemas"]["LinkedIncidentDto"][];
+            /**
+             * @description True when the owner's relation made the link, so undoing it may also remove that
+             *     relation.
+             */
+            by_relation: boolean;
+            follows?: components["schemas"]["LinkedIncidentDto"] | null;
+            proposed?: components["schemas"]["ProposedCauseDto"] | null;
         };
         /** @description One page of incidents, newest first. */
         IncidentPage: {
@@ -4062,10 +4076,6 @@ export interface components {
             occurrences: number;
             /** @description When the first signal arrived. */
             opened_at: string;
-            /** @description The incident triage proposed this one follows, while the owner has not decided. */
-            proposed_cause?: string | null;
-            /** @description Why triage proposed it. */
-            proposed_why?: string | null;
             /** @description When it resolved. */
             resolved_at?: string | null;
             /** @description `info`, `warning` or `critical`. */
@@ -4332,6 +4342,13 @@ export interface components {
             undone_revision?: number | null;
             /** @description Applied, but something it configures did not start (a chat gateway). */
             warnings?: string[];
+        };
+        /** @description Another incident, named. */
+        LinkedIncidentDto: {
+            /** @description Its id. */
+            id: string;
+            /** @description Its title. */
+            title: string;
         };
         /** @description One language model provider. */
         LlmSettings: {
@@ -5133,6 +5150,18 @@ export interface components {
             reason: string;
             /** @description Skill name. */
             skill: string;
+        };
+        /** @description The cause triage proposed, for the owner to confirm or turn down. */
+        ProposedCauseDto: {
+            /** @description The incident that would be the cause. */
+            incident: components["schemas"]["LinkedIncidentDto"];
+            /**
+             * @description The lasting relation confirming would keep, in words ("plexmediaserver.service needs
+             *     nvidia-cdi-refresh.service"), if triage proposed one.
+             */
+            relation?: string | null;
+            /** @description Why triage thinks so, in one sentence. */
+            why: string;
         };
         /** @description Publish the draft. */
         PublishRequest: {

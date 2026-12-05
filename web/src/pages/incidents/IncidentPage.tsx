@@ -8,6 +8,7 @@ import { Facts, SimilarFixes } from "./FactsPanel";
 import { FirstScanDecision } from "./FirstScanDecision";
 import { IncidentHeader } from "./IncidentHeader";
 import { IncidentTimeline } from "./IncidentTimeline";
+import { LinksSection } from "./LinksSection";
 import { useIncident } from "./queries";
 import { WorkSection } from "./WorkSection";
 import styles from "./IncidentPage.module.css";
@@ -36,6 +37,11 @@ export function IncidentPage() {
       <div className={styles.main}>
         <IncidentHeader detail={detail} />
         {firstScanWaiting && <FirstScanDecision incident={incident} />}
+        <LinksSection
+          id={incident.id}
+          links={detail.links}
+          resolved={incident.status === "resolved"}
+        />
         <CardSection detail={detail} />
         <EvidenceSection detail={detail} />
         <WorkSection detail={detail} />

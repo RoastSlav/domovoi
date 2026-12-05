@@ -3893,6 +3893,10 @@ expression: spec
               "null"
             ]
           },
+          "links": {
+            "$ref": "#/components/schemas/IncidentLinksDto",
+            "description": "The incidents it follows, would follow, or that follow it."
+          },
           "operations": {
             "description": "Operations about this incident, newest first.",
             "items": {
@@ -3950,6 +3954,7 @@ expression: spec
         },
         "required": [
           "incident",
+          "links",
           "host",
           "card",
           "timeline",
@@ -3999,6 +4004,49 @@ expression: spec
           "pending",
           "expected",
           "handled"
+        ],
+        "type": "object"
+      },
+      "IncidentLinksDto": {
+        "description": "How one incident is linked to others.",
+        "properties": {
+          "affected": {
+            "description": "The incidents that follow this one, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LinkedIncidentDto"
+            },
+            "type": "array"
+          },
+          "by_relation": {
+            "description": "True when the owner's relation made the link, so undoing it may also remove that\nrelation.",
+            "type": "boolean"
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkedIncidentDto",
+                "description": "The cause this incident follows: it speaks for both."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedCauseDto",
+                "description": "The cause triage proposed, while the owner has not decided."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "by_relation",
+          "affected"
         ],
         "type": "object"
       },
@@ -4090,20 +4138,6 @@ expression: spec
           "opened_at": {
             "description": "When the first signal arrived.",
             "type": "string"
-          },
-          "proposed_cause": {
-            "description": "The incident triage proposed this one follows, while the owner has not decided.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "proposed_why": {
-            "description": "Why triage proposed it.",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "resolved_at": {
             "description": "When it resolved.",
@@ -4776,6 +4810,24 @@ expression: spec
         },
         "required": [
           "at"
+        ],
+        "type": "object"
+      },
+      "LinkedIncidentDto": {
+        "description": "Another incident, named.",
+        "properties": {
+          "id": {
+            "description": "Its id.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Its title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
         ],
         "type": "object"
       },
@@ -6807,6 +6859,31 @@ expression: spec
           "skill",
           "args",
           "reason"
+        ],
+        "type": "object"
+      },
+      "ProposedCauseDto": {
+        "description": "The cause triage proposed, for the owner to confirm or turn down.",
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/LinkedIncidentDto",
+            "description": "The incident that would be the cause."
+          },
+          "relation": {
+            "description": "The lasting relation confirming would keep, in words (\"plexmediaserver.service needs\nnvidia-cdi-refresh.service\"), if triage proposed one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "description": "Why triage thinks so, in one sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident",
+          "why"
         ],
         "type": "object"
       },

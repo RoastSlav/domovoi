@@ -13986,6 +13986,7 @@
         "description": "Everything about one incident.",
         "required": [
           "incident",
+          "links",
           "host",
           "card",
           "timeline",
@@ -14029,6 +14030,10 @@
               "null"
             ],
             "description": "The id of the known condition made when this incident was dismissed with a period, so\nthe page can link to it; null when it was not dismissed or no rule was made."
+          },
+          "links": {
+            "$ref": "#/components/schemas/IncidentLinksDto",
+            "description": "The incidents it follows, would follow, or that follow it."
           },
           "operations": {
             "type": "array",
@@ -14126,6 +14131,49 @@
             "format": "int32",
             "description": "Not confirmed yet.",
             "minimum": 0
+          }
+        }
+      },
+      "IncidentLinksDto": {
+        "type": "object",
+        "description": "How one incident is linked to others.",
+        "required": [
+          "by_relation",
+          "affected"
+        ],
+        "properties": {
+          "affected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedIncidentDto"
+            },
+            "description": "The incidents that follow this one, oldest first."
+          },
+          "by_relation": {
+            "type": "boolean",
+            "description": "True when the owner's relation made the link, so undoing it may also remove that\nrelation."
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkedIncidentDto",
+                "description": "The cause this incident follows: it speaks for both."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedCauseDto",
+                "description": "The cause triage proposed, while the owner has not decided."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14232,20 +14280,6 @@
           "opened_at": {
             "type": "string",
             "description": "When the first signal arrived."
-          },
-          "proposed_cause": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The incident triage proposed this one follows, while the owner has not decided."
-          },
-          "proposed_why": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why triage proposed it."
           },
           "resolved_at": {
             "type": [
@@ -14903,6 +14937,24 @@
               "type": "string"
             },
             "description": "Applied, but something it configures did not start (a chat gateway)."
+          }
+        }
+      },
+      "LinkedIncidentDto": {
+        "type": "object",
+        "description": "Another incident, named.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
           }
         }
       },
@@ -16934,6 +16986,31 @@
           "skill": {
             "type": "string",
             "description": "Skill name."
+          }
+        }
+      },
+      "ProposedCauseDto": {
+        "type": "object",
+        "description": "The cause triage proposed, for the owner to confirm or turn down.",
+        "required": [
+          "incident",
+          "why"
+        ],
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/LinkedIncidentDto",
+            "description": "The incident that would be the cause."
+          },
+          "relation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lasting relation confirming would keep, in words (\"plexmediaserver.service needs\nnvidia-cdi-refresh.service\"), if triage proposed one."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why triage thinks so, in one sentence."
           }
         }
       },

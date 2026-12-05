@@ -264,3 +264,17 @@
 .row[data-tone="soft"] td:first-child::before {
   opacity: 0.7;
 }
+
+/* The cause an incident follows: a link of its own, above the row's covering title link. */
+.follows {
+  position: relative;
+  z-index: 1;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.follows a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

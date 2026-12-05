@@ -115,6 +115,16 @@ pub fn follows_title(incident: &Incident, entries: &[IncidentTimelineEntry]) -> 
 /// The titles of the incidents that follow this one, oldest first, without those that stopped.
 #[must_use]
 pub fn affected(entries: &[IncidentTimelineEntry]) -> Vec<String> {
+    affected_incidents(entries)
+        .into_iter()
+        .map(|(_, title)| title)
+        .collect()
+}
+
+/// The ids and titles of the incidents that follow this one, oldest first, without those
+/// that stopped.
+#[must_use]
+pub fn affected_incidents(entries: &[IncidentTimelineEntry]) -> Vec<(String, String)> {
     let mut children: Vec<(String, String)> = Vec::new();
     for entry in entries {
         let Some(child) = text(entry, "child") else {
@@ -129,7 +139,7 @@ pub fn affected(entries: &[IncidentTimelineEntry]) -> Vec<String> {
             children.retain(|(id, _)| *id != child);
         }
     }
-    children.into_iter().map(|(_, title)| title).collect()
+    children
 }
 
 /// The title of the incident triage proposed `incident` follows, while the owner has not

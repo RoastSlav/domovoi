@@ -152,6 +152,11 @@ export function useKnowledgeCommands() {
         unwrap(api.POST("/api/v1/knowledge/relations", { body })),
       onSuccess: settle,
     }),
+    adoptRelation: useMutation({
+      mutationFn: (id: string) =>
+        unwrap(api.POST("/api/v1/knowledge/relations/{id}/accept", { params: { path: { id } } })),
+      onSuccess: settle,
+    }),
     unlink: useMutation({
       mutationFn: ({ id, version }: { id: string; version: number }) =>
         unwrap(
