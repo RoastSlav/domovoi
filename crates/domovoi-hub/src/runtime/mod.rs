@@ -449,8 +449,7 @@ impl HubRuntime {
             manager.clone(),
             updates,
         );
-        let knowledge_task =
-            knowledge::spawn_sweeper(knowledge, clock.clone(), intake_shutdown.clone());
+        let knowledge_task = knowledge::spawn(knowledge, &clock, &bus, &intake_shutdown);
         let profile_task = crate::profile::spawn(profile_deps, intake_shutdown.clone());
         helper::schedule(helper_hub, &store, intake_shutdown.clone());
         Ok(Self {

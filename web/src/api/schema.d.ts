@@ -988,6 +988,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{id}/link/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms the cause triage proposed: the incident follows it and goes quiet, and the
+         *     relation proposed with it becomes the owner's.
+         */
+        post: operations["confirm_incident_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{id}/mute": {
         parameters: {
             query?: never;
@@ -1036,6 +1056,23 @@ export interface paths {
          *     went. A report already cached for unchanged evidence is reused unless `fresh` is true.
          */
         post: operations["retry_triage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Says the incident is not caused by the one it follows, or turns down the proposed cause. */
+        post: operations["unlink_incident"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1230,6 +1267,26 @@ export interface paths {
         put?: never;
         /** States a relation as the owner. */
         post: operations["assert_relation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/relations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes a relation someone else stated, such as one triage proposed, the owner's own; it
+         *     then links incidents about its two ends.
+         */
+        post: operations["accept_relation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3988,6 +4045,8 @@ export interface components {
              *     page until a person decides whether it is a problem.
              */
             first_scan: boolean;
+            /** @description The incident this one follows: its cause, which speaks for both. */
+            follows?: string | null;
             /** @description Host id. */
             host_id: string;
             /** @description Incident id. */
@@ -4003,6 +4062,10 @@ export interface components {
             occurrences: number;
             /** @description When the first signal arrived. */
             opened_at: string;
+            /** @description The incident triage proposed this one follows, while the owner has not decided. */
+            proposed_cause?: string | null;
+            /** @description Why triage proposed it. */
+            proposed_why?: string | null;
             /** @description When it resolved. */
             resolved_at?: string | null;
             /** @description `info`, `warning` or `critical`. */
@@ -6129,6 +6192,11 @@ export interface components {
             events: number;
             /** @description The newest one, as its timeline line says it. */
             latest: string;
+        };
+        /** @description How to undo a link. */
+        UnlinkRequest: {
+            /** @description Also withdraw the owner's relation that made the link, so it links nothing again. */
+            remove_relation?: boolean;
         };
         /** @description The owner's request to unpin the helper key. */
         UnpinKeyRequest: {
@@ -9449,6 +9517,54 @@ export interface operations {
             };
         };
     };
+    confirm_incident_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The incident that follows */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Linked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No active incident */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing to confirm, or its cause resolved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     mute_incident: {
         parameters: {
             query?: never;
@@ -9589,6 +9705,58 @@ export interface operations {
             };
             /** @description Triage is not enabled, or investigations are off ([orchestration] enabled = false) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlink_incident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The incident that follows, or would */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No active incident */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It follows nothing */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10407,6 +10575,56 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_relation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The relation id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The owner's relation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such relation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not live, or someone changed it meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

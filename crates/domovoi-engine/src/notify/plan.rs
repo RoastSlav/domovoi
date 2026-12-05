@@ -286,6 +286,30 @@ pub fn plan_with(
                 Vec::new()
             }
         }
+        EventKind::IncidentUnaffected { .. } => card_changed(incident, &state)
+            .into_iter()
+            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+            .collect(),
+        // A turned-down proposal only leaves the card; an unlinked incident speaks again.
+        EventKind::IncidentUnlinked { proposal: true, .. } => card_changed(incident, &state)
+            .into_iter()
+            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+            .collect(),
+        EventKind::IncidentUnlinked {
+            proposal: false, ..
+        } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: "Unlinked: this is its own problem again".to_owned(),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                opened(incident, &mut state, settings, now, false, joining)
+            }
+        }
         // The cause is gone and this is still failing: it speaks for itself again.
         EventKind::IncidentOutlivedCause { parent_title, .. } => {
             if posted(&state) {

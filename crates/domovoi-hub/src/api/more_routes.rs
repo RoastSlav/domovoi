@@ -3,7 +3,7 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::{ApiState, first_scan, knowledge, knowledge_graph};
+use super::{ApiState, first_scan, incident_links, knowledge, knowledge_graph};
 
 /// Adds the knowledge routes (facts, relations, entities) and the first-scan review routes.
 pub(super) fn knowledge_and_first_scan(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> {
@@ -20,6 +20,9 @@ pub(super) fn knowledge_and_first_scan(router: OpenApiRouter<ApiState>) -> OpenA
             knowledge_graph::assert_relation
         ))
         .routes(routes!(knowledge_graph::retract_relation))
+        .routes(routes!(incident_links::accept_relation))
+        .routes(routes!(incident_links::confirm_link))
+        .routes(routes!(incident_links::unlink))
         .routes(routes!(
             knowledge_graph::list_entities,
             knowledge_graph::create_entity

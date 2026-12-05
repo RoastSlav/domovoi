@@ -115,6 +115,25 @@ pub enum Command {
         /// Who decided.
         by: UserId,
     },
+    /// The owner confirmed the link triage proposed: the incident follows its cause from now
+    /// on and goes quiet.
+    ConfirmLink {
+        /// The incident that follows.
+        incident: IncidentId,
+        /// Who confirmed it.
+        by: UserId,
+        /// The owner's relation the confirmation stored, if the proposal carried one.
+        relation: Option<domovoi_core::RelationId>,
+    },
+    /// The owner said an incident is not caused by the one it follows, or turned down the
+    /// link triage proposed. It speaks for itself again and the pair is not linked again
+    /// while it stays open.
+    Unlink {
+        /// The incident that follows, or would.
+        incident: IncidentId,
+        /// Who said so.
+        by: UserId,
+    },
 }
 
 /// Why a command was not carried out. Nothing was stored and nothing was published.

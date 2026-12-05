@@ -53,6 +53,8 @@ pub fn button(card: &Card, button: &CardButton, settings: &DiscordSettings) -> O
         CardButton::Mute1h => ("Mute 1h".to_owned(), ButtonStyle::Secondary),
         CardButton::Unmute => ("Unmute".to_owned(), ButtonStyle::Secondary),
         CardButton::Details => ("Details".to_owned(), ButtonStyle::Secondary),
+        CardButton::ConfirmLink => ("Confirm cause".to_owned(), ButtonStyle::Primary),
+        CardButton::NotRelated => ("Not related".to_owned(), ButtonStyle::Secondary),
         CardButton::Approve { execution, .. } => (
             plan_label(card, *execution, "Approve"),
             ButtonStyle::Success,

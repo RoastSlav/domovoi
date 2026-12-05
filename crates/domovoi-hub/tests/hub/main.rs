@@ -65,6 +65,8 @@ mod harness;
 #[cfg(test)]
 mod helper_trust;
 #[cfg(test)]
+mod incident_links_api;
+#[cfg(test)]
 mod interactions;
 #[cfg(test)]
 mod knowledge_api;

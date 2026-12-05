@@ -3942,6 +3942,61 @@
         }
       }
     },
+    "/api/v1/incidents/{id}/link/confirm": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Confirms the cause triage proposed: the incident follows it and goes quiet, and the\nrelation proposed with it becomes the owner's.",
+        "operationId": "confirm_incident_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The incident that follows",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Linked"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to confirm, or its cause resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{id}/mute": {
       "post": {
         "tags": [
@@ -4130,6 +4185,71 @@
           },
           "503": {
             "description": "Triage is not enabled, or investigations are off ([orchestration] enabled = false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{id}/unlink": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Says the incident is not caused by the one it follows, or turns down the proposed cause.",
+        "operationId": "unlink_incident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The incident that follows, or would",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It follows nothing",
             "content": {
               "application/json": {
                 "schema": {
@@ -5222,6 +5342,68 @@
           },
           "401": {
             "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/relations/{id}/accept": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Makes a relation someone else stated, such as one triage proposed, the owner's own; it\nthen links incidents about its two ends.",
+        "operationId": "accept_relation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The relation id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's relation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such relation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not live, or someone changed it meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -14015,6 +14197,13 @@
             "type": "boolean",
             "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem."
           },
+          "follows": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The incident this one follows: its cause, which speaks for both."
+          },
           "host_id": {
             "type": "string",
             "description": "Host id."
@@ -14043,6 +14232,20 @@
           "opened_at": {
             "type": "string",
             "description": "When the first signal arrived."
+          },
+          "proposed_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The incident triage proposed this one follows, while the owner has not decided."
+          },
+          "proposed_why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why triage proposed it."
           },
           "resolved_at": {
             "type": [
@@ -19449,6 +19652,16 @@
           "latest": {
             "type": "string",
             "description": "The newest one, as its timeline line says it."
+          }
+        }
+      },
+      "UnlinkRequest": {
+        "type": "object",
+        "description": "How to undo a link.",
+        "properties": {
+          "remove_relation": {
+            "type": "boolean",
+            "description": "Also withdraw the owner's relation that made the link, so it links nothing again."
           }
         }
       },

@@ -50,6 +50,10 @@ pub enum RetriageError {
 #[derive(Clone)]
 pub struct IncidentService {
     pub(super) manager: ManagerHandle,
+    /// Where incidents are read, for the link a person confirms or undoes.
+    pub(super) incidents: std::sync::Arc<dyn domovoi_core::ports::IncidentRepo>,
+    /// Where the relations behind links are kept.
+    pub(super) knowledge: Option<std::sync::Arc<domovoi_engine::knowledge::KnowledgeService>>,
     pub(super) triage: Option<TriageHandle>,
     pub(super) operations: Option<OperationHandle>,
 }

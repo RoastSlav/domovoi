@@ -409,6 +409,14 @@ pub fn build_card(
             buttons.push(CardButton::Mute1h);
         }
     }
+    if !resolved {
+        if incident.proposal().is_some() {
+            buttons.push(CardButton::ConfirmLink);
+            buttons.push(CardButton::NotRelated);
+        } else if incident.follows().is_some() {
+            buttons.push(CardButton::NotRelated);
+        }
+    }
     buttons.push(CardButton::Details);
     let (plans, waiting_buttons) = waiting_plans_and_buttons(links);
     buttons.extend(waiting_buttons);

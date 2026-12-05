@@ -86,6 +86,10 @@ pub enum CardButton {
     Unmute,
     /// Post the full details in the thread.
     Details,
+    /// Confirm the link triage proposed: the incident follows its cause and goes quiet.
+    ConfirmLink,
+    /// Say the incident is not caused by the one it follows or would follow.
+    NotRelated,
     /// Approve a proposed execution. Only allowlisted users' presses are honoured.
     Approve {
         /// The action.

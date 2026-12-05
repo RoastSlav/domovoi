@@ -203,3 +203,62 @@ fn the_cards_say_who_follows_whom() {
     );
     assert!(card.validate().is_ok());
 }
+
+#[test]
+fn an_unlinked_incident_says_so_or_gets_its_first_card() {
+    let start = ts("2026-12-05T06:30:00Z");
+    let child = open(Severity::Warning, start);
+    let kind = EventKind::IncidentUnlinked {
+        parent: IncidentId::new(),
+        proposal: false,
+    };
+    let out = plan(
+        &event(kind.clone(), &child),
+        &posted(start),
+        &plain(),
+        start,
+    );
+    assert_eq!(
+        out.actions,
+        [
+            NotifyAction::ThreadReply {
+                incident: child.id(),
+                text: "Unlinked: this is its own problem again".to_owned(),
+            },
+            NotifyAction::UpdateCard {
+                incident: child.id()
+            },
+        ]
+    );
+    let first = plan(
+        &event(kind, &child),
+        &NotifyState::default(),
+        &plain(),
+        start,
+    );
+    assert!(
+        first
+            .actions
+            .iter()
+            .any(|a| matches!(a, NotifyAction::PostCard { .. })),
+        "{:?}",
+        first.actions
+    );
+}
+
+#[test]
+fn a_turned_down_proposal_only_changes_the_card() {
+    let start = ts("2026-12-05T06:30:00Z");
+    let child = open(Severity::Warning, start);
+    let kind = EventKind::IncidentUnlinked {
+        parent: IncidentId::new(),
+        proposal: true,
+    };
+    let out = plan(&event(kind, &child), &posted(start), &plain(), start);
+    assert_eq!(
+        out.actions,
+        [NotifyAction::UpdateCard {
+            incident: child.id()
+        }]
+    );
+}

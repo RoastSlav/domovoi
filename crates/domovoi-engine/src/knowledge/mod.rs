@@ -10,6 +10,7 @@ mod error;
 mod graph;
 mod owner;
 mod paths;
+mod proposed;
 mod service;
 mod source;
 mod sweep;

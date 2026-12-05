@@ -368,6 +368,12 @@ pub fn decide(
             reason,
         } => return super::dismiss::dismiss(state, *incident, *by, reason, policy, now),
         Command::Tick => builder.tick(),
+        Command::ConfirmLink {
+            incident,
+            by,
+            relation,
+        } => builder.confirm_link(*incident, *by, *relation)?,
+        Command::Unlink { incident, by } => builder.unlink(*incident, *by)?,
         Command::AttachTriage {
             incident,
             outcome,
