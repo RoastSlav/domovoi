@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use domovoi_config::hub::HubConfig;
-use domovoi_core::ports::{ChatGateway, Clock, Notifier, OutboundMessage};
+use domovoi_core::OutboundMessageId;
+use domovoi_core::ports::{ChatGateway, Clock, MessageKind, Notifier, OutboundMessage};
 use domovoi_core::{Card, CardBadge, HostName, IncidentId, Severity};
 
 use super::AdminError;
@@ -57,11 +58,13 @@ pub(crate) async fn send_all(
     host: &HostName,
 ) -> Vec<NotifyOutcome> {
     let card = test_card(host, "Test card from domovoi notify test");
-    let message = OutboundMessage {
-        title: "Domovoi test message".to_owned(),
-        markdown: "If you can read this, notifications reach this channel.".to_owned(),
-        severity: None,
-    };
+    let message = OutboundMessage::new(
+        MessageKind::Test,
+        OutboundMessageId::new(),
+        "Domovoi test message",
+        "If you can read this, notifications reach this channel.",
+        None,
+    );
     let mut outcomes = Vec::new();
     for gateway in gateways {
         outcomes.push(NotifyOutcome {

@@ -47,8 +47,8 @@ pub use caps::{
     HostRead, JournalStatus, PackageCaps, PackageRelay,
 };
 pub use chat::{
-    ChatError, ChatGateway, GatewayStatus, InteractionSink, MessageRef, Notifier, OutboundMessage,
-    ThreadRef,
+    ChatError, ChatGateway, GatewayStatus, InteractionSink, MessageKind, MessageRef, Notifier,
+    OutboundMessage, ThreadRef,
 };
 pub use clock::Clock;
 pub use contain_relay::{ContainCaps, ContainRelay};

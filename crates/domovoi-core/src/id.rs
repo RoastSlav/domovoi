@@ -149,6 +149,11 @@ define_id!(
     RelationId
 );
 define_id!(
+    /// Identifies one outbound notification. The caller creates it where the message is
+    /// built, so it stays the same across delivery retries.
+    OutboundMessageId
+);
+define_id!(
     /// Identifies a subject the owner invented, such as a VPN or a NAS pool.
     EntityId
 );

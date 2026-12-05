@@ -2,7 +2,8 @@
 //! answered through the same services as the API.
 
 use domovoi_chat::discord::ids::short_id;
-use domovoi_core::ports::{IncidentFilter, OutboundMessage, Page};
+use domovoi_core::OutboundMessageId;
+use domovoi_core::ports::{IncidentFilter, MessageKind, OutboundMessage, Page};
 use domovoi_core::{Host, Incident, IncidentId};
 use jiff::SignedDuration;
 use serde_json::json;
@@ -211,11 +212,13 @@ impl InteractionAuthorizer {
             .digest()
             .await
             .map_err(|_| TRY_AGAIN.to_owned())?;
-        let message = OutboundMessage {
-            title: format!("Daily digest for {}", digest.date),
-            markdown: digest.markdown,
-            severity: None,
-        };
+        let message = OutboundMessage::new(
+            MessageKind::Digest,
+            OutboundMessageId::new(),
+            format!("Daily digest for {}", digest.date),
+            digest.markdown,
+            None,
+        );
         notifier.send(&message).await.map_err(|err| {
             tracing::warn!(%err, "could not send the digest");
             "Could not send the digest to the chat; try again later.".to_owned()

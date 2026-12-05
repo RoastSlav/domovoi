@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use jiff::SignedDuration;
 
 use crate::card::Card;
+use crate::id::OutboundMessageId;
 use crate::interaction::{Interaction, InteractionReply};
 use crate::severity::Severity;
 
@@ -104,15 +105,53 @@ pub trait ChatGateway: Send + Sync {
     }
 }
 
+/// What an outbound message is, so a notifier can label or route it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum MessageKind {
+    /// The daily digest.
+    Digest,
+    /// The summary of what happened while quiet hours held notifications back.
+    QuietSummary,
+    /// The summary posted when a host finishes joining.
+    JoinSummary,
+    /// A test message that checks a channel is reachable.
+    Test,
+}
+
 /// A one-way message such as a digest or an alert.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutboundMessage {
+    /// What the message is.
+    pub kind: MessageKind,
+    /// Stable id, created where the message is built and kept across retries.
+    pub id: OutboundMessageId,
     /// Short title.
     pub title: String,
     /// Body in Markdown.
     pub markdown: String,
     /// Severity, for notifiers that colour or prioritise; `None` for informational messages.
     pub severity: Option<Severity>,
+}
+
+impl OutboundMessage {
+    /// Builds a message with the id the caller made for it.
+    #[must_use]
+    pub fn new(
+        kind: MessageKind,
+        id: OutboundMessageId,
+        title: impl Into<String>,
+        markdown: impl Into<String>,
+        severity: Option<Severity>,
+    ) -> Self {
+        Self {
+            kind,
+            id,
+            title: title.into(),
+            markdown: markdown.into(),
+            severity,
+        }
+    }
 }
 
 /// A one-way notification channel, for example a generic webhook.

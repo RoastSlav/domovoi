@@ -79,17 +79,20 @@ pub(crate) fn public_url(config: &HubConfig) -> Result<url::Url, RuntimeError> {
 mod tests {
     use std::sync::Arc;
 
-    use domovoi_core::ports::{ChatError, OutboundMessage};
+    use domovoi_core::OutboundMessageId;
+    use domovoi_core::ports::{ChatError, MessageKind, OutboundMessage};
     use domovoi_testkit::RecordingNotifier;
 
     use super::FanOut;
 
     fn message() -> OutboundMessage {
-        OutboundMessage {
-            title: "Daily digest".to_owned(),
-            markdown: "all quiet".to_owned(),
-            severity: None,
-        }
+        OutboundMessage::new(
+            MessageKind::Digest,
+            OutboundMessageId::new(),
+            "Daily digest",
+            "all quiet",
+            None,
+        )
     }
 
     #[tokio::test]

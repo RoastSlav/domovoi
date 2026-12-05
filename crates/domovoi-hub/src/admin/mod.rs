@@ -14,10 +14,10 @@ use async_trait::async_trait;
 use domovoi_config::hub::HubConfig;
 use domovoi_core::audit_chain::{Hash, VerifyReport, VerifyScope};
 use domovoi_core::ports::{
-    AuditEvent, AuditLog, Clock, HostRepo, IngestError, OutboundMessage, SessionRepo, SignalSink,
-    StoreError, UserRepo,
+    AuditEvent, AuditLog, Clock, HostRepo, IngestError, MessageKind, OutboundMessage, SessionRepo,
+    SignalSink, StoreError, UserRepo,
 };
-use domovoi_core::{HostKind, HostName, Signal, User, UserId};
+use domovoi_core::{HostKind, HostName, OutboundMessageId, Signal, User, UserId};
 use domovoi_store::Store;
 use jiff::{SignedDuration, Timestamp};
 
@@ -403,11 +403,13 @@ impl OfflineAdmin {
             DigestError::DayStart(err) => AdminError::Invalid(err),
         })?;
         notifier
-            .send(&OutboundMessage {
-                title: format!("Daily digest for {}", digest.date),
-                markdown: digest.markdown,
-                severity: None,
-            })
+            .send(&OutboundMessage::new(
+                MessageKind::Digest,
+                OutboundMessageId::new(),
+                format!("Daily digest for {}", digest.date),
+                digest.markdown,
+                None,
+            ))
             .await
             .map_err(|err| AdminError::Delivery(format!("sending failed: {err}")))?;
         Ok(digest.date)

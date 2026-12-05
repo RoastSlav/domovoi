@@ -1,13 +1,16 @@
 use domovoi_chat::discord::embed::{MAX_TITLE, message_embed};
+use domovoi_core::OutboundMessageId;
 use domovoi_core::Severity;
-use domovoi_core::ports::OutboundMessage;
+use domovoi_core::ports::{MessageKind, OutboundMessage};
 
 fn message(title: &str, severity: Option<Severity>) -> OutboundMessage {
-    OutboundMessage {
-        title: title.to_owned(),
-        markdown: "- all quiet".to_owned(),
+    OutboundMessage::new(
+        MessageKind::Test,
+        OutboundMessageId::new(),
+        title,
+        "- all quiet",
         severity,
-    }
+    )
 }
 
 #[test]
