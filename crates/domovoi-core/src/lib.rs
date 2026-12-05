@@ -116,12 +116,12 @@ pub use meta::{MetaTool, ToolSet};
 pub use note::Note;
 pub use notify::{ChatRefs, HeldItem, NotifyState};
 pub use operation::{
-    BudgetKind, BudgetLimits, BudgetUsed, Budgets, EdgeError, EdgeKind, ExecutionApproval,
-    ExecutionError, ExecutionIntent, ExecutionParts, ExecutionRecord, ExecutionState,
-    FinishOutcome, Operation, OperationKind, OperationSnapshot, OperationStatus, OperationTrace,
-    PauseReason, PinnedSubject, RetryOf, Step, StepEdge, StepIntent, StepKind, StepOutcome,
-    StepProgress, StepRecord, StepUsage, StoredPermit, TRACE_SCHEMA_VERSION, TraceEdge,
-    TraceOperation, TraceRef, TraceStep, WaitKind, build_trace, check_edge,
+    AnswerChoice, BudgetKind, BudgetLimits, BudgetUsed, Budgets, EdgeError, EdgeKind,
+    ExecutionApproval, ExecutionError, ExecutionIntent, ExecutionParts, ExecutionRecord,
+    ExecutionState, FinishOutcome, Operation, OperationKind, OperationSnapshot, OperationStatus,
+    OperationTrace, PauseReason, PinnedSubject, RetryOf, Step, StepEdge, StepIntent, StepKind,
+    StepOutcome, StepProgress, StepRecord, StepUsage, StoredPermit, TRACE_SCHEMA_VERSION,
+    TraceEdge, TraceOperation, TraceRef, TraceStep, WaitKind, build_trace, check_edge,
 };
 pub use severity::Severity;
 pub use sha256::ScriptDigest;

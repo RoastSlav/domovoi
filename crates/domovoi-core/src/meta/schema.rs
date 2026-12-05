@@ -85,7 +85,13 @@ impl MetaTool {
                 &["steps"],
             ),
             Self::AskUser => closed(
-                json!({ "question": { "type": "string", "minLength": 1, "maxLength": QUESTION_MAX_CHARS } }),
+                json!({
+                    "question": { "type": "string", "minLength": 1, "maxLength": QUESTION_MAX_CHARS },
+                    "confirm": {
+                        "type": "boolean",
+                        "description": "Security events only: the person picks \"Yes, this was me\" or \"No, I didn't do this\" instead of writing an answer. Ask a yes or no question about whether they made the change."
+                    },
+                }),
                 &["question"],
             ),
             Self::Finish => closed(

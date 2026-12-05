@@ -225,3 +225,25 @@ fn a_blank_question_is_rejected_and_surrounding_space_is_kept() {
     assert!(MetaToolCall::from_json("ask_user", json!({"question": "   "})).is_err());
     assert!(MetaToolCall::from_json("ask_user", json!({"question": " ok? "})).is_ok());
 }
+
+#[test]
+fn ask_user_takes_an_optional_confirm_flag_and_nothing_else_new() {
+    assert_eq!(
+        MetaToolCall::from_json("ask_user", json!({"question": "q?"})),
+        Ok(MetaToolCall::AskUser {
+            question: "q?".to_owned(),
+            confirm: false
+        })
+    );
+    assert_eq!(
+        MetaToolCall::from_json("ask_user", json!({"question": "q?", "confirm": true})),
+        Ok(MetaToolCall::AskUser {
+            question: "q?".to_owned(),
+            confirm: true
+        })
+    );
+    assert!(
+        MetaToolCall::from_json("ask_user", json!({"question": "q?", "confirm": "yes"})).is_err()
+    );
+    assert!(MetaToolCall::from_json("ask_user", json!({"question": "q?", "other": 1})).is_err());
+}

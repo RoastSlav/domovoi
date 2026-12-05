@@ -220,3 +220,124 @@ fn a_question_asserting_a_cause_is_detected_by_the_same_phrases() {
         false
     ));
 }
+
+// ---- a person's answer to the investigation's confirmation question ----
+
+fn answered(choice: &str) -> IncidentTimelineEntry {
+    entry(
+        super::super::owner::OWNER_ANSWERED_KIND,
+        "owner answered",
+        super::super::owner::answer_detail(
+            if choice == "yes" {
+                crate::AnswerChoice::Yes
+            } else {
+                crate::AnswerChoice::No
+            },
+            "user",
+            "op",
+            "step",
+            None,
+        ),
+    )
+}
+
+fn stored_report(verdict: &str) -> IncidentTimelineEntry {
+    let outcome = TriageOutcome::Report(report(verdict));
+    entry(
+        "triage.report",
+        "model headline",
+        serde_json::to_value(outcome).expect("an outcome"),
+    )
+}
+
+fn shown_report(entries: &[IncidentTimelineEntry], index: usize) -> TriageReport {
+    match serde_json::from_value::<TriageOutcome>(entries[index].detail.clone()) {
+        Ok(TriageOutcome::Report(report)) => report,
+        other => panic!("not a report: {other:?}"),
+    }
+}
+
+#[test]
+fn a_report_after_a_persons_yes_is_expected_with_the_confirmation_cause() {
+    let check = check("security.new_port");
+    let mut entries = vec![
+        stored_report("ACTION_NEEDED"),
+        entry("human.dismissed", "dismissed", json!({})),
+        answered("yes"),
+        stored_report("EXPECTED"),
+    ];
+    show_timeline(&check, TITLE, &mut entries);
+    let after = shown_report(&entries, 3);
+    assert_eq!(after.verdict, Verdict::Expected);
+    assert!(
+        after
+            .cause
+            .starts_with("You confirmed you made this change (")
+    );
+    assert_eq!(after.next_step, "Nothing to do.");
+    assert!(
+        after.details.contains("reasoning"),
+        "the model's text stays"
+    );
+    // The report written before the answer is not rewritten.
+    assert_eq!(shown_report(&entries, 0).verdict, Verdict::ActionNeeded);
+}
+
+#[test]
+fn a_report_after_a_persons_no_is_action_needed_with_the_security_next_step() {
+    let check = check("security.new_port");
+    let mut entries = vec![answered("no"), stored_report("EXPECTED")];
+    show_timeline(&check, TITLE, &mut entries);
+    let after = shown_report(&entries, 1);
+    assert_eq!(after.verdict, Verdict::ActionNeeded);
+    assert!(after.cause.contains("did not make this change"));
+    assert!(after.next_step.contains("credentials"));
+    let mut monitor = vec![answered("no"), stored_report("MONITOR")];
+    show_timeline(&check, TITLE, &mut monitor);
+    assert_eq!(shown_report(&monitor, 1).verdict, Verdict::ActionNeeded);
+}
+
+#[test]
+fn a_yes_without_the_dismissal_it_comes_with_decides_nothing() {
+    let check = check("security.new_port");
+    let mut entries = vec![answered("yes"), stored_report("EXPECTED")];
+    show_timeline(&check, TITLE, &mut entries);
+    let after = shown_report(&entries, 1);
+    assert_eq!(after.verdict, Verdict::ActionNeeded);
+    assert!(after.details.starts_with(NOT_DECIDED));
+}
+
+#[test]
+fn a_model_expected_without_the_persons_answer_is_still_withheld() {
+    let check = check("security.new_port");
+    let mut r = report("EXPECTED");
+    assert!(r.cap_security_with(&check, TITLE, None));
+    assert_eq!(r.verdict, Verdict::ActionNeeded);
+    assert!(r.details.starts_with(NOT_DECIDED));
+    // A model that writes the confirmation sentence itself gains nothing.
+    let mut forged = report("EXPECTED");
+    forged.details = format!("{}\n\nreasoning", super::super::owner::OWNER_CONFIRMED);
+    assert!(forged.cap_security(&check, TITLE));
+    assert_eq!(forged.verdict, Verdict::ActionNeeded);
+    assert!(forged.details.starts_with(NOT_DECIDED));
+}
+
+#[test]
+fn an_answer_does_not_rewrite_another_check_or_a_reused_report() {
+    let mut other = report("EXPECTED");
+    let answer = super::super::owner::OwnerAnswer {
+        choice: crate::AnswerChoice::Yes,
+        at: jiff::Timestamp::UNIX_EPOCH,
+    };
+    assert!(!other.cap_security_with(&check("disk.free"), TITLE, Some(&answer)));
+    assert_eq!(other.verdict, Verdict::Expected);
+    let mut cached = TriageOutcome::Cached {
+        report: report("EXPECTED"),
+        from: IncidentId::new(),
+    };
+    cached.cap_security_with(&check("security.new_port"), TITLE, Some(&answer));
+    let TriageOutcome::Cached { report, .. } = &cached else {
+        panic!("the kind is kept");
+    };
+    assert_eq!(report.verdict, Verdict::ActionNeeded);
+}

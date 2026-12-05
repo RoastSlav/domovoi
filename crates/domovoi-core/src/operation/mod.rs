@@ -21,7 +21,7 @@ pub use execution::{
     ExecutionApproval, ExecutionError, ExecutionParts, ExecutionRecord, ExecutionState,
     StoredPermit,
 };
-pub use intent::{ExecutionIntent, RetryOf, StepIntent};
+pub use intent::{AnswerChoice, ExecutionIntent, RetryOf, StepIntent};
 pub use snapshot::OperationSnapshot;
 pub use status::{FinishOutcome, OperationKind, OperationStatus, PauseReason, WaitKind};
 pub use step::{
