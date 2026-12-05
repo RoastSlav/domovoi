@@ -34,6 +34,9 @@ SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 ProtectClock=yes
 ProtectHostname=yes
+SystemCallFilter=@system-service syslog
+SystemCallFilter=~@mount
+SystemCallErrorNumber=EPERM
 PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=block-sd r
@@ -388,6 +391,20 @@ fn unit_parser_flags_missing_or_changed_helper_directive() {
             "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6 AF_PACKET",
         ),
         replace(HELPER_SERVICE, "SystemCallArchitectures=native\n", ""),
+        // The filter must keep both lines, in order, and the EPERM answer.
+        replace(HELPER_SERVICE, "SystemCallFilter=~@mount\n", ""),
+        replace(
+            HELPER_SERVICE,
+            "SystemCallFilter=@system-service syslog\n",
+            "",
+        ),
+        replace(HELPER_SERVICE, " syslog\n", "\n"),
+        replace(HELPER_SERVICE, "SystemCallErrorNumber=EPERM\n", ""),
+        replace(
+            HELPER_SERVICE,
+            "SystemCallFilter=@system-service syslog\nSystemCallFilter=~@mount\n",
+            "SystemCallFilter=~@mount\nSystemCallFilter=@system-service syslog\n",
+        ),
     ];
     for text in changed {
         let units = [UnitFile::parse(HELPER_UNIT, &text)];

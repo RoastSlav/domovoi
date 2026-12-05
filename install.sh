@@ -625,10 +625,16 @@ SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 ProtectClock=yes
 ProtectHostname=yes
+# The syscall filter (ADR 0051). The allow-list is @system-service plus syslog(2), which
+# dmesg falls back to because the device policy keeps /dev/kmsg closed; the second line
+# then takes the mount family out of it, so a root helper cannot remount ProtectSystem's
+# read-only mounts read-write. A refused call returns EPERM instead of killing the helper.
+SystemCallFilter=@system-service syslog
+SystemCallFilter=~@mount
+SystemCallErrorNumber=EPERM
 # Disks and /dev/kmsg are needed by the read operations (smartctl, dmesg); every other
-# device stays closed. The capability set is the widened baseline of ADR 0036: the
-# privileged rows of deploy/test/identities.sh measure it (decision OD-1 is unmeasured
-# until they have run on a real host).
+# device stays closed. The capability set is the widened baseline of ADR 0036. NVMe SMART
+# needs CAP_SYS_ADMIN (measured on real hosts, ADR 0051), so it stays.
 PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=block-sd r

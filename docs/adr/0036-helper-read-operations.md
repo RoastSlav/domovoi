@@ -42,4 +42,8 @@ Under [0030](0030-three-identities.md) the agent runs as `domovoi-agent`, withou
 
 ## Amendment (2026-12-05)
 
-The helper unit gains the low-risk sandbox directives (`ProtectKernelTunables`, `ProtectControlGroups`, `LockPersonality`, `RestrictRealtime`, `RestrictSUIDSGID`, `SystemCallArchitectures`, `RestrictAddressFamilies`, `ProtectClock`, `ProtectHostname`; `ProtectKernelLogs=no` stays explicit for `/dev/kmsg`). The capability set is unchanged and the syscall filter waits for decision OD-1. See [0049](0049-helper-unit-low-risk-sandbox-directives.md).
+The helper unit gains the low-risk sandbox directives (`ProtectKernelTunables`, `ProtectControlGroups`, `LockPersonality`, `RestrictRealtime`, `RestrictSUIDSGID`, `SystemCallArchitectures`, `RestrictAddressFamilies`, `ProtectClock`, `ProtectHostname`; `ProtectKernelLogs=no` stays explicit for `/dev/kmsg`). The capability set is unchanged and the syscall filter came later in [0051](0051-helper-unit-syscall-filter.md). See [0049](0049-helper-unit-low-risk-sandbox-directives.md).
+
+## Amendment (2026-12-05, syscall filter)
+
+Decision OD-1 is measured: NVMe SMART needs `CAP_SYS_ADMIN` on every NVMe host tried, SATA SMART does not. The capability set stays, and the NVMe-only unit listed above is not built: one unit is simpler, and the syscall filter (`@system-service syslog`, then `~@mount`) closes the remount escape that `CAP_SYS_ADMIN` would otherwise open. The measurements and the filter are in [0051](0051-helper-unit-syscall-filter.md).

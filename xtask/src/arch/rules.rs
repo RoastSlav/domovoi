@@ -1008,10 +1008,15 @@ pub const HELPER_UNIT_DIRECTIVES: &[(&str, &str)] = &[
         "CAP_NET_ADMIN CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_SYSLOG CAP_SYS_PTRACE CAP_DAC_READ_SEARCH",
     ),
     ("AmbientCapabilities", ""),
+    ("SystemCallErrorNumber", "EPERM"),
     ("RuntimeMaxSec", "60s"),
     ("KillMode", "control-group"),
     ("TimeoutStopSec", "5s"),
 ];
+
+/// The `SystemCallFilter=` lines of the helper unit, in order (UNIT-3): the allow-list, then the
+/// mount family taken out of it (ADR 0051).
+pub const HELPER_UNIT_SYSCALL_FILTER: &[&str] = &["@system-service syslog", "~@mount"];
 
 /// The one-shot unit that runs the firewall leak self-test (UNIT-3, self-test clause). It is the
 /// only shipped unit that may create a network namespace, so it has no `RestrictNamespaces=`

@@ -516,6 +516,26 @@ row_begin helper_unit_cannot_write_proc_sys
 )
 row_end $?
 
+row_begin helper_cannot_remount_root_read_write
+(
+    set -e
+    command -v mount >/dev/null 2>&1 || skip_row "mount is not installed"
+    # Run the mount under the shipped unit's own sandbox properties (a transient service built
+    # from its [Service] lines), because no helper request remounts anything.
+    awk '/^\[Service\]/ {s=1; next} /^\[/ {s=0} s && /^[A-Za-z]+=/ && $0 !~ /^(Type|StandardInput|StandardOutput|StandardError|ExecStart|Restart|RuntimeMaxSec)=/ {print "-p"; print}' "$root/deploy/systemd/domovoi-helper@.service" >"$work/unit-props"
+    [ "$(wc -l <"$work/unit-props")" -gt 40 ] || die "could not read the unit's properties: $(cat "$work/unit-props")"
+    # One argument per line; no property holds a newline.
+    set --
+    while IFS= read -r line; do set -- "$@" "$line"; done <"$work/unit-props"
+    out="$(systemd-run --quiet --wait --pipe --collect "$@" mount -o remount,rw / 2>&1)" && die "the helper's sandbox let mount -o remount,rw / succeed: $out"
+    echo "$out" | grep -Eqi 'permission denied|not permitted' || die "the remount failed, but not with EPERM: $out"
+    shown="$(systemctl show 'domovoi-helper@probe.service' -p SystemCallFilter -p SystemCallErrorNumber)"
+    # Some systemd versions print the errno number (1) instead of the name.
+    echo "$shown" | grep -Eq '^SystemCallErrorNumber=(EPERM|1)$' || die "the loaded unit has no EPERM error number: $shown"
+    echo "$shown" | grep -Eq '^SystemCallFilter=.+' || die "the loaded unit has no syscall filter: $shown"
+)
+row_end $?
+
 # The read operations (ADR 0036): the widened unit, SMART, the kernel log, listening sockets and
 # Docker through the real socket. These rows change a sysctl value and start a listener under a
 # probe account; both are put back by the row that changed them.

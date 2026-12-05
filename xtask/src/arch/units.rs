@@ -13,8 +13,9 @@ use super::compose::check_compose;
 use super::identity_rules::violation;
 use super::install_script::{self, InstallScript};
 use super::rules::{
-    COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW, HELPER_UNIT_DIRECTIVES, INSTALL_SCRIPT,
-    SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES, SOCKET_GROUP, SOCKET_LISTEN_STREAMS, UNITS_DIR,
+    COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW, HELPER_UNIT_DIRECTIVES,
+    HELPER_UNIT_SYSCALL_FILTER, INSTALL_SCRIPT, SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES,
+    SOCKET_GROUP, SOCKET_LISTEN_STREAMS, UNITS_DIR,
 };
 
 /// Whether a missing created-set block in the real `install.sh` is a violation. The unit rules
@@ -192,6 +193,16 @@ fn check_helper_unit(units: &[UnitFile]) -> Vec<Violation> {
             &format!(
                 "[Service] DeviceAllow lines must be exactly {HELPER_UNIT_DEVICE_ALLOW:?}, found {:?}",
                 unit.values("Service", "DeviceAllow")
+            ),
+        ));
+    }
+    if unit.values("Service", "SystemCallFilter") != HELPER_UNIT_SYSCALL_FILTER {
+        out.push(violation(
+            "UNIT-3",
+            &unit_at(unit),
+            &format!(
+                "[Service] SystemCallFilter lines must be exactly {HELPER_UNIT_SYSCALL_FILTER:?}, found {:?}",
+                unit.values("Service", "SystemCallFilter")
             ),
         ));
     }
