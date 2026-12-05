@@ -33,7 +33,7 @@ Destructive steps, and steps whose risk is unknown, never get an approve button.
 
 | When | What is said |
 | --- | --- |
-| The same problem fires again | `Again: plex restarted 7 times in 10 minutes (5th time in 36m)`, at most once every 30 minutes. Repeats in between are counted (`+2 more`). |
+| The problem comes back after a lull | `Back after 45m quiet: plex restarted 7 times in 10 minutes (5th time in 2h 10m)`, at most once every 30 minutes. Returns in between are counted (`+2 more`). A problem that simply goes on says nothing more: a check that keeps failing every minute, an hourly check that keeps failing, and an Alertmanager alert it resends are all the same problem still there, which the card already shows. It counts as back only after at least 30 quiet minutes and three times its usual pace between firings. |
 | The severity rises | `Escalated to critical: …`, and the card is updated. |
 | It is still open | `Still ongoing (1d 2h): …` every 24 hours for warnings, every 4 hours for critical incidents. Settings: `[notify.renotify]`. |
 | It resolves | `Resolved after 42m`, and the card shows it as resolved. |

@@ -55,9 +55,15 @@ pub struct NotifyState {
     /// When the last "again" reply for a folded signal went out.
     #[serde(default)]
     pub last_fold_reply_at: Option<Timestamp>,
-    /// Folded signals since that reply that were not mentioned yet.
+    /// Returns of the condition since that reply that were not mentioned yet.
     #[serde(default)]
     pub folds_since_reply: u32,
+    /// The shortest time, in seconds, the incident went between two firings while it went
+    /// on: about its check's interval. A firing after a much longer lull is the condition
+    /// coming back, which is worth a reply; one at this pace is the same condition still
+    /// there, which is not. `None` until the incident has fired twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold_cadence_secs: Option<i64>,
     /// The alert waiting for quiet hours to end, if any.
     #[serde(default)]
     pub held: Option<HeldItem>,

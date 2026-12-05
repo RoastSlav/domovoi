@@ -16,6 +16,9 @@ pub enum EventKind {
         signal: SignalId,
         /// Firing signals folded so far.
         occurrences: u32,
+        /// How long the incident had not fired before this signal; see
+        /// [`domovoi_core::IncidentChange::Folded`].
+        quiet_for: jiff::SignedDuration,
     },
     /// An active incident's severity rose.
     IncidentEscalated {
