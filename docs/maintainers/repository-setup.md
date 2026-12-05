@@ -24,7 +24,7 @@ Create `release` (used by release-plz PRs), `bug`, `enhancement`, `triage`, `sec
 1. Merge feature work until v0.1 is done.
 2. release-plz keeps a release PR open. Before merging the v0.1 release PR, set the version to `0.1.0` in it (pre-1.0, release-plz otherwise bumps the patch number).
 
-3. Merging tags `v0.1.0`; the Release workflow builds both musl binaries with the embedded UI, attaches archives, checksums, provenance attestations and `install.sh` to the GitHub release, and pushes `ghcr.io/RoastSlav/domovoi` and `ghcr.io/RoastSlav/domovoi-agent` as `:0.1.0` and `:latest`.
+3. Merging tags `v0.1.0`; the Release workflow builds both musl binaries with the embedded UI, builds the archives with read-only tokens, then a separate `publish` job attests them and attaches them with their checksums, and attaches `install.sh` to the GitHub release, and pushes `ghcr.io/RoastSlav/domovoi` and `ghcr.io/RoastSlav/domovoi-agent` as `:0.1.0` and `:latest`.
 4. Verify: `gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz --repo RoastSlav/domovoi --signer-workflow RoastSlav/domovoi/.github/workflows/release.yml --source-ref refs/heads/main`. Do the same for `install.sh`, which the `installer` job attests and uploads without running any build.
 
 The hub and the agent accept each other only when their protocol `major.minor` versions are equal (`PROTOCOL_VERSION` in `crates/domovoi-proto/src/version.rs`). A release that changes the protocol must bump it and be rolled out hub first, then agents.

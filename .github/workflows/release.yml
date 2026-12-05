@@ -167,6 +167,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
@@ -193,16 +194,17 @@ jobs:
             target: aarch64-unknown-linux-musl
             arch: arm64
     runs-on: ${{ matrix.os }}
+    # Runs cargo, so it holds no write or signing token and keeps no checkout credentials.
+    # The publish job attests and uploads what this one builds.
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
     env:
       TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
@@ -223,8 +225,44 @@ jobs:
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
           mkdir -p image-bin
           cp "target/${{ matrix.target }}/release/domovoi" image-bin/domovoi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bin-${{ matrix.arch }}
+          path: image-bin/domovoi
+
+  # Runs no build and no checkout: it only handles the archives the binaries job
+  # built, so no code from the dependency tree ever runs next to these tokens.
+  publish:
+    name: Attest and upload the archives
+    needs: [release, binaries]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Check the checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          test "$(ls -1 *.tar.gz | wc -l)" -eq 2
+          sha256sum -c *.sha256
       # The Sigstore transparency log fails now and then. Nothing is uploaded
-      # without an attestation, so try again before giving up on the build.
+      # without an attestation, so try again before giving up.
       - id: attest
         continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
@@ -242,10 +280,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/*.tar.gz dist/*.sha256 --clobber
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: bin-${{ matrix.arch }}
-          path: image-bin/domovoi
 
   image:
     name: Publish container image
@@ -260,6 +294,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: bin-*
