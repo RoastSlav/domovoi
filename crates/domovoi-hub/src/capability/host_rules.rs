@@ -140,6 +140,8 @@ pub(super) fn runner_refusal(words: &HostWords) -> Option<UnavailableReason> {
         RunnerState::Absent => Some(UnavailableReason::SkillRunnerMissing),
         RunnerState::Unsupported => Some(UnavailableReason::SkillRunnerUnsupported),
         RunnerState::Failed => Some(UnavailableReason::SkillRunnerError),
+        RunnerState::PlatformBlocked => Some(UnavailableReason::PlatformBlocked),
+        RunnerState::PlatformUntested => Some(UnavailableReason::PlatformUntested),
     }
 }
 

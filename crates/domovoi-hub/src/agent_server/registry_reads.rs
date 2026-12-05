@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use domovoi_core::helper::SkillsTierRefusal;
 use domovoi_core::ports::{HelperState, HostView, HostWords, RunnerState};
 use domovoi_core::{HostId, JournalEpoch, RequestId};
 use domovoi_proto::messages::{
@@ -144,13 +145,29 @@ impl Registry {
     pub fn host_view(&self, host: HostId) -> Option<HostView> {
         let hosts = self.lock();
         let live = hosts.get(&host)?.live.as_ref()?;
+        // The latest `agent_status` says what the runner and the platform gate allow now; the
+        // hello's answer is only the first one.
+        let runner_status = live
+            .agent_status
+            .as_ref()
+            .map_or(&live.skill_runner_status, |s| &s.skill_runner_status);
         Some(HostView {
             words: HostWords {
                 runs_as_root: live.runs_as_root,
                 in_container: live.in_container,
-                runner: match live.skill_runner_status {
+                runner: match runner_status {
                     SkillRunnerStatus::Absent => RunnerState::Absent,
-                    SkillRunnerStatus::Unsupported { .. } => RunnerState::Unsupported,
+                    SkillRunnerStatus::Unsupported { reason } => {
+                        match SkillsTierRefusal::from_code(reason) {
+                            Some(SkillsTierRefusal::PlatformBlocked) => {
+                                RunnerState::PlatformBlocked
+                            }
+                            Some(SkillsTierRefusal::NeedsAcknowledgement) => {
+                                RunnerState::PlatformUntested
+                            }
+                            None => RunnerState::Unsupported,
+                        }
+                    }
                     SkillRunnerStatus::Ok { .. } => RunnerState::Ready,
                     SkillRunnerStatus::Error { .. } => RunnerState::Failed,
                 },

@@ -386,6 +386,39 @@ async fn session_carries_in_container_from_hello_and_agent_status() {
 }
 
 #[tokio::test]
+async fn agent_status_platform_refusals_become_their_own_runner_states() {
+    use domovoi_core::ports::RunnerState;
+    use domovoi_proto::messages::{AgentStatus, HelperStatus, SkillRunnerStatus};
+
+    let w = world(Arc::new(InMemoryStore::new()));
+    let (live, session) = live_session(mpsc::channel(1).0);
+    w.registry.register(w.host, live, None).unwrap();
+    for (reason, state) in [
+        ("platform_blocked", RunnerState::PlatformBlocked),
+        ("platform_untested", RunnerState::PlatformUntested),
+        ("runner_roots_differ", RunnerState::Unsupported),
+    ] {
+        w.registry.set_agent_status(
+            w.host,
+            session,
+            AgentStatus {
+                helper_status: HelperStatus::Absent,
+                helper_identity: None,
+                skill_runner_status: SkillRunnerStatus::Unsupported {
+                    reason: reason.to_owned(),
+                },
+                runs_as_root: false,
+                in_container: false,
+                ceiling_hash: None,
+                ceiling_summary: None,
+                firewall_selftest: None,
+            },
+        );
+        assert_eq!(w.registry.host_view(w.host).unwrap().words.runner, state);
+    }
+}
+
+#[tokio::test]
 async fn the_hubs_choice_to_switch_docker_off_makes_the_container_runtime_unusable() {
     use domovoi_proto::messages::DockerReport;
 
