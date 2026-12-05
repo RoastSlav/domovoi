@@ -320,6 +320,16 @@ run_install() {
 exit_of() { sh "$installer" "$@" >"$work/out" 2>&1 && echo 0 || echo $?; }
 check "usage lists the exit codes" sh -c "sh '$installer' --help | grep -q 'Exit codes:' && sh '$installer' --help | grep -Eq '^  50  '"
 check "a bad --version exits 2" test "$(exit_of --role hub --version 'v1;x')" = 2
+pin_ok="$(printf '%064d' 0 | tr 0 a)"
+check "malformed_pin_is_refused: too short" test "$(exit_of --role hub --version v9.9.0 --archive-sha256 abc --dry-run)" = 2
+check "malformed_pin_is_refused: not hex" test "$(exit_of --role hub --version v9.9.0 --archive-sha256 "$(printf '%064d' 0 | tr 0 z)" --dry-run)" = 2
+check "malformed_pin_is_refused: names the flag" grep -q "64 hexadecimal digits" "$work/out"
+check "pin_without_version_is_refused" test "$(exit_of --role hub --archive-sha256 "$pin_ok" --dry-run)" = 2
+check "pin_without_version_is_refused: says to pass --version" grep -q "pass --version" "$work/out"
+check "an upper-case pin is accepted and shown in the dry-run plan" \
+    sh -c "sh '$installer' --role hub --version v9.9.0 --archive-sha256 \"\$(echo $pin_ok | tr a-f A-F)\" --dry-run 2>&1 | grep -q 'pinned SHA-256 $pin_ok'"
+check "the pin is in the --json result" \
+    sh -c "sh '$installer' --role hub --version v9.9.0 --archive-sha256 $pin_ok --dry-run --json 2>/dev/null | grep -q '\"archive_sha256\":\"$pin_ok\"'"
 check "a relative --prefix exits 2" test "$(exit_of --role hub --prefix rel/dir)" = 2
 check "a plain-http base outside loopback exits 2" \
     test "$(DOMOVOI_RELEASE_BASE=http://example.invalid/r exit_of --role hub --version v9.9.0 --dry-run)" = 2
@@ -458,6 +468,26 @@ else
 fi
 check "bad checksum explained" grep -q "does not match" "$work/out"
 check "binary untouched after a bad checksum" test "$(sha256sum /usr/local/bin/domovoi)" = "$before"
+
+# A pinned archive hash: a different archive installs nothing, the right one installs, and a
+# pin does not lift the downgrade refusal.
+pin_new="$(sha256sum "$work/srv/download/v9.9.1/domovoi-v9.9.1-$target.tar.gz" | cut -d' ' -f1)"
+pin_old="$(sha256sum "$work/srv/download/v9.9.0/domovoi-v9.9.0-$target.tar.gz" | cut -d' ' -f1)"
+if run_install --role hub --version v9.9.1 --archive-sha256 "$pin_old"; then
+    fail "pinned_hash_mismatch_installs_nothing"
+else
+    pass "pinned_hash_mismatch_installs_nothing"
+fi
+check "a pin mismatch is explained" grep -q "does not match the pinned SHA-256; nothing was installed" "$work/out"
+check "binary untouched after a pin mismatch" test "$(sha256sum /usr/local/bin/domovoi)" = "$before"
+check "pinned_hash_match_installs" run_install --role hub --version v9.9.1 --archive-sha256 "$pin_new"
+if run_install --role hub --version v9.9.0 --archive-sha256 "$pin_old"; then
+    fail "pin_does_not_bypass_downgrade_refusal"
+else
+    pass "pin_does_not_bypass_downgrade_refusal"
+fi
+check "the downgrade is still named after a pin" grep -q "force-downgrade" "$work/out"
+check "binary untouched after a pinned downgrade" test "$(sha256sum /usr/local/bin/domovoi)" = "$before"
 
 # The hub with systemd present: start, readiness, hub.env and the admin account. A fake
 # /run/systemd/system and stubs for systemctl, journalctl and the readiness probe stand in

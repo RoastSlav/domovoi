@@ -31,10 +31,23 @@ pub struct UpgradeArgs {
     /// Install a release older than this binary. Refused by default, as in `install.sh`.
     #[arg(long)]
     allow_downgrade: bool,
+    /// Refuse any archive whose SHA-256 is not this (64 hex digits). Needs `--version`.
+    #[arg(long, value_name = "HEX")]
+    sha256: Option<String>,
 }
 
 /// Runs the upgrade.
 pub async fn run(args: UpgradeArgs) -> anyhow::Result<ExitCode> {
+    let pin = match &args.sha256 {
+        Some(hex) => {
+            anyhow::ensure!(
+                args.version.is_some(),
+                "--sha256 pins one release; pass --version as well"
+            );
+            Some(package::parse_pin(hex)?)
+        }
+        None => None,
+    };
     let target = target::for_this_machine()?;
     let exe = std::env::current_exe().context("cannot tell where this binary is installed")?;
     let base = fetch::release_base();
@@ -58,6 +71,9 @@ pub async fn run(args: UpgradeArgs) -> anyhow::Result<ExitCode> {
         exe.display()
     );
     println!("Release:    {tag} for {target}");
+    if let Some(pin) = &pin {
+        println!("Pinned:     SHA-256 {pin}");
+    }
     if args.dry_run {
         println!("Dry run. Would download:");
         println!("  {archive_url}");
@@ -68,6 +84,10 @@ pub async fn run(args: UpgradeArgs) -> anyhow::Result<ExitCode> {
 
     println!("Downloading {name}.tar.gz");
     let archive = fetch::download(&client, &archive_url, fetch::MAX_ARCHIVE).await?;
+    if let Some(pin) = &pin {
+        package::verify_pin(&archive, pin, &format!("{name}.tar.gz"))?;
+        println!("Archive matches the pinned SHA-256.");
+    }
     let checksum = fetch::download(&client, &checksum_url, fetch::MAX_CHECKSUM).await?;
     let checksum = String::from_utf8(checksum).context("the checksum file is not text")?;
     package::verify_checksum(&archive, &checksum, &format!("{name}.tar.gz"))?;

@@ -31,6 +31,26 @@ pub fn verify_checksum(archive: &[u8], checksum: &str, archive_name: &str) -> an
     Ok(())
 }
 
+/// The pinned digest `hex` as lower-case hex, or an error unless it is 64 hex digits.
+pub fn parse_pin(hex: &str) -> anyhow::Result<String> {
+    let pin = hex.trim().to_ascii_lowercase();
+    anyhow::ensure!(
+        pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit()),
+        "--sha256 must be 64 hexadecimal digits"
+    );
+    Ok(pin)
+}
+
+/// Fails unless the SHA-256 of `archive` is `pin` (from [`parse_pin`]). Nothing is written
+/// before this passes.
+pub fn verify_pin(archive: &[u8], pin: &str, archive_name: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        hex::encode(Sha256::digest(archive)) == pin,
+        "{archive_name} does not match the pinned SHA-256; nothing was changed"
+    );
+    Ok(())
+}
+
 /// The `domovoi` executable inside the gzipped tarball `archive`, whose files all sit under
 /// the directory `dir`. It is read into memory, never unpacked, so no archive path can
 /// reach the disk.
@@ -62,8 +82,32 @@ pub fn extract_binary(archive: &[u8], dir: &str) -> anyhow::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_binary, verify_checksum};
+    use super::{extract_binary, parse_pin, verify_checksum, verify_pin};
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn upgrade_refuses_archive_not_matching_pin() {
+        let pin = parse_pin(&"0".repeat(64)).unwrap();
+        let err = verify_pin(b"archive", &pin, "a.tar.gz").unwrap_err();
+        assert!(
+            err.to_string().contains("does not match the pinned"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn upgrade_accepts_matching_pin() {
+        let digest = hex::encode(Sha256::digest(b"archive")).to_ascii_uppercase();
+        let pin = parse_pin(&digest).unwrap();
+        verify_pin(b"archive", &pin, "a.tar.gz").unwrap();
+    }
+
+    #[test]
+    fn upgrade_rejects_malformed_pin() {
+        for bad in ["", "abc", &"g".repeat(64), &"a".repeat(63), &"a".repeat(65)] {
+            assert!(parse_pin(bad).is_err(), "{bad:?} must be refused");
+        }
+    }
 
     fn tarball(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());

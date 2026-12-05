@@ -11,7 +11,7 @@ sudo systemctl restart domovoi-agent   # on an agent host
 
 Add `--dry-run` to see what a run would change. An older version than the installed one is refused (exit 10) unless you pass `--force-downgrade`. A hub database from before 0.1.0 cannot be upgraded; see [Binary and systemd](binary.md#a-hub-from-before-010).
 
-Or let the binary replace itself. `domovoi upgrade` downloads the latest release for this machine, checks its SHA-256 against the `.sha256` file published next to it, and swaps the binary in place. It changes nothing if the check fails. It does not restart anything: it prints the `systemctl restart` commands for the units that exist on this machine.
+Or let the binary replace itself. `domovoi upgrade` downloads the latest release for this machine, checks its SHA-256 against the `.sha256` file published next to it, and swaps the binary in place. It changes nothing if the check fails. To bind the upgrade to an archive you verified yourself, pass `--version <tag> --sha256 <hex>`: any other archive is refused before anything is written. It does not restart anything: it prints the `systemctl restart` commands for the units that exist on this machine.
 
 ```sh
 sudo domovoi upgrade
