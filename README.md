@@ -30,13 +30,13 @@
 
 Named after the Slavic household spirit that quietly keeps a home in order.
 
-> **First beta, v0.1.0.** Domovoi is usable and tested, but it is new and has had little time on real servers. Expect rough edges, try it first on machines where a mistake is cheap, and keep backups.
+> **Beta, v0.1.x.** Domovoi is tested, but it is new and has had little time on real servers. Expect rough edges, try it first on machines where a mistake is cheap, and keep backups. No platform is release-tested yet, privileged helper writes need a per-host opt-in (`allow_write_groups_on_untested`), there is one admin account (allowlisted Discord users act as it), the hub and agent must share the same protocol `major.minor`, and CI's real-systemd coverage is one Ubuntu 24.04 x86_64 runner. See the [security model](docs/book/src/security.md).
 
 ## The problem
 
 It is 3 a.m. and your phone says "disk almost full". It does not say which disk, what filled it, or whether it is safe to clean. You keep a few cron scripts and five dashboards, none of them maintained, and you would never let a chatbot loose on the box, because one wrong `rm -rf` ends the evening.
 
-Domovoi sits in the middle. It watches, groups the noise into one incident per problem, asks a language model of your choice to read the evidence, and tells you what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. **Nothing runs until you approve it.**
+Domovoi sits in the middle. It watches, groups the noise into one incident per problem, asks a language model of your choice to read the evidence, and tells you what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. **By default, nothing runs until you approve it.**
 
 ## A bad night, with Domovoi
 
@@ -46,7 +46,7 @@ Domovoi sits in the middle. It watches, groups the noise into one incident per p
 
 <img alt="An incident page: /var is 92% full. What happened: /var is filling up with archived journal files, with the evidence, the likely cause, the next step and a step to do by hand." src="docs/assets/screens/incident.webp">
 
-### 2. You see the exact plan, and nothing runs until you approve it
+### 2. You see the exact plan, and by default nothing runs until you approve it
 
 The fix is a plan bound to a hash: this skill, this host, these arguments. Change any of them and it is a new plan that needs a new yes. A step that deletes anything is marked destructive and needs its name typed before it runs, so it can never be one stray tap.
 
@@ -91,7 +91,7 @@ Each of these is enforced in code and covered by a test or by the architecture c
 - **Skills are sandboxed.** On a standard install they run as their own unprivileged account, apart from the agent and from the small root helper that does the few privileged reads.
 - **Packages are signed.** The agent verifies them against keys the hub cannot change, a person approves each install with a password, and installing one never enables or runs it.
 - **Destructive means typed.** A destructive step needs its name typed in the web UI and has no chat button.
-- **Automation starts in watch-only mode.** A policy rule records what it would do until you publish it, and even then only a service restart or a network block can run unattended.
+- **Unattended action is off by default.** It needs a published policy rule on the hub and an `[unattended]` opt-in in the agent's config on the host, and only a service restart or a network block can ever run that way. Shadow recording of what a rule would do is a separate, optional setting.
 - **Agents dial out over TLS.** A guarded host needs no open port, and a revoked key can never reconnect.
 - **Secrets stay secret.** They are never logged, shown in the API or put into prompts.
 - **The audit log is tamper-evident.** Every row is hash-chained, and `domovoi audit verify` checks it.

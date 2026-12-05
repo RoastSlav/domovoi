@@ -39,7 +39,7 @@ To watch another machine, choose **Add host** on **Hosts** and follow [Install a
 
 ## 5. Starter skills
 
-Skills are the only things Domovoi can ever run on a host, and only after you approve. The agent installer copies the starter skills (eleven on a root agent, eight on the three-identities layout) into `/etc/domovoi/skills`, and on every later upgrade it adds any starter skill that is missing. Skills you edit are never overwritten. To check them:
+By default nothing runs on a host without a person approving it. Two capabilities, restarting a service and blocking a network source, can be switched to run unattended; that needs an opt-in on both the hub and the host. Package installs run only when a person confirms them with their password. Helper operations that change a host need approval too, apart from those two; its read operations (disks, SMART, the kernel log and so on) need none. The agent installer copies the starter skills (eleven on a root agent, eight on the three-identities layout) into `/etc/domovoi/skills`, and on every later upgrade it adds any starter skill that is missing. Skills you edit are never overwritten. To check them:
 
 ```sh
 sudo domovoi check skills /etc/domovoi/skills

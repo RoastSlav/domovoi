@@ -1,6 +1,6 @@
 # Domovoi
 
-> Domovoi is a self-hosted server overseer. Version 0.1.0 is the first beta. A hub and small agents on your Linux machines watch for problems, a model triages each incident into a card in Discord and the web UI, and nothing runs on a host unless a human approves it. It is one Rust binary with an embedded web UI, installed from a release with `install.sh` and run as systemd services or containers.
+> Domovoi is a self-hosted server overseer. Version 0.1.x is a beta: no platform is release-tested yet and there is one admin account (see the security model). A hub and small agents on your Linux machines watch for problems, a model triages each incident into a card in Discord and the web UI, and by default nothing runs on a host without a person approving it. Two capabilities, restarting a service and blocking a network source, can be switched to run unattended; that needs an opt-in on both the hub and the host. It is one Rust binary with an embedded web UI, installed from a release with `install.sh` and run as systemd services or containers.
 
 Install with `curl -fsSL https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh | sudo sh -s -- --role hub|agent|both`. The installer supports `--dry-run`, `--yes` and `--json` for unattended use. Creating the Discord bot, providing an LLM key and approving actions are done by a person.
 
