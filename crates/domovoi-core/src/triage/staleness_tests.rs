@@ -89,7 +89,7 @@ fn a_security_event_the_report_did_not_see_is_a_change() {
         "triage.report",
         json!({"seen_until": "1970-01-01T00:00:10Z"}),
     );
-    assert!(!changed(check, &[seen.clone()]));
+    assert!(!changed(check, std::slice::from_ref(&seen)));
     assert!(changed(
         check,
         &[seen, entry(30, "security.event", Value::Null)]
