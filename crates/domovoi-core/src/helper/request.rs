@@ -61,8 +61,9 @@ impl<'de> Deserialize<'de> for Nonce {
     }
 }
 
-/// What the agent may ask of the helper. The set is closed: there is no write variant and no
-/// path, command, unit name or argument vector, so none can be smuggled through.
+/// What the agent may ask of the helper. The set is closed: every write variant carries only
+/// validated slots, and there is no path, command or argument vector, so none can be
+/// smuggled through.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum HelperRequest {

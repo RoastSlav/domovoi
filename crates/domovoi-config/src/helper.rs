@@ -31,7 +31,7 @@ pub const FRESH_INSTALL_GROUPS: [HelperGroup; 7] = [
 #[serde(deny_unknown_fields)]
 pub struct HelperConfig {
     /// Operation groups to enable. Empty or absent means the fresh-install set. Write groups
-    /// are accepted in the file but no write operation is served yet.
+    /// are served only where the platform tier allows them, and are listed as `ignored` in the `groups` answer.
     #[serde(default, deserialize_with = "parse_groups")]
     pub groups: Vec<HelperGroup>,
     /// Per-host platform decisions.
@@ -49,7 +49,7 @@ pub struct HelperConfig {
     /// `[docker]`: the read endpoint; `write_containers` lists the containers `docker.write` may restart.
     #[serde(default)]
     pub docker: DockerSection,
-    /// `[systemd]`: accepted, not interpreted yet.
+    /// `[systemd]`: `restart_units`, the units `systemd.write` may restart.
     #[serde(default)]
     pub systemd: SystemdSection,
     /// `[nft]`: the table, its size and the call timeout of the containment group.
@@ -238,7 +238,9 @@ impl HelperConfig {
             .collect()
     }
 
-    /// The configured write groups, which are ignored and reported as such.
+    /// The configured write groups, reported as `ignored` in the `groups` answer. The name is
+    /// historical: their operations are served when the platform tier allows them (see
+    /// [`Self::configured_groups`]).
     #[must_use]
     pub fn ignored_groups(&self) -> Vec<HelperGroup> {
         self.configured()
