@@ -53,6 +53,7 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
           BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.sha }}
@@ -289,6 +290,12 @@ jobs:
 
           if [[ "$rust" == true ]]; then
             coverage=true
+          fi
+
+          # A release pull request always runs the privileged job, whatever files it changes:
+          # the job `privileged-release` makes its result required for those pull requests.
+          if [[ "$EVENT_NAME" == pull_request && "$HEAD_REF" == release-plz-* ]]; then
+            privileged=true
           fi
 
           for output in "${outputs[@]}"; do
@@ -793,8 +800,11 @@ jobs:
       - name: Build the binary
         if: steps.binary.outcome != 'success'
         run: cargo build --package domovoi --locked
-      - name: jq is available
-        run: command -v jq || { sudo apt-get update && sudo apt-get install -y --no-install-recommends jq; }
+      - name: jq and nftables are available
+        run: |
+          command -v jq && command -v nft && exit 0
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends jq nftables
       - name: Make the binary executable
         run: chmod 0755 target/debug/domovoi
       - name: Build the implementation-hash helper once
@@ -810,6 +820,25 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" DOMOVOI_PRIVILEGED_TESTS=1 \
             DOMOVOI_IMPL_HASH_CMD="$PWD/target/debug/examples/impl_hash" \
             DOMOVOI_BIN="$PWD/target/debug/domovoi" sh deploy/test/skill-runner.sh
+
+  # Makes the privileged job required for release pull requests only. It is skipped on every
+  # other pull request, and a skipped job satisfies a required status check, so the repository
+  # ruleset can require this check without blocking ordinary pull requests. It is not in the
+  # `gate` job's `needs:` list: that would make every pull request wait for the privileged job.
+  privileged-release:
+    name: Real accounts and systemd units (release PRs)
+    needs: privileged
+    if: ${{ always() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-plz-') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The privileged job passed
+        env:
+          RESULT: ${{ needs.privileged.result }}
+        run: |
+          if [[ "$RESULT" != success ]]; then
+            echo "::error::A release pull request needs the privileged job to pass (result: $RESULT)."
+            exit 1
+          fi
 
   # Namespace tests for the helper's nft group: a real `nft` in a throwaway network namespace,
   # started with `sudo unshare`, never `unshare --user --map-root-user` (recent Ubuntu refuses

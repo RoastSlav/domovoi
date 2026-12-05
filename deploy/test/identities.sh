@@ -15,7 +15,8 @@
 # fails when a probe object or one of the real names is left over.
 #
 # It needs: python3, curl, tar, sha256sum, useradd, userdel, groupadd, groupdel, runuser,
-# systemctl, journalctl and jq.
+# systemctl, journalctl and jq. The helper write rows also use nft and ip (the firewall block)
+# and Docker (the container restart; those rows skip without it).
 set -eu
 
 if [ "${DOMOVOI_PRIVILEGED_TESTS:-}" != "1" ]; then
@@ -56,7 +57,8 @@ real_paths="/etc/domovoi /var/lib/domovoi /var/lib/domovoi-agent /var/lib/domovo
 /etc/systemd/system/domovoi-helper.socket.d /etc/systemd/system/domovoi-helper@.service
 /etc/systemd/system/domovoi-helper@.service.d /run/domovoi-skill-runner.sock
 /etc/systemd/system/domovoi-skill-runner.socket /etc/systemd/system/domovoi-skill-runner.socket.d
-/etc/systemd/system/domovoi-skill-runner@.service /etc/systemd/system/domovoi-skill-runner@.service.d"
+/etc/systemd/system/domovoi-skill-runner@.service /etc/systemd/system/domovoi-skill-runner@.service.d
+/etc/systemd/system/domovoi-ci-dummy.service /etc/systemd/system/domovoi-ci-other.service"
 clash=0
 for name in $real_users; do
     if id "$name" >/dev/null 2>&1 || getent group "$name" >/dev/null 2>&1; then
@@ -90,6 +92,15 @@ wipe_host() {
     set +e
     systemctl stop domovoi-agent.service domovoi-helper.socket domovoi-skill-runner.socket >/dev/null 2>&1
     systemctl stop 'domovoi-helper@*.service' 'domovoi-skill-runner@*.service' >/dev/null 2>&1
+    systemctl stop domovoi-ci-dummy.service domovoi-ci-other.service >/dev/null 2>&1
+    if command -v docker >/dev/null 2>&1; then
+        docker rm -f domovoi-test-c >/dev/null 2>&1
+    fi
+    if command -v nft >/dev/null 2>&1; then
+        nft list tables 2>/dev/null | awk '$3 == "domovoi" {print $2}' | while read -r family; do
+            nft delete table "$family" domovoi >/dev/null 2>&1
+        done
+    fi
     systemctl disable domovoi-helper.socket domovoi-skill-runner.socket domovoi-agent.service >/dev/null 2>&1
     for path in $real_paths; do
         case "$path" in
@@ -641,11 +652,12 @@ row_end $?
 row_begin agent_cannot_read_helper_state_directory_or_proc
 (
     set -e
-    trap 'rm -f /var/lib/domovoi-helper/attest.key' EXIT
-    (umask 077 && printf 'fixture key\n' >/var/lib/domovoi-helper/attest.key)
-    chown root:root /var/lib/domovoi-helper/attest.key
-    chmod 0600 /var/lib/domovoi-helper/attest.key
-    for target in /var/lib/domovoi-helper/attest.key /var/lib/domovoi-helper /var/lib/domovoi-helper/state.lock /proc/1/environ; do
+    # A fixture of its own name: the helper's real attest.key is there too, and must stay.
+    trap 'rm -f /var/lib/domovoi-helper/fixture.secret' EXIT
+    (umask 077 && printf 'fixture key\n' >/var/lib/domovoi-helper/fixture.secret)
+    chown root:root /var/lib/domovoi-helper/fixture.secret
+    chmod 0600 /var/lib/domovoi-helper/fixture.secret
+    for target in /var/lib/domovoi-helper/fixture.secret /var/lib/domovoi-helper /var/lib/domovoi-helper/state.lock /proc/1/environ; do
         if [ -d "$target" ]; then read_cmd="ls"; else read_cmd="cat"; fi
         message="$(runuser -u domovoi-agent -- "$read_cmd" "$target" 2>&1 >/dev/null || true)"
         case "$message" in
@@ -712,6 +724,429 @@ row_begin selftest_detects_a_dropin_on_the_helper_unit
         sed 's/^/    | /' "$work/selftest.out" >&2
         die "ST-07 did not fail with unit_modified"
     }
+)
+row_end $?
+
+#
+# The helper's write operations under the real domovoi-helper@ unit (ADR 0037, 0043, 0045): the
+# agent account asks through /run/domovoi-helper.sock, and the rows that follow show what is
+# done and what is refused. helper.toml, platform.json and the helper's budget file are changed
+# by a row and put back by it; the dummy units, the test container and the firewall block are
+# removed by it.
+#
+helper_toml_path=/etc/domovoi/helper.toml
+helper_state=/var/lib/domovoi-helper
+dummy_a=domovoi-ci-dummy.service
+dummy_b=domovoi-ci-other.service
+test_container=domovoi-test-c
+nft_target=192.0.2.1
+nft_source=192.0.2.1/32
+nft_ttl=600
+hc_block=""
+
+# A fresh set of helper.toml values: the read groups, every write group, the opt-in, no allowlist.
+hc_reset() {
+    hc_groups='"docker.read","systemd.read","systemd.write","docker.write","nft","safety.attest"'
+    hc_optin=true
+    hc_units=""
+    hc_containers=""
+    hc_protected=""
+    hc_cidrs=""
+    hc_mph=5
+    hc_max_active=5
+}
+# Writes helper.toml from the hc_* values, with the owner and mode the installer gives it. The first
+# call keeps the installer's file for hc_restore.
+hc_write() {
+    [ -f "$work/helper.toml.orig" ] || cp -p "$helper_toml_path" "$work/helper.toml.orig"
+    cat >"$work/helper.toml.new" <<EOF
+groups = [$hc_groups]
+
+[platform]
+allow_write_groups_on_untested = $hc_optin
+
+[systemd]
+restart_units = [$hc_units]
+
+[docker]
+write_containers = [$hc_containers]
+
+[safety]
+management_cidrs = [$hc_cidrs]
+protected_containers = [$hc_protected]
+
+[safety.containment]
+max_ttl = "1h"
+max_active = $hc_max_active
+
+[limits]
+timeout = "30s"
+mutations_per_hour = $hc_mph
+EOF
+    install -m 0600 -o root -g root "$work/helper.toml.new" "$helper_toml_path"
+}
+# Puts back everything a helper write row may have changed. Safe to run twice.
+hc_restore() {
+    set +e
+    if [ -f "$work/helper.toml.orig" ]; then
+        install -m 0600 -o root -g root "$work/helper.toml.orig" "$helper_toml_path"
+    fi
+    if [ -f "$work/platform.json.orig" ]; then
+        cp -p "$work/platform.json.orig" "$helper_state/platform.json"
+    fi
+    rm -f "$helper_state/restarts"
+    if [ -f "$work/agent.toml.created" ]; then
+        rm -f /etc/domovoi/agent.toml "$work/agent.toml.created"
+    fi
+    for unit in $dummy_a $dummy_b; do
+        systemctl stop "$unit" >/dev/null 2>&1
+        rm -f "/etc/systemd/system/$unit"
+    done
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl reset-failed 'domovoi-ci-*' >/dev/null 2>&1
+    if [ -n "$hc_block" ]; then
+        helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" >/dev/null 2>&1
+    fi
+    if command -v docker >/dev/null 2>&1; then
+        docker rm -f "$test_container" >/dev/null 2>&1
+    fi
+    return 0
+}
+# A running dummy unit: the first argument is its name.
+dummy_start() {
+    cat >"/etc/systemd/system/$1" <<EOF
+[Unit]
+Description=Domovoi CI dummy unit
+
+[Service]
+Type=simple
+ExecStart=$(command -v sleep) 3600
+EOF
+    systemctl daemon-reload
+    systemctl start "$1"
+}
+invocation_of() { systemctl show -p InvocationID --value "$1"; }
+# The identity hash the helper reports for a unit, or nothing.
+unit_hash_of() {
+    helper_call domovoi-agent unit_identity "{\"name\":\"$1\"}" | jq -r '.outputs.identity_hash // empty' 2>/dev/null || true
+}
+unit_restart_call() { helper_call domovoi-agent unit_restart "{\"id\":\"$1\",\"identity_hash\":\"$2\"}" || true; }
+jfield() { printf '%s' "$1" | jq -r "$2" 2>/dev/null || true; }
+# Shows what the helper answered, for the log.
+show_answer() { printf '    %s -> %s\n' "$1" "$2" >&2; }
+test_image() {
+    for image in busybox:stable public.ecr.aws/docker/library/busybox:stable; do
+        if docker pull -q "$image" >/dev/null 2>&1; then
+            echo "$image"
+            return 0
+        fi
+    done
+    return 1
+}
+# The expected_safety of a containment request, as the agent builds it from a signed attestation. The
+# first argument is added to the generation: any number but 0 makes it a forged value.
+expected_safety_json() {
+    nonce="$(python3 -c 'import os; print(os.urandom(32).hex())')"
+    helper_call domovoi-agent safety_attest "{\"nonce\":\"$nonce\"}" | python3 -c '
+import hashlib, json, sys
+answer = json.load(sys.stdin)
+if answer.get("result") != "safety_attested":
+    sys.exit("no attestation: " + json.dumps(answer))
+a = answer["attestation"]
+kv = dict(line.split("=", 1) for line in bytes.fromhex(a["report"]).decode().splitlines() if "=" in line)
+fp = hashlib.sha256(bytes.fromhex(a["public_key"])).hexdigest()
+if not fp.startswith(kv["helper_key_id"]):
+    sys.exit("the key id is not the start of the key fingerprint")
+if kv.get("complete") != "true":
+    sys.exit("the attestation is incomplete: " + kv.get("incomplete_reason", ""))
+print(json.dumps({"state": "verified", "fingerprint": fp, "boot_id": kv["boot_id"],
+    "generation": int(kv["generation"]) + int(sys.argv[1]), "config_hash": kv["config_hash"],
+    "route_state_hash": kv["route_state_hash"]}))' "${1:-0}"
+}
+# Configures the helper for a block, and runs the firewall self-test when no pass is stored for this kernel.
+nft_prepare() {
+    command -v nft >/dev/null 2>&1 || die "nft is not installed"
+    command -v ip >/dev/null 2>&1 || die "ip is not installed"
+    # The management network is the one this machine is connected to, as an owner would write it. The
+    # machine's own address is no choice: the kernel answers a lookup of it with a local route, which the
+    # safety report cannot express.
+    mgmt_dev="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)"
+    mgmt_net="$(ip -4 -o route show dev "$mgmt_dev" proto kernel scope link 2>/dev/null | awk 'NR == 1 {print $1}')"
+    case "$mgmt_net" in */*) ;; *) die "cannot tell this machine's connected network (device '$mgmt_dev')" ;; esac
+    hc_reset
+    hc_cidrs="\"$mgmt_net\""
+    hc_write
+    # The safety report reads the hub's address from agent.toml (to exclude it from a block), which an
+    # unenrolled host does not have; a literal documentation address, not the blocked target.
+    if [ ! -e /etc/domovoi/agent.toml ]; then
+        printf '[agent]\nhost_name = "ci"\nhub_url = "https://192.0.2.10:7420"\n' >"$work/agent.toml.new"
+        install -m 0644 -o root -g root "$work/agent.toml.new" /etc/domovoi/agent.toml
+        : >"$work/agent.toml.created"
+    fi
+    # The attestation key and the first state, which the installer leaves to the owner; it changes
+    # nothing when they exist.
+    "$installed_bin" helper init >"$work/helper-init.out" 2>&1 || {
+        sed 's/^/    | /' "$work/helper-init.out" >&2
+        die "helper init failed"
+    }
+    if timeout 900 "$installed_bin" helper nft-selftest --if-changed >"$work/nft-selftest.out" 2>&1; then :; else
+        sed 's/^/    | /' "$work/nft-selftest.out" >&2
+        die "the firewall self-test could not run"
+    fi
+    sed 's/^/    | /' "$work/nft-selftest.out" >&2
+    show_answer firewall_list_blocks "$(helper_call domovoi-agent firewall_list_blocks || true)"
+    # What the helper observes about itself, which is where the exclusions come from.
+    attest_answer="$(helper_call domovoi-agent safety_attest "{\"nonce\":\"$(python3 -c 'import os; print(os.urandom(32).hex())')\"}" || true)"
+    printf '%s' "$attest_answer" | python3 -c '
+import json, sys
+text = sys.stdin.read()
+try:
+    a = json.loads(text).get("attestation")
+except ValueError:
+    a = None
+if not a:
+    print("    attest: " + text[:600])
+else:
+    for line in bytes.fromhex(a["report"]).decode().splitlines():
+        if not line.startswith(("helper_key_id=", "nonce=", "config_hash=", "route_state_hash=", "computed_at=")):
+            print("    report: " + line)' >&2 || true
+    for family in -4 -6; do
+        ip "$family" rule show 2>&1 | sed "s/^/    ip $family rule: /" >&2 || true
+        ip "$family" route show table all 2>&1 | sed "s/^/    ip $family route: /" >&2 || true
+    done
+    journalctl --no-pager -n 15 -o cat -u 'domovoi-helper@*' 2>/dev/null | sed 's/^/    journal: /' >&2 || true
+    stat -c '%a %u:%g %n' /etc/domovoi /etc/domovoi/helper.toml | sed 's/^/    etc: /' >&2 || true
+}
+# A firewall_apply of the test target under the block id in hc_block; the optional argument is the
+# expected_safety object.
+nft_apply_call() {
+    if [ -n "${1:-}" ]; then
+        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl,\"expected_safety\":$1}" || true
+    else
+        helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" || true
+    fi
+}
+# The hub's address 192.0.2.10 is in the ruleset too, so the target must not be followed by a digit.
+nft_has_target() { nft list ruleset 2>/dev/null | grep -Eq "192[.]0[.]2[.]1([^0-9]|$)"; }
+
+row_begin helper_restarts_allowlisted_unit_under_real_unit
+(
+    set -e
+    trap hc_restore EXIT
+    hc_reset
+    hc_units="\"$dummy_a\""
+    hc_write
+    dummy_start "$dummy_a"
+    before="$(invocation_of "$dummy_a")"
+    accepted="$(systemctl show -p NAccepted --value domovoi-helper.socket)"
+    hash="$(unit_hash_of "$dummy_a")"
+    [ -n "$hash" ] || die "the helper gave no identity hash for $dummy_a"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer unit_restart "$answer"
+    expect_eq "restarted" "$(jfield "$answer" '.outputs.restarted')" "true"
+    after="$(invocation_of "$dummy_a")"
+    if [ -z "$after" ] || [ "$after" = "$before" ]; then die "the unit was not restarted (invocation $before, then $after)"; fi
+    systemctl is-active --quiet "$dummy_a" || die "the unit is not running after the restart"
+    [ "$(systemctl show -p NAccepted --value domovoi-helper.socket)" -gt "$accepted" ] || die "the helper socket accepted no connection"
+    if systemctl list-units --failed --plain --no-legend 'domovoi-helper@*' | grep -q .; then die "a helper instance failed"; fi
+)
+row_end $?
+
+row_begin helper_restarts_allowlisted_container_under_real_unit
+(
+    set -e
+    if ! command -v docker >/dev/null 2>&1 || [ ! -S /var/run/docker.sock ]; then
+        skip_row "no Docker on this host; run it where Docker is installed"
+    fi
+    trap hc_restore EXIT
+    image="$(test_image)" || die "no busybox image could be pulled"
+    docker rm -f "$test_container" >/dev/null 2>&1 || true
+    docker run -d --name "$test_container" "$image" sleep 3600 >/dev/null
+    cid="$(docker inspect -f '{{.Id}}' "$test_container")"
+    started_before="$(docker inspect -f '{{.State.StartedAt}}' "$test_container")"
+    hc_reset
+    hc_containers="\"$test_container\""
+    hc_write
+    answer="$(helper_call domovoi-agent container_restart "{\"container\":\"$cid\"}" || true)"
+    show_answer container_restart "$answer"
+    expect_eq "restarted" "$(jfield "$answer" '.outputs.restarted')" "true"
+    started_after="$(docker inspect -f '{{.State.StartedAt}}' "$test_container")"
+    [ "$started_after" != "$started_before" ] || die "the container was not restarted (still started $started_before)"
+    expect_eq "container running" "$(docker inspect -f '{{.State.Running}}' "$test_container")" "true"
+)
+row_end $?
+
+row_begin helper_applies_confirms_and_rolls_back_nft_block_under_real_unit
+(
+    set -e
+    trap hc_restore EXIT
+    nft_prepare
+    hc_block="$(cat /proc/sys/kernel/random/uuid)"
+    answer="$(nft_apply_call "$(expected_safety_json 0)")"
+    show_answer firewall_apply "$answer"
+    expect_eq "apply result" "$(jfield "$answer" '.result')" "outputs"
+    nft_has_target || die "$nft_target is not in the ruleset after the apply"
+    answer="$(helper_call domovoi-agent firewall_confirm "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl,\"expected_safety\":$(expected_safety_json 0)}" || true)"
+    show_answer firewall_confirm "$answer"
+    expect_eq "confirm result" "$(jfield "$answer" '.result')" "outputs"
+    nft_has_target || die "$nft_target left the ruleset after the confirm"
+    listed="$(helper_call domovoi-agent firewall_list_blocks || true)"
+    show_answer firewall_list_blocks "$listed"
+    case "$listed" in *"$hc_block"*) ;; *) die "the confirmed block is not listed" ;; esac
+    answer="$(helper_call domovoi-agent firewall_rollback "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" || true)"
+    show_answer firewall_rollback "$answer"
+    expect_eq "rollback result" "$(jfield "$answer" '.result')" "outputs"
+    if nft_has_target; then die "$nft_target is still in the ruleset after the rollback"; fi
+    hc_block=""
+)
+row_end $?
+
+row_begin helper_refuses_unlisted_unit
+(
+    set -e
+    trap hc_restore EXIT
+    hc_reset
+    hc_units="\"$dummy_a\""
+    hc_write
+    dummy_start "$dummy_a"
+    dummy_start "$dummy_b"
+    before="$(invocation_of "$dummy_b")"
+    answer="$(helper_call domovoi-agent unit_identity "{\"name\":\"$dummy_b\"}" || true)"
+    show_answer unit_identity "$answer"
+    expect_eq "identity token" "$(jfield "$answer" '.token')" "target_not_allowlisted"
+    forged="0000000000000000000000000000000000000000000000000000000000000000"
+    answer="$(unit_restart_call "$dummy_b" "$forged")"
+    show_answer unit_restart "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "unit_refused"
+    expect_eq "token" "$(jfield "$answer" '.token')" "target_not_allowlisted"
+    expect_eq "the unlisted unit was not restarted" "$(invocation_of "$dummy_b")" "$before"
+)
+row_end $?
+
+row_begin helper_refuses_protected_container
+(
+    set -e
+    if ! command -v docker >/dev/null 2>&1 || [ ! -S /var/run/docker.sock ]; then
+        skip_row "no Docker on this host; run it where Docker is installed"
+    fi
+    trap hc_restore EXIT
+    image="$(test_image)" || die "no busybox image could be pulled"
+    docker rm -f "$test_container" >/dev/null 2>&1 || true
+    docker run -d --name "$test_container" "$image" sleep 3600 >/dev/null
+    cid="$(docker inspect -f '{{.Id}}' "$test_container")"
+    started_before="$(docker inspect -f '{{.State.StartedAt}}' "$test_container")"
+    hc_reset
+    hc_containers="\"$test_container\""
+    hc_protected="\"$test_container\""
+    hc_write
+    answer="$(helper_call domovoi-agent container_restart "{\"container\":\"$cid\"}" || true)"
+    show_answer container_restart "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "unit_refused"
+    expect_eq "token" "$(jfield "$answer" '.token')" "target_protected"
+    expect_eq "the protected container was not restarted" "$(docker inspect -f '{{.State.StartedAt}}' "$test_container")" "$started_before"
+)
+row_end $?
+
+row_begin helper_refuses_write_when_budget_exhausted
+(
+    set -e
+    trap hc_restore EXIT
+    hc_reset
+    hc_units="\"$dummy_a\""
+    hc_mph=1
+    hc_write
+    rm -f "$helper_state/restarts"
+    dummy_start "$dummy_a"
+    hash="$(unit_hash_of "$dummy_a")"
+    [ -n "$hash" ] || die "the helper gave no identity hash for $dummy_a"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer "unit_restart (first)" "$answer"
+    expect_eq "the first restart" "$(jfield "$answer" '.outputs.restarted')" "true"
+    after_first="$(invocation_of "$dummy_a")"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer "unit_restart (second)" "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "unit_refused"
+    expect_eq "token" "$(jfield "$answer" '.token')" "restart_budget_exhausted"
+    expect_eq "no second restart" "$(invocation_of "$dummy_a")" "$after_first"
+)
+row_end $?
+
+row_begin helper_refuses_forged_expected_safety
+(
+    set -e
+    trap hc_restore EXIT
+    nft_prepare
+    hc_block="$(cat /proc/sys/kernel/random/uuid)"
+    answer="$(nft_apply_call "$(expected_safety_json 1000)")"
+    show_answer "firewall_apply (forged generation)" "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "contain_refused"
+    expect_eq "token" "$(jfield "$answer" '.token')" "safety_changed"
+    if nft_has_target; then die "$nft_target is in the ruleset after a forged request"; fi
+    answer="$(nft_apply_call "")"
+    show_answer "firewall_apply (no expected_safety)" "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "contain_refused"
+    expect_eq "token" "$(jfield "$answer" '.token')" "malformed_safety"
+    if nft_has_target; then die "$nft_target is in the ruleset after a request with no safety state"; fi
+    hc_block=""
+)
+row_end $?
+
+row_begin helper_refuses_write_on_stale_platform_record
+(
+    set -e
+    trap hc_restore EXIT
+    hc_reset
+    hc_units="\"$dummy_a\""
+    hc_write
+    dummy_start "$dummy_a"
+    hash="$(unit_hash_of "$dummy_a")"
+    [ -n "$hash" ] || die "the helper gave no identity hash for $dummy_a"
+    before="$(invocation_of "$dummy_a")"
+    cp -p "$helper_state/platform.json" "$work/platform.json.orig"
+    jq '.kernel_release = "0.0.0-forged"' "$work/platform.json.orig" >"$work/platform.json.new"
+    install -m 0600 -o root -g root "$work/platform.json.new" "$helper_state/platform.json"
+    groups_answer="$(helper_call domovoi-agent groups || true)"
+    show_answer groups "$groups_answer"
+    expect_eq "platform record" "$(jfield "$groups_answer" '.platform_record')" "stale"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer unit_restart "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "unavailable"
+    expect_eq "reason" "$(jfield "$answer" '.reason')" "platform_blocked"
+    expect_eq "nothing was restarted" "$(invocation_of "$dummy_a")" "$before"
+    cp -p "$work/platform.json.orig" "$helper_state/platform.json"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer "unit_restart (record restored)" "$answer"
+    expect_eq "restarted with the record restored" "$(jfield "$answer" '.outputs.restarted')" "true"
+)
+row_end $?
+
+row_begin helper_refuses_write_on_untested_without_opt_in
+(
+    set -e
+    trap hc_restore EXIT
+    hc_reset
+    hc_units="\"$dummy_a\""
+    hc_write
+    dummy_start "$dummy_a"
+    hash="$(unit_hash_of "$dummy_a")"
+    [ -n "$hash" ] || die "the helper gave no identity hash for $dummy_a"
+    before="$(invocation_of "$dummy_a")"
+    hc_optin=false
+    hc_write
+    groups_answer="$(helper_call domovoi-agent groups || true)"
+    show_answer groups "$groups_answer"
+    expect_eq "platform tier" "$(jfield "$groups_answer" '.platform_tier')" "untested"
+    expect_eq "platform record" "$(jfield "$groups_answer" '.platform_record')" "ok"
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer unit_restart "$answer"
+    expect_eq "result" "$(jfield "$answer" '.result')" "unavailable"
+    expect_eq "reason" "$(jfield "$answer" '.reason')" "write_group_needs_opt_in"
+    expect_eq "nothing was restarted" "$(invocation_of "$dummy_a")" "$before"
+    hc_optin=true
+    hc_write
+    answer="$(unit_restart_call "$dummy_a" "$hash")"
+    show_answer "unit_restart (opt-in on)" "$answer"
+    expect_eq "restarted with the opt-in" "$(jfield "$answer" '.outputs.restarted')" "true"
 )
 row_end $?
 
