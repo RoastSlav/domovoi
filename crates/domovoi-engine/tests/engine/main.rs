@@ -20,6 +20,8 @@ mod known_critical;
 #[cfg(test)]
 mod links;
 #[cfg(test)]
+mod links_replay;
+#[cfg(test)]
 mod listener_twins;
 #[cfg(test)]
 mod outage_replay;

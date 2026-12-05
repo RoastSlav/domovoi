@@ -46,6 +46,24 @@ pub struct CardLinks {
     pub zone: jiff::tz::TimeZone,
     /// What each problem that joined the incident said, oldest first (see [`grouped`]).
     pub grouped: Vec<String>,
+    /// The title of the incident this one follows (see [`crate::links::follows_title`]).
+    pub follows: Option<String>,
+    /// The titles of the incidents that follow this one (see [`crate::links::affected`]).
+    pub affected: Vec<String>,
+}
+
+impl CardLinks {
+    /// These links with what the incident's current episode of the timeline says: when its
+    /// report was written, which problems joined it, which incident it follows and which
+    /// follow it.
+    #[must_use]
+    pub fn of_episode(mut self, incident: &Incident, current: &[IncidentTimelineEntry]) -> Self {
+        self.report_at = report_time(current);
+        self.grouped = grouped(current);
+        self.follows = crate::links::follows_title(incident, current);
+        self.affected = crate::links::affected(current);
+        self
+    }
 }
 
 impl Default for CardLinks {
@@ -58,6 +76,8 @@ impl Default for CardLinks {
             report_at: None,
             zone: jiff::tz::TimeZone::UTC,
             grouped: Vec::new(),
+            follows: None,
+            affected: Vec::new(),
         }
     }
 }
@@ -81,6 +101,11 @@ const GROUPED_NAMED: usize = 3;
 
 /// The card line naming the problems that joined the incident.
 fn grouped_bullet(grouped: &[String]) -> Option<String> {
+    named_bullet("Together with", grouped)
+}
+
+/// A card line naming the first few of `grouped` after `label`, counting the rest.
+fn named_bullet(label: &str, grouped: &[String]) -> Option<String> {
     if grouped.is_empty() {
         return None;
     }
@@ -94,7 +119,7 @@ fn grouped_bullet(grouped: &[String]) -> Option<String> {
         n => format!(" (+{n} more)"),
     };
     Some(clip(
-        &format!("Together with: {}{more}", named.join("; ")),
+        &format!("{label}: {}{more}", named.join("; ")),
         REASON_MAX_CHARS,
     ))
 }
@@ -391,8 +416,14 @@ pub fn build_card(
             Some(notice) => vec![clip(&format!("Why: {}", notice.why), REASON_MAX_CHARS)],
             None => {
                 let mut bullets = bullets(report, latest);
+                if let Some(affected) = named_bullet("Also affected", &links.affected) {
+                    bullets.insert(0, affected);
+                }
                 if let Some(together) = grouped_bullet(&links.grouped) {
                     bullets.insert(0, together);
+                }
+                if let Some(parent) = &links.follows {
+                    bullets.insert(0, clip(&format!("Follows: {parent}"), REASON_MAX_CHARS));
                 }
                 if let Some(found) = links.uncovered.as_ref().filter(|_| report.is_some()) {
                     bullets.insert(0, clip(&found.bullet(), REASON_MAX_CHARS));

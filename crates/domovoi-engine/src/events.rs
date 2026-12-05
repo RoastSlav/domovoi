@@ -47,6 +47,13 @@ pub enum EventKind {
         /// The owner's relation that linked them, if one did.
         relation: Option<RelationId>,
     },
+    /// Another incident now follows this one: this one caused it.
+    IncidentAffects {
+        /// The incident that follows.
+        child: IncidentId,
+        /// Its title.
+        child_title: String,
+    },
     /// The incident followed a parent that resolved or went away while it kept firing: the
     /// link ended and it speaks for itself again.
     IncidentOutlivedCause {

@@ -20,7 +20,7 @@ use jiff::tz::TimeZone;
 use crate::harness::Sim;
 
 /// The hub's defaults: bursts on, gathered within 10 minutes.
-fn hub_policy() -> EnginePolicy {
+pub(crate) fn hub_policy() -> EnginePolicy {
     EnginePolicy {
         burst_window: Some(SignedDuration::from_mins(10)),
         ..EnginePolicy::default()
@@ -29,12 +29,12 @@ fn hub_policy() -> EnginePolicy {
 
 /// What a chat platform would have shown.
 #[derive(Default)]
-struct Chat {
+pub(crate) struct Chat {
     states: BTreeMap<IncidentId, NotifyState>,
-    cards: u32,
-    replies: u32,
-    edits: u32,
-    transcript: Vec<String>,
+    pub(crate) cards: u32,
+    pub(crate) replies: u32,
+    pub(crate) edits: u32,
+    pub(crate) transcript: Vec<String>,
 }
 
 impl Chat {
@@ -73,7 +73,7 @@ impl Chat {
         }
     }
 
-    fn deliver(&mut self, decision: &Decision, settings: &NotifySettings, secs: i64) {
+    pub(crate) fn deliver(&mut self, decision: &Decision, settings: &NotifySettings, secs: i64) {
         for event in &decision.events {
             self.event(event, settings, secs);
         }
@@ -87,7 +87,7 @@ impl Chat {
         self.act(secs, event.incident.title(), id, out.actions);
     }
 
-    fn tick(&mut self, sim: &Sim, settings: &NotifySettings, secs: i64) {
+    pub(crate) fn tick(&mut self, sim: &Sim, settings: &NotifySettings, secs: i64) {
         let items: Vec<_> = sim
             .state
             .active
@@ -109,7 +109,7 @@ impl Chat {
         }
     }
 
-    fn print(&self, name: &str) {
+    pub(crate) fn print(&self, name: &str) {
         eprintln!(
             "\n=== {name}: {} cards, {} thread lines, {} card edits ===",
             self.cards, self.replies, self.edits
@@ -121,7 +121,7 @@ impl Chat {
 }
 
 /// What a check says, apart from when.
-struct Spec<'a> {
+pub(crate) struct Spec<'a> {
     source: SourceKind,
     check: &'a str,
     target: &'a str,
@@ -131,7 +131,12 @@ struct Spec<'a> {
 }
 
 impl<'a> Spec<'a> {
-    fn agent(check: &'a str, target: &'a str, summary: &'a str, severity: Severity) -> Self {
+    pub(crate) fn agent(
+        check: &'a str,
+        target: &'a str,
+        summary: &'a str,
+        severity: Severity,
+    ) -> Self {
         Self {
             source: SourceKind::Agent,
             check,
@@ -143,12 +148,12 @@ impl<'a> Spec<'a> {
     }
 }
 
-struct Feed {
-    host: HostId,
+pub(crate) struct Feed {
+    pub(crate) host: HostId,
 }
 
 impl Feed {
-    fn signal(&self, spec: &Spec<'_>, observed: i64, firing: bool) -> Signal {
+    pub(crate) fn signal(&self, spec: &Spec<'_>, observed: i64, firing: bool) -> Signal {
         let check = CheckKey::parse(spec.check).unwrap();
         let target = Some(TargetKey::parse(spec.target).unwrap());
         let summary = spec.summary.to_owned();

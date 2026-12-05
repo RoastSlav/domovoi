@@ -162,10 +162,8 @@ pub(super) async fn detail(
         &CardLinks {
             steps,
             uncovered: Uncovered::of(&uncovered),
-            report_at: domovoi_engine::cards::report_time(current),
             zone: state.deps.config.hub.timezone.zone().clone(),
-            grouped: domovoi_engine::cards::grouped(current),
-            ..CardLinks::default()
+            ..CardLinks::default().of_episode(&incident, current)
         },
         latest,
     );

@@ -247,6 +247,9 @@ pub fn plan_with(
     }
     let incident = &event.incident;
     let id = incident.id();
+    if let Some(actions) = super::follow::quiet(incident, &event.kind, &mut state) {
+        return Plan { actions, state };
+    }
     let actions = match &event.kind {
         EventKind::IncidentOpened => opened(incident, &mut state, settings, now, false, joining),
         EventKind::IncidentReopened => opened(incident, &mut state, settings, now, true, joining),
@@ -262,7 +265,38 @@ pub fn plan_with(
             settings,
             now,
         ),
-        EventKind::IncidentLinked { .. } | EventKind::IncidentOutlivedCause { .. } => Vec::new(),
+        // Linking is said on the parent, through its own event.
+        EventKind::IncidentLinked { .. } => card_changed(incident, &state)
+            .into_iter()
+            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+            .collect(),
+        EventKind::IncidentAffects { child_title, .. } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Also affected: {child_title}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                Vec::new()
+            }
+        }
+        // The cause is gone and this is still failing: it speaks for itself again.
+        EventKind::IncidentOutlivedCause { parent_title, .. } => {
+            if posted(&state) {
+                vec![
+                    NotifyAction::ThreadReply {
+                        incident: id,
+                        text: format!("Still failing after its cause resolved: {parent_title}"),
+                    },
+                    NotifyAction::UpdateCard { incident: id },
+                ]
+            } else {
+                opened(incident, &mut state, settings, now, false, joining)
+            }
+        }
         // A new problem in the incident is said once, under its card, which lists it too.
         EventKind::IncidentGrouped { summary } => {
             if posted(&state) {
