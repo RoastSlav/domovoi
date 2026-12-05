@@ -136,7 +136,19 @@ A host in this state gets no unattended execution.
 The installer downloads `domovoi-<version>-<target>.tar.gz` with its `.sha256` file, and installs nothing unless the checksum matches. Every release archive also carries a signed build attestation. To check it, download the archive yourself and run:
 
 ```sh
-gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz --repo RoastSlav/domovoi
+gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz \
+  --repo RoastSlav/domovoi \
+  --signer-workflow RoastSlav/domovoi/.github/workflows/release.yml \
+  --source-ref refs/heads/main
+```
+
+`install.sh` carries the same attestation. Download it from the release and verify it before you run it:
+
+```sh
+gh attestation verify install.sh \
+  --repo RoastSlav/domovoi \
+  --signer-workflow RoastSlav/domovoi/.github/workflows/release.yml \
+  --source-ref refs/heads/main
 ```
 
 To read the script before running it, download it first:
