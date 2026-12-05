@@ -30,6 +30,7 @@ export type FieldSpec = {
 export type SectionExtra =
   | "test-discord"
   | "test-discord-webhook"
+  | "test-telegram"
   | "test-heartbeat"
   | "test-llm-primary"
   | "test-llm-secondary"

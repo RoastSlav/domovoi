@@ -71,6 +71,8 @@ function Extra({ section }: { section: SectionSpec }) {
           label="Send a test message"
         />
       );
+    case "test-telegram":
+      return <ConnectionTest kind="telegram" prefix="telegram" label="Send a test message" />;
     case "test-heartbeat":
       return <ConnectionTest kind="heartbeat" prefix="heartbeat" label="Ping it now" />;
     case "test-llm-primary":

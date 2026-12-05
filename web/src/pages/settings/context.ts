@@ -38,7 +38,7 @@ export function useSettingsState(): SettingsState {
 }
 
 /**
- * The saved value of `path`. Discord ids are read from the summary, where they are strings:
+ * The saved value of `path`. Chat ids are read from the summary, where they are strings:
  * JavaScript numbers cannot hold a 64-bit id exactly.
  */
 export function savedAt(
@@ -48,6 +48,8 @@ export function savedAt(
   const discord = state.summary.discord;
   if (path === "discord.allowed_user_ids" && discord) return discord.allowed_user_ids;
   if (path === "discord.channel_id" && discord) return String(discord.channel_id);
+  const telegram = state.summary.telegram;
+  if (path === "telegram.allowed_user_ids" && telegram) return telegram.allowed_user_ids;
   return valueAt(state.editable.values, path);
 }
 

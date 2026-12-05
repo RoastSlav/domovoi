@@ -41,6 +41,7 @@ function settings(revision: number, last: LastApply | null = null) {
       monthly_budget_usd: null,
     },
     discord: null,
+    telegram: null,
     webhooks: [],
     heartbeat: { configured: false, url: "[unset]", interval: null, failing: false },
     usage: { tokens_in: 0, tokens_out: 0, cost_usd: 0 },
@@ -59,8 +60,16 @@ const schema = {
   properties: {
     hub: { properties: { name: { default: "domovoi" }, timezone: { default: "UTC" } } },
     backup: { properties: { keep: { default: 7 } } },
+    telegram: { properties: { enabled: { default: false } } },
   },
 };
+
+/** The Telegram bot card: the panel its heading names. */
+function telegramCard(): HTMLElement {
+  const card = document.querySelector<HTMLElement>('[aria-labelledby="settings-telegram"]');
+  if (!card) throw new Error("the Telegram bot card is not on the page");
+  return card;
+}
 
 function serve(state: { current: ReturnType<typeof settings> }) {
   return mockApi((path) => {
@@ -210,5 +219,54 @@ describe("Settings page", () => {
     await user.click(bot);
     expect(screen.getByText(/Nothing is posted to Discord/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Notifications/ })).not.toHaveTextContent(/unsaved/);
+  });
+
+  it("shows the Telegram bot card after the Discord cards, built like the Discord one", async () => {
+    serve({ current: settings(3) });
+    const user = userEvent.setup();
+    renderAt("/settings/notifications", routes);
+    const heading = await screen.findByRole("heading", { name: "Telegram bot" });
+    const webhook = screen.getByRole("heading", { name: "Discord webhook" });
+    expect(
+      webhook.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "after the Discord cards",
+    ).toBeTruthy();
+    expect(screen.getByText(/Nothing is posted to Telegram/)).toBeInTheDocument();
+
+    const bot = screen.getByRole("switch", { name: /Run the Telegram bot/ });
+    expect(bot).not.toBeChecked();
+    await user.click(bot);
+    expect(bot).toBeChecked();
+    expect(
+      screen.getByText(
+        "Set Telegram bot token, Chat ID and Who may press buttons before it can run.",
+      ),
+    ).toBeInTheDocument();
+    const card = telegramCard();
+    expect(within(card).getByRole("button", { name: "Send a test message" })).toBeInTheDocument();
+    expect(screen.getByText(/Create the bot with @BotFather/)).toBeInTheDocument();
+    expect(screen.getByText(/message @getidsbot/)).toBeInTheDocument();
+    expect(screen.getByText(/@userinfobot shows yours/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Unsaved settings" })).toHaveTextContent(
+      "1 unsaved change in Notifications",
+    );
+    await user.click(bot);
+    expect(screen.getByText(/Nothing is posted to Telegram/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Notifications/ })).not.toHaveTextContent(/unsaved/);
+  });
+
+  it("asks for the password when the Telegram user list changes, as for Discord", async () => {
+    serve({ current: settings(3) });
+    const user = userEvent.setup();
+    renderAt("/settings/notifications", routes);
+    await screen.findByRole("heading", { name: "Telegram bot" });
+    await user.click(screen.getByRole("switch", { name: /Run the Telegram bot/ }));
+    const card = telegramCard();
+    const ids = within(card).getByLabelText(/Who may press buttons/);
+    await user.type(ids, "42{Enter}");
+    const bar = screen.getByRole("region", { name: "Unsaved settings" });
+    await user.click(within(bar).getByRole("button", { name: "Review and save…" }));
+    expect(within(bar).getByLabelText("Your password")).toBeInTheDocument();
+    expect(within(bar).getByText(/widens who can approve actions from chat/)).toBeInTheDocument();
   });
 });

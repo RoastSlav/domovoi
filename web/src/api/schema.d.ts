@@ -2223,6 +2223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/test/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Posts "Domovoi test message" with candidate Telegram settings. */
+        post: operations["test_telegram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/usage": {
         parameters: {
             query?: never;
@@ -5484,6 +5501,7 @@ export interface components {
             notifiers: components["schemas"]["NotifierSettings"][];
             /** @description The retention periods in force and the backup counts. */
             retention: components["schemas"]["RetentionSettings"];
+            telegram?: components["schemas"]["TelegramSettings"] | null;
             /** @description Triage limits. */
             triage: components["schemas"]["TriageSettings"];
             /** @description Model usage this month. */
@@ -5893,6 +5911,17 @@ export interface components {
             kind: "exact";
             /** @description The names. */
             names: string[];
+        };
+        /** @description Telegram. */
+        TelegramSettings: {
+            /** @description Telegram user ids allowed to press buttons. */
+            allowed_user_ids: string[];
+            /** @description `[set]` or `[unset]`. */
+            bot_token: string;
+            /** @description The chat cards go to. */
+            chat_id: string;
+            /** @description Whether the bot runs. */
+            enabled: boolean;
         };
         /** @description Candidate values for a connection test; nothing is saved. */
         TestRequest: {
@@ -13759,6 +13788,66 @@ export interface operations {
                 };
             };
             /** @description A candidate secret needs the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 10 tests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRequest"];
+            };
+        };
+        responses: {
+            /** @description Tried */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResultDto"];
+                };
+            };
+            /** @description Invalid candidate */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A CLI candidate needs the password */
             403: {
                 headers: {
                     [name: string]: unknown;
