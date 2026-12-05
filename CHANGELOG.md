@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(checks)* name the service whose listener is gone ([#271](https://github.com/RoastSlav/domovoi/pull/271))
 - *(checks)* name the process that owns a new listener ([#270](https://github.com/RoastSlav/domovoi/pull/270))
 - *(hub)* settings API, test endpoint and step-up for notifiers ([#246](https://github.com/RoastSlav/domovoi/pull/246))
+- *(web)* short ids on incident and operation pages ([#272](https://github.com/RoastSlav/domovoi/pull/272))
+- *(web)* notifier list in Settings → Notifications ([#253](https://github.com/RoastSlav/domovoi/pull/253))
 
 ### Fixed
 
@@ -40,6 +42,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(chat)* turn mentions off in Discord webhook messages ([#225](https://github.com/RoastSlav/domovoi/pull/225))
 - *(hub)* refuse skills on a container agent even when it runs as root ([#226](https://github.com/RoastSlav/domovoi/pull/226))
 - *(hub)* stop retrying rejected deliveries and honour retry-after ([#227](https://github.com/RoastSlav/domovoi/pull/227))
+- *(helper)* filter the helper's system calls ([#252](https://github.com/RoastSlav/domovoi/pull/252))
+- *(helper)* add the low-risk sandbox directives to the helper unit ([#242](https://github.com/RoastSlav/domovoi/pull/242))
+- *(agent)* harden the agent unit ([#238](https://github.com/RoastSlav/domovoi/pull/238))
+- *(installer)* run the whole script from main and keep redirects on https ([#228](https://github.com/RoastSlav/domovoi/pull/228))
 
 ### Other
 
@@ -51,6 +57,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(core)* give outbound messages a kind and a stable id ([#243](https://github.com/RoastSlav/domovoi/pull/243))
 - update Cargo.toml dependencies
 - *(helper)* run the privileged rows CI was skipping and assert the platform tier ([#230](https://github.com/RoastSlav/domovoi/pull/230))
+- *(deps)* bump the rust-minor-and-patch group with 2 updates ([#258](https://github.com/RoastSlav/domovoi/pull/258))
+- *(deps)* bump minimatch from 11.0.9 to 11.0.10 in /web ([#232](https://github.com/RoastSlav/domovoi/pull/232))
+- *(deps)* bump the web-minor-and-patch group in /web with 4 updates ([#256](https://github.com/RoastSlav/domovoi/pull/256))
+- bump taiki-e/install-action from 2.90.11 to 2.90.12 in the actions group ([#257](https://github.com/RoastSlav/domovoi/pull/257))
+- *(book)* explain how one incident follows its cause ([#268](https://github.com/RoastSlav/domovoi/pull/268))
+- *(adr)* one-way incident events for notifiers ([#245](https://github.com/RoastSlav/domovoi/pull/245))
+- *(helper)* exercise helper writes under the real domovoi-helper@ unit ([#239](https://github.com/RoastSlav/domovoi/pull/239))
+- *(release)* build without write or signing tokens and attest in a separate publish job ([#237](https://github.com/RoastSlav/domovoi/pull/237))
+- *(release)* attest install.sh in its own job and keep the token away from cargo ([#233](https://github.com/RoastSlav/domovoi/pull/233))
 
 ## [0.1.2](https://github.com/RoastSlav/domovoi/compare/v0.1.1...v0.1.2) - 2026-12-04
 
