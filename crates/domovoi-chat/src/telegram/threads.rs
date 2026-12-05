@@ -1,6 +1,6 @@
 //! What the gateway remembers about messages and threads: which incident a message belongs
 //! to, and which thread a card already has. It lives in memory; what a restart forgets can be
-//! read again from the card's title link (see [`super::updates`]).
+//! read again from the card's title link (see the polling loop).
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;

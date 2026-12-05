@@ -1,5 +1,5 @@
 //! [`TelegramGateway`]: posting and updating cards, opening threads and replying through the
-//! Bot API; [`ChatGateway::run`] hands updates to [`super::updates`]. It is also a
+//! Bot API; [`ChatGateway::run`] hands updates to the polling loop. It is also a
 //! [`Notifier`], so one-way messages such as the digest can go to the chat.
 
 use std::sync::{Arc, OnceLock};
