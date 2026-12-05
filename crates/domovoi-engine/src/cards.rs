@@ -50,6 +50,9 @@ pub struct CardLinks {
     pub follows: Option<String>,
     /// The titles of the incidents that follow this one (see [`crate::links::affected`]).
     pub affected: Vec<String>,
+    /// The title of the incident triage proposed this one follows (see
+    /// [`crate::links::proposed_title`]).
+    pub proposed: Option<String>,
 }
 
 impl CardLinks {
@@ -62,6 +65,7 @@ impl CardLinks {
         self.grouped = grouped(current);
         self.follows = crate::links::follows_title(incident, current);
         self.affected = crate::links::affected(current);
+        self.proposed = crate::links::proposed_title(incident, current);
         self
     }
 }
@@ -78,6 +82,7 @@ impl Default for CardLinks {
             grouped: Vec::new(),
             follows: None,
             affected: Vec::new(),
+            proposed: None,
         }
     }
 }
@@ -421,6 +426,10 @@ pub fn build_card(
                 }
                 if let Some(together) = grouped_bullet(&links.grouped) {
                     bullets.insert(0, together);
+                }
+                if let Some(parent) = &links.proposed {
+                    let line = format!("Probably caused by: {parent} (confirm or say not related)");
+                    bullets.insert(0, clip(&line, REASON_MAX_CHARS));
                 }
                 if let Some(parent) = &links.follows {
                     bullets.insert(0, clip(&format!("Follows: {parent}"), REASON_MAX_CHARS));

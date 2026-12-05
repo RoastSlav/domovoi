@@ -92,6 +92,8 @@ pub fn parent_for(
 pub const LINKED_KIND: &str = "incident.linked";
 /// The timeline kind written on a parent when another incident starts to follow it.
 pub const AFFECTS_KIND: &str = "incident.affects";
+/// The timeline kind written on an incident when triage proposes the incident it follows.
+pub const PROPOSED_KIND: &str = "incident.link_proposed";
 /// The timeline kind written on a parent when a child stopped following it.
 pub const UNAFFECTED_KIND: &str = "incident.unaffected";
 
@@ -128,4 +130,17 @@ pub fn affected(entries: &[IncidentTimelineEntry]) -> Vec<String> {
         }
     }
     children.into_iter().map(|(_, title)| title).collect()
+}
+
+/// The title of the incident triage proposed `incident` follows, while the owner has not
+/// decided.
+#[must_use]
+pub fn proposed_title(incident: &Incident, entries: &[IncidentTimelineEntry]) -> Option<String> {
+    let parent = incident.proposal()?.parent.to_string();
+    entries
+        .iter()
+        .rev()
+        .filter(|e| e.kind == PROPOSED_KIND)
+        .find(|e| text(e, "parent").as_deref() == Some(parent.as_str()))
+        .and_then(|e| text(e, "title"))
 }

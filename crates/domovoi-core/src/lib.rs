@@ -103,7 +103,7 @@ pub use id::{
 };
 pub use incident::{
     Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, Link,
-    LinkDirection, LinkProposal, LinkVia, apply, subject_of,
+    LinkDirection, LinkProposal, LinkVia, ProposedEdge, apply, subject_of,
 };
 pub use install::{
     ArtifactGuard, ArtifactSource, CapabilityHandoff, HostPackage, InstallJob, InstallKind,
@@ -133,8 +133,8 @@ pub use skill::{
     RevertSpec, Risk, SkillManifest, SkillName, SkillSummary, ValidatedArgs, VerifySpec,
 };
 pub use triage::{
-    ActionProposal, EvidenceRef, ReadTool, ReadToolCall, ToolArgError, TriageBudget, TriageOutcome,
-    TriageReport,
+    ActionProposal, EvidenceRef, ProposedLink, ProposedRelation, ReadTool, ReadToolCall,
+    ToolArgError, TriageBudget, TriageOutcome, TriageReport,
 };
 pub use user::{Session, User};
 pub use verdict::Verdict;

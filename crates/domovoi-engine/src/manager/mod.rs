@@ -19,7 +19,9 @@ mod handle;
 mod join;
 mod link;
 mod notify_for;
+mod proposal;
 mod redact;
+mod relations;
 mod transitions;
 mod twins;
 

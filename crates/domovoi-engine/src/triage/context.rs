@@ -10,7 +10,7 @@ use domovoi_core::{HostId, Incident, SkillSummary};
 
 use super::Shared;
 use crate::context::sources::{
-    ChangesSource, IncidentSource, NotesSource, ProfileSource, SignalsSource,
+    ChangesSource, IncidentSource, NotesSource, OpenIncidentsSource, ProfileSource, SignalsSource,
     SimilarIncidentsSource, SkillsSource, ThreadSource,
 };
 use crate::context::{Aggregator, ContextBudget, ContextPlan, ContextPurpose};
@@ -76,6 +76,10 @@ async fn incident_context(
     sources.push(Arc::new(NotesSource::new(deps.clone(), incident.clone())));
     sources.push(Arc::new(ChangesSource::new(deps.clone())));
     sources.push(Arc::new(SimilarIncidentsSource::new(
+        deps.clone(),
+        incident.clone(),
+    )));
+    sources.push(Arc::new(OpenIncidentsSource::new(
         deps.clone(),
         incident.clone(),
     )));

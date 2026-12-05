@@ -41,6 +41,7 @@ pub fn title_of(source: &ContextSourceId, purpose: ContextPurpose, layer: Contex
         "notes" => "Host notes",
         "changes" => "What changed in the last 24 hours",
         "similar_incidents" => "Similar resolved incidents",
+        "other_open_incidents" => "Other open incidents on this host (other_open_incidents)",
         "skills" if purpose == ContextPurpose::Chat => "Read-only skills you may use on this host",
         "skills" => "Skills you may propose",
         "incident_thread" => "This incident so far: report and timeline",

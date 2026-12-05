@@ -58,5 +58,7 @@ mod policy_validation;
 #[cfg(test)]
 mod properties;
 #[cfg(test)]
+mod proposals;
+#[cfg(test)]
 #[path = "../support/shadow_env.rs"]
 mod shadow_env;

@@ -72,6 +72,42 @@ pub struct TriageReport {
     /// Full reasoning, posted in the incident thread.
     #[serde(default)]
     pub details: String,
+    /// Another open incident on the host that caused this one, or that this one caused.
+    /// Only data: the manager checks it and the owner decides (INV-9).
+    #[serde(default, rename = "link", skip_serializing_if = "Option::is_none")]
+    pub related: Option<Box<ProposedLink>>,
+}
+
+/// The longest reason a proposed link may give.
+pub const LINK_WHY_MAX_CHARS: usize = 300;
+
+/// What triage says links this incident to another open incident on the host.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProposedLink {
+    /// The other incident, by the short id the context listed: the end of its id.
+    pub incident: String,
+    /// Which one caused the other.
+    pub direction: crate::incident::LinkDirection,
+    /// The lasting relation behind it, when there is one; a cause that will not hold next
+    /// time (a disk that happened to be full) has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<ProposedRelation>,
+    /// One sentence on why.
+    pub why: String,
+}
+
+/// A lasting relation triage proposes between a unit or container of the incident that
+/// follows and one of the incident that caused it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProposedRelation {
+    /// The unit or container that cannot work without the other, by name.
+    pub from: String,
+    /// How: `depends_on`, `runs_on` or `stores_on`.
+    pub kind: crate::knowledge::RelationKind,
+    /// The unit or container it needs, by name.
+    pub to: String,
 }
 
 impl TriageReport {
@@ -116,6 +152,16 @@ impl TriageReport {
             return Err(ValidationError::new(
                 "manual_steps",
                 format!("each must be at most {MANUAL_STEP_MAX_CHARS} characters"),
+            ));
+        }
+        if self
+            .related
+            .as_ref()
+            .is_some_and(|link| link.why.chars().count() > LINK_WHY_MAX_CHARS)
+        {
+            return Err(ValidationError::new(
+                "link.why",
+                format!("must be at most {LINK_WHY_MAX_CHARS} characters"),
             ));
         }
         Ok(())

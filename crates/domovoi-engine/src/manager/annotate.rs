@@ -141,6 +141,14 @@ pub(crate) fn attach(
         found.set_verdict(Some(report.verdict));
         out.writes.push(Write::UpdateIncident(found.clone()));
     }
+    // A link proposed by a fresh report: a cached one was proposed when it was made.
+    let mut proposed = Decision::default();
+    if let TriageOutcome::Report(report) = outcome
+        && let Some(link) = &report.related
+    {
+        super::proposal::propose(state, &mut found, link, now, &mut proposed);
+    }
+    out.writes.append(&mut proposed.writes);
     let (kind, summary) = timeline_line(outcome);
     out.writes.push(Write::Timeline(IncidentTimelineEntry {
         incident,
@@ -157,6 +165,7 @@ pub(crate) fn attach(
         &found,
         true,
     ));
+    out.events.append(&mut proposed.events);
     Ok(out)
 }
 

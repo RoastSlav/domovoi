@@ -47,6 +47,15 @@ pub enum EventKind {
         /// The owner's relation that linked them, if one did.
         relation: Option<RelationId>,
     },
+    /// Triage proposed the incident this one follows; the owner decides.
+    LinkProposed {
+        /// The incident it would follow.
+        parent: IncidentId,
+        /// Its title.
+        parent_title: String,
+        /// Triage's reason.
+        why: String,
+    },
     /// Another incident now follows this one: this one caused it.
     IncidentAffects {
         /// The incident that follows.

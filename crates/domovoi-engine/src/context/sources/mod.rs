@@ -4,6 +4,7 @@
 mod changes;
 mod incident;
 mod notes;
+mod open_incidents;
 mod profile;
 mod signals;
 mod similar;
@@ -21,6 +22,7 @@ use jiff::Timestamp;
 pub(crate) use changes::ChangesSource;
 pub(crate) use incident::IncidentSource;
 pub(crate) use notes::NotesSource;
+pub(crate) use open_incidents::OpenIncidentsSource;
 pub(crate) use profile::ProfileSource;
 pub(crate) use signals::SignalsSource;
 pub(crate) use similar::SimilarIncidentsSource;
@@ -170,6 +172,7 @@ mod tests {
             "notes",
             "changes",
             "similar_incidents",
+            "other_open_incidents",
             "skills",
             "incident_thread",
         ] {

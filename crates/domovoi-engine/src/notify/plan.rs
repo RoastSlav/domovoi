@@ -265,11 +265,14 @@ pub fn plan_with(
             settings,
             now,
         ),
-        // Linking is said on the parent, through its own event.
-        EventKind::IncidentLinked { .. } => card_changed(incident, &state)
-            .into_iter()
-            .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
-            .collect(),
+        // Linking is said on the parent, through its own event; a proposal waits on the card
+        // for the owner.
+        EventKind::IncidentLinked { .. } | EventKind::LinkProposed { .. } => {
+            card_changed(incident, &state)
+                .into_iter()
+                .filter(|a| matches!(a, NotifyAction::UpdateCard { .. }))
+                .collect()
+        }
         EventKind::IncidentAffects { child_title, .. } => {
             if posted(&state) {
                 vec![

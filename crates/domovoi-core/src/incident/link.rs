@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::state::Incident;
 use crate::id::{IncidentId, RelationId};
+use crate::knowledge::{RelationKind, SubjectRef};
 use crate::signal::Signal;
 use crate::triage::is_security_check;
 
@@ -51,13 +52,25 @@ pub enum LinkDirection {
 pub struct LinkProposal {
     /// The incident that would be the parent.
     pub parent: IncidentId,
-    /// The lasting relation proposed with it, stored unconfirmed, if any.
+    /// The lasting relation proposed with it, if any: confirming the link makes it the
+    /// owner's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relation: Option<RelationId>,
+    pub relation: Option<ProposedEdge>,
     /// Triage's one sentence on why.
     pub why: String,
     /// When it was proposed.
     pub at: Timestamp,
+}
+
+/// A relation proposed between two subjects, not yet stored as the owner's.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ProposedEdge {
+    /// The subject that needs the other.
+    pub from: SubjectRef,
+    /// How.
+    pub kind: RelationKind,
+    /// The subject it needs.
+    pub to: SubjectRef,
 }
 
 impl Incident {
