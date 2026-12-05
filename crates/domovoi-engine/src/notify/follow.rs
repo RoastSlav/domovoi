@@ -33,7 +33,8 @@ pub(super) fn quiet(
         | EventKind::IncidentFolded { .. }
         | EventKind::TriageRequested
         | EventKind::TriageDegraded { .. }
-        | EventKind::IncidentOutlivedCause { .. } => Some(Vec::new()),
+        | EventKind::IncidentOutlivedCause { .. }
+        | EventKind::LinkProposed { .. } => Some(Vec::new()),
         EventKind::IncidentLinked { .. } => {
             // A finding held for quiet hours or a host's summary is not released on its own:
             // its cause is.

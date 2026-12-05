@@ -114,6 +114,7 @@ fn triage_report_json_snapshot() {
             reason: "Restart on the previous tag once it is pinned.".to_owned(),
         }],
         details: "Full reasoning goes here.".to_owned(),
+        related: None,
     };
     report.validate().unwrap();
     insta::assert_json_snapshot!(report);

@@ -23,9 +23,6 @@ use crate::events::{DomainEvent, EventKind};
 use crate::policy::EnginePolicy;
 use crate::telemetry;
 
-/// The most relations read for linking incidents in one decision.
-const RELATIONS_READ: u32 = 2000;
-
 /// The flap counter's metric name.
 pub const FLAPS_METRIC: &str = "domovoi_incident_flaps_total";
 
@@ -342,22 +339,16 @@ impl IncidentManager {
         for host in hosts {
             windows.extend(self.deps.acks.windows_for(host).await?);
         }
-        let relations = match &self.deps.knowledge {
-            Some(knowledge) => knowledge
-                .all_live_relations(RELATIONS_READ)
-                .await?
-                .into_iter()
-                .map(|read| read.value)
-                .filter(crate::links::links_incidents)
-                .collect(),
-            None => Vec::new(),
-        };
+        let attaching = matches!(command, Command::AttachTriage { .. });
+        let (relations, refused) =
+            super::relations::load(self.deps.knowledge.as_ref(), attaching).await?;
         let state = State {
             active: self.active.clone(),
             resolved,
             acks,
             windows,
             relations,
+            refused,
             triaged,
             timeline,
             fingerprints,

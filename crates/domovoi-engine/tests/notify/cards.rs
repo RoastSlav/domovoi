@@ -54,6 +54,7 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         grouped: Vec::new(),
         follows: None,
         affected: Vec::new(),
+        proposed: None,
     }
 }
 

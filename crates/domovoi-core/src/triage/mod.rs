@@ -16,9 +16,9 @@ pub use coverage::{
     uncovered_events,
 };
 pub use report::{
-    ActionProposal, EvidenceRef, HEADLINE_MAX_CHARS, MANUAL_STEP_MAX_CHARS, MAX_EVIDENCE,
-    MAX_MANUAL_STEPS, MAX_PROPOSALS, NEXT_STEP_MAX_CHARS, TriageBudget, TriageOutcome,
-    TriageReport,
+    ActionProposal, EvidenceRef, HEADLINE_MAX_CHARS, LINK_WHY_MAX_CHARS, MANUAL_STEP_MAX_CHARS,
+    MAX_EVIDENCE, MAX_MANUAL_STEPS, MAX_PROPOSALS, NEXT_STEP_MAX_CHARS, ProposedLink,
+    ProposedRelation, TriageBudget, TriageOutcome, TriageReport,
 };
 pub use security::{
     NOT_DECIDED, NOT_REUSED, NOT_VERIFIED, cached_summary, current_episode, is_security_check,

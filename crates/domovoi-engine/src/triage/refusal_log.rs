@@ -48,6 +48,7 @@ mod tests {
             manual_steps: Vec::new(),
             proposals: Vec::new(),
             details: details.to_owned(),
+            related: None,
         }
     }
 

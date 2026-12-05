@@ -30,6 +30,8 @@ pub struct State {
     pub windows: Vec<MaintenanceWindow>,
     /// The owner's relations that may link incidents; see [`crate::links`].
     pub relations: Vec<domovoi_core::knowledge::Relation>,
+    /// For [`Command::AttachTriage`]: relations the owner turned down, never proposed again.
+    pub refused: Vec<domovoi_core::ProposedEdge>,
     /// For [`Command::AttachTriage`] and [`Command::SetVerdict`]: the incident, loaded even
     /// when resolved.
     pub triaged: Option<Incident>,
