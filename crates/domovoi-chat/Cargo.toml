@@ -17,6 +17,7 @@ hmac = { workspace = true }
 jiff = { workspace = true }
 reqwest = { workspace = true }
 secrecy = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 twilight-gateway = { workspace = true }
@@ -34,11 +35,16 @@ domovoi-testkit = { workspace = true }
 rustls = { workspace = true }
 insta = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }
 
 [[test]]
 name = "discord"
 path = "tests/discord/main.rs"
+
+[[test]]
+name = "telegram"
+path = "tests/telegram/main.rs"
 
 [[test]]
 name = "webhook"
