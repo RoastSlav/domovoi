@@ -5,6 +5,7 @@ mod examples;
 mod helpers;
 mod hub_packages;
 mod layered;
+mod notifiers;
 mod packages;
 mod parsing;
 mod schema;

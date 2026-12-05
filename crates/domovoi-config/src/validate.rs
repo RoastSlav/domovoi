@@ -135,6 +135,9 @@ impl Validate for HubConfig {
                 ));
             }
         }
+        for (name, notifier) in &self.notifiers {
+            crate::hub::validate_notifier(name, notifier, issues);
+        }
         for (i, probe) in self.probes.iter().enumerate() {
             probe_rules(&format!("probes[{i}]"), probe, issues);
         }
@@ -377,7 +380,7 @@ fn valid_host_port(target: &str) -> bool {
     !host.is_empty() && !host.contains('/') && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
-fn valid_webhook_name(name: &str) -> bool {
+pub(crate) fn valid_webhook_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
         && name

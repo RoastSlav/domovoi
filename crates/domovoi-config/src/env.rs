@@ -11,7 +11,7 @@ pub const OVERRIDE_PREFIX: &str = "DOMOVOI_";
 
 /// The top-level tables of `hub.toml`, plus dotted keys of a table both files share (such
 /// as `policy.shadow`), so the other role's variables for those keys are skipped.
-pub const HUB_SECTIONS: [&str; 23] = [
+pub const HUB_SECTIONS: [&str; 24] = [
     "hub",
     "web",
     "agent_server",
@@ -21,6 +21,7 @@ pub const HUB_SECTIONS: [&str; 23] = [
     "notify",
     "discord",
     "webhooks",
+    "notifiers",
     "probes",
     "heartbeat",
     "backup",

@@ -15,6 +15,7 @@ use crate::time::{LocalTime, TimeZone};
 
 mod backup;
 mod llm;
+mod notifiers;
 mod orchestration;
 mod packages;
 mod policy;
@@ -24,6 +25,10 @@ mod updates;
 pub use backup::BackupSection;
 pub use llm::{
     CliConfig, CliPreset, LlmKind, LlmProvider, LlmSection, Price, TriageLimits, TriageSection,
+};
+pub(crate) use notifiers::validate as validate_notifier;
+pub use notifiers::{
+    MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS, NotifierAuth, NotifierConfig, NotifierSeverity,
 };
 pub use orchestration::{OrchestrationBudgets, OrchestrationSection};
 pub use packages::PackagesHubSection;
@@ -65,6 +70,10 @@ pub struct HubConfig {
     /// The Discord bot. Omit to run without Discord.
     #[serde(default)]
     pub discord: Option<DiscordSection>,
+    /// Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your
+    /// choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.
+    #[serde(default)]
+    pub notifiers: BTreeMap<String, NotifierConfig>,
     /// Inbound webhooks, keyed by the name used in their URL.
     #[serde(default)]
     pub webhooks: BTreeMap<String, WebhookConfig>,
@@ -427,6 +436,12 @@ impl Secrets for HubConfig {
             visit("discord.bot_token", &mut discord.bot_token);
             if let Some(url) = discord.webhook_url.as_mut() {
                 visit("discord.webhook_url", url);
+            }
+        }
+        for (name, notifier) in &mut self.notifiers {
+            visit(&format!("notifiers.{name}.url"), &mut notifier.url);
+            if let Some(secret) = notifier.secret.as_mut() {
+                visit(&format!("notifiers.{name}.secret"), secret);
             }
         }
         for (name, hook) in &mut self.webhooks {
