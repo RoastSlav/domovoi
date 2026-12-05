@@ -14,6 +14,9 @@ import styles from "./Hanging.module.css";
 /** A little longer than `--duration-exit`, so the card is gone only after it has faded. */
 const LEAVE_MS = 180;
 
+/** How long a card keeps following the layout after the window is resized. */
+const SETTLE_MS = 600;
+
 /** Room kept between the card and the window's sides. */
 const EDGE = 12;
 
@@ -89,7 +92,20 @@ export function Hanging({
     place();
     // Near the bottom of the window, the window follows the card so all of it can be read.
     if (card) followBottom(card, wrap.current?.querySelector("button"));
-    window.addEventListener("resize", place);
+    // After a resize the page settles over a few frames (rows wrap and ease into place, the card
+    // changes its anchor), so the card is placed again on every frame until it has settled.
+    let frame = 0;
+    let until = 0;
+    const follow = () => {
+      place();
+      if (performance.now() < until) frame = window.requestAnimationFrame(follow);
+    };
+    const replace = () => {
+      until = performance.now() + SETTLE_MS;
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(follow);
+    };
+    window.addEventListener("resize", replace);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
@@ -103,7 +119,8 @@ export function Hanging({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", replace);
+      window.cancelAnimationFrame(frame);
     };
   }, [open]);
 

@@ -54,6 +54,30 @@ describe("Hanging", () => {
     act(() => {
       window.dispatchEvent(new Event("resize"));
     });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 100));
+    });
     expect(shiftOf()).toBe(-264);
+  });
+
+  it("follows the layout while it settles after a resize, not the first frame's", async () => {
+    layout(1440, 300);
+    render(
+      <Hanging label="Test" cardLabel="Confirm">
+        {() => <button>Go</button>}
+      </Hanging>,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: "Test" }));
+    // The window narrows while the row is still easing into place 88 px to the right...
+    layout(375, 388);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    // ...and then settles where it belongs.
+    layout(375, 57);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 100));
+    });
+    expect(shiftOf()).toBe(-21);
   });
 });
