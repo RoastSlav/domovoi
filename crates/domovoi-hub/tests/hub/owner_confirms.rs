@@ -6,7 +6,7 @@ use axum::http::{Method, StatusCode};
 use domovoi_core::ports::IncidentRepo;
 use domovoi_core::{
     CheckKey, Incident, IncidentStatus, OperationId, Severity, Signal, SignalClass, SourceKind,
-    StepId, StepIntent, StepKind, StepOutcome, TargetKey, Verdict,
+    StepId, StepIntent, StepKind, StepOutcome, TargetKey, TriageOutcome, TriageReport, Verdict,
 };
 use domovoi_engine::operations::NewStep;
 use jiff::SignedDuration;
@@ -308,4 +308,51 @@ async fn the_pending_question_says_it_is_a_confirmation_and_the_answer_is_shown_
         "No, I didn't do this: not me"
     );
     assert_eq!(after.body["operation"]["answer"]["question"], QUESTION);
+}
+
+#[tokio::test]
+async fn a_report_written_before_the_yes_shows_the_owners_decision_and_no_needs_a_person_text() {
+    let a = api_with_operations().await;
+    let login = a.admin().await;
+    let incident = security_incident(&a).await;
+    a.advance(SignedDuration::from_secs(60));
+    a.manager
+        .attach_triage(
+            incident.id(),
+            TriageOutcome::Report(TriageReport {
+                verdict: Verdict::ActionNeeded,
+                headline: "New listener on port 3000".to_owned(),
+                summary: "Something opened port 3000.".to_owned(),
+                cause: "Not established.".to_owned(),
+                evidence: Vec::new(),
+                next_step: "Check who opened it.".to_owned(),
+                manual_steps: Vec::new(),
+                proposals: Vec::new(),
+                details: String::new(),
+                related: None,
+            }),
+            std::collections::BTreeMap::new(),
+        )
+        .await
+        .unwrap();
+    let (op, question) = asking(&a, &incident, true).await;
+    a.advance(SignedDuration::from_secs(60));
+    let reply = answer(&a, &login, op, question, json!({"choice": "yes"})).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+
+    let page = a
+        .get(&format!("/api/v1/incidents/{}", incident.id()), &login)
+        .await;
+    let card = &page.body["card"];
+    let headline = card["headline"].as_str().unwrap();
+    assert!(headline.contains("Expected: "), "{headline}");
+    assert!(!headline.contains("Needs a person"), "{headline}");
+    assert_eq!(card["next_step"], "Nothing to do.");
+    assert_eq!(page.body["report"]["verdict"], "EXPECTED");
+    assert!(
+        page.body["report"]["cause"]
+            .as_str()
+            .unwrap()
+            .starts_with("You confirmed you made this change")
+    );
 }
