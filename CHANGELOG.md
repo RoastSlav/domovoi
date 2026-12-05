@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(agent)* gate skills by platform tier under the privilege boundary ([#236](https://github.com/RoastSlav/domovoi/pull/236))
 - *(agent)* warn when the local webhook relay has no token ([#240](https://github.com/RoastSlav/domovoi/pull/240))
 - *(hub)* settings API, test endpoint and step-up for notifiers ([#246](https://github.com/RoastSlav/domovoi/pull/246))
+- *(web)* notifier list in Settings → Notifications ([#253](https://github.com/RoastSlav/domovoi/pull/253))
 
 ### Fixed
 
@@ -25,6 +26,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(chat)* turn mentions off in Discord webhook messages ([#225](https://github.com/RoastSlav/domovoi/pull/225))
 - *(hub)* refuse skills on a container agent even when it runs as root ([#226](https://github.com/RoastSlav/domovoi/pull/226))
 - *(hub)* stop retrying rejected deliveries and honour retry-after ([#227](https://github.com/RoastSlav/domovoi/pull/227))
+- *(helper)* filter the helper's system calls ([#252](https://github.com/RoastSlav/domovoi/pull/252))
+- *(helper)* add the low-risk sandbox directives to the helper unit ([#242](https://github.com/RoastSlav/domovoi/pull/242))
+- *(agent)* harden the agent unit ([#238](https://github.com/RoastSlav/domovoi/pull/238))
+- *(installer)* run the whole script from main and keep redirects on https ([#228](https://github.com/RoastSlav/domovoi/pull/228))
 
 ### Other
 
@@ -35,6 +40,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(core)* give outbound messages a kind and a stable id ([#243](https://github.com/RoastSlav/domovoi/pull/243))
 - update Cargo.toml dependencies
 - *(helper)* run the privileged rows CI was skipping and assert the platform tier ([#230](https://github.com/RoastSlav/domovoi/pull/230))
+- *(adr)* one-way incident events for notifiers ([#245](https://github.com/RoastSlav/domovoi/pull/245))
+- *(helper)* exercise helper writes under the real domovoi-helper@ unit ([#239](https://github.com/RoastSlav/domovoi/pull/239))
+- *(release)* build without write or signing tokens and attest in a separate publish job ([#237](https://github.com/RoastSlav/domovoi/pull/237))
+- *(release)* attest install.sh in its own job and keep the token away from cargo ([#233](https://github.com/RoastSlav/domovoi/pull/233))
 
 ## [0.1.2](https://github.com/RoastSlav/domovoi/compare/v0.1.1...v0.1.2) - 2026-12-04
 
