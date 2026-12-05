@@ -915,7 +915,8 @@ nft_apply_call() {
         helper_call domovoi-agent firewall_apply "{\"block\":\"$hc_block\",\"source\":\"$nft_source\",\"ttl_s\":$nft_ttl}" || true
     fi
 }
-nft_has_target() { nft list ruleset 2>/dev/null | grep -q "$nft_target"; }
+# The hub's address 192.0.2.10 is in the ruleset too, so the target must not be followed by a digit.
+nft_has_target() { nft list ruleset 2>/dev/null | grep -Eq "192[.]0[.]2[.]1([^0-9]|$)"; }
 
 row_begin helper_restarts_allowlisted_unit_under_real_unit
 (
