@@ -110,6 +110,7 @@ impl JsonWebhookNotifier {
         let client = reqwest::Client::builder()
             .timeout(settings.timeout)
             .redirect(reqwest::redirect::Policy::none())
+            // A proxy would connect to the target itself, past the destination guard.
             .no_proxy()
             .dns_resolver(Arc::new(GuardedResolver {
                 plain_http_needs_private,
