@@ -15,5 +15,5 @@ No helper operation writes a sysctl or a cgroup: units restart through D-Bus and
 
 ## Consequences
 
-- The `/proc/sys` write path is closed. Remounting the `ProtectSystem` mounts read-write is not: that needs a syscall filter, which waits for decision OD-1 (the measured capability and syscall set on real SATA and NVMe hardware).
+- The `/proc/sys` write path is closed. Remounting the `ProtectSystem` mounts read-write is not: that needs a syscall filter, added in [0051](0051-helper-unit-syscall-filter.md) after the capability and syscall set were measured on real SATA and NVMe hardware.
 - The capability set is unchanged.

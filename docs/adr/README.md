@@ -63,3 +63,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0048](0048-hand-a-host-chat-to-an-investigation.md) | A person may hand a host chat to an investigation; the Operator itself stays read-only |
 | [0049](0049-helper-unit-low-risk-sandbox-directives.md) | The helper unit carries the low-risk sandbox directives |
 | [0050](0050-one-way-incident-events-for-notifiers.md) | Notifiers receive one-way incident events, with a per-notifier delivery marker |
+| [0051](0051-helper-unit-syscall-filter.md) | The helper unit filters its system calls |
