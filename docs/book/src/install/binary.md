@@ -97,7 +97,7 @@ sudo systemctl enable --now domovoi-agent
 
 The host shows as connected within a few seconds. The agent dials the hub on port 7421; nothing connects to the agent.
 
-The helper and the skill runner start on demand when the agent connects to their sockets, so you never enable them by hand. The helper reads Docker, SMART, the kernel log and listening sockets for the agent, so those checks and tools work on a fresh install. It has no write operation, so skills that need privileged access (restarting a container or a unit, vacuuming the journal) report errors. See [What a skill can reach](../guide/skills.md#what-a-skill-can-reach).
+The helper and the skill runner start on demand when the agent connects to their sockets, so you never enable them by hand. The helper reads Docker, SMART, the kernel log and listening sockets for the agent, so those checks and tools work on a fresh install. Its write operations are few and each is off until you enable it on that host in `helper.toml`: `unit.restart` (the `systemd.write` group), `container.restart` (the `docker.write` group, for containers listed in `write_containers`) and the firewall block. A person approves each one. Skills that need privileged access, such as vacuuming the journal, have no helper operation and report errors. See [What a skill can reach](../guide/skills.md#what-a-skill-can-reach).
 
 ### Where the boundary does not apply
 
