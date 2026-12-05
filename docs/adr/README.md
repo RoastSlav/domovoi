@@ -61,3 +61,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0044](0044-helper-sees-home-read-only.md) | The helper unit sees the home directories read-only |
 | [0045](0045-container-restart-through-the-helper.md) | A person can approve restarting one container, done by the helper |
 | [0048](0048-hand-a-host-chat-to-an-investigation.md) | A person may hand a host chat to an investigation; the Operator itself stays read-only |
+| [0049](0049-helper-unit-low-risk-sandbox-directives.md) | The helper unit carries the low-risk sandbox directives |

@@ -39,3 +39,7 @@ Under [0030](0030-three-identities.md) the agent runs as `domovoi-agent`, withou
 - A raw Docker proxy in the helper: lets a compromised agent build any verb.
 - A second helper unit per group: narrower capabilities, but a larger socket and unit surface; revisit if the measurement shows `CAP_SYS_ADMIN` is needed only for NVMe.
 - Cache in the helper: a helper process lives for one request, so it would need a state file the agent could influence.
+
+## Amendment (2026-12-05)
+
+The helper unit gains the low-risk sandbox directives (`ProtectKernelTunables`, `ProtectControlGroups`, `LockPersonality`, `RestrictRealtime`, `RestrictSUIDSGID`, `SystemCallArchitectures`, `RestrictAddressFamilies`, `ProtectClock`, `ProtectHostname`; `ProtectKernelLogs=no` stays explicit for `/dev/kmsg`). The capability set is unchanged and the syscall filter waits for decision OD-1. See [0049](0049-helper-unit-low-risk-sandbox-directives.md).

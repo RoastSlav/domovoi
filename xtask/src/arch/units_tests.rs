@@ -24,6 +24,16 @@ ReadWritePaths=/var/lib/domovoi-helper
 ProtectHome=read-only
 PrivateTmp=yes
 RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=no
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+ProtectClock=yes
+ProtectHostname=yes
 PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=block-sd r
@@ -366,6 +376,18 @@ fn unit_parser_flags_missing_or_changed_helper_directive() {
         ),
         format!("{HELPER_SERVICE}User=root\n"),
         format!("{HELPER_SERVICE}PrivateTmp=no\n"),
+        replace(HELPER_SERVICE, "ProtectKernelTunables=yes\n", ""),
+        replace(
+            HELPER_SERVICE,
+            "ProtectKernelLogs=no",
+            "ProtectKernelLogs=yes",
+        ),
+        replace(
+            HELPER_SERVICE,
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6",
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6 AF_PACKET",
+        ),
+        replace(HELPER_SERVICE, "SystemCallArchitectures=native\n", ""),
     ];
     for text in changed {
         let units = [UnitFile::parse(HELPER_UNIT, &text)];
