@@ -10,7 +10,7 @@ pub const REDACTED: &str = "[REDACTED]";
 
 /// Credential shapes replaced wherever they appear. The last one keeps the key and
 /// replaces only the value.
-const PATTERNS: [&str; 9] = [
+const PATTERNS: [&str; 11] = [
     r"Bearer\s+[A-Za-z0-9._~+/-]+=*",
     r"sk-[A-Za-z0-9_-]{20,}",
     r"ghp_[A-Za-z0-9]{36}",
@@ -18,6 +18,9 @@ const PATTERNS: [&str; 9] = [
     r"AKIA[0-9A-Z]{16}",
     r"xox[baprs]-[A-Za-z0-9-]{10,}",
     r"https://discord(app)?\.com/api/webhooks/\S+",
+    // A Telegram bot token, bare and as the `bot<token>` piece of a Bot API address.
+    r"\b\d{8,10}:[A-Za-z0-9_-]{30,}",
+    r"bot\d{6,}:[A-Za-z0-9_-]{20,}",
     r"eyJ[\w-]+\.[\w-]+\.[\w-]+",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
 ];

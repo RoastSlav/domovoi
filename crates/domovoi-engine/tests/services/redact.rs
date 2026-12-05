@@ -21,6 +21,8 @@ fn pattern_redactor_removes_secrets_and_credential_shapes() {
         "aws AKIAABCDEFGHIJKLMNOP",
         "slack xoxb-1234567890-abcdef",
         "hook https://discord.com/api/webhooks/123/abc-def",
+        "telegram 123456789:AAH-secret_TOKEN-value0123456789abcde",
+        "GET https://api.telegram.org/bot123456789:AAH-secret_TOKEN-value0123456789abcde/getMe",
         "jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl",
         "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----",
     ];
@@ -29,6 +31,10 @@ fn pattern_redactor_removes_secrets_and_credential_shapes() {
         assert!(out.contains("[REDACTED]"), "{sample} -> {out}");
         assert_eq!(redactor.redact(&out), out, "idempotent for {sample}");
     }
+    let url = redactor.redact(
+        "https://api.telegram.org/bot123456789:AAH-secret_TOKEN-value0123456789abcde/getMe",
+    );
+    assert!(!url.contains("AAH-secret"), "{url}");
     assert_eq!(
         redactor.redact("value short-and-longer and short"),
         "value [REDACTED] and [REDACTED]",
