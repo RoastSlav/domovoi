@@ -130,6 +130,25 @@ describe("IncidentPage", () => {
     expect(within(form).getByLabelText(/Your password/)).toBeInTheDocument();
   });
 
+  it("starts the dismiss reason from what the owner answered the investigation", async () => {
+    const answer = {
+      question: "Was this you?",
+      text: "yes i did",
+      choice: null,
+      at: new Date().toISOString(),
+    };
+    const operation = { id: "op-1", kind: "investigate", answer } as Schemas["OperationSummaryDto"];
+    mockApi(hub(detail(incident({ check: "security.new_port" }), { operations: [operation] })));
+    renderAt("/incidents/inc-1", routes);
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss as expected…" }));
+    const form = screen.getByRole("form", { name: "Dismiss as expected" });
+    const reason = within(form).getByLabelText(/Why is this expected/);
+    expect(reason).toHaveValue('You answered the investigation: "yes i did"');
+    await userEvent.clear(reason);
+    await userEvent.type(reason, "mine");
+    expect(reason).toHaveValue("mine");
+  });
+
   it("offers the first-scan decision for an undecided first-scan finding", async () => {
     mockApi(hub(detail(incident({ first_scan: true }))));
     renderAt("/incidents/inc-1", routes);

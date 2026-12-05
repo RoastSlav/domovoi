@@ -7,11 +7,12 @@ import { useParams, useSearchParams } from "react-router";
 import { Collapse } from "../../ui/Collapse";
 import { LoadError, Loading } from "../../ui/states";
 import { ApprovalGroup } from "./ApprovalGroup";
+import { ConfirmArea } from "./ConfirmQuestion";
 import { DecidedNote, QuestionCard, UnknownCard } from "./DecisionCards";
 import { OperationHeader } from "./OperationHeader";
 import { SimilarSection, SummarySection } from "./OperationLearned";
 import { ActionsPanel, BudgetsPanel } from "./OperationSide";
-import { useHostName, useOperation } from "./queries";
+import { useHostName, useOperation, useOperationCommands } from "./queries";
 import { StepInspector } from "./StepInspector";
 import { StepsSection } from "./StepsSection";
 import { operationDone, withWaitingTurns } from "./tone";
@@ -38,6 +39,7 @@ export function OperationPage() {
   const [params, setParams] = useSearchParams();
   const query = useOperation(id);
   const hostName = useHostName();
+  const { answer } = useOperationCommands(id);
   const oneColumn = useOneColumn();
   const selected = params.get("step");
   // The step last opened stays drawn while its panel closes, so closing glides too.
@@ -120,9 +122,15 @@ export function OperationPage() {
               }
             />
           ))}
-        {operation.question && (
+        {operation.question && !operation.question.confirm && (
           <QuestionCard operationId={operation.id} paused={paused} question={operation.question} />
         )}
+        <ConfirmArea
+          paused={paused}
+          question={operation.question?.confirm ? operation.question : null}
+          answered={operation.answer}
+          answer={answer}
+        />
         {unknownStep && (
           <UnknownCard
             operationId={operation.id}
