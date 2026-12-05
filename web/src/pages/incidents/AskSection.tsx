@@ -130,7 +130,10 @@ export function AskSection({ id }: { id: string }) {
           )
         )}
         <form className={composer.composer} onSubmit={submit}>
-          <div className={composer.box} data-blocked={ask.isPending ? "" : undefined}>
+          <div
+            className={`${composer.box} ${styles.askBox}`}
+            data-blocked={ask.isPending ? "" : undefined}
+          >
             <label className={composer.label} htmlFor={`ask-${id}`}>
               Your question
             </label>
