@@ -115,6 +115,7 @@ A host in this state gets no unattended execution.
 | --- | --- |
 | `--role hub`, `agent` or `both` | What this machine runs. Required. `both` sets up the hub and an agent that watches this machine. |
 | `--version v0.1.0` | Install this release instead of the latest. |
+| `--archive-sha256 HEX` | Install only an archive whose SHA-256 is `HEX` (64 hex digits). Any other archive is refused before it is unpacked or run. Needs `--version`, because a hash belongs to one release. See [Verify the download](#verify-the-download). |
 | `--prefix /opt/domovoi` | Install the binary as `<prefix>/bin/domovoi`. An absolute path. Default `/usr/local`. |
 | `--no-service` | Install only the binary and examples: no user, directories or unit. Works without root when the prefix is writable. |
 | `--no-start` | Hub only: install the unit but do not start it. |
@@ -138,6 +139,19 @@ The installer downloads `domovoi-<version>-<target>.tar.gz` with its `.sha256` f
 ```sh
 gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz --repo RoastSlav/domovoi
 ```
+
+The `.sha256` file comes from the same place as the archive, so it only catches a damaged download. To bind the install to bytes you checked yourself, download the archive, verify it, and pass its hash to the installer. The installer then refuses any other archive, and `--archive-sha256` needs `--version`:
+
+```sh
+gh release download v0.1.0 --repo RoastSlav/domovoi \
+  --pattern 'domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz' --pattern install.sh
+gh attestation verify domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz \
+  --repo RoastSlav/domovoi --signer-repo RoastSlav/domovoi
+sudo sh install.sh --role hub --version v0.1.0 \
+  --archive-sha256 "$(sha256sum domovoi-v0.1.0-x86_64-unknown-linux-musl.tar.gz | cut -d' ' -f1)"
+```
+
+`domovoi upgrade --version v0.1.0 --sha256 HEX` does the same for an upgrade. A pin does not lift the downgrade refusal.
 
 To read the script before running it, download it first:
 
