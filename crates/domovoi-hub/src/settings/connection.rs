@@ -281,10 +281,10 @@ impl SettingsService {
                     .notifiers
                     .get(name)
                     .ok_or_else(|| format!("no notifier named {name} is set up"))?;
-                let webhook =
-                    crate::runtime::adapters::json_notifier(config, name, notifier, &deps.clock)
+                let target =
+                    crate::runtime::notifiers::notifier_for(config, name, notifier, &deps.clock)
                         .map_err(|e| e.to_string())?;
-                webhook
+                target
                     .send(&test_message())
                     .await
                     .map(|()| format!("{name} accepted a test message"))

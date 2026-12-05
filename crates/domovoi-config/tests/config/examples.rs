@@ -19,6 +19,7 @@ fn examples_parse_and_validate() {
         .with("DOMOVOI_HEARTBEAT_URL", "https://hc.test/ping")
         .with("DOMOVOI_LOCAL_WEBHOOK_TOKEN", "local-test")
         .with("DOMOVOI_METRICS_TOKEN", "metrics-test")
+        .with("DOMOVOI_MATRIX_TOKEN", "matrix-test")
         .with("DOMOVOI_NTFY_URL", "https://ntfy.test/domovoi")
         .with("DOMOVOI_NTFY_TOKEN", "ntfy-test")
         .with("OLLAMA_API_KEY", "ollama-test");
@@ -28,7 +29,7 @@ fn examples_parse_and_validate() {
     assert!(hub.triage.enabled);
     assert_eq!(hub.probes.len(), 2);
     assert_eq!(hub.webhooks.len(), 1);
-    assert_eq!(hub.notifiers.len(), 1);
+    assert_eq!(hub.notifiers.len(), 2);
 
     let (short, warnings) = load_hub(&example("hub.toml"), &MapEnv::new()).unwrap();
     assert!(warnings.is_empty(), "{warnings:#?}");

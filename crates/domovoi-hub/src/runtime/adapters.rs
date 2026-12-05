@@ -209,7 +209,7 @@ pub(crate) fn build_chat(
         notifiers.push(bot.clone());
         gateways.push(bot);
     }
-    notifiers.extend(json_notifiers(config, clock)?);
+    notifiers.extend(super::notifiers::enabled(config, clock)?);
     Ok((gateways, notifiers))
 }
 
@@ -229,55 +229,6 @@ pub(crate) fn telegram_gateway(
         clock.clone(),
     )
     .map_err(|err| RuntimeError::Chat(err.to_string()))
-}
-
-/// One notifier per enabled `[notifiers.<name>]`, called `webhook:<name>`.
-fn json_notifiers(
-    config: &HubConfig,
-    clock: &Arc<dyn Clock>,
-) -> Result<Vec<Arc<dyn Notifier>>, RuntimeError> {
-    let mut built: Vec<Arc<dyn Notifier>> = Vec::new();
-    for (name, notifier) in config.notifiers.iter().filter(|(_, n)| n.enabled) {
-        built.push(Arc::new(json_notifier(config, name, notifier, clock)?));
-    }
-    Ok(built)
-}
-
-/// The notifier `webhook:<name>` for one `[notifiers.<name>]`, enabled or not.
-pub(crate) fn json_notifier(
-    config: &HubConfig,
-    name: &str,
-    notifier: &domovoi_config::hub::NotifierConfig,
-    clock: &Arc<dyn Clock>,
-) -> Result<domovoi_chat::webhook::JsonWebhookNotifier, RuntimeError> {
-    use domovoi_chat::webhook::{JsonWebhookNotifier, WebhookAuth, WebhookSettings};
-    use domovoi_config::hub::NotifierAuth;
-
-    let key = || {
-        notifier
-            .secret
-            .as_ref()
-            .map(|secret| secret.value().clone())
-            .ok_or_else(|| RuntimeError::Chat(format!("notifiers.{name}.secret is required")))
-    };
-    let auth = match notifier.auth {
-        NotifierAuth::None => WebhookAuth::None,
-        NotifierAuth::Bearer => WebhookAuth::Bearer(key()?),
-        NotifierAuth::Hmac => WebhookAuth::Hmac(key()?),
-    };
-    let settings = WebhookSettings {
-        url: notifier.url.value().clone(),
-        auth,
-        timeout: std::time::Duration::from_secs(
-            notifier.timeout.as_signed().as_secs().unsigned_abs(),
-        ),
-        min_severity: notifier.min_severity.map(|s| s.severity()),
-        allow_http: notifier.allow_http,
-        hub_name: config.hub.name.clone(),
-        public_url: config.web.public_url.clone(),
-    };
-    JsonWebhookNotifier::new(format!("webhook:{name}"), settings, clock.clone())
-        .map_err(|err| RuntimeError::Chat(format!("notifiers.{name}.url: {err}")))
 }
 
 /// What chat renders from besides the services: the store, the clock, where `/digest`

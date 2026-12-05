@@ -1,0 +1,10 @@
+---
+source: crates/domovoi-chat/tests/matrix/notifier.rs
+expression: body
+---
+{
+  "body": "[warning] Daily digest <today>\n\n- nas: all quiet\n- web: 1 warning & a note\n\nhttps://domovoi.example.net",
+  "format": "org.matrix.custom.html",
+  "formatted_body": "<strong>[warning] Daily digest &lt;today&gt;</strong><br><br>- nas: all quiet<br>- web: 1 warning &amp; a note<br><br><a href=\"https://domovoi.example.net\">https://domovoi.example.net</a>",
+  "msgtype": "m.text"
+}

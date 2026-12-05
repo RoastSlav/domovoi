@@ -55,7 +55,7 @@ expression: "HubConfig::json_schema()"
       "$ref": "#/$defs/MetricsSection"
     },
     "notifiers": {
-      "description": "Outgoing JSON webhooks that receive digests and summaries, keyed by a name of your\nchoosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.",
+      "description": "Outgoing JSON webhooks and Matrix rooms that receive digests, summaries and incident\nevents, keyed by a name of your choosing. Not to be confused with `[webhooks.<name>]`, which receives alerts.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/NotifierConfig"
@@ -599,22 +599,45 @@ expression: "HubConfig::json_schema()"
       ]
     },
     "NotifierConfig": {
-      "description": "`[notifiers.<name>]`: one outgoing JSON webhook. It receives the digest, the\nquiet-hours summary, the first-findings summary and `domovoi notify test`, and it\nreceives incident events (opened, escalated, reopened, resolved).",
+      "description": "`[notifiers.<name>]`: one outgoing notifier, a JSON webhook or a Matrix room. It\nreceives the digest, the quiet-hours summary, the first-findings summary and\n`domovoi notify test`, and it receives incident events (opened, escalated, reopened,\nresolved).",
       "type": "object",
       "properties": {
+        "access_token": {
+          "description": "Matrix only. The bot account's access token. Required for Matrix.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Secret"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "allow_http": {
           "description": "Allow plain `http` to a public address. `http` to loopback and private addresses is\nalways allowed. Default `false`.",
           "type": "boolean",
           "default": false
         },
         "auth": {
-          "description": "How the receiver knows a request came from this hub. Default `\"none\"`.",
+          "description": "Webhook only. How the receiver knows a request came from this hub. Default\n`\"none\"`.",
           "$ref": "#/$defs/NotifierAuth"
         },
         "enabled": {
           "description": "Whether messages are sent here. Default `true`.",
           "type": "boolean",
           "default": true
+        },
+        "homeserver": {
+          "description": "Matrix only. The homeserver's address, such as `\"https://matrix.example.org\"`.\nRequired for Matrix.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "kind": {
+          "description": "What this notifier posts to: `\"webhook\"` (a JSON webhook, the default) or\n`\"matrix\"` (a Matrix room).",
+          "$ref": "#/$defs/NotifierKind"
         },
         "min_severity": {
           "description": "Messages below this severity are skipped; messages with no severity always go.\nOptional.",
@@ -627,8 +650,16 @@ expression: "HubConfig::json_schema()"
             }
           ]
         },
+        "room_id": {
+          "description": "Matrix only. The room's id, such as `\"!abc123:matrix.example.org\"`; an alias such\nas `#room:server` does not work. Required for Matrix. The room must not be\nencrypted.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "secret": {
-          "description": "The bearer token or HMAC key. Required unless `auth = \"none\"`.",
+          "description": "Webhook only. The bearer token or HMAC key. Required unless `auth = \"none\"`.",
           "anyOf": [
             {
               "$ref": "#/$defs/Secret"
@@ -643,13 +674,32 @@ expression: "HubConfig::json_schema()"
           "$ref": "#/$defs/Duration"
         },
         "url": {
-          "description": "The address requests are posted to. It often embeds a token, so it is a secret.",
-          "$ref": "#/$defs/Secret"
+          "description": "Webhook only. The address requests are posted to. It often embeds a token, so it\nis a secret. Required for a webhook.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Secret"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "url"
+      "additionalProperties": false
+    },
+    "NotifierKind": {
+      "description": "What a notifier posts to.",
+      "oneOf": [
+        {
+          "description": "A JSON webhook such as ntfy, Home Assistant or n8n.",
+          "type": "string",
+          "const": "webhook"
+        },
+        {
+          "description": "A Matrix room.",
+          "type": "string",
+          "const": "matrix"
+        }
       ]
     },
     "NotifierSeverity": {

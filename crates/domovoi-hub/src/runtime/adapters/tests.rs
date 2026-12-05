@@ -168,6 +168,31 @@ fn each_platform_has_its_own_allowlist() {
 }
 
 #[tokio::test]
+async fn a_matrix_notifier_is_called_matrix_name_and_a_paused_one_is_left_out() {
+    let text = r#"
+[notifiers.room]
+kind = "matrix"
+homeserver = "https://matrix.example.org"
+access_token = { env = "MX" }
+room_id = "!abc123:matrix.example.org"
+[notifiers.ntfy]
+url = { env = "NTFY" }
+[notifiers.quiet]
+kind = "matrix"
+homeserver = "https://matrix.example.org"
+access_token = { env = "MX" }
+room_id = "!def456:matrix.example.org"
+enabled = false
+"#;
+    let env = MapEnv::new()
+        .with("NTFY", "https://ntfy.example.net/domovoi")
+        .with("MX", "syt_token");
+    let config = domovoi_config::parse::<HubConfig>(text, &env).unwrap().0;
+    let (_, notifiers) = adapters_for(&config);
+    assert_eq!(ids(&notifiers), ["webhook:ntfy", "matrix:room"]);
+}
+
+#[tokio::test]
 async fn disabled_bot_is_neither_gateway_nor_notifier() {
     let (gateways, notifiers) = adapters("enabled = false");
     assert!(gateways.is_empty());

@@ -51,7 +51,7 @@ use tower::ServiceExt;
 pub const ORIGIN: &str = "https://domovoi.example.net";
 
 /// Secret values the example config reads; none may ever appear in a response.
-pub const SECRETS: [(&str, &str); 10] = [
+pub const SECRETS: [(&str, &str); 11] = [
     ("ANTHROPIC_API_KEY", "sk-ant-test-0123456789abcdef"),
     ("DISCORD_BOT_TOKEN", "discord-bot-token-not-for-eyes"),
     (
@@ -64,6 +64,7 @@ pub const SECRETS: [(&str, &str); 10] = [
         "https://hc.example/ping/heartbeat-secret",
     ),
     ("DOMOVOI_METRICS_TOKEN", "metrics-token-not-for-eyes"),
+    ("DOMOVOI_MATRIX_TOKEN", "matrix-token-not-for-eyes"),
     ("DOMOVOI_NTFY_TOKEN", "ntfy-token-not-for-eyes"),
     (
         "DOMOVOI_NTFY_URL",

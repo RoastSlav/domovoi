@@ -16,6 +16,7 @@ mod helper;
 mod knowledge;
 mod local;
 mod lock;
+pub(crate) mod notifiers;
 mod orchestration;
 mod packages;
 pub mod policy;

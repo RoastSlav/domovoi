@@ -246,6 +246,7 @@ fn required_secret_owner(path: &str) -> Option<&str> {
             .filter(|owner| owner.starts_with("webhooks.") || owner.starts_with("notifiers."))
             .or_else(|| {
                 path.strip_suffix(".url")
+                    .or_else(|| path.strip_suffix(".access_token"))
                     .filter(|owner| owner.starts_with("notifiers."))
             }),
     }
@@ -303,6 +304,10 @@ mod tests {
         assert_eq!(
             required_secret_owner("notifiers.ntfy.secret"),
             Some("notifiers.ntfy")
+        );
+        assert_eq!(
+            required_secret_owner("notifiers.room.access_token"),
+            Some("notifiers.room")
         );
         assert_eq!(required_secret_owner("llm.primary.api_key"), None);
     }

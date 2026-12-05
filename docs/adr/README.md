@@ -65,3 +65,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0050](0050-one-way-incident-events-for-notifiers.md) | Notifiers receive one-way incident events, with a per-notifier delivery marker |
 | [0051](0051-helper-unit-syscall-filter.md) | The helper unit filters its system calls |
 | [0052](0052-telegram-bot-next-to-discord.md) | A Telegram bot with cards, buttons and threads, next to Discord |
+| [0053](0053-matrix-notifications.md) | Matrix is a kind of notifier |

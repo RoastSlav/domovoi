@@ -1,8 +1,9 @@
 /**
- * Outgoing webhooks (`[notifiers.<name>]`): one row per webhook on a shared grid (name, how it
- * signs and what it sends, whether its address and secret are saved, a test), with new and
- * removed ones marked until they are saved. The address and secret are write-only: a row says
- * only whether they are saved. Removing is an unsaved change, so it offers Undo; saving asks for
+ * Outgoing notifiers (`[notifiers.<name>]`, JSON webhooks and Matrix rooms): one row per notifier
+ * on a shared grid (name and kind, how it signs or which room, and what it sends, whether its
+ * address and secret or access token are saved, a test), with new and removed ones marked until
+ * they are saved. The address, secret and token are write-only: a row says only whether they are
+ * saved. Removing is an unsaved change, so it offers Undo; saving asks for
  * the password. Adding opens a short form in place.
  */
 import { useState } from "react";
@@ -30,6 +31,10 @@ const SEVERITY: Record<string, string> = {
 };
 
 type Notifier = {
+  kind?: string;
+  homeserver?: string;
+  access_token?: Json;
+  room_id?: string;
   url?: Json;
   auth?: string;
   secret?: Json;
@@ -38,7 +43,7 @@ type Notifier = {
   timeout?: string;
 };
 
-/** The webhook list. */
+/** The notifier list. */
 export function Notifiers() {
   const state = useSettingsState();
   const [adding, setAdding] = useState(false);
@@ -53,8 +58,8 @@ export function Notifiers() {
     <div className={styles.extraBlock}>
       {names.length === 0 ? (
         <EmptyState>
-          No webhooks yet. Add one to send incidents to another tool, such as ntfy or Home
-          Assistant.
+          No notifiers yet. Add a webhook to send incidents to another tool, such as ntfy or Home
+          Assistant, or a Matrix room to post them there.
         </EmptyState>
       ) : (
         <div className={styles.rows} role="list">
@@ -65,7 +70,7 @@ export function Notifiers() {
       )}
       <div>
         <Button icon="plus" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
-          Add a webhook
+          Add a notifier
         </Button>
       </div>
       <Collapse open={adding}>
@@ -96,8 +101,10 @@ function NotifierRow({ name, saved }: { name: string; saved: Notifier | undefine
   );
   const enabledPath = `${path}.enabled`;
   const enabled = (state.drafts[enabledPath] ?? n.enabled ?? true) as boolean;
+  const matrix = n.kind === "matrix";
   const urlSet = secretIsSet(n.url);
   const secretSet = secretIsSet(n.secret);
+  const tokenSet = secretIsSet(n.access_token);
 
   return (
     <div
@@ -107,6 +114,9 @@ function NotifierRow({ name, saved }: { name: string; saved: Notifier | undefine
     >
       <span className={styles.rowName}>
         <code>{name}</code>
+        <Tag tone="soft" outline>
+          {matrix ? "Matrix" : "Webhook"}
+        </Tag>
         {isNew && (
           <Tag tone="blue" icon="plus">
             New
@@ -124,16 +134,28 @@ function NotifierRow({ name, saved }: { name: string; saved: Notifier | undefine
         )}
       </span>
       <span className={styles.soft}>
-        {AUTH[n.auth ?? "none"] ?? n.auth} · {SEVERITY[n.min_severity ?? "info"]} · within{" "}
-        {n.timeout ?? "15s"}
+        {matrix ? (
+          <>
+            room <code>{n.room_id}</code>
+          </>
+        ) : (
+          (AUTH[n.auth ?? "none"] ?? n.auth)
+        )}{" "}
+        · {SEVERITY[n.min_severity ?? "info"]} · within {n.timeout ?? "15s"}
       </span>
       <span className={styles.soft}>
         {isNew ? (
           "Not saved yet"
         ) : (
           <>
-            Address {urlSet ? "saved" : "not set"}
-            {n.auth !== "none" && <> · secret {secretSet ? "saved" : "not set"}</>}
+            {matrix ? (
+              <>Access token {tokenSet ? "saved" : "not set"}</>
+            ) : (
+              <>
+                Address {urlSet ? "saved" : "not set"}
+                {n.auth !== "none" && <> · secret {secretSet ? "saved" : "not set"}</>}
+              </>
+            )}
           </>
         )}
       </span>
@@ -145,7 +167,11 @@ function NotifierRow({ name, saved }: { name: string; saved: Notifier | undefine
               label="Test"
               icon="send"
               question="Send a test with the unsaved values?"
-              why="The test posts to the address you entered, from the hub."
+              why={
+                matrix
+                  ? "The test posts to the homeserver you entered, from the hub."
+                  : "The test posts to the address you entered, from the hub."
+              }
               confirm="Send the test"
               disabledReason={test.isPending ? "Testing…" : undefined}
               onConfirm={(password) => test.mutate({ changes: patchOf(mine), password })}

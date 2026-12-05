@@ -23,6 +23,15 @@ const saved = {
   },
   bare: { url: "[set]", auth: "none", enabled: true, min_severity: null, timeout: "15s" },
   loose: { auth: "bearer", enabled: true, min_severity: null, timeout: "15s" },
+  room: {
+    kind: "matrix",
+    homeserver: "https://matrix.example.org",
+    access_token: "[set]",
+    room_id: "!abc123:matrix.example.org",
+    enabled: true,
+    min_severity: null,
+    timeout: "15s",
+  },
 };
 
 function settings() {
@@ -88,7 +97,7 @@ describe("Notifiers", () => {
     const sent = patch();
     const user = userEvent.setup();
     renderAt("/settings/notifications", routes);
-    await user.click(await screen.findByRole("button", { name: "Add a webhook" }));
+    await user.click(await screen.findByRole("button", { name: "Add a notifier" }));
     await user.type(screen.getByLabelText("Name"), "home");
     await user.type(screen.getByLabelText("Address"), "https://ha.example.net/hook");
     await user.type(screen.getByLabelText("Token"), "s3cret-token");
@@ -150,5 +159,87 @@ describe("Notifiers", () => {
     expect(sent.mock.calls[0]?.[1]).toMatchObject({
       body: { password: "secret-pass", changes: { notifiers: { ntfy: null } } },
     });
+  });
+
+  it("rows show the kind", async () => {
+    serve();
+    renderAt("/settings/notifications", routes);
+    await screen.findByText("ntfy", { selector: "code" });
+    const room = within(row("room") as HTMLElement);
+    expect(room.getByText("Matrix")).toBeInTheDocument();
+    expect(room.getByText("!abc123:matrix.example.org")).toBeInTheDocument();
+    expect(room.getByText("Access token saved")).toBeInTheDocument();
+    expect(room.queryByText(/no proof|bearer token|Address/)).not.toBeInTheDocument();
+    const ntfy = within(row("ntfy") as HTMLElement);
+    expect(ntfy.getByText("Webhook")).toBeInTheDocument();
+    expect(ntfy.queryByText(/room /)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Webhooks and Matrix" })).toBeInTheDocument();
+  });
+
+  it("adding a matrix notifier sends kind, homeserver and room id", async () => {
+    serve();
+    const sent = patch();
+    const user = userEvent.setup();
+    renderAt("/settings/notifications", routes);
+    await user.click(await screen.findByRole("button", { name: "Add a notifier" }));
+    await user.selectOptions(screen.getByLabelText("Kind"), "matrix");
+    expect(screen.queryByLabelText("Address")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Proof")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make one" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), "family");
+    await user.type(screen.getByLabelText("Homeserver"), "https://matrix.example.org");
+    await user.type(screen.getByLabelText("Access token"), "syt_secret_token");
+    await user.type(screen.getByLabelText("Room id"), "!xyz:matrix.example.org");
+    await user.click(screen.getByRole("button", { name: "Add it to the changes" }));
+    expect(within(row("family") as HTMLElement).getByText("New")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("syt_secret_token");
+
+    const bar = screen.getByRole("region", { name: "Unsaved settings" });
+    await user.click(within(bar).getByRole("button", { name: "Review and save…" }));
+    expect(within(bar).getByText("Matrix family")).toBeInTheDocument();
+    await user.type(within(bar).getByLabelText("Your password"), "secret-pass");
+    await user.click(within(bar).getByRole("button", { name: "Save and restart" }));
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    expect(sent.mock.calls[0]?.[1]).toMatchObject({
+      body: {
+        password: "secret-pass",
+        changes: {
+          notifiers: {
+            family: {
+              kind: "matrix",
+              homeserver: "https://matrix.example.org",
+              access_token: { set: "syt_secret_token" },
+              room_id: "!xyz:matrix.example.org",
+            },
+          },
+        },
+      },
+    });
+    const body = (
+      sent.mock.calls[0]?.[1] as unknown as {
+        body: { changes: { notifiers: { family: object } } };
+      }
+    ).body;
+    const sentNotifier = body.changes.notifiers.family;
+    expect(sentNotifier).not.toHaveProperty("url");
+    expect(sentNotifier).not.toHaveProperty("auth");
+  });
+
+  it("a room alias is refused in the form", async () => {
+    serve();
+    const user = userEvent.setup();
+    renderAt("/settings/notifications", routes);
+    await user.click(await screen.findByRole("button", { name: "Add a notifier" }));
+    await user.selectOptions(screen.getByLabelText("Kind"), "matrix");
+    await user.type(screen.getByLabelText("Name"), "family");
+    await user.type(screen.getByLabelText("Homeserver"), "https://matrix.example.org");
+    await user.type(screen.getByLabelText("Access token"), "syt_secret_token");
+    await user.type(screen.getByLabelText("Room id"), "#general:matrix.example.org");
+    expect(screen.getByText(/aliases do not work. Use the room id/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Room id")).toBeInvalid();
+    expect(screen.getByRole("button", { name: "Add it to the changes" })).toBeDisabled();
+    await user.clear(screen.getByLabelText("Room id"));
+    await user.type(screen.getByLabelText("Room id"), "!abc:matrix.example.org");
+    expect(screen.getByRole("button", { name: "Add it to the changes" })).toBeEnabled();
   });
 });
