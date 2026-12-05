@@ -641,11 +641,12 @@ row_end $?
 row_begin agent_cannot_read_helper_state_directory_or_proc
 (
     set -e
-    trap 'rm -f /var/lib/domovoi-helper/attest.key' EXIT
-    (umask 077 && printf 'fixture key\n' >/var/lib/domovoi-helper/attest.key)
-    chown root:root /var/lib/domovoi-helper/attest.key
-    chmod 0600 /var/lib/domovoi-helper/attest.key
-    for target in /var/lib/domovoi-helper/attest.key /var/lib/domovoi-helper /var/lib/domovoi-helper/state.lock /proc/1/environ; do
+    # A fixture of its own name: the helper's real attest.key is there too, and must stay.
+    trap 'rm -f /var/lib/domovoi-helper/fixture.secret' EXIT
+    (umask 077 && printf 'fixture key\n' >/var/lib/domovoi-helper/fixture.secret)
+    chown root:root /var/lib/domovoi-helper/fixture.secret
+    chmod 0600 /var/lib/domovoi-helper/fixture.secret
+    for target in /var/lib/domovoi-helper/fixture.secret /var/lib/domovoi-helper /var/lib/domovoi-helper/state.lock /proc/1/environ; do
         if [ -d "$target" ]; then read_cmd="ls"; else read_cmd="cat"; fi
         message="$(runuser -u domovoi-agent -- "$read_cmd" "$target" 2>&1 >/dev/null || true)"
         case "$message" in
