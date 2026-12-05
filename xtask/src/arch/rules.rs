@@ -843,7 +843,7 @@ pub const IDENTITY_CARDS: &[RuleCard] = &[
     },
     RuleCard {
         id: "UNIT-8",
-        message: "domovoi-agent.service runs as User=domovoi-agent, carries the sandbox directives (AGENT_UNIT_DIRECTIVES), and no compose volume mounts docker.sock read-write",
+        message: "domovoi-agent.service runs as User=domovoi-agent, and no compose volume mounts docker.sock read-write",
         backs: "ADR 0031, ADR 0033",
     },
     RuleCard {
@@ -998,26 +998,6 @@ pub const HELPER_UNIT_DIRECTIVES: &[(&str, &str)] = &[
     ("RuntimeMaxSec", "60s"),
     ("KillMode", "control-group"),
     ("TimeoutStopSec", "5s"),
-];
-
-/// The sandbox directives the three-identities agent unit must carry, `(key, value)` in the
-/// `[Service]` section (UNIT-8). An empty value is a reset and is written out on purpose.
-pub const AGENT_UNIT_DIRECTIVES: &[(&str, &str)] = &[
-    ("NoNewPrivileges", "yes"),
-    ("CapabilityBoundingSet", ""),
-    ("AmbientCapabilities", ""),
-    ("RestrictSUIDSGID", "yes"),
-    ("ProtectHome", "yes"),
-    ("LockPersonality", "yes"),
-    ("ProtectKernelTunables", "yes"),
-    ("ProtectControlGroups", "yes"),
-    ("ProtectClock", "yes"),
-    ("RestrictRealtime", "yes"),
-    ("SystemCallArchitectures", "native"),
-    (
-        "RestrictAddressFamilies",
-        "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
-    ),
 ];
 
 /// The one-shot unit that runs the firewall leak self-test (UNIT-3, self-test clause). It is the

@@ -13,9 +13,8 @@ use super::compose::check_compose;
 use super::identity_rules::violation;
 use super::install_script::{self, InstallScript};
 use super::rules::{
-    AGENT_UNIT_DIRECTIVES, COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW,
-    HELPER_UNIT_DIRECTIVES, INSTALL_SCRIPT, SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES, SOCKET_GROUP,
-    SOCKET_LISTEN_STREAMS, UNITS_DIR,
+    COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW, HELPER_UNIT_DIRECTIVES, INSTALL_SCRIPT,
+    SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES, SOCKET_GROUP, SOCKET_LISTEN_STREAMS, UNITS_DIR,
 };
 
 /// Whether a missing created-set block in the real `install.sh` is a violation. The unit rules
@@ -338,6 +337,26 @@ fn check_socket(unit: &UnitFile) -> Vec<Violation> {
     }
     out
 }
+
+/// The sandbox directives the three-identities agent unit must carry, `(key, value)` in the
+/// `[Service]` section (UNIT-8). An empty value is a reset and is written out on purpose.
+pub const AGENT_UNIT_DIRECTIVES: &[(&str, &str)] = &[
+    ("NoNewPrivileges", "yes"),
+    ("CapabilityBoundingSet", ""),
+    ("AmbientCapabilities", ""),
+    ("RestrictSUIDSGID", "yes"),
+    ("ProtectHome", "yes"),
+    ("LockPersonality", "yes"),
+    ("ProtectKernelTunables", "yes"),
+    ("ProtectControlGroups", "yes"),
+    ("ProtectClock", "yes"),
+    ("RestrictRealtime", "yes"),
+    ("SystemCallArchitectures", "native"),
+    (
+        "RestrictAddressFamilies",
+        "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+    ),
+];
 
 /// UNIT-8, unit clause: the agent unit runs as `domovoi-agent` and carries the sandbox
 /// directives, each exactly once with the pinned value.
