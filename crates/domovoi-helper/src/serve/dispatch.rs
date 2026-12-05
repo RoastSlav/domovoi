@@ -74,7 +74,7 @@ pub fn unavailable_reason(
     }
 }
 
-/// Answers one decoded request. The request type has no write variant and no free-form field.
+/// Answers one decoded request. The request type is closed and has no free-form field; write variants are served only for enabled groups.
 pub(super) async fn dispatch(
     request: &HelperRequest,
     ctx: &ServeContext,
