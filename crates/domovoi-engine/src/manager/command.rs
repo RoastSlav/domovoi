@@ -3,8 +3,21 @@
 use std::collections::BTreeMap;
 
 use crate::triage::ToolUse;
-use domovoi_core::{ExecutionId, IncidentId, Signal, TriageOutcome, UserId, Verdict};
+use domovoi_core::{
+    ExecutionId, IncidentId, OperationId, Signal, StepId, TriageOutcome, UserId, Verdict,
+};
 use jiff::Timestamp;
+
+/// The question a person answered, for the timeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerAnswerRef {
+    /// The investigation that asked.
+    pub operation: OperationId,
+    /// The question step.
+    pub question: StepId,
+    /// What the person added, if anything.
+    pub note: Option<String>,
+}
 
 /// One request to the incident manager. Everything that changes an incident is one of these
 /// (ADR 0011).
@@ -41,6 +54,28 @@ pub enum Command {
         by: UserId,
         /// Why it is not a real problem.
         reason: String,
+    },
+    /// A person answered "yes, this was me" to the investigation's confirmation question
+    /// about a security event: the incident is dismissed exactly as [`Command::Dismiss`]
+    /// does, with the reason and the answer recorded.
+    ConfirmByOwner {
+        /// Which incident.
+        incident: IncidentId,
+        /// Who. The hub checked they may dismiss.
+        by: UserId,
+        /// The reason the dismissal records.
+        reason: String,
+        /// The question and note behind it.
+        answer: OwnerAnswerRef,
+    },
+    /// A person answered "no, I didn't do this": the answer is recorded and nothing closes.
+    DenyByOwner {
+        /// Which incident.
+        incident: IncidentId,
+        /// Who.
+        by: UserId,
+        /// The question and note behind it.
+        answer: OwnerAnswerRef,
     },
     /// Time passed: expire mutes and resolve incidents quiet past their TTL.
     Tick,

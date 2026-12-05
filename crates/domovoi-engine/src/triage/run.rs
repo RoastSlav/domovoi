@@ -152,8 +152,8 @@ pub(crate) fn refusal_text(shared: &Shared, refusal: &Refusal) -> (String, Optio
 pub(crate) enum GeneratedEnd {
     /// The redacted report, its proposals the validated plan steps.
     Report(TriageReport),
-    /// The redacted question the model asked.
-    Asked(String),
+    /// The redacted question the model asked, and whether the person picks "yes" or "no".
+    Asked(String, bool),
 }
 
 /// What one model run produced.
@@ -221,10 +221,12 @@ pub(crate) async fn generate(
                     }
                     Ok(GeneratedEnd::Report(report))
                 }
-                LoopEnd::Asked(question) => {
+                LoopEnd::Asked(question, confirm) => {
                     let (question, refused) = guard_question(shared, incident, question).await;
                     refused_question = refused;
-                    Ok(GeneratedEnd::Asked(question))
+                    // The form is for security events only, whatever the loop let through.
+                    let confirm = confirm && is_security_check(incident.check());
+                    Ok(GeneratedEnd::Asked(question, confirm))
                 }
             }
         }

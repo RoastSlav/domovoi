@@ -58,6 +58,9 @@ pub(crate) struct TurnOutput {
     /// The question put to the owner, for `asked`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) question: Option<String>,
+    /// For `asked`: the person picks "yes, this was me" or "no, I didn't do this".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) confirm: bool,
     /// The model's question about a security event that was not asked because it asserted a
     /// cause, blamed Domovoi without a record or proposed weaker authentication; `question`
     /// holds the neutral question that was asked instead.
@@ -84,6 +87,7 @@ impl TurnOutput {
             retry_at: None,
             dropped: Vec::new(),
             question: None,
+            confirm: false,
             rejected_question: None,
             plan: Vec::new(),
             unreachable: false,

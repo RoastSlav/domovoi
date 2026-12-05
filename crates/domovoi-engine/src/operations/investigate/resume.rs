@@ -84,7 +84,9 @@ pub(super) fn section(triage: &Shared, snapshot: &OperationSnapshot, resume: Res
         .map(|output| output.headline())
         .or_else(
             || match snapshot.step(resume.question).map(|q| &q.step.intent) {
-                Some(StepIntent::Question { text, .. }) => Some(text.clone()),
+                Some(
+                    StepIntent::Question { text, .. } | StepIntent::ConfirmQuestion { text, .. },
+                ) => Some(text.clone()),
                 _ => None,
             },
         )
@@ -95,7 +97,9 @@ pub(super) fn section(triage: &Shared, snapshot: &OperationSnapshot, resume: Res
         .filter(|edge| edge.kind == EdgeKind::Answers && edge.to == resume.question)
         .filter_map(|edge| snapshot.step(edge.from))
         .find_map(|record| match &record.step.intent {
-            StepIntent::Note { text, .. } if record.step.kind == StepKind::Note => {
+            StepIntent::Note { text, .. } | StepIntent::ConfirmAnswer { text, .. }
+                if record.step.kind == StepKind::Note =>
+            {
                 Some(text.clone())
             }
             _ => None,

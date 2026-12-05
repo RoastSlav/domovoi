@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use domovoi_core::ports::{EffectKind, HostReconciler};
 use domovoi_core::{
-    Actor, ApprovalProvenance, Authorization, BudgetKind, BudgetLimits, ExecutionIntent,
-    FinishOutcome, HostId, HumanApproval, IncidentId, OperationId, OperationKind, PinnedSubject,
-    PlanBinding, StepId, StepIntent, StepKind, StepOutcome, StepUsage,
+    Actor, AnswerChoice, ApprovalProvenance, Authorization, BudgetKind, BudgetLimits,
+    ExecutionIntent, FinishOutcome, HostId, HumanApproval, IncidentId, OperationId, OperationKind,
+    PinnedSubject, PlanBinding, StepId, StepIntent, StepKind, StepOutcome, StepUsage,
 };
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -257,6 +257,44 @@ impl OperationHandle {
             operation,
             question,
             note,
+            actor,
+            reply,
+        })
+        .await?;
+        Ok(id)
+    }
+
+    /// Records `actor`'s pick on a pending confirmation question as a note that says it in
+    /// words, with the extra `note` they wrote. Refused when the question is not a
+    /// confirmation question. Returns the note's id.
+    pub async fn answer_confirmation(
+        &self,
+        operation: OperationId,
+        question: StepId,
+        choice: AnswerChoice,
+        note: Option<&str>,
+        actor: Actor,
+    ) -> Result<StepId, OperationError> {
+        let text = match note {
+            Some(note) => format!("{}: {note}", choice.words()),
+            None => choice.words().to_owned(),
+        };
+        let step = NewStep {
+            id: StepId::new(),
+            kind: StepKind::Note,
+            phase: "answer".to_owned(),
+            parent: Some(question),
+            intent: StepIntent::ConfirmAnswer {
+                text,
+                author: actor.clone(),
+                choice,
+            },
+        };
+        let id = step.id;
+        self.ask(|reply| OperationCommand::Answer {
+            operation,
+            question,
+            note: step,
             actor,
             reply,
         })
