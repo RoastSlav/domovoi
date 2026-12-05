@@ -58,7 +58,7 @@ export const GROUPS: GroupSpec[] = [
     id: "notifications",
     title: "Notifications",
     icon: "bell",
-    blurb: "Discord, Telegram and the digest",
+    blurb: "Discord, Telegram, digest",
     sections: [
       {
         id: "discord",
