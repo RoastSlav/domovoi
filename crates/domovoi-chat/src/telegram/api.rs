@@ -161,7 +161,7 @@ mod tests {
     use super::*;
 
     fn api() -> BotApi {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
         BotApi::new(SecretString::from("123456:SECRET-token_x".to_owned()), None).unwrap()
     }
 

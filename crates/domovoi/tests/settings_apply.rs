@@ -141,7 +141,7 @@ mod tests {
     }
 
     fn client() -> reqwest::Client {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
         reqwest::Client::builder()
             .timeout(Duration::from_secs(40))
             .build()

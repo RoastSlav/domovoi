@@ -18,6 +18,18 @@ pub use gateway::{
 pub use http::HttpProbe;
 pub use tcp::{HostPort, TcpProbe};
 
+/// The ring crypto provider every Domovoi TLS config is built from.
+///
+/// rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider` because ring has no
+/// post-quantum key exchange. We keep ring for now: moving to aws-lc-rs adds a C toolchain
+/// to every target and is a separate decision. This is the one place that names the
+/// deprecated function.
+#[must_use]
+#[allow(deprecated)]
+pub fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// Why a probe could not be built.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProbeError {

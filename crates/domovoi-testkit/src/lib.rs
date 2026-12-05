@@ -60,6 +60,18 @@ pub use repos::{InMemoryStore, UsageRow};
 pub use target::FakeTargetResolver;
 pub use unit::{FakeUnitRelay, identity_outputs};
 
+/// The ring crypto provider tests install or build TLS configs from.
+///
+/// rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider` because ring has no
+/// post-quantum key exchange. We keep ring for now: moving to aws-lc-rs adds a C toolchain
+/// to every target and is a separate decision. This is the one place that names the
+/// deprecated function.
+#[must_use]
+#[allow(deprecated)]
+pub fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Locks `mutex`, recovering the data if a panicking test poisoned it.

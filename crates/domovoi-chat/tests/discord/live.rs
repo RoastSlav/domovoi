@@ -23,7 +23,7 @@ async fn live_card_thread_and_reply() {
     ) else {
         return;
     };
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let gateway = DiscordGateway::new(
         "discord-gateway",
         SecretString::from(token),

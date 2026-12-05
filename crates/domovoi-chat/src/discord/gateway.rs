@@ -284,7 +284,7 @@ mod tests {
     }
 
     fn bot(server: &MockServer) -> DiscordGateway {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
         let http = Client::builder()
             .token("Bot test-token".to_owned())
             .proxy(server.address().to_string(), true)

@@ -43,7 +43,7 @@ fn adapters(discord: &str) -> ChatAdapters {
 }
 
 fn adapters_for(config: &HubConfig) -> ChatAdapters {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let start = "2026-11-01T08:00:00Z".parse().unwrap();
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(start));
     let url = url::Url::parse("https://domovoi.example.net").unwrap();

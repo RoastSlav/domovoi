@@ -22,7 +22,7 @@ use crate::harness::{SECRET, Setup, World, host_id, read_calls, report, results,
 fn crypto() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
     INSTALLED.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
     });
 }
 

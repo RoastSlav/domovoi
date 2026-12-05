@@ -132,7 +132,7 @@ impl Harness {
         notifier: Option<RecordingNotifier>,
     ) -> Self {
         // The binary installs the process-wide provider; tests stand in for it.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = domovoi_testkit::ring_provider().install_default();
         let _ = tracing_subscriber::fmt().with_test_writer().try_init();
         let dir = tempfile::tempdir().unwrap();
         // The gateway a test reaches for directly. It is the hub's only one unless the test

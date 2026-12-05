@@ -20,7 +20,8 @@ use crate::log_ring::{LogRing, RingLayer};
 /// Installs ring as the process-wide rustls provider. Fails when a provider is already
 /// installed, so a second, different provider can never sneak in.
 pub fn install_crypto() -> anyhow::Result<()> {
-    rustls::crypto::ring::default_provider()
+    (*domovoi_agent::link::tls::provider())
+        .clone()
         .install_default()
         .map_err(|_| {
             anyhow::anyhow!(
