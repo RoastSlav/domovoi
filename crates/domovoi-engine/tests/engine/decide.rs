@@ -62,6 +62,7 @@ fn repeat_firing_folds_and_does_not_open_again() {
             [IncidentFolded {
                 signal: signal.id(),
                 occurrences: expected,
+                quiet_for: jiff::SignedDuration::from_mins(1),
             }]
         );
     }

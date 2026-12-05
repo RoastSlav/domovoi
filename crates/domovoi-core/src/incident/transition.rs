@@ -1,6 +1,6 @@
 //! The incident state machine as a pure function.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::state::{Incident, IncidentPolicy, IncidentStatus};
 use crate::error::TransitionError;
@@ -71,6 +71,10 @@ pub enum IncidentChange {
     Folded {
         /// Total occurrences after folding.
         occurrences: u32,
+        /// How long the incident had not fired before this firing: about one check
+        /// interval while a condition simply goes on, longer when it comes back after a lull.
+        /// Zero for a repeat of a firing already seen, such as an Alertmanager resend.
+        quiet_for: SignedDuration,
     },
     /// A resolved incident fired again inside the reopen window.
     Reopened,
@@ -153,9 +157,13 @@ pub fn apply(
                 ..
             },
         ) => {
+            let quiet_for = observed_at
+                .duration_since(incident.last_firing_at)
+                .max(SignedDuration::ZERO);
             absorb_firing(incident, severity, observed_at, value, &mut changes);
             changes.push(IncidentChange::Folded {
                 occurrences: incident.occurrences,
+                quiet_for,
             });
         }
         (
