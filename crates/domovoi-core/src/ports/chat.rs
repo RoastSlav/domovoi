@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::card::Card;
-use crate::id::OutboundMessageId;
+use crate::id::{IncidentId, OutboundMessageId};
 use crate::interaction::{Interaction, InteractionReply};
 use crate::severity::Severity;
 
@@ -117,6 +117,51 @@ pub enum MessageKind {
     JoinSummary,
     /// A test message that checks a channel is reachable.
     Test,
+    /// An incident was confirmed.
+    IncidentOpened,
+    /// An incident's severity rose.
+    IncidentEscalated,
+    /// A resolved incident fired again.
+    IncidentReopened,
+    /// An incident resolved.
+    IncidentResolved,
+}
+
+impl MessageKind {
+    /// Whether this kind describes an incident, so the message carries an
+    /// [`IncidentNotice`].
+    #[must_use]
+    pub fn is_incident_event(self) -> bool {
+        matches!(
+            self,
+            Self::IncidentOpened
+                | Self::IncidentEscalated
+                | Self::IncidentReopened
+                | Self::IncidentResolved
+        )
+    }
+}
+
+/// The incident a one-way incident event is about, as the event happened. It carries no
+/// triage text, evidence or log lines: a webhook is a lower-trust channel than the UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncidentNotice {
+    /// The incident.
+    pub id: IncidentId,
+    /// Name of the host it is on.
+    pub host: String,
+    /// Severity at the time of the event.
+    pub severity: Severity,
+    /// The severity before, for an escalation.
+    pub previous_severity: Option<Severity>,
+    /// The incident's title.
+    pub title: String,
+    /// Status name after the event: `open` or `resolved`.
+    pub status: &'static str,
+    /// The `incident_events.seq` the event stands for.
+    pub sequence: u64,
+    /// When the event happened.
+    pub occurred_at: Timestamp,
 }
 
 /// A one-way message such as a digest or an alert.
@@ -132,6 +177,8 @@ pub struct OutboundMessage {
     pub markdown: String,
     /// Severity, for notifiers that colour or prioritise; `None` for informational messages.
     pub severity: Option<Severity>,
+    /// The incident an incident event is about; `None` for every other kind.
+    pub incident: Option<IncidentNotice>,
 }
 
 impl OutboundMessage {
@@ -150,7 +197,15 @@ impl OutboundMessage {
             title: title.into(),
             markdown: markdown.into(),
             severity,
+            incident: None,
         }
+    }
+
+    /// Attaches the incident this message reports.
+    #[must_use]
+    pub fn with_incident(mut self, incident: IncidentNotice) -> Self {
+        self.incident = Some(incident);
+        self
     }
 }
 
@@ -165,6 +220,18 @@ pub trait Notifier: Send + Sync {
     /// and reminders hang off them, so the chat bot itself answers no and only posts those.
     fn replaces_held_cards(&self) -> bool {
         true
+    }
+
+    /// Whether this notifier takes incident events. Only a one-way JSON webhook does: cards
+    /// need buttons, edits and threads that it cannot keep.
+    fn receives_incident_events(&self) -> bool {
+        false
+    }
+
+    /// The lowest severity this notifier wants incident events for, if it has a floor. The
+    /// hub applies it to each event; `send` does not filter incident events itself.
+    fn min_severity(&self) -> Option<Severity> {
+        None
     }
 
     /// Sends one message. Does not retry failures; it may wait out a rate limit the
