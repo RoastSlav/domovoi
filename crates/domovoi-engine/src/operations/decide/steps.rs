@@ -121,7 +121,8 @@ fn born(work: &mut Work<'_>, new: NewStep) -> Result<(), DecideError> {
                 );
             }
         }
-        StepIntent::Question { expires_at, text } => {
+        StepIntent::Question { expires_at, text }
+        | StepIntent::ConfirmQuestion { expires_at, text } => {
             let expires_at = *expires_at;
             // The question itself is the step's summary, so every view of the step (trace,
             // Attention, the incident page) can show what is being asked of the person.
@@ -255,9 +256,20 @@ pub(super) fn answer(
         return Err(DecideError::StepNotOpen(question));
     }
     let progress = record.progress.clone();
+    let confirmation = matches!(record.step.intent, StepIntent::ConfirmQuestion { .. });
     if note.kind != StepKind::Note || note.intent.kind() != StepKind::Note {
         return Err(DecideError::Invalid("an answer is a note".into()));
     }
+    // A pick is an answer to a confirmation question only.
+    if matches!(note.intent, StepIntent::ConfirmAnswer { .. }) && !confirmation {
+        return Err(DecideError::Invalid(
+            "only a confirmation question can be answered with a pick".into(),
+        ));
+    }
+    let picked = match &note.intent {
+        StepIntent::ConfirmAnswer { choice, .. } => json!({ "choice": choice.name() }),
+        _ => json!({}),
+    };
     let NewStep {
         id,
         phase,
@@ -273,7 +285,7 @@ pub(super) fn answer(
         ..work.ended(&progress, StepOutcome::Succeeded, None, None, None)
     };
     work.set_progress(question, answered)?;
-    work.audit_operation(audit::OPERATION_ANSWERED, Some(question), json!({}));
+    work.audit_operation(audit::OPERATION_ANSWERED, Some(question), picked);
     resume(work, question, Resume::Answer);
     Ok(())
 }

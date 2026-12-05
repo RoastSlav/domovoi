@@ -9,6 +9,7 @@ mod dismissal;
 mod doc;
 pub mod dto;
 pub mod dto_admin;
+pub mod dto_answers;
 pub mod dto_audit;
 pub mod dto_containment;
 pub mod dto_experience;

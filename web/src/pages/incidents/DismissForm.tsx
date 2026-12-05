@@ -66,16 +66,19 @@ export function DismissForm({
   check,
   target,
   pending,
+  initialReason = "",
   onDismiss,
   onCancel,
 }: {
   check: string;
   target?: string | null;
   pending: boolean;
+  /** What the reason starts as: an answer the owner gave already. They can change it. */
+  initialReason?: string;
   onDismiss: (body: Schemas["DismissRequest"]) => void;
   onCancel: () => void;
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initialReason);
   const [rule, setRule] = useState(false);
   const [minutes, setMinutes] = useState<number>(PERIODS[0].minutes);
   const [password, setPassword] = useState("");

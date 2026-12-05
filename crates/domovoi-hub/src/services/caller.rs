@@ -66,6 +66,13 @@ impl Caller {
         matches!(self.surface, Surface::Chat { .. })
     }
 
+    /// Whether this surface may dismiss an incident: the web may; chat never could, so a
+    /// "yes" from chat stays a plain answer.
+    #[must_use]
+    pub fn may_dismiss(&self) -> bool {
+        !self.is_chat()
+    }
+
     /// The actor to record on a change the person made.
     #[must_use]
     pub fn actor(&self) -> Actor {
@@ -86,5 +93,7 @@ mod tests {
         assert_eq!(chat.actor(), Actor::User(user));
         assert!(!web.is_chat());
         assert!(chat.is_chat());
+        assert!(web.may_dismiss(), "the web dismisses incidents");
+        assert!(!chat.may_dismiss(), "chat never dismissed an incident");
     }
 }

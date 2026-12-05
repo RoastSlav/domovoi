@@ -57,7 +57,8 @@ pub(super) fn questions(decision: &crate::operations::decide::Decision) -> Vec<S
         .steps
         .iter()
         .filter_map(|step| match &step.step.intent {
-            domovoi_core::StepIntent::Question { text, .. } => Some(text.clone()),
+            domovoi_core::StepIntent::Question { text, .. }
+            | domovoi_core::StepIntent::ConfirmQuestion { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect()

@@ -40,6 +40,9 @@ pub enum MetaToolCall {
     AskUser {
         /// The question.
         question: String,
+        /// Whether the person picks "Yes, this was me" or "No, I didn't do this" instead of
+        /// writing an answer. The engine allows it only on a security event.
+        confirm: bool,
     },
     /// End with a report; its `proposals` are always empty.
     Finish(Box<TriageReport>),
@@ -148,11 +151,14 @@ impl MetaToolCall {
                 #[serde(deny_unknown_fields)]
                 struct Args {
                     question: String,
+                    #[serde(default)]
+                    confirm: bool,
                 }
                 let args: Args = parse(input).map_err(bad)?;
                 text("question", &args.question, 1, QUESTION_MAX_CHARS).map_err(bad)?;
                 Ok(Self::AskUser {
                     question: args.question,
+                    confirm: args.confirm,
                 })
             }
             MetaTool::Finish => {

@@ -59,8 +59,8 @@ pub use incidents::{
 pub use knowledge::{KNOWLEDGE_PASSWORD_REQUIRED, KnowledgeCommandError, KnowledgeCommands};
 pub use operations::{
     ANSWER_MAX, BudgetExtension, CANCEL_REASON_MAX, DEFAULT_CANCEL_REASON, EXTEND_MAX_COUNT,
-    EXTEND_MAX_ENTRIES, EXTEND_MAX_MEASURED, OperationCommandError, OperationCommands, StepRef,
-    SummaryCommandError, risk_of_skill,
+    EXTEND_MAX_ENTRIES, EXTEND_MAX_MEASURED, OperationCommandError, OperationCommands,
+    PICK_NOTE_MAX, PickEffect, StepRef, SummaryCommandError, risk_of_skill,
 };
 pub use packages::{
     JobInput, JobStatus, JobView, JobsQuery, MAX_JOB_HOSTS,
@@ -167,6 +167,7 @@ impl Services {
             agents: deps.agents.clone(),
             redactor: deps.redactor,
             clock: deps.clock.clone(),
+            manager: deps.manager.clone(),
             auth: deps.containment.auth.clone(),
         };
         Self {

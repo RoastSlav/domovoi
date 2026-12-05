@@ -38,7 +38,12 @@ impl CallModel {
 /// What the model may do in a turn of the operation in `snapshot`: the investigation tools
 /// (`ask_user` only when `questions` allows it), the operation's pinned scope, its evidence
 /// budget and the questions it already asked.
-fn loop_scope(snapshot: &OperationSnapshot, host: HostId, questions: bool) -> LoopScope {
+fn loop_scope(
+    snapshot: &OperationSnapshot,
+    host: HostId,
+    questions: bool,
+    security: bool,
+) -> LoopScope {
     let budgets = &snapshot.operation.budgets;
     let asked = snapshot
         .steps
@@ -54,6 +59,7 @@ fn loop_scope(snapshot: &OperationSnapshot, host: HostId, questions: bool) -> Lo
             .map(|limit| limit.saturating_sub(budgets.used.evidence_requests)),
         questions_asked: u32::try_from(asked).unwrap_or(u32::MAX),
         experience: ExperienceAccess::host(host, Some(snapshot.operation.id)),
+        security,
     }
 }
 
@@ -145,7 +151,12 @@ impl EffectHandler for CallModel {
         let skills = triage.deps.capabilities.enabled_skills(incident.host());
         // A provider failure is a result, never a retry: a retry would spend another slot of
         // the hour.
-        let scope = loop_scope(&snapshot, incident.host(), runtime.settings.allow_questions);
+        let scope = loop_scope(
+            &snapshot,
+            incident.host(),
+            runtime.settings.allow_questions,
+            domovoi_core::triage::is_security_check(incident.check()),
+        );
         let generated = generate(triage, &incident, &skills, bundle, scope).await;
         let usage = step_usage(generated.usage);
         // The reads are recorded whether the turn succeeds or fails.
@@ -167,11 +178,12 @@ impl EffectHandler for CallModel {
                     usage,
                 }
             }
-            Ok(GeneratedEnd::Asked(question)) => {
+            Ok(GeneratedEnd::Asked(question, confirm)) => {
                 succeeded(triage).await;
                 let summary = short(&question);
                 let mut output = TurnOutput::of(TurnKind::Asked);
                 output.question = Some(question);
+                output.confirm = confirm;
                 output.rejected_question = generated.refused_question;
                 Conclusion {
                     step: turn,

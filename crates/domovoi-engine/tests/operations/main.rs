@@ -5,6 +5,8 @@ mod block_permit;
 #[cfg(test)]
 mod chat_steps;
 #[cfg(test)]
+mod confirm;
+#[cfg(test)]
 mod decide;
 #[cfg(test)]
 mod decide_execution;

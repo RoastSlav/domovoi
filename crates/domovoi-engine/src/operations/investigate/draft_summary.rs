@@ -359,9 +359,13 @@ async fn ask_owner(
             kind: StepKind::Question,
             phase: "ask".to_owned(),
             parent: Some(turn_id),
-            intent: StepIntent::Question {
-                text,
-                expires_at: after(shared, shared.settings.question_timeout),
+            intent: {
+                let expires_at = after(shared, shared.settings.question_timeout);
+                if output.confirm {
+                    StepIntent::ConfirmQuestion { text, expires_at }
+                } else {
+                    StepIntent::Question { text, expires_at }
+                }
             },
         };
         let edge = NewEdge {

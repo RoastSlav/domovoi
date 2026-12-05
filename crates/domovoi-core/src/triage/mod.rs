@@ -2,6 +2,7 @@
 
 mod claims;
 mod coverage;
+mod owner;
 mod report;
 mod security;
 mod tool_call;
@@ -14,6 +15,9 @@ pub use claims::{NOT_ESTABLISHED, RECORDED_ACTION, neutral_question, question_as
 pub use coverage::{
     SECURITY_EVENT_KIND, SEEN_UNTIL_KEY, is_security_event, reports_security_events,
     uncovered_events,
+};
+pub use owner::{
+    OWNER_ANSWERED_KIND, OWNER_CONFIRMED, OWNER_DENIED, OwnerAnswer, answer_detail, owner_answer,
 };
 pub use report::{
     ActionProposal, EvidenceRef, HEADLINE_MAX_CHARS, LINK_WHY_MAX_CHARS, MANUAL_STEP_MAX_CHARS,

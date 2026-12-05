@@ -49,10 +49,10 @@ pub(super) async fn accept(
 }
 
 /// The loop's output when the model asked a question.
-pub(super) fn asked(state: State<'_>, question: String) -> LoopOutput {
+pub(super) fn asked(state: State<'_>, question: String, confirm: bool) -> LoopOutput {
     let dropped = dropped(&state);
     LoopOutput {
-        end: LoopEnd::Asked(question),
+        end: LoopEnd::Asked(question, confirm),
         plan: state.staged,
         dropped,
     }

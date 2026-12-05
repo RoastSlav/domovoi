@@ -49,7 +49,9 @@ pub mod triage;
 pub use effects::{EffectHandler, EffectOutcome, EffectRunner, EffectRunnerDeps, EffectSettings};
 pub use events::{DomainEvent, EventKind};
 pub use evidence::{Evidence, EvidenceError, EvidenceRequest, EvidenceScope, HostCatalog};
-pub use manager::{Command, CommandError, IncidentManager, ManagerDeps, ManagerHandle};
+pub use manager::{
+    Command, CommandError, IncidentManager, ManagerDeps, ManagerHandle, OwnerAnswerRef,
+};
 pub use policy::EnginePolicy;
 pub use redact::PatternRedactor;
 pub use triage::{TriageDeps, TriageError, TriageHandle, TriageService, TriageSettings};

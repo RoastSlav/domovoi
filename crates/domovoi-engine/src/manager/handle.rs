@@ -12,7 +12,7 @@ use domovoi_core::{ExecutionId, IncidentId, Signal, TriageOutcome, UserId, Verdi
 use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 
-use super::command::{Command, CommandError};
+use super::command::{Command, CommandError, OwnerAnswerRef};
 use super::flaps::{FlapLog, Flapping};
 
 /// Commands that may wait for the manager before senders wait too.
@@ -120,6 +120,40 @@ impl ManagerHandle {
             incident,
             by,
             reason,
+        })
+        .await
+    }
+
+    /// Closes the security incident `incident` because `by` answered "yes, this was me" to
+    /// the investigation's question: [`ManagerHandle::dismiss`] with the answer on the timeline.
+    pub async fn confirm_by_owner(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        reason: String,
+        answer: OwnerAnswerRef,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ConfirmByOwner {
+            incident,
+            by,
+            reason,
+            answer,
+        })
+        .await
+    }
+
+    /// Records that `by` answered "no, I didn't do this" about the security incident
+    /// `incident`. The incident stays as it is.
+    pub async fn deny_by_owner(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        answer: OwnerAnswerRef,
+    ) -> Result<(), CommandError> {
+        self.send(Command::DenyByOwner {
+            incident,
+            by,
+            answer,
         })
         .await
     }

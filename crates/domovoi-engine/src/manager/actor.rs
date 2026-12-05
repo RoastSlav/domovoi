@@ -313,6 +313,8 @@ impl IncidentManager {
             | Command::Mute { .. }
             | Command::Unmute { .. }
             | Command::Dismiss { .. }
+            | Command::ConfirmByOwner { .. }
+            | Command::DenyByOwner { .. }
             | Command::RecordToolUse { .. }
             | Command::ClearFollowUps { .. }
             | Command::ConfirmLink { .. }
@@ -326,7 +328,12 @@ impl IncidentManager {
             | Command::SetVerdict { incident, .. }
             | Command::ReviewFirstScan { incident, .. }
             | Command::RecapSecurityVerdict { incident } => {
-                if matches!(command, Command::RecapSecurityVerdict { .. }) {
+                // Attaching needs the timeline too: a report written after the owner's answer
+                // is rewritten from it.
+                if matches!(
+                    command,
+                    Command::RecapSecurityVerdict { .. } | Command::AttachTriage { .. }
+                ) {
                     timeline = self.deps.incidents.timeline(*incident).await?;
                 }
                 if !self.active.iter().any(|i| i.id() == *incident)

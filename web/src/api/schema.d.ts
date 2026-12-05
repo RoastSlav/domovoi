@@ -1551,7 +1551,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the question an operation is waiting on. */
+        /**
+         * Answers the question an operation is waiting on.
+         * @description A confirmation question (the `confirm`
+         *     flag of the pending question) takes `choice` instead of free text: "yes" from the web
+         *     dismisses the incident as expected, exactly as dismissing it does; "no" records the answer
+         *     and leaves the incident open. The response's `effect` says which happened.
+         */
         post: operations["answer_operation_question"];
         delete?: never;
         options?: never;
@@ -2553,9 +2559,28 @@ export interface components {
             /** @description One line. */
             title: string;
         };
+        /**
+         * @description What a person picks on a confirmation question.
+         * @enum {string}
+         */
+        AnswerPick: "yes" | "no";
         /** @description Answering the question an operation waits on. */
         AnswerStepRequest: {
-            /** @description The answer, 1 to 2000 characters after trimming. It reaches the model as data. */
+            choice?: components["schemas"]["AnswerPick"] | null;
+            /**
+             * @description The answer, 1 to 2000 characters after trimming. It reaches the model as data. With
+             *     `choice` it is an optional note of at most 500 characters.
+             */
+            text?: string;
+        };
+        /** @description A question a person answered, with the answer. */
+        AnsweredQuestionDto: {
+            /** @description When the answer was recorded. */
+            at: string;
+            choice?: components["schemas"]["AnswerPick"] | null;
+            /** @description The question as asked, redacted. */
+            question: string;
+            /** @description The answer as the model read it, redacted when it was stored. */
             text: string;
         };
         /** @description Approving an execution step. */
@@ -4576,6 +4601,13 @@ export interface components {
              * @description The journal position read after the command and before the operation.
              */
             as_of_seq: number;
+            /**
+             * @description What a pick on a confirmation question did: `dismissed` (the incident closed as
+             *     expected), `escalated` (the answer was recorded and the incident stays), `recorded` (a
+             *     plain answer: this channel may not dismiss) or `closed` (the incident had closed
+             *     already, so the answer changed nothing). Absent for every other control.
+             */
+            effect?: string | null;
             /** @description The refreshed operation. */
             operation: components["schemas"]["OperationSummaryDto"];
         };
@@ -4630,6 +4662,7 @@ export interface components {
         };
         /** @description One operation in a list or on the incident page. */
         OperationSummaryDto: {
+            answer?: components["schemas"]["AnsweredQuestionDto"] | null;
             /** @description When it was created. */
             created_at: string;
             /**
@@ -4922,6 +4955,11 @@ export interface components {
         };
         /** @description A question that triage asked the owner and still waits on. */
         PendingQuestionDto: {
+            /**
+             * @description True for a security event's confirmation question: the person picks "Yes, this was me"
+             *     or "No, I didn't do this" (`choice` in the answer request) and may add a note.
+             */
+            confirm: boolean;
             /** @description When it stops waiting. After that the operation carries on without an answer. */
             expires_at: string;
             /** @description The question step; answer it with `POST /api/v1/operations/{id}/steps/{step}/answer`. */

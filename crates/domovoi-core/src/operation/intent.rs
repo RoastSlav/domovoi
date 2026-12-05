@@ -118,6 +118,54 @@ pub enum StepIntent {
         /// Who wrote it.
         author: Actor,
     },
+    /// A question to a person with two answers to pick, for a security event: "yes, this was
+    /// me" or "no, I didn't do this". It is a [`StepKind::Question`] like any other.
+    ConfirmQuestion {
+        /// The question.
+        text: String,
+        /// When it stops waiting for an answer.
+        expires_at: Timestamp,
+    },
+    /// A person's pick on a [`StepIntent::ConfirmQuestion`], with the note they added. It is a
+    /// [`StepKind::Note`] and answers the question like any other note.
+    ConfirmAnswer {
+        /// The answer in words, as the model reads it.
+        text: String,
+        /// Who answered.
+        author: Actor,
+        /// What they picked.
+        choice: AnswerChoice,
+    },
+}
+
+/// The answer a person picks on a confirmation question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerChoice {
+    /// "Yes, this was me."
+    Yes,
+    /// "No, I didn't do this."
+    No,
+}
+
+impl AnswerChoice {
+    /// The answer as the person read it on the button.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Yes => "Yes, this was me",
+            Self::No => "No, I didn't do this",
+        }
+    }
+
+    /// The name used on the wire and in the timeline.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+        }
+    }
 }
 
 impl StepIntent {
@@ -134,8 +182,8 @@ impl StepIntent {
             Self::Execution(_) => StepKind::Execution,
             Self::Verification { .. } => StepKind::Verification,
             Self::Notification { .. } => StepKind::Notification,
-            Self::Question { .. } => StepKind::Question,
-            Self::Note { .. } => StepKind::Note,
+            Self::Question { .. } | Self::ConfirmQuestion { .. } => StepKind::Question,
+            Self::Note { .. } | Self::ConfirmAnswer { .. } => StepKind::Note,
         }
     }
 
@@ -148,6 +196,8 @@ impl StepIntent {
             Self::Assessment { text }
             | Self::Plan { text }
             | Self::Question { text, .. }
+            | Self::ConfirmQuestion { text, .. }
+            | Self::ConfirmAnswer { text, .. }
             | Self::Note { text, .. } => bounded("step text", text, MAX_TEXT_CHARS),
             Self::Notification { channel, subject } => {
                 bounded("notification channel", channel, 64)?;

@@ -367,6 +367,21 @@ pub fn decide(
             by,
             reason,
         } => return super::dismiss::dismiss(state, *incident, *by, reason, policy, now),
+        Command::ConfirmByOwner {
+            incident,
+            by,
+            reason,
+            answer,
+        } => {
+            return super::dismiss::confirm_by_owner(
+                state, *incident, *by, reason, answer, policy, now,
+            );
+        }
+        Command::DenyByOwner {
+            incident,
+            by,
+            answer,
+        } => return super::dismiss::deny_by_owner(state, *incident, *by, answer, now),
         Command::Tick => builder.tick(),
         Command::ConfirmLink {
             incident,

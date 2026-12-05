@@ -13,6 +13,7 @@ use crate::verdict::Verdict;
 
 use super::claims::NOT_ESTABLISHED;
 use super::coverage::SEEN_UNTIL_KEY;
+use super::owner::{OwnerAnswer, owner_answer};
 use super::report::{HEADLINE_MAX_CHARS, TriageOutcome, TriageReport};
 
 /// Opens `details` when a model called a security event expected.
@@ -98,8 +99,23 @@ impl TriageReport {
     /// authentication is replaced by "Not established" (verdict at least `ACTION_NEEDED`),
     /// and a report capped earlier whose text still says otherwise is rewritten. Other checks are left alone. Returns whether it changed anything.
     pub fn cap_security(&mut self, check: &CheckKey, title: &str) -> bool {
+        self.cap_security_with(check, title, None)
+    }
+
+    /// [`TriageReport::cap_security`] for a report written after `answer`, a person's answer to
+    /// the investigation's confirmation question: the report is rewritten from the answer,
+    /// whatever verdict the model gave. Without an answer, `EXPECTED` is withheld as always.
+    pub fn cap_security_with(
+        &mut self,
+        check: &CheckKey,
+        title: &str,
+        answer: Option<&OwnerAnswer>,
+    ) -> bool {
         if !is_security_check(check) {
             return false;
+        }
+        if let Some(answer) = answer {
+            return self.apply_owner_answer(answer, title);
         }
         if self.verdict == Verdict::Expected {
             self.withhold(Verdict::ActionNeeded, NOT_DECIDED, title);
@@ -122,11 +138,23 @@ impl TriageOutcome {
     /// [`TriageReport::cap_security`] for an outcome. A reused report of a security check is
     /// refused whatever its verdict. Returns whether it changed anything.
     pub fn cap_security(&mut self, check: &CheckKey, title: &str) -> bool {
+        self.cap_security_with(check, title, None)
+    }
+
+    /// [`TriageOutcome::cap_security`] for an outcome written after `answer`, a person's answer
+    /// to the investigation's confirmation question. Only a fresh report is rewritten from
+    /// it; a reused one is still refused.
+    pub fn cap_security_with(
+        &mut self,
+        check: &CheckKey,
+        title: &str,
+        answer: Option<&OwnerAnswer>,
+    ) -> bool {
         if !is_security_check(check) {
             return false;
         }
         match self {
-            Self::Report(report) => report.cap_security(check, title),
+            Self::Report(report) => report.cap_security_with(check, title, answer),
             Self::Cached { report, .. } => {
                 if report.details.starts_with(NOT_REUSED) {
                     return false;
@@ -153,14 +181,20 @@ pub fn show_timeline(check: &CheckKey, title: &str, entries: &mut [IncidentTimel
     if !is_security_check(check) {
         return;
     }
-    for entry in entries {
+    let answered = owner_answer(check, entries);
+    for (index, entry) in entries.iter_mut().enumerate() {
         if !matches!(entry.kind.as_str(), "triage.report" | "triage.cached") {
             continue;
         }
+        // Only a report written after the answer speaks from it.
+        let answer = answered
+            .as_ref()
+            .filter(|(at, _)| index > *at)
+            .map(|(_, answer)| answer);
         let Ok(mut outcome) = serde_json::from_value::<TriageOutcome>(entry.detail.clone()) else {
             continue;
         };
-        if !outcome.cap_security(check, title) {
+        if !outcome.cap_security_with(check, title, answer) {
             continue;
         }
         entry.summary = match &outcome {
