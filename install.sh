@@ -76,6 +76,9 @@ Options:
                        started again, and the agent is enrolled, started and waited for. All the
                        hub flags apply, --name names the host, and --no-start is refused
   --version vX.Y.Z     the release to install (default: the latest)
+  --archive-sha256 HEX install only an archive whose SHA-256 is HEX (64 hex digits), and refuse
+                       any other before it is unpacked or run. It pins one release, so it needs
+                       --version. Take HEX from an archive you verified yourself
   --prefix DIR         where the binary goes, as DIR/bin/domovoi (default: /usr/local);
                        an absolute path
   --no-service         install only the binary and examples: no user, directories or unit
@@ -205,6 +208,7 @@ json=0
 yes=0
 dry_run=0
 force_downgrade=0
+archive_sha256_set=0
 log_file=""
 log_keep=1
 tmp=""
@@ -219,6 +223,7 @@ result_done=0
 next_list=""
 role=""
 version="latest"
+archive_sha256=""
 start=1
 public_url=""
 bind_opt=""
@@ -392,8 +397,8 @@ emit_result() { # OK CODE
     if [ "$rolled_back" -eq 1 ]; then er_rolled=true; fi
     if [ -n "$tmp" ] && [ -f "$tmp/removed" ]; then er_removed="$(lines_to_json <"$tmp/removed")"; fi
     if [ -n "$tmp" ] && [ -f "$tmp/kept" ]; then er_kept="$(lines_to_json <"$tmp/kept")"; fi
-    emit_json "$(printf '{"event":"result","ok":%s,"exit_code":%s,"role":"%s","version":"%s","layout":"%s","paths":{"binary":"%s","log":"%s"},"urls":%s,"admin_created":%s,"started":%s,"enrolled_host":"%s","agent_started":%s,"next_steps":%s,"plan":%s,"error":"%s","mode":"%s","purge":%s,"rolled_back":%s,"removed":%s,"kept":%s}' \
-        "$1" "$2" "$(json_escape "$role")" "$(json_escape "$version")" \
+    emit_json "$(printf '{"event":"result","ok":%s,"exit_code":%s,"role":"%s","version":"%s","archive_sha256":"%s","layout":"%s","paths":{"binary":"%s","log":"%s"},"urls":%s,"admin_created":%s,"started":%s,"enrolled_host":"%s","agent_started":%s,"next_steps":%s,"plan":%s,"error":"%s","mode":"%s","purge":%s,"rolled_back":%s,"removed":%s,"kept":%s}' \
+        "$1" "$2" "$(json_escape "$role")" "$(json_escape "$version")" "$(json_escape "$archive_sha256")" \
         "$(json_escape "${layout:-$role}")" "$(json_escape "$bin")" "$(json_escape "$er_log")" \
         "$er_urls" "$er_admin" "$er_started" "$(json_escape "$enrolled_host")" "$er_agent" \
         "$(printf '%s\n' "$next_list" | lines_to_json)" "$er_plan" "$(json_escape "$last_error")" \
@@ -2253,6 +2258,7 @@ build_plan() {
     : >"$tmp/plan"
     plan_add download "$RELEASE_BASE/download/$version/$name.tar.gz and its .sha256"
     plan_add verify "the SHA-256 of the archive"
+    if [ -n "$archive_sha256" ]; then plan_add verify "the archive against the pinned SHA-256 $archive_sha256"; fi
     if [ "$state" = "fresh" ]; then
         plan_add create "$bin (domovoi $version)"
     else
@@ -3176,6 +3182,17 @@ while [ $# -gt 0 ]; do
         version="${1#--version=}"
         shift
         ;;
+    --archive-sha256)
+        [ $# -ge 2 ] || fail_with 2 "--archive-sha256 needs 64 hexadecimal digits"
+        archive_sha256="$2"
+        archive_sha256_set=1
+        shift 2
+        ;;
+    --archive-sha256=*)
+        archive_sha256="${1#--archive-sha256=}"
+        archive_sha256_set=1
+        shift
+        ;;
     --prefix)
         [ $# -ge 2 ] || fail "--prefix needs a directory"
         prefix="$2"
@@ -3314,6 +3331,16 @@ done
 if [ "$purge" -eq 1 ] && [ "$uninstall" -eq 0 ]; then
     fail_with 2 "--purge goes with --uninstall"
 fi
+if [ "$archive_sha256_set" -eq 1 ]; then
+    archive_sha256="$(printf '%s' "$archive_sha256" | tr 'A-F' 'a-f')"
+    case "$archive_sha256" in
+    *[!0-9a-f]* | "") fail_with 2 "--archive-sha256 must be 64 hexadecimal digits" ;;
+    esac
+    [ "${#archive_sha256}" -eq 64 ] || fail_with 2 "--archive-sha256 must be 64 hexadecimal digits"
+    [ "$uninstall" -eq 0 ] || fail_with 2 "--archive-sha256 goes with an install, not --uninstall"
+    [ "$version" != "latest" ] ||
+        fail_with 2 "--archive-sha256 pins one release; pass --version vX.Y.Z as well"
+fi
 if [ "$uninstall" -eq 1 ]; then
     uc_bad=""
     if [ -n "$role" ]; then uc_bad="$uc_bad --role"; fi
@@ -3435,6 +3462,13 @@ fetch "$RELEASE_BASE/download/$version/$name.tar.gz.sha256" "$tmp/$name.tar.gz.s
     fail "could not download the checksum for $name.tar.gz"
 
 vsay "Fetched $RELEASE_BASE/download/$version/$name.tar.gz into $tmp"
+
+if [ -n "$archive_sha256" ]; then
+    step verify "Checking the archive against the pinned SHA-256"
+    pin_actual="$(sha256sum "$tmp/$name.tar.gz" | cut -d' ' -f1)"
+    [ "$pin_actual" = "$archive_sha256" ] ||
+        fail "the archive does not match the pinned SHA-256; nothing was installed"
+fi
 
 step verify "Verifying the checksum"
 (cd "$tmp" && sha256sum -c "$name.tar.gz.sha256" >/dev/null 2>&1) ||
