@@ -36,7 +36,7 @@ Named after the Slavic household spirit that quietly keeps a home in order.
 
 It is 3 a.m. and your phone says "disk almost full". It does not say which disk, what filled it, or whether it is safe to clean. You keep a few cron scripts and five dashboards, none of them maintained, and you would never let a chatbot loose on the box, because one wrong `rm -rf` ends the evening.
 
-Domovoi sits in the middle. It watches, groups the noise into one incident per problem, asks a language model of your choice to read the evidence, and tells you what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. **By default, nothing runs until you approve it.**
+Domovoi sits in the middle. It watches, groups the noise into one incident per problem (per host and target), asks a language model of your choice, hosted or local, to read the evidence, and tells you what happened, the likely cause and one next step. If a fix is possible, it shows you the exact plan. **By default, nothing runs until you approve it.**
 
 ## A bad night, with Domovoi
 
@@ -73,7 +73,7 @@ The **Operator** is a read-only chat for "what is using the disk on `nas`?" It a
 - **Watches your hosts and the alerts you already have.** Built-in checks cover containers, systemd units, disks, memory, temperatures, SMART, kernel errors, SSH logins and power. Alertmanager, Uptime Kuma and any signed webhook feed the same pipeline.
 - **One incident per problem, not fifty alerts.** Repeats fold into the incident. You get reminders instead of spam, quiet hours, and a daily digest that collapses healthy hosts into one line.
 - **Investigates with read-only tools.** The model reads logs, container state and earlier incidents on the host. It cannot change anything, and it treats log lines and alert text as untrusted data.
-- **Runs your own scripts as safe "skills".** A skill is a folder with a manifest: a declared risk, validated parameters and a check to run afterwards. There are [eleven starter skills](examples/skills), and signed packages bring more.
+- **Runs your own scripts as safe "skills".** A skill is a folder with a manifest: a declared risk, validated parameters and a check to run afterwards. There are [eleven starter skills](examples/skills) (eight on a three-identities host), and signed packages bring more.
 - **Lets you try automation before it acts.** A policy of rules can run in watch-only mode first, recording what it would have decided. Only restarting a service and blocking a network source can ever run without you, inside limits you set on each host.
 - **Remembers.** Finished investigations become short summaries you can search, so a repeat problem starts with what fixed it last time. You can also record facts about your hosts for the model to use.
 - **Keeps what you tell it to keep.** Retention is set per kind of data, and the audit log of who approved what is hash-chained so tampering shows.
@@ -102,15 +102,33 @@ Domovoi does not protect you from a compromised root account on a host, from you
 
 ## Quick start
 
-On a Linux machine (x86-64 or 64-bit ARM), install the hub. The installer starts it and prints the setup link:
+On a Linux machine (x86-64 or 64-bit ARM), download the installer, read it, then run it as the hub. The installer starts the hub and prints the setup link:
 
 ```sh
-curl -fsSL https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh | sudo sh -s -- --role hub
+curl -fsSLO https://github.com/RoastSlav/domovoi/releases/latest/download/install.sh
+less install.sh
+sudo sh install.sh --role hub
 ```
 
-No config file is needed. Open the setup link to create your account, connect Discord and a model in **Settings**, and enroll your first host with **Add host**. The [quick start](docs/book/src/quick-start.md) goes from there to a first triaged incident in about ten minutes.
+No config file is needed. Open the setup link to create your account, connect a model in **Settings**, and enroll your first host with **Add host**. Discord is optional: everything also works from the web UI, and chat adds buttons and threads. The [quick start](docs/book/src/quick-start.md) goes from there to a first triaged incident in about ten minutes.
+
+`--role hub` installs the hub only, which is what we recommend on its own machine. `--role both` also runs an agent on that machine, as root. Other hosts get `--role agent`. See [what can change a host](#what-can-change-a-host) before you pick.
+
+To check a release before you run it (the archive and `install.sh` both carry a signed attestation, and the installer can pin an archive hash), follow [Verify the download](docs/book/src/install/binary.md#verify-the-download). Piping the script into `sudo sh` still works, but you then run it unread.
 
 For Docker, see [`deploy/compose`](deploy/compose). For the agent in a container, for example on a NAS, see the [container agent guide](docs/book/src/install/container-agent.md).
+
+## What can change a host
+
+It depends on how the agent runs on that host. Whatever the layout, a person approves each change, apart from the two unattended capabilities described above.
+
+| Layout | What can change the host |
+|---|---|
+| Root agent (`--role both`, older installs) | All skills, after approval. There is no privilege boundary, and no unattended execution. |
+| Three identities (the default for `--role agent` on systemd) | Read skills only, and only when the platform tier allows it. Through the root helper: `unit.restart`, `container.restart` (for containers you list) and `firewall.block_source`, each switched on per host in `helper.toml`. |
+| Container agent | Watching only. It refuses every skill. |
+
+The [skills guide](docs/book/src/guide/skills.md#what-a-skill-can-reach) has the detail.
 
 ## Plug in what you already have
 
