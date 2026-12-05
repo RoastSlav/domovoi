@@ -1,6 +1,5 @@
 ---
 source: crates/domovoi-config/tests/config/schema.rs
-assertion_line: 5
 expression: "HubConfig::json_schema()"
 ---
 {
@@ -589,7 +588,7 @@ expression: "HubConfig::json_schema()"
       ]
     },
     "NotifierConfig": {
-      "description": "`[notifiers.<name>]`: one outgoing JSON webhook. It receives the digest, the\nquiet-hours summary, the first-findings summary and `domovoi notify test`.",
+      "description": "`[notifiers.<name>]`: one outgoing JSON webhook. It receives the digest, the\nquiet-hours summary, the first-findings summary and `domovoi notify test`, and it\nreceives incident events (opened, escalated, reopened, resolved).",
       "type": "object",
       "properties": {
         "allow_http": {

@@ -15,7 +15,8 @@ pub const MIN_TIMEOUT_SECS: i64 = 1;
 pub const MAX_TIMEOUT_SECS: i64 = 60;
 
 /// `[notifiers.<name>]`: one outgoing JSON webhook. It receives the digest, the
-/// quiet-hours summary, the first-findings summary and `domovoi notify test`.
+/// quiet-hours summary, the first-findings summary and `domovoi notify test`, and it
+/// receives incident events (opened, escalated, reopened, resolved).
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NotifierConfig {
