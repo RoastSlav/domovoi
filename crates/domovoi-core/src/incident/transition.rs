@@ -189,6 +189,8 @@ pub fn apply(
             }
             incident.severity = severity;
             incident.resolved_at = None;
+            // A new episode: what it followed last time is decided again.
+            incident.forget_links();
             // A security event that fires again is a new event: no earlier verdict, not even a
             // person's dismissal, speaks for it.
             if crate::triage::is_security_check(&incident.check) {

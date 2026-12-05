@@ -102,7 +102,8 @@ pub use id::{
     RequestId, SignalId, StepId, TurnId, UserId,
 };
 pub use incident::{
-    Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, apply,
+    Incident, IncidentChange, IncidentEvent, IncidentGroup, IncidentPolicy, IncidentStatus, Link,
+    LinkDirection, LinkProposal, LinkVia, apply, subject_of,
 };
 pub use install::{
     ArtifactGuard, ArtifactSource, CapabilityHandoff, HostPackage, InstallJob, InstallKind,
