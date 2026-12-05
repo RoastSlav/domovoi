@@ -96,7 +96,9 @@ pub fn tick(
         // card but was told: it gets a reminder card like any other open incident.
         let told_without_card =
             state.messages.is_empty() && (state.summarized || state.first_alert_at.is_some());
+        // An incident that follows its cause is reminded of through the cause.
         if incident.status() != IncidentStatus::Open
+            || incident.follows().is_some()
             || (state.messages.is_empty() && !told_without_card)
         {
             continue;

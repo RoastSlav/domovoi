@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::decide::{Builder, Write};
 use crate::events::EventKind;
-use crate::links::{confirmed, parent_for};
+use crate::links::{AFFECTS_KIND, LINKED_KIND, UNAFFECTED_KIND, confirmed, parent_for};
 use crate::suppress::in_maintenance;
 
 /// How long a child may keep firing after its parent resolved before it speaks for itself:
@@ -99,9 +99,9 @@ impl Builder<'_> {
         self.out.writes.push(Write::UpdateIncident(child.clone()));
         self.timeline(
             &child,
-            "incident.linked",
+            LINKED_KIND,
             format!("follows {parent_title}"),
-            json!({ "parent": parent, "relation": relation }),
+            json!({ "parent": parent, "title": parent_title, "relation": relation }),
         );
         if let Some(parent) = self
             .position(parent)
@@ -109,10 +109,16 @@ impl Builder<'_> {
         {
             self.timeline(
                 &parent,
-                "incident.affects",
+                AFFECTS_KIND,
                 format!("also affected: {}", child.title()),
-                json!({ "child": child.id(), "relation": relation }),
+                json!({ "child": child.id(), "title": child.title(), "relation": relation }),
             );
+            let notify = self.notify_for_host(&parent);
+            let kind = EventKind::IncidentAffects {
+                child: child.id(),
+                child_title: child.title().to_owned(),
+            };
+            self.event(kind, &parent, notify);
         }
         let notify = self.notify_for_host(&child);
         let kind = EventKind::IncidentLinked {
@@ -150,6 +156,20 @@ impl Builder<'_> {
                 .title_of(parent)
                 .unwrap_or_else(|| "its cause".to_owned());
             self.out.writes.push(Write::UpdateIncident(child.clone()));
+            if let Some(gone) = self
+                .state
+                .resolved
+                .values()
+                .find(|i| i.id() == parent)
+                .cloned()
+            {
+                self.timeline(
+                    &gone,
+                    UNAFFECTED_KIND,
+                    format!("no longer only a symptom: {}", child.title()),
+                    json!({ "child": child.id() }),
+                );
+            }
             self.timeline(
                 &child,
                 "incident.unlinked",

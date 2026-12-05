@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use domovoi_core::knowledge::{FactSource, KnowledgeStatus, Relation, RelationKind};
+use domovoi_core::ports::IncidentTimelineEntry;
 use domovoi_core::{Incident, IncidentId, IncidentStatus, RelationId};
 
 /// The kinds of relation that say one subject cannot work without the other.
@@ -85,4 +86,46 @@ pub fn parent_for(
         })
         .min_by_key(|(parent, _)| (parent.opened_at(), parent.id()))
         .map(|(parent, relation)| (parent.id(), relation))
+}
+
+/// The timeline kind written on an incident when it starts to follow its parent.
+pub const LINKED_KIND: &str = "incident.linked";
+/// The timeline kind written on a parent when another incident starts to follow it.
+pub const AFFECTS_KIND: &str = "incident.affects";
+/// The timeline kind written on a parent when a child stopped following it.
+pub const UNAFFECTED_KIND: &str = "incident.unaffected";
+
+fn text(entry: &IncidentTimelineEntry, key: &str) -> Option<String> {
+    entry.detail.get(key)?.as_str().map(str::to_owned)
+}
+
+/// The title of the parent `incident` follows, from its timeline, if it follows one.
+#[must_use]
+pub fn follows_title(incident: &Incident, entries: &[IncidentTimelineEntry]) -> Option<String> {
+    incident.follows()?;
+    entries
+        .iter()
+        .rev()
+        .find(|e| e.kind == LINKED_KIND)
+        .and_then(|e| text(e, "title"))
+}
+
+/// The titles of the incidents that follow this one, oldest first, without those that stopped.
+#[must_use]
+pub fn affected(entries: &[IncidentTimelineEntry]) -> Vec<String> {
+    let mut children: Vec<(String, String)> = Vec::new();
+    for entry in entries {
+        let Some(child) = text(entry, "child") else {
+            continue;
+        };
+        if entry.kind == AFFECTS_KIND {
+            if let Some(title) = text(entry, "title") {
+                children.retain(|(id, _)| *id != child);
+                children.push((child, title));
+            }
+        } else if entry.kind == UNAFFECTED_KIND {
+            children.retain(|(id, _)| *id != child);
+        }
+    }
+    children.into_iter().map(|(_, title)| title).collect()
 }

@@ -52,6 +52,8 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         report_at: None,
         zone: jiff::tz::TimeZone::UTC,
         grouped: Vec::new(),
+        follows: None,
+        affected: Vec::new(),
     }
 }
 

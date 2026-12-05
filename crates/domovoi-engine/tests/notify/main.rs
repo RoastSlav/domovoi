@@ -13,4 +13,6 @@ mod harness;
 #[cfg(test)]
 mod joining;
 #[cfg(test)]
+mod links;
+#[cfg(test)]
 mod policy;

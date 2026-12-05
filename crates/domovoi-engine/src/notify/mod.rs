@@ -8,6 +8,7 @@
 //!   one message when quiet hours end; ones that resolved meanwhile are marked so.
 //! - Suppressed events (maintenance, ack rules) never notify.
 
+mod follow;
 mod joining;
 mod plan;
 mod quiet;
