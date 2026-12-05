@@ -783,6 +783,9 @@ hc_restore() {
         cp -p "$work/platform.json.orig" "$helper_state/platform.json"
     fi
     rm -f "$helper_state/restarts"
+    if [ -f "$work/agent.toml.created" ]; then
+        rm -f /etc/domovoi/agent.toml "$work/agent.toml.created"
+    fi
     for unit in $dummy_a $dummy_b; do
         systemctl stop "$unit" >/dev/null 2>&1
         rm -f "/etc/systemd/system/$unit"
@@ -857,6 +860,13 @@ nft_prepare() {
     hc_reset
     hc_cidrs="\"$mgmt_ip/32\""
     hc_write
+    # The safety report reads the hub's address from agent.toml (to exclude it from a block), which an
+    # unenrolled host does not have; a literal documentation address, not the blocked target.
+    if [ ! -e /etc/domovoi/agent.toml ]; then
+        printf '[agent]\nhost_name = "ci"\nhub_url = "https://192.0.2.10:7420"\n' >"$work/agent.toml.new"
+        install -m 0644 -o root -g root "$work/agent.toml.new" /etc/domovoi/agent.toml
+        : >"$work/agent.toml.created"
+    fi
     # The attestation key and the first state, which the installer leaves to the owner; it changes
     # nothing when they exist.
     "$installed_bin" helper init >"$work/helper-init.out" 2>&1 || {
