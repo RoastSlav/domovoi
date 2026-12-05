@@ -110,6 +110,7 @@ table messages: id TEXT pk not null, conversation_id TEXT not null, ordinal INTE
 table metric_samples: id INTEGER pk, host_id TEXT not null, key TEXT not null, label TEXT not null, value TEXT not null, unit TEXT, observed_at INTEGER not null
 table notes: id TEXT pk not null, host_id TEXT, title TEXT not null, body TEXT not null, tags TEXT not null, updated_at INTEGER not null, version INTEGER not null
 table notes_fts: title , body , tags 
+table notifier_events: notifier TEXT pk not null, incident_id TEXT pk not null, last_seq INTEGER not null, last_kind TEXT not null, announced INTEGER not null, sent_at INTEGER not null
 table notify_state: incident_id TEXT pk not null, held INTEGER not null, state TEXT not null, updated_at INTEGER not null
 table operation_incidents: operation_id TEXT pk not null, incident_id TEXT pk not null, linked_at INTEGER not null
 table operation_resolution_hosts: operation_id TEXT pk not null, host_id TEXT pk not null
