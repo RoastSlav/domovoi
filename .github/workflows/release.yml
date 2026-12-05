@@ -259,8 +259,8 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          test "$(ls -1 *.tar.gz | wc -l)" -eq 2
-          sha256sum -c *.sha256
+          test "$(find . -name '*.tar.gz' | wc -l)" -eq 2
+          sha256sum -c -- ./*.sha256
       # The Sigstore transparency log fails now and then. Nothing is uploaded
       # without an attestation, so try again before giving up.
       - id: attest
