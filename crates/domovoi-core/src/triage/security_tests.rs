@@ -407,4 +407,31 @@ fn without_an_answer_a_stored_report_is_capped_as_always() {
     let shown = shown_report(&entries, 0);
     assert_eq!(shown.verdict, Verdict::ActionNeeded);
     assert!(shown.details.starts_with(NOT_DECIDED));
+
+fn rewritten(choice: crate::AnswerChoice) -> TriageReport {
+    let mut r = report("EXPECTED");
+    let answer = super::super::owner::OwnerAnswer {
+        choice,
+        at: "2026-12-05T22:48:21.266Z".parse().expect("a timestamp"),
+    };
+    assert!(r.cap_security_with(&check("security.sudo_failure"), TITLE, Some(&answer)));
+    r
+}
+
+#[test]
+fn the_owners_answer_names_the_time_as_a_clock_not_an_iso_string() {
+    for choice in [crate::AnswerChoice::Yes, crate::AnswerChoice::No] {
+        let r = rewritten(choice);
+        assert!(r.cause.contains("(22:48 UTC)"), "{}", r.cause);
+        assert!(!r.cause.contains("2026-"), "{}", r.cause);
+        assert!(!r.summary.contains("2026-"), "{}", r.summary);
+    }
+}
+
+#[test]
+fn a_report_rewritten_from_the_owners_answer_is_not_judged_a_repeat() {
+    for choice in [crate::AnswerChoice::Yes, crate::AnswerChoice::No] {
+        let r = rewritten(choice);
+        assert!(r.field_problems().is_empty(), "{:?}", r.field_problems());
+    }
 }

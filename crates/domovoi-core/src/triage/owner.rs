@@ -124,7 +124,8 @@ impl TriageReport {
             text
         };
         self.details = format!("{marker}\n\n{kept}");
-        let when = answer.at;
+        // Stored times are UTC; the page shows them in the viewer's zone, as it does the headline's.
+        let when = crate::clock_text::clock_in(answer.at, &jiff::tz::TimeZone::UTC);
         let (prefix, cause, next_step) = match answer.choice {
             AnswerChoice::Yes => (
                 "Expected: ",
@@ -142,7 +143,8 @@ impl TriageReport {
             .chars()
             .take(HEADLINE_MAX_CHARS)
             .collect();
-        self.summary = format!("A security event was recorded: {title}. {cause}");
+        // The cause is its own field; a summary that repeated it would be flagged as a repeat.
+        self.summary = format!("A security event was recorded: {title}.");
         self.cause = cause;
         self.next_step = next_step;
         self.manual_steps.clear();
