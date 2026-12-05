@@ -42,8 +42,4 @@ Under [0030](0030-three-identities.md) the agent runs as `domovoi-agent`, withou
 
 ## Amendment (2026-12-05)
 
-The helper unit gains the sandbox directives that close the easiest escape paths and need no syscall filter: `ProtectKernelTunables=yes`, `ProtectControlGroups=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6`, `ProtectClock=yes` and `ProtectHostname=yes`. `ProtectKernelLogs=no` is written out because the kernel-log read needs `/dev/kmsg`.
-
-Why: with `CAP_SYS_ADMIN` and no user namespace a root process can write `/proc/sys` (for example `kernel.core_pattern`), which is a root escape if code execution is ever gained in the helper. No helper operation writes a sysctl or a cgroup: unit restarts go through D-Bus and are done by PID 1. The address families are the unix sockets (Docker, D-Bus), netlink (`ss`, `ip`, `conntrack`, `nft`) and IP for an owner-set Docker endpoint. `UNIT-3` pins each directive.
-
-The `CapabilityBoundingSet` is unchanged. A syscall filter (and with it closing the `mount` remount path) waits for decision OD-1, the measured capability and syscall set on real SATA and NVMe hardware.
+The helper unit gains the low-risk sandbox directives (`ProtectKernelTunables`, `ProtectControlGroups`, `LockPersonality`, `RestrictRealtime`, `RestrictSUIDSGID`, `SystemCallArchitectures`, `RestrictAddressFamilies`, `ProtectClock`, `ProtectHostname`; `ProtectKernelLogs=no` stays explicit for `/dev/kmsg`). The capability set is unchanged and the syscall filter waits for decision OD-1. See [0049](0049-helper-unit-low-risk-sandbox-directives.md).
