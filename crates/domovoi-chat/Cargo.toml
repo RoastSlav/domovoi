@@ -13,15 +13,18 @@ domovoi-core = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
+hmac = { workspace = true }
 jiff = { workspace = true }
 reqwest = { workspace = true }
 secrecy = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 twilight-gateway = { workspace = true }
 twilight-http = { workspace = true }
 twilight-model = { workspace = true }
 twilight-util = { workspace = true }
-tokio = { workspace = true, features = ["time", "sync", "rt"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time", "sync", "rt", "net"] }
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
@@ -36,6 +39,10 @@ wiremock = { workspace = true }
 [[test]]
 name = "discord"
 path = "tests/discord/main.rs"
+
+[[test]]
+name = "webhook"
+path = "tests/webhook/main.rs"
 
 [lints]
 workspace = true
