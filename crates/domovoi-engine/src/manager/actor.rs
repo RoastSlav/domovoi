@@ -314,7 +314,9 @@ impl IncidentManager {
             | Command::Unmute { .. }
             | Command::Dismiss { .. }
             | Command::RecordToolUse { .. }
-            | Command::ClearFollowUps { .. } => {}
+            | Command::ClearFollowUps { .. }
+            | Command::ConfirmLink { .. }
+            | Command::Unlink { .. } => {}
             // A recording follow-up needs the live timeline so deciding can tell whether
             // a clear landed while the model was still answering.
             Command::RecordFollowUp { incident, .. } => {

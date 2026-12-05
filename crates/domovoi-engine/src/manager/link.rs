@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use domovoi_core::{Incident, IncidentId, IncidentStatus, LinkVia, RelationId};
+use domovoi_core::{Incident, IncidentId, IncidentStatus, LinkVia, RelationId, UserId};
 use jiff::SignedDuration;
 use serde_json::json;
 
+use super::command::CommandError;
 use super::decide::{Builder, Write};
 use crate::events::EventKind;
 use crate::links::{AFFECTS_KIND, LINKED_KIND, UNAFFECTED_KIND, confirmed, parent_for};
@@ -79,18 +80,23 @@ impl Builder<'_> {
                 &self.state.relations,
             );
             if let Some((parent, relation)) = found {
-                self.attach_child(pos, parent, relation);
+                self.attach_child(pos, parent, LinkVia::Relation { relation });
             }
         }
     }
 
-    fn attach_child(&mut self, pos: usize, parent: IncidentId, relation: RelationId) {
+    /// Makes the incident at `pos` follow `parent`, and returns whether it does now.
+    fn attach_child(&mut self, pos: usize, parent: IncidentId, via: LinkVia) -> bool {
         let mut child = Incident::clone(&self.state.active[pos]);
         // A child nobody has been told about yet never gets a card or a triage of its own.
         let fresh = child.status() == IncidentStatus::Pending || self.announced_now(child.id());
-        if !child.follow(parent, LinkVia::Relation { relation }, self.now) {
-            return;
+        if !child.follow(parent, via, self.now) {
+            return false;
         }
+        let relation = match via {
+            LinkVia::Relation { relation } => Some(relation),
+            LinkVia::Owner => None,
+        };
         if fresh {
             child.set_untriaged(true);
             self.quiet_events_of(&child);
@@ -101,7 +107,7 @@ impl Builder<'_> {
             &child,
             LINKED_KIND,
             format!("follows {parent_title}"),
-            json!({ "parent": parent, "title": parent_title, "relation": relation }),
+            json!({ "parent": parent, "title": parent_title, "relation": relation, "via": via }),
         );
         if let Some(parent) = self
             .position(parent)
@@ -124,10 +130,103 @@ impl Builder<'_> {
         let kind = EventKind::IncidentLinked {
             parent,
             parent_title,
-            relation: Some(relation),
+            relation,
         };
         self.event(kind, &child, notify);
         self.state.active[pos] = Arc::new(child);
+        true
+    }
+
+    /// The owner confirmed the link triage proposed for `id`.
+    pub(super) fn confirm_link(
+        &mut self,
+        id: IncidentId,
+        by: UserId,
+        relation: Option<RelationId>,
+    ) -> Result<(), CommandError> {
+        let pos = self.position(id).ok_or(CommandError::UnknownIncident(id))?;
+        let parent = self.state.active[pos]
+            .proposal()
+            .map(|p| p.parent)
+            .ok_or_else(|| {
+                CommandError::NotAllowed("Nothing is waiting to be confirmed.".to_owned())
+            })?;
+        if self.position(parent).is_none() {
+            return Err(CommandError::NotAllowed(
+                "Its cause has resolved; there is nothing to follow.".to_owned(),
+            ));
+        }
+        let via = relation.map_or(LinkVia::Owner, |relation| LinkVia::Relation { relation });
+        if !self.attach_child(pos, parent, via) {
+            return Err(CommandError::NotAllowed(
+                "This incident cannot follow that one.".to_owned(),
+            ));
+        }
+        let child = Arc::clone(&self.state.active[pos]);
+        self.timeline(
+            &child,
+            "human.action",
+            format!("link confirmed by user:{by}"),
+            serde_json::Value::Null,
+        );
+        Ok(())
+    }
+
+    /// The owner unlinked `id` from its cause, or turned down the proposed one.
+    pub(super) fn unlink(&mut self, id: IncidentId, by: UserId) -> Result<(), CommandError> {
+        let pos = self.position(id).ok_or(CommandError::UnknownIncident(id))?;
+        let mut child = Incident::clone(&self.state.active[pos]);
+        let (parent, proposal) = if let Some(link) = child.end_link() {
+            (link.parent, false)
+        } else if let Some(proposal) = child.refuse_proposal() {
+            (proposal.parent, true)
+        } else {
+            return Err(CommandError::NotAllowed(
+                "This incident does not follow another one.".to_owned(),
+            ));
+        };
+        let untriaged = child.untriaged();
+        child.set_untriaged(false);
+        self.out.writes.push(Write::UpdateIncident(child.clone()));
+        let what = if proposal {
+            "proposed link turned down"
+        } else {
+            "unlinked"
+        };
+        self.timeline(
+            &child,
+            "human.action",
+            format!("{what} by user:{by}"),
+            json!({ "parent": parent }),
+        );
+        if !proposal {
+            let shared = self
+                .position(parent)
+                .map(|p| Arc::clone(&self.state.active[p]));
+            if let Some(parent) = shared {
+                self.timeline(
+                    &parent,
+                    UNAFFECTED_KIND,
+                    format!("not caused by this: {}", child.title()),
+                    json!({ "child": child.id() }),
+                );
+                self.event(
+                    EventKind::IncidentUnaffected { child: child.id() },
+                    &parent,
+                    true,
+                );
+            }
+        }
+        self.event(
+            EventKind::IncidentUnlinked { parent, proposal },
+            &child,
+            true,
+        );
+        if untriaged && confirmed(&child) {
+            self.request_triage(&child, true);
+        }
+        self.state.active[pos] = Arc::new(child);
+        Ok(())
     }
 
     /// Ends the links of children whose parent is no longer active, once they kept firing

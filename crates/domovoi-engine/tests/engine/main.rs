@@ -18,6 +18,8 @@ mod journal_parity;
 #[cfg(test)]
 mod known_critical;
 #[cfg(test)]
+mod link_decisions;
+#[cfg(test)]
 mod links;
 #[cfg(test)]
 mod links_replay;

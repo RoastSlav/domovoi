@@ -20,6 +20,7 @@ mod conversations;
 pub mod first_scan;
 mod helper_trust;
 mod hosts;
+mod incident_links;
 mod incidents;
 mod knowledge;
 mod operations;
@@ -171,6 +172,8 @@ impl Services {
         Self {
             incidents: IncidentService {
                 manager: deps.manager,
+                incidents: deps.incidents.clone(),
+                knowledge: Some(deps.knowledge.service()),
                 triage: deps.triage,
                 operations: deps.operations.clone(),
             },

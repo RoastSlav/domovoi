@@ -92,6 +92,12 @@ impl KnowledgeCommands {
         }
     }
 
+    /// The knowledge service itself, for use cases that also change incidents.
+    #[must_use]
+    pub fn service(&self) -> Arc<KnowledgeService> {
+        self.service.clone()
+    }
+
     /// Whether a management-path coverage check can currently succeed.
     #[must_use]
     pub fn coverage_available(&self) -> bool {
@@ -348,6 +354,28 @@ impl KnowledgeCommands {
             .service
             .retract_relation(id, expected, caller.user())
             .await?)
+    }
+
+    /// Makes a relation someone else stated, such as one triage proposed, the caller's own.
+    pub async fn accept_relation(
+        &self,
+        caller: &Caller,
+        id: RelationId,
+    ) -> Result<Versioned<Relation>, KnowledgeCommandError> {
+        let found = self
+            .read
+            .relation(id)
+            .await?
+            .ok_or(KnowledgeError::NotFound)?;
+        let (Some(from), Some(to)) = (found.value.from, found.value.to) else {
+            return Err(KnowledgeError::NotFound.into());
+        };
+        let edge = domovoi_core::ProposedEdge {
+            from,
+            kind: found.value.kind,
+            to,
+        };
+        Ok(self.service.adopt_relation(&edge, caller.user()).await?)
     }
 
     /// Every entity.

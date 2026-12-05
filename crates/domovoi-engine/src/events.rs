@@ -56,6 +56,19 @@ pub enum EventKind {
         /// Triage's reason.
         why: String,
     },
+    /// An incident that followed this one no longer does: the owner said it was not caused
+    /// by it.
+    IncidentUnaffected {
+        /// The incident that followed.
+        child: IncidentId,
+    },
+    /// The owner unlinked the incident from its cause, or turned down a proposed one.
+    IncidentUnlinked {
+        /// The incident it followed, or would have.
+        parent: IncidentId,
+        /// Whether only a proposal was turned down: the incident never went quiet.
+        proposal: bool,
+    },
     /// Another incident now follows this one: this one caused it.
     IncidentAffects {
         /// The incident that follows.

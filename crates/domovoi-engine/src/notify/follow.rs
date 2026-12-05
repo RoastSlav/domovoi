@@ -27,7 +27,9 @@ pub(super) fn quiet(
         // A question needs a person, whatever caused the incident.
         EventKind::QuestionAsked { .. } => None,
         // This incident is a cause too: its own followers are named on it.
-        EventKind::IncidentAffects { .. } => None,
+        EventKind::IncidentAffects { .. } | EventKind::IncidentUnaffected { .. } => None,
+        // Unlinking ends the link before this event: it never arrives for a follower.
+        EventKind::IncidentUnlinked { .. } => None,
         EventKind::IncidentOpened
         | EventKind::IncidentReopened
         | EventKind::IncidentFolded { .. }

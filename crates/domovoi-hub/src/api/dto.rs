@@ -57,6 +57,12 @@ pub struct IncidentSummary {
     /// How many failing runs in a row confirm an incident (`incidents.confirm_runs`). Only a
     /// `pending` incident is still waiting for them.
     pub confirm_runs_needed: u8,
+    /// The incident this one follows: its cause, which speaks for both.
+    pub follows: Option<String>,
+    /// The incident triage proposed this one follows, while the owner has not decided.
+    pub proposed_cause: Option<String>,
+    /// Why triage proposed it.
+    pub proposed_why: Option<String>,
 }
 
 impl IncidentSummary {
@@ -106,6 +112,9 @@ impl From<&Incident> for IncidentSummary {
                 0
             },
             confirm_runs_needed: domovoi_core::IncidentPolicy::default().confirm_runs,
+            follows: i.follows().map(|id| id.to_string()),
+            proposed_cause: i.proposal().map(|p| p.parent.to_string()),
+            proposed_why: i.proposal().map(|p| p.why.clone()),
         }
     }
 }

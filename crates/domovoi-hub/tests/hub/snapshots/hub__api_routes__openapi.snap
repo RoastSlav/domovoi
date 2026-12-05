@@ -4055,6 +4055,13 @@ expression: spec
             "description": "True when it was found on its host's first scan, so it is listed on the host's review\npage until a person decides whether it is a problem.",
             "type": "boolean"
           },
+          "follows": {
+            "description": "The incident this one follows: its cause, which speaks for both.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "host_id": {
             "description": "Host id.",
             "type": "string"
@@ -4083,6 +4090,20 @@ expression: spec
           "opened_at": {
             "description": "When the first signal arrived.",
             "type": "string"
+          },
+          "proposed_cause": {
+            "description": "The incident triage proposed this one follows, while the owner has not decided.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposed_why": {
+            "description": "Why triage proposed it.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "resolved_at": {
             "description": "When it resolved.",
@@ -9507,6 +9528,16 @@ expression: spec
         ],
         "type": "object"
       },
+      "UnlinkRequest": {
+        "description": "How to undo a link.",
+        "properties": {
+          "remove_relation": {
+            "description": "Also withdraw the owner's relation that made the link, so it links nothing again.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "UnpinKeyRequest": {
         "description": "The owner's request to unpin the helper key.",
         "properties": {
@@ -14097,6 +14128,61 @@ expression: spec
         ]
       }
     },
+    "/api/v1/incidents/{id}/link/confirm": {
+      "post": {
+        "operationId": "confirm_incident_link",
+        "parameters": [
+          {
+            "description": "The incident that follows",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Linked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No active incident"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Nothing to confirm, or its cause resolved"
+          }
+        },
+        "summary": "Confirms the cause triage proposed: the incident follows it and goes quiet, and the\nrelation proposed with it becomes the owner's.",
+        "tags": [
+          "incidents"
+        ]
+      }
+    },
     "/api/v1/incidents/{id}/mute": {
       "post": {
         "operationId": "mute_incident",
@@ -14291,6 +14377,71 @@ expression: spec
           }
         },
         "summary": "Investigates an incident again as an operation, with the same caps, and reports how it\nwent. A report already cached for unchanged evidence is reused unless `fresh` is true.",
+        "tags": [
+          "incidents"
+        ]
+      }
+    },
+    "/api/v1/incidents/{id}/unlink": {
+      "post": {
+        "operationId": "unlink_incident",
+        "parameters": [
+          {
+            "description": "The incident that follows, or would",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No active incident"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "It follows nothing"
+          }
+        },
+        "summary": "Says the incident is not caused by the one it follows, or turns down the proposed cause.",
         "tags": [
           "incidents"
         ]
@@ -15383,6 +15534,68 @@ expression: spec
           }
         },
         "summary": "States a relation as the owner.",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/relations/{id}/accept": {
+      "post": {
+        "operationId": "accept_relation",
+        "parameters": [
+          {
+            "description": "The relation id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationDto"
+                }
+              }
+            },
+            "description": "The owner's relation"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not logged in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such relation"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not live, or someone changed it meanwhile"
+          }
+        },
+        "summary": "Makes a relation someone else stated, such as one triage proposed, the owner's own; it\nthen links incidents about its two ends.",
         "tags": [
           "knowledge"
         ]

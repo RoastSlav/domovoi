@@ -148,7 +148,16 @@ pub(super) async fn show(
         active: Some(true),
         ..IncidentFilter::default()
     };
-    let incidents = state.deps.incidents.list(&active, &page).await?.items;
+    // An incident that follows its cause is counted with the cause, not on its own.
+    let incidents: Vec<Incident> = state
+        .deps
+        .incidents
+        .list(&active, &page)
+        .await?
+        .items
+        .into_iter()
+        .filter(|i| i.follows().is_none())
+        .collect();
     let action_needed = incidents
         .iter()
         .filter(|i| {

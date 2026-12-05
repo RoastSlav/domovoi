@@ -68,6 +68,8 @@ pub fn custom_id(incident: IncidentId, button: &CardButton) -> Option<String> {
         CardButton::Mute1h => format!("{PREFIX}:m:{inc}"),
         CardButton::Unmute => format!("{PREFIX}:u:{inc}"),
         CardButton::Details => format!("{PREFIX}:d:{inc}"),
+        CardButton::ConfirmLink => format!("{PREFIX}:l:{inc}"),
+        CardButton::NotRelated => format!("{PREFIX}:x:{inc}"),
         CardButton::Approve {
             execution,
             token,
@@ -113,6 +115,8 @@ pub fn parse_custom_id(id: &str) -> Option<(IncidentId, CardButton)> {
         "m" => CardButton::Mute1h,
         "u" => CardButton::Unmute,
         "d" => CardButton::Details,
+        "l" => CardButton::ConfirmLink,
+        "x" => CardButton::NotRelated,
         "a" => {
             let (execution, token) = execution_and_token(&mut parts)?;
             let plan_prefix = match parts.next() {
@@ -167,6 +171,8 @@ mod tests {
             CardButton::Mute1h,
             CardButton::Unmute,
             CardButton::Details,
+            CardButton::ConfirmLink,
+            CardButton::NotRelated,
             approve(execution, None),
             approve(execution, Some("01ffab")),
             CardButton::Deny {

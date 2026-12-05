@@ -14,10 +14,10 @@ use jiff::Timestamp;
 
 use crate::harness::{Sig, Sim, kinds};
 
-const GPU: &str = "nvidia-cdi-refresh.service";
-const PLEX: &str = "plexmediaserver.service";
+pub(crate) const GPU: &str = "nvidia-cdi-refresh.service";
+pub(crate) const PLEX: &str = "plexmediaserver.service";
 
-fn report(link: Option<ProposedLink>) -> TriageReport {
+pub(crate) fn report(link: Option<ProposedLink>) -> TriageReport {
     TriageReport {
         headline: "Plex cannot start".to_owned(),
         summary: "s".to_owned(),
@@ -32,12 +32,12 @@ fn report(link: Option<ProposedLink>) -> TriageReport {
     }
 }
 
-fn tail(id: IncidentId) -> String {
+pub(crate) fn tail(id: IncidentId) -> String {
     let id = id.to_string();
     id[id.len() - 8..].to_owned()
 }
 
-fn link(other: IncidentId, direction: LinkDirection, relation: bool) -> ProposedLink {
+pub(crate) fn link(other: IncidentId, direction: LinkDirection, relation: bool) -> ProposedLink {
     ProposedLink {
         incident: tail(other),
         direction,
@@ -50,7 +50,7 @@ fn link(other: IncidentId, direction: LinkDirection, relation: bool) -> Proposed
     }
 }
 
-fn attach(sim: &mut Sim, incident: IncidentId, link: Option<ProposedLink>) -> Decision {
+pub(crate) fn attach(sim: &mut Sim, incident: IncidentId, link: Option<ProposedLink>) -> Decision {
     sim.run(
         Command::AttachTriage {
             incident,
@@ -62,7 +62,7 @@ fn attach(sim: &mut Sim, incident: IncidentId, link: Option<ProposedLink>) -> De
     )
 }
 
-fn by_target<'a>(sim: &'a Sim, name: &str) -> &'a Incident {
+pub(crate) fn by_target<'a>(sim: &'a Sim, name: &str) -> &'a Incident {
     sim.state
         .active
         .iter()
@@ -71,7 +71,7 @@ fn by_target<'a>(sim: &'a Sim, name: &str) -> &'a Incident {
 }
 
 /// GPU and Plex both open on one host, apart.
-fn both(host: HostId) -> (Sim, IncidentId, IncidentId) {
+pub(crate) fn both(host: HostId) -> (Sim, IncidentId, IncidentId) {
     let mut sim = Sim::new(EnginePolicy::default());
     for (name, at) in [(GPU, 0), (PLEX, 60)] {
         let sig = Sig::new(host, "unit.failed", Some(name)).immediate();
@@ -82,7 +82,7 @@ fn both(host: HostId) -> (Sim, IncidentId, IncidentId) {
     (sim, gpu, plex)
 }
 
-fn edge(host: HostId) -> ProposedEdge {
+pub(crate) fn edge(host: HostId) -> ProposedEdge {
     let unit = |name: &str| SubjectRef::Unit {
         host,
         name: name.to_owned(),

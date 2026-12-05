@@ -82,6 +82,27 @@ impl ManagerHandle {
         .await
     }
 
+    /// Makes `incident` follow the cause triage proposed, as `by` confirmed; `relation` is
+    /// the owner's relation the confirmation stored, if any.
+    pub async fn confirm_link(
+        &self,
+        incident: IncidentId,
+        by: UserId,
+        relation: Option<domovoi_core::RelationId>,
+    ) -> Result<(), CommandError> {
+        self.send(Command::ConfirmLink {
+            incident,
+            by,
+            relation,
+        })
+        .await
+    }
+
+    /// Unlinks `incident` from its cause, or turns down the proposed one, as `by` said.
+    pub async fn unlink(&self, incident: IncidentId, by: UserId) -> Result<(), CommandError> {
+        self.send(Command::Unlink { incident, by }).await
+    }
+
     /// Lifts the mute on `incident`.
     pub async fn unmute(&self, incident: IncidentId) -> Result<(), CommandError> {
         self.send(Command::Unmute { incident }).await

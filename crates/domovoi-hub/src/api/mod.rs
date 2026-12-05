@@ -46,6 +46,7 @@ mod host_selftest;
 pub(crate) mod hosts;
 mod hosts_icon;
 mod hosts_skills;
+mod incident_links;
 pub(crate) mod incidents;
 mod knowledge;
 mod knowledge_graph;

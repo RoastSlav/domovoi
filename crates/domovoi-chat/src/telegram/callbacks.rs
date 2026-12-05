@@ -59,6 +59,8 @@ impl Callbacks {
             CardButton::Mute1h => format!("m:{inc}"),
             CardButton::Unmute => format!("u:{inc}"),
             CardButton::Details => format!("d:{inc}"),
+            CardButton::ConfirmLink => format!("l:{inc}"),
+            CardButton::NotRelated => format!("x:{inc}"),
             CardButton::Approve { .. } => format!("a:{}", self.remember(incident, button)?),
             CardButton::Deny { .. } => format!("n:{}", self.remember(incident, button)?),
             CardButton::OpenInWeb { .. } => return None,
@@ -102,6 +104,8 @@ impl Callbacks {
             "m" => plain(CardButton::Mute1h),
             "u" => plain(CardButton::Unmute),
             "d" => plain(CardButton::Details),
+            "l" => plain(CardButton::ConfirmLink),
+            "x" => plain(CardButton::NotRelated),
             "a" | "n" => {
                 let found = self
                     .remembered
@@ -145,6 +149,8 @@ mod tests {
             CardButton::Mute1h,
             CardButton::Unmute,
             CardButton::Details,
+            CardButton::ConfirmLink,
+            CardButton::NotRelated,
             approve(execution),
             CardButton::Deny {
                 execution,
