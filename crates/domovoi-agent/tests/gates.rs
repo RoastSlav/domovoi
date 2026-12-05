@@ -346,6 +346,38 @@ fn legacy_skill_route_is_built_only_for_root_agents() {
     );
 }
 
+/// No skill runs on a Blocked tier under the privilege boundary: the production runner route is
+/// built with the platform gate, and the route consults it before it reaches the runner socket.
+/// (The behaviour is tested in `agent/skill_platform_gate.rs`.)
+#[test]
+fn no_skill_runs_on_a_blocked_tier_under_the_boundary() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let production = std::fs::read_to_string(src.join("production.rs")).unwrap();
+    let built = production
+        .split("pub fn skill_route(")
+        .nth(1)
+        .expect("production::skill_route exists");
+    assert!(
+        built.contains(".with_platform("),
+        "the production runner route carries the platform gate"
+    );
+    let route = std::fs::read_to_string(src.join("skill_runner/route.rs")).unwrap();
+    let run = route
+        .split("pub async fn run_from(")
+        .nth(2)
+        .expect("RunnerRoute::run_from exists");
+    let gate = run
+        .find("self.platform_allows()")
+        .expect("run_from asks the gate");
+    let send = run
+        .find("self.client.run(")
+        .expect("run_from sends the request");
+    assert!(
+        gate < send,
+        "the platform gate comes before the runner is asked"
+    );
+}
+
 /// After `agent.package.enable` the skill is found, listed and echoed in the catalogue; after
 /// `agent.package.disable` it is gone again. Nothing enables a package by itself.
 #[cfg(target_os = "linux")]

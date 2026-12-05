@@ -56,6 +56,9 @@ mod scheduler;
 mod skill_journal;
 #[cfg(test)]
 #[cfg(unix)]
+mod skill_platform_gate;
+#[cfg(test)]
+#[cfg(unix)]
 mod skill_runner;
 #[cfg(test)]
 #[cfg(unix)]

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use domovoi_core::helper::SkillsTierRefusal;
 use domovoi_core::identity::SKILL_ACCOUNT;
 use domovoi_core::ports::{Clock, ProcessExecutor, SkillOutput};
 use domovoi_core::skill_runner::{
@@ -16,6 +17,7 @@ use jiff::SignedDuration;
 use tokio::sync::Semaphore;
 
 use super::client::{ClientError, RunnerClient};
+use super::platform::PlatformGate;
 use super::state::RunnerState;
 use super::status::{ExpectedDirs, REASON_UNREACHABLE, from_error, probe_runner_status};
 use crate::requests::cap;
@@ -57,6 +59,9 @@ pub enum RouteError {
     /// The skill hit its time limit; the output holds what it printed.
     #[error("the skill timed out")]
     TimedOut(SkillOutput),
+    /// The platform tier does not allow skills under the privilege boundary.
+    #[error("{}: {}", .0.code(), platform_detail(*.0))]
+    Platform(SkillsTierRefusal),
     /// The agent runs in a container, which is watch-only: it runs no skill.
     #[error("agent_in_container: this agent runs in a container and does not run skills")]
     InContainer,
@@ -117,6 +122,7 @@ pub struct RunnerRoute {
     expected: ExpectedDirs,
     clock: Arc<dyn Clock>,
     permits: Semaphore,
+    platform: Option<PlatformGate>,
     journal_unreadable: AtomicBool,
     disk_unserved: AtomicBool,
 }
@@ -132,8 +138,25 @@ impl RunnerRoute {
             expected,
             clock,
             permits: Semaphore::new(MAX_CONCURRENT_RUNS),
+            platform: None,
             journal_unreadable: AtomicBool::new(false),
             disk_unserved: AtomicBool::new(true),
+        }
+    }
+
+    /// Gates every run, and the reported status, on the platform tier. The production route
+    /// always has this; a route without it applies no tier check.
+    #[must_use]
+    pub fn with_platform(mut self, gate: PlatformGate) -> Self {
+        self.platform = Some(gate);
+        self
+    }
+
+    /// Whether the platform tier allows skills now; always true without a gate.
+    async fn platform_allows(&self) -> Result<(), SkillsTierRefusal> {
+        match &self.platform {
+            Some(gate) => gate.check(&*self.clock).await,
+            None => Ok(()),
         }
     }
 
@@ -175,7 +198,16 @@ impl RunnerRoute {
 
     /// Probes the runner now, records the answer in the shared status and returns it.
     pub async fn refresh(&self) -> SkillRunnerStatus {
-        let status = probe_runner_status(&self.client, &self.expected, &*self.clock).await;
+        let mut status = probe_runner_status(&self.client, &self.expected, &*self.clock).await;
+        // A platform refusal is what the owner needs to read, so it replaces a healthy runner's
+        // status; a runner that is itself unusable keeps its own reason.
+        if matches!(status, SkillRunnerStatus::Ok { .. })
+            && let Err(refusal) = self.platform_allows().await
+        {
+            status = SkillRunnerStatus::Unsupported {
+                reason: refusal.code().to_owned(),
+            };
+        }
         self.state.set(status.clone());
         status
     }
@@ -196,6 +228,7 @@ impl RunnerRoute {
         source: &SkillSource,
         args: &ValidatedArgs,
     ) -> Result<SkillOutput, RouteError> {
+        self.platform_allows().await.map_err(RouteError::Platform)?;
         let manifest = skill.manifest();
         if let Some(user) = manifest.run_as.as_deref()
             && user != SKILL_ACCOUNT
@@ -280,6 +313,18 @@ impl RunnerRoute {
         let reason = reason_of(&status);
         self.state.mark_error(status);
         RouteError::RunnerUnavailable(reason)
+    }
+}
+
+/// The sentence after the token of a platform refusal.
+fn platform_detail(refusal: SkillsTierRefusal) -> &'static str {
+    match refusal {
+        SkillsTierRefusal::PlatformBlocked => {
+            "this platform is blocked or its tier is unknown; run `domovoi agent selftest`"
+        }
+        SkillsTierRefusal::NeedsAcknowledgement => {
+            "this platform is untested; set acknowledge_untested = true under [platform] in agent.toml"
+        }
     }
 }
 

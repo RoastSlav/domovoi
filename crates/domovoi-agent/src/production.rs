@@ -11,9 +11,9 @@ use domovoi_core::ports::{Clock, HostFs, LogSource, PrivilegedReads, ProcessExec
 
 use crate::docker::{self, DockerControl};
 use crate::error::AgentError;
-use crate::helper_client::HelperReads;
+use crate::helper_client::{HelperReads, HelperRelay};
 use crate::runtime::AgentDeps;
-use crate::skill_runner::{ExpectedDirs, RunnerClient, RunnerRoute, SkillRoute};
+use crate::skill_runner::{ExpectedDirs, PlatformGate, RunnerClient, RunnerRoute, SkillRoute};
 
 /// The container runtime as the agent will use it: the switch and the source behind it.
 struct DockerSetup {
@@ -191,11 +191,14 @@ pub fn skill_route(
         skills: config.agent.skills_dir.clone(),
         packages: config.agent.packages_dir.clone(),
     };
-    SkillRoute::Runner(Arc::new(RunnerRoute::new(
-        RunnerClient::default_path(clock.clone()),
-        expected,
-        clock,
-    )))
+    let gate = PlatformGate::new(
+        HelperRelay::default_path(),
+        config.platform.acknowledge_untested,
+    );
+    SkillRoute::Runner(Arc::new(
+        RunnerRoute::new(RunnerClient::default_path(clock.clone()), expected, clock)
+            .with_platform(gate),
+    ))
 }
 
 fn log_detection(mode: DockerMode, detection: Option<&Detection>) {
