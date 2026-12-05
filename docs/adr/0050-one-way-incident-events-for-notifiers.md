@@ -47,3 +47,11 @@ What the code gives us:
 - **Flood control:** coalescing every pending event into one message lost because opened and resolved must stay individually deliverable. Dropping the excess lost because an alert would vanish silently. No cap lost because a noisy host could make a receiver rate-limit us.
 - **F8:** per-notifier tracking for summaries too lost because it would resend old summaries after an outage. Keeping the rule unchanged for the join summary lost because it hides findings from the gateway.
 - **Discord webhook events:** sending short opened and resolved lines there lost because it duplicates the bot's cards and cannot update them.
+
+## Amendment (2026-12-05)
+
+The JSON webhook answers `true` to `replaces_held_cards()`, and the quiet summary relies on that, so decision 7 is built differently from how it reads. The join summary counts a notifier as a stand-in for the cards when `replaces_held_cards() && !receives_incident_events()`, which a JSON webhook never satisfies.
+
+Each notifier gets a baseline marker the first time the hub runs with it. Incidents whose events are older than the baseline are not announced to it, so enabling a notifier or upgrading does not announce incidents that are already open.
+
+An incident event that a maintenance window or an ack rule suppresses for people is dropped for notifiers too.
