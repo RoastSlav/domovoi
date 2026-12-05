@@ -876,7 +876,8 @@ make_dir() {
 # "normalise" the copy also gets the modes of the three-identities layout, and the starter
 # skills that change the host as root are left out: the skill runner's account has no
 # privilege to restart a unit or a container or to vacuum the journal, so on that layout
-# they could only fail. A unit restart goes through the helper instead. A starter skill
+# they could only fail. A unit restart goes through the helper
+# (`unit.restart`) and so does a container restart (`container.restart`). A starter skill
 # that reads what the runner cannot see names a built-in read in its manifest, which the
 # agent answers, or is shown as unavailable with the reason.
 add_starter_skills() {

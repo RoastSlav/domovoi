@@ -316,9 +316,10 @@ impl UnavailableReason {
             Self::WriteSkillNeedsRoot => {
                 "this skill changes the host and would need root. On this host skills run as the \
                  unprivileged skill account, and the helper runs only its own fixed operations, \
-                 never skill scripts. For a unit restart use `unit.restart` (it needs the \
-                 `systemd.write` group in /etc/domovoi/helper.toml); restarting a container and \
-                 vacuuming the journal have no helper operation, so they cannot be done from here"
+                 never skill scripts. For a unit restart use `unit.restart` (`systemd.write` in \
+                 /etc/domovoi/helper.toml); for a container restart use `container.restart` \
+                 (`docker.write` with the container listed in `write_containers`). Vacuuming the \
+                 journal has no helper operation, so it cannot be done from here"
             }
             Self::SkillNeedsServices => {
                 "the skill declares that it needs the service manager. The skill runner sandbox \
