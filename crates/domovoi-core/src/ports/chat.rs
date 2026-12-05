@@ -209,7 +209,8 @@ impl OutboundMessage {
     }
 }
 
-/// A one-way notification channel, for example a generic webhook.
+/// A one-way notification channel, for example a generic webhook. It receives digests,
+/// summaries, test messages and, if it opts in, incident events, and never receives input.
 #[async_trait]
 pub trait Notifier: Send + Sync {
     /// Stable notifier id from config.
