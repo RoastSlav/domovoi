@@ -1178,6 +1178,7 @@ dependencies = [
  "futures",
  "jiff",
  "rand",
+ "rustls",
  "ruzstd",
  "serde_json",
  "sha2",

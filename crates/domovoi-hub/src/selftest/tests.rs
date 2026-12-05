@@ -54,7 +54,7 @@ async fn guard<F: Future>(future: F) -> F::Output {
 
 #[tokio::test]
 async fn offline_selftest_passes_every_stage_without_touching_the_data_dir() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let clock = Arc::new(FakeClock::new("2026-11-01T12:00:00Z".parse().unwrap()));
     let ticker = {
         let clock = clock.clone();
@@ -82,7 +82,7 @@ async fn offline_selftest_passes_every_stage_without_touching_the_data_dir() {
 
 #[tokio::test]
 async fn online_selftest_without_a_gateway_fails_at_the_card_stage() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let report = guard(run(config(""), deps(), Mode::Online)).await;
     let triage = report.stages.iter().find(|s| s.stage == "triage").unwrap();
     assert!(matches!(triage.outcome, Outcome::Skip(_)), "{report}");

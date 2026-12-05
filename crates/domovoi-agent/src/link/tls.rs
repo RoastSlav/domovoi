@@ -24,11 +24,11 @@ pub fn fingerprint(cert: &[u8]) -> [u8; 32] {
 /// The crypto provider every agent TLS connection uses.
 #[must_use]
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(domovoi_checks::net::ring_provider())
 }
 
 fn algorithms() -> WebPkiSupportedAlgorithms {
-    rustls::crypto::ring::default_provider().signature_verification_algorithms
+    domovoi_checks::net::ring_provider().signature_verification_algorithms
 }
 
 /// The error both verifiers return for a certificate they refuse.

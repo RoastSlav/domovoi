@@ -898,7 +898,7 @@ async fn a_restart_cuts_off_a_stuck_investigation_without_an_unclean_stop() {
 /// with its own model.
 #[test]
 fn chain_for_builds_one_provider_per_fallback_model() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let config = LlmProvider {
         kind: LlmKind::OpenaiCompatible,
         model: Some("model-one".to_owned()),

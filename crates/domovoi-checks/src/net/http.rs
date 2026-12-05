@@ -40,7 +40,7 @@ pub fn display_url(url: &Url) -> String {
 }
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(super::ring_provider())
 }
 
 fn tls_error(err: impl std::fmt::Display) -> ProbeError {

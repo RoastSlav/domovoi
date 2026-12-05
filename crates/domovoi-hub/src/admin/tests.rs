@@ -385,7 +385,7 @@ async fn notify_test_lists_each_notifier() {
     use wiremock::matchers::method;
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let (up, down) = (MockServer::start().await, MockServer::start().await);
     for (server, status) in [(&up, 200), (&down, 404)] {
         Mock::given(method("POST"))

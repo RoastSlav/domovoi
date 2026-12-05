@@ -15,7 +15,7 @@ const TOKEN: &str = "syt_c3VwZXJzZWNyZXQ_tokenvalue";
 const ROOM: &str = "!abc123:example.org";
 
 fn tls() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
 }
 
 fn settings(homeserver: String) -> MatrixSettings {

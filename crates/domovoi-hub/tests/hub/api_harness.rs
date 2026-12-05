@@ -426,7 +426,7 @@ async fn assemble(
     packages: bool,
 ) -> Api {
     // The binary installs the process-wide provider; connection tests build HTTP clients.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
     let resolver = Arc::new(domovoi_testkit::FakeTargetResolver::new());
     let db = dir.path().join("hub.db");

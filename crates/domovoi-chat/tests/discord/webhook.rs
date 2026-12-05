@@ -15,7 +15,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 const HOOK: &str = "/api/webhooks/1/hook-secret";
 
 fn tls() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = domovoi_testkit::ring_provider().install_default();
 }
 
 fn digest() -> OutboundMessage {
