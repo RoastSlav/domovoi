@@ -81,6 +81,8 @@ describe("settings model", () => {
   it("asks the password for the same changes as the hub", () => {
     expect(stepUpWhy("discord.channel_id", "1")).toBeNull();
     expect(stepUpWhy("discord.allowed_user_ids", ["1"])).toContain("approve");
+    expect(stepUpWhy("telegram.allowed_user_ids", ["1"])).toContain("approve");
+    expect(stepUpWhy("telegram.chat_id", "-1")).toBeNull();
     expect(stepUpWhy("discord.bot_token", { set: "x" })).toContain("secret");
     expect(stepUpWhy("backup.keep", 3)).not.toBeNull();
     expect(stepUpWhy("backup.dir", "/srv")).toBeNull();

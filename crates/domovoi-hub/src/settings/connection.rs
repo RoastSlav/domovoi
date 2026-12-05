@@ -35,6 +35,8 @@ pub enum Target {
     Heartbeat,
     /// Post a test message to the Discord webhook, not through the bot.
     DiscordWebhook,
+    /// Post a test card with the Telegram bot.
+    Telegram,
     /// Send a test message to `[notifiers.<name>]`, enabled or not.
     Notifier(String),
 }
@@ -60,10 +62,10 @@ impl SettingsService {
         target: Target,
         patch: &Map<String, Value>,
     ) -> Result<TestResult, SettingsError> {
-        let test_patch = if matches!(target, Target::Discord | Target::DiscordWebhook) {
-            with_test_approver(patch)
-        } else {
-            patch.clone()
+        let test_patch = match target {
+            Target::Discord | Target::DiscordWebhook => with_test_approver(patch, "discord"),
+            Target::Telegram => with_test_approver(patch, "telegram"),
+            _ => patch.clone(),
         };
         let (config, secrets) = self.candidate(&test_patch).await?;
         let started = Instant::now();
@@ -206,6 +208,23 @@ impl SettingsService {
                     .map(|_| format!("posted a test message in channel {}", discord.channel_id))
                     .map_err(|e| format!("Discord refused: {e}"))
             }
+            Target::Telegram => {
+                let telegram = config.telegram.as_ref().ok_or("Telegram is not set up")?;
+                let web_base =
+                    crate::runtime::support_public_url(config).map_err(|e| e.to_string())?;
+                let gateway =
+                    crate::runtime::adapters::telegram_gateway(telegram, &web_base, &deps.clock)
+                        .map_err(|e| e.to_string())?;
+                let host = HostName::parse(&config.hub.name)
+                    .or_else(|_| HostName::parse("domovoi"))
+                    .map_err(|e| e.to_string())?;
+                let card = crate::admin::test_card(&host, "Domovoi test message");
+                gateway
+                    .post_card(&card)
+                    .await
+                    .map(|_| format!("posted a test message in chat {}", telegram.chat_id))
+                    .map_err(|e| format!("Telegram refused: {e}"))
+            }
             Target::Llm { secondary } => {
                 let provider = (if *secondary {
                     config.llm.secondary.as_ref()
@@ -323,29 +342,29 @@ fn scrub(message: &str, config: &HubConfig, stored: &StoredState) -> String {
     out
 }
 
-/// `patch` for a Discord test: `discord.allowed_user_ids` becomes `["1"]` when the patch
+/// `patch` for a chat test: `<section>.allowed_user_ids` becomes `["1"]` when the patch
 /// lists none (missing, `null` or an empty list). A patch that removes the section with
-/// `discord: null` instead gets a section holding only the placeholder approvers, so the
-/// test runs against the saved Discord settings. Only the test candidate gets it, so
-/// saving still needs the real approvers.
-fn with_test_approver(patch: &Map<String, Value>) -> Map<String, Value> {
+/// `<section>: null` instead gets a section holding only the placeholder approvers, so the
+/// test runs against the saved settings. Only the test candidate gets it, so saving still
+/// needs the real approvers.
+fn with_test_approver(patch: &Map<String, Value>, section: &str) -> Map<String, Value> {
     let mut candidate = patch.clone();
     let listed = candidate
-        .get("discord")
+        .get(section)
         .and_then(Value::as_object)
-        .and_then(|discord| discord.get("allowed_user_ids"))
+        .and_then(|chat| chat.get("allowed_user_ids"))
         .and_then(Value::as_array)
         .is_some_and(|ids| !ids.is_empty());
     if listed {
         return candidate;
     }
     let approvers = Value::Array(vec![Value::String("1".to_owned())]);
-    if let Some(discord) = candidate.get_mut("discord").and_then(Value::as_object_mut) {
-        discord.insert("allowed_user_ids".to_owned(), approvers);
+    if let Some(chat) = candidate.get_mut(section).and_then(Value::as_object_mut) {
+        chat.insert("allowed_user_ids".to_owned(), approvers);
     } else {
         let mut members = Map::new();
         members.insert("allowed_user_ids".to_owned(), approvers);
-        candidate.insert("discord".to_owned(), Value::Object(members));
+        candidate.insert(section.to_owned(), Value::Object(members));
     }
     candidate
 }
@@ -355,11 +374,11 @@ mod tests {
     use super::with_test_approver;
     use serde_json::{Map, Value, json};
 
-    fn approver_of(patch: &Map<String, Value>) -> Value {
+    fn approver_of(patch: &Map<String, Value>, section: &str) -> Value {
         let found = patch
-            .get("discord")
+            .get(section)
             .and_then(Value::as_object)
-            .and_then(|discord| discord.get("allowed_user_ids"));
+            .and_then(|chat| chat.get("allowed_user_ids"));
         found.cloned().unwrap_or(json!([]))
     }
 
@@ -376,13 +395,32 @@ mod tests {
             json!({"discord": {"channel_id": 7, "allowed_user_ids": []}}),
         ] {
             let patch = as_map(case);
-            assert_eq!(approver_of(&with_test_approver(&patch)), expected);
+            assert_eq!(
+                approver_of(&with_test_approver(&patch, "discord"), "discord"),
+                expected
+            );
         }
     }
 
     #[test]
     fn discord_test_patch_keeps_approvers_already_listed() {
         let patch = as_map(json!({"discord": {"allowed_user_ids": ["42"]}}));
-        assert_eq!(approver_of(&with_test_approver(&patch)), json!(["42"]));
+        assert_eq!(
+            approver_of(&with_test_approver(&patch, "discord"), "discord"),
+            json!(["42"])
+        );
+    }
+
+    #[test]
+    fn telegram_test_patch_fills_its_own_placeholder_approver_and_leaves_discord_alone() {
+        let patch = as_map(json!({"telegram": {"chat_id": "-100", "allowed_user_ids": []}}));
+        let candidate = with_test_approver(&patch, "telegram");
+        assert_eq!(approver_of(&candidate, "telegram"), json!(["1"]));
+        assert!(candidate.get("discord").is_none());
+        let listed = as_map(json!({"telegram": {"allowed_user_ids": ["42"]}}));
+        assert_eq!(
+            approver_of(&with_test_approver(&listed, "telegram"), "telegram"),
+            json!(["42"])
+        );
     }
 }

@@ -96,4 +96,29 @@ describe("ConnectionTest", () => {
     expect(screen.getByLabelText("Your password")).toBeInTheDocument();
     expect(post).toHaveBeenCalledOnce();
   });
+
+  it("tests Telegram with the values as edited, through its own endpoint", async () => {
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      data: { ok: true, message: "posted a test message in chat -100", latency_ms: 90 },
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    } as never);
+    const s = {
+      ...state(1, "m", 1),
+      drafts: { "telegram.chat_id": "-100", "discord.channel_id": "7" },
+    } as SettingsState;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsContext.Provider value={s}>
+          <ConnectionTest kind="telegram" prefix="telegram" label="Send a test message" />
+        </SettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Send a test message" }));
+    expect(await screen.findByText(/posted a test message in chat -100/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith("/api/v1/settings/test/telegram", {
+      body: { changes: { telegram: { chat_id: "-100" } }, slot: undefined, password: undefined },
+    });
+  });
 });

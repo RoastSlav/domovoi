@@ -30,3 +30,9 @@
 # bot_token = { env = "DISCORD_BOT_TOKEN" }
 # channel_id = 123456789012345678
 # allowed_user_ids = [234567890123456789]
+#
+# [telegram]
+# enabled = true
+# bot_token = { env = "TELEGRAM_BOT_TOKEN" }
+# chat_id = "-1001234567890"
+# allowed_user_ids = [123456789]

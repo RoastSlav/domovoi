@@ -100,7 +100,7 @@ pub(super) async fn digest_send(
 ) -> Result<Json<DigestPreview>, ApiError> {
     let notifier = state.deps.notifier.clone().ok_or_else(|| {
         ApiError::Unavailable(
-            "no notifier is configured (enable [discord], set discord.webhook_url, or add a [notifiers.<name>] table)".to_owned(),
+            "no notifier is configured (enable [discord] or [telegram], set discord.webhook_url, or add a [notifiers.<name>] table)".to_owned(),
         )
     })?;
     let digest = build(&state).await?;

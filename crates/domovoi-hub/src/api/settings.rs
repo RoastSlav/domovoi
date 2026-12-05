@@ -82,6 +82,19 @@ pub struct DiscordSettings {
     pub webhook_url: String,
 }
 
+/// Telegram.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TelegramSettings {
+    /// Whether the bot runs.
+    pub enabled: bool,
+    /// The chat cards go to.
+    pub chat_id: String,
+    /// Telegram user ids allowed to press buttons.
+    pub allowed_user_ids: Vec<String>,
+    /// `[set]` or `[unset]`.
+    pub bot_token: String,
+}
+
 /// One inbound webhook.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct WebhookSettings {
@@ -209,6 +222,8 @@ pub struct SettingsDto {
     pub triage: TriageSettings,
     /// Discord, if configured.
     pub discord: Option<DiscordSettings>,
+    /// Telegram, if configured.
+    pub telegram: Option<TelegramSettings>,
     /// Inbound webhooks.
     pub webhooks: Vec<WebhookSettings>,
     /// Outgoing JSON webhooks.
@@ -330,6 +345,17 @@ pub fn view(config: &HubConfig) -> (HubSettings, Option<DiscordSettings>, Vec<We
     (hub, discord, webhooks)
 }
 
+/// The Telegram settings of `config`, with the token hidden.
+#[must_use]
+pub fn telegram(config: &HubConfig) -> Option<TelegramSettings> {
+    config.telegram.as_ref().map(|t| TelegramSettings {
+        enabled: t.enabled,
+        chat_id: t.chat_id.clone(),
+        allowed_user_ids: t.allowed_user_ids.iter().map(ToString::to_string).collect(),
+        bot_token: secret(Some(&t.bot_token)),
+    })
+}
+
 /// The outgoing JSON webhooks of `config`, with the address and key hidden.
 #[must_use]
 pub fn notifiers(config: &HubConfig) -> Vec<NotifierSettings> {
@@ -422,6 +448,7 @@ pub(super) async fn show(
             monthly_budget_usd: triage.monthly_budget_usd,
         },
         discord,
+        telegram: telegram(config),
         webhooks,
         notifiers: notifiers(config),
         heartbeat: HeartbeatSettings {

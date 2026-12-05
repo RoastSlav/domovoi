@@ -23,7 +23,7 @@ export function ConnectionTest({
   prefix,
   label,
 }: {
-  kind: "discord" | "discord-webhook" | "heartbeat" | "llm";
+  kind: "discord" | "discord-webhook" | "telegram" | "heartbeat" | "llm";
   slot?: "primary" | "secondary";
   prefix: string;
   label: string;

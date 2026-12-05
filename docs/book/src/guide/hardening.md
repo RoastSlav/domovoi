@@ -16,7 +16,7 @@ A stolen session is not enough to widen what the hub trusts. Saving a change to 
 
 | Setting | Why |
 | --- | --- |
-| `discord.allowed_user_ids` | Widens who can approve actions from chat. |
+| `discord.allowed_user_ids`, `telegram.allowed_user_ids` | Widens who can approve actions from chat. |
 | `web.trusted_proxies` | Changes which client addresses the hub trusts. |
 | `webhooks` and anything under it | Webhook secrets and sources decide who can raise incidents. |
 | `llm.<slot>.cli` (preset, command, args) | The program, and its arguments, the hub runs as the model. A stolen session could otherwise point it at any binary. |
@@ -70,6 +70,12 @@ domovoi.example.net {
 
 - **Only allowlisted user ids** can press buttons or talk to the bot; everyone else gets "Not allowed".
 - Turn off **Public Bot** in the developer portal, so nobody else can add it to a server.
+- Destructive actions never get an approve button in chat, whoever presses it.
+
+## Telegram
+
+- **Only allowlisted user ids** can press buttons or talk to the bot; everyone else gets "Not allowed". The list is separate from Discord's.
+- The bot token is in every request address, so keep it as `{ env = ... }` or `{ file = ... }`, and revoke it with `/revoke` in BotFather if it leaks.
 - Destructive actions never get an approve button in chat, whoever presses it.
 
 ## The service

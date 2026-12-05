@@ -92,6 +92,17 @@ expression: "HubConfig::json_schema()"
       "description": "Secret hygiene.",
       "$ref": "#/$defs/SecretsSection"
     },
+    "telegram": {
+      "description": "The Telegram bot. Omit to run without Telegram.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TelegramSection"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "triage": {
       "description": "Automatic triage of new incidents.",
       "$ref": "#/$defs/TriageSection"
@@ -1110,6 +1121,40 @@ expression: "HubConfig::json_schema()"
         }
       },
       "additionalProperties": false
+    },
+    "TelegramSection": {
+      "description": "`[telegram]`.",
+      "type": "object",
+      "properties": {
+        "allowed_user_ids": {
+          "description": "Telegram users, by numeric id, who may press buttons and run commands. Required when\nenabled.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "bot_token": {
+          "description": "The bot token from @BotFather.",
+          "$ref": "#/$defs/Secret"
+        },
+        "chat_id": {
+          "description": "The chat incidents are posted to: the numeric id, negative for a group.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Whether the bot runs. Default `false`.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "bot_token",
+        "chat_id"
+      ]
     },
     "TimeZone": {
       "description": "An IANA time zone name such as \"Europe/Sofia\" or \"UTC\".",

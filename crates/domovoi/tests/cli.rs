@@ -19,7 +19,7 @@ mod tests {
     }
 
     /// The variables the example configurations refer to.
-    const EXAMPLE_ENV: [(&str, &str); 10] = [
+    const EXAMPLE_ENV: [(&str, &str); 11] = [
         ("ANTHROPIC_API_KEY", "sk-ant-test"),
         ("DISCORD_BOT_TOKEN", "bot-token"),
         (
@@ -33,6 +33,7 @@ mod tests {
         ("DOMOVOI_NTFY_TOKEN", "ntfy-token"),
         ("DOMOVOI_NTFY_URL", "https://ntfy.example.net/domovoi"),
         ("OLLAMA_API_KEY", "ollama-key"),
+        ("TELEGRAM_BOT_TOKEN", "123456:telegram-token"),
     ];
 
     #[test]

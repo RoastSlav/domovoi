@@ -111,6 +111,22 @@ impl Validate for HubConfig {
                 "must list at least one Discord user ID when Discord is enabled",
             ));
         }
+        if let Some(telegram) = &self.telegram
+            && telegram.enabled
+        {
+            if telegram.chat_id_number().is_none() {
+                issues.push(ConfigIssue::error(
+                    "telegram.chat_id",
+                    "must be the chat's numeric id, such as -1001234567890 for a group",
+                ));
+            }
+            if telegram.allowed_user_ids.is_empty() {
+                issues.push(ConfigIssue::error(
+                    "telegram.allowed_user_ids",
+                    "must list at least one Telegram user ID when Telegram is enabled",
+                ));
+            }
+        }
         for (name, hook) in &self.webhooks {
             if hook
                 .host_label

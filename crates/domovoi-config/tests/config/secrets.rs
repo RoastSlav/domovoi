@@ -161,3 +161,30 @@ fn metrics_is_a_known_override_section() {
     use domovoi_config::env::HUB_SECTIONS;
     assert!(HUB_SECTIONS.contains(&"metrics"));
 }
+
+#[test]
+fn telegram_token_must_come_from_env_or_file_and_is_never_in_the_error() {
+    let errors = hub_errors(
+        "[telegram]\nbot_token = \"123456:inline-secret\"\nchat_id = \"-1\"\nallowed_user_ids = [2]\n",
+    );
+    assert_issue(
+        &errors,
+        "telegram.bot_token",
+        "secrets must use { env = .. } or { file = .. }",
+    );
+    assert!(errors.iter().all(|e| !e.message.contains("inline-secret")));
+}
+
+#[test]
+fn telegram_token_resolves_from_env_and_does_not_show_in_debug() {
+    let text =
+        "[telegram]\nbot_token = { env = \"TG\" }\nchat_id = \"-1\"\nallowed_user_ids = [2]\n";
+    let env = MapEnv::new().with("TG", "123456:telegram-secret");
+    let (config, _) = hub_with(text, &env).unwrap();
+    let telegram = config.telegram.unwrap();
+    assert_eq!(
+        telegram.bot_token.value().expose_secret(),
+        "123456:telegram-secret"
+    );
+    assert!(!format!("{telegram:?}").contains("telegram-secret"));
+}

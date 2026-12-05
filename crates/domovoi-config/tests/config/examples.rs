@@ -14,6 +14,7 @@ fn examples_parse_and_validate() {
         .with("ANTHROPIC_API_KEY", "sk-test")
         .with("DISCORD_BOT_TOKEN", "bot-test")
         .with("DISCORD_WEBHOOK_URL", "https://discord.test/hook")
+        .with("TELEGRAM_BOT_TOKEN", "123456:telegram-test")
         .with("DOMOVOI_ALERTS_TOKEN", "alerts-test")
         .with("DOMOVOI_HEARTBEAT_URL", "https://hc.test/ping")
         .with("DOMOVOI_LOCAL_WEBHOOK_TOKEN", "local-test")

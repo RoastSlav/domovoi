@@ -1,4 +1,4 @@
-//! Discord ids (64-bit "snowflakes") written as integers in `hub.toml` or as strings by
+//! Chat ids (Discord's 64-bit "snowflakes", Telegram's user ids) written as integers in `hub.toml` or as strings by
 //! the web UI, where JavaScript numbers cannot hold them exactly.
 
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
@@ -9,7 +9,7 @@ impl Visitor<'_> for One {
     type Value = u64;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a Discord id, as a number or a string of digits")
+        f.write_str("an id, as a number or a string of digits")
     }
 
     fn visit_u64<E: de::Error>(self, v: u64) -> Result<u64, E> {
@@ -17,13 +17,13 @@ impl Visitor<'_> for One {
     }
 
     fn visit_i64<E: de::Error>(self, v: i64) -> Result<u64, E> {
-        u64::try_from(v).map_err(|_| E::custom("a Discord id cannot be negative"))
+        u64::try_from(v).map_err(|_| E::custom("an id cannot be negative"))
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<u64, E> {
         v.trim()
             .parse()
-            .map_err(|_| E::custom("a Discord id is a string of digits"))
+            .map_err(|_| E::custom("an id is a string of digits"))
     }
 }
 
@@ -38,7 +38,7 @@ impl<'de> Visitor<'de> for Many {
     type Value = Vec<u64>;
 
     fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a list of Discord ids")
+        f.write_str("a list of ids")
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u64>, A::Error> {
@@ -61,4 +61,32 @@ impl<'de> serde::Deserialize<'de> for Id {
 /// A list of ids.
 pub(crate) fn many<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u64>, D::Error> {
     deserializer.deserialize_seq(Many)
+}
+
+struct Signed;
+
+impl Visitor<'_> for Signed {
+    type Value = String;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a chat id, as a number or a string")
+    }
+
+    fn visit_i64<E: de::Error>(self, v: i64) -> Result<String, E> {
+        Ok(v.to_string())
+    }
+
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<String, E> {
+        Ok(v.to_string())
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<String, E> {
+        Ok(v.trim().to_owned())
+    }
+}
+
+/// A chat id that may be negative (a Telegram group), kept as text so the web UI and
+/// `hub.toml` can both write it. A number is turned into its digits.
+pub(crate) fn signed_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    deserializer.deserialize_any(Signed)
 }

@@ -312,6 +312,17 @@ Secret hygiene.
 | --- | --- | --- |
 | `exposed` | list of string | Names of secrets you know were exposed; each raises an advisory until removed. |
 
+### `[telegram]`
+
+The Telegram bot. Omit to run without Telegram.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `allowed_user_ids` | list of integer | Telegram users, by numeric id, who may press buttons and run commands. Required when enabled. |
+| `bot_token` | secret | The bot token from @BotFather. |
+| `chat_id` | string | The chat incidents are posted to: the numeric id, negative for a group. |
+| `enabled` | boolean | Whether the bot runs. Default `false`. |
+
 ### `[triage]`
 
 Automatic triage of new incidents.

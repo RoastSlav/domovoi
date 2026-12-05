@@ -140,7 +140,7 @@ export function patchOf(drafts: Drafts): Record<string, unknown> {
 
 /** Paths the hub asks the password for (mirrors `settings/step_up.rs`), and why. */
 const STEP_UP: ReadonlyArray<[RegExp, string]> = [
-  [/^discord\.allowed_user_ids$/, "widens who can approve actions from chat"],
+  [/^(discord|telegram)\.allowed_user_ids$/, "widens who can approve actions from chat"],
   [/^web\.trusted_proxies$/, "changes which client addresses the hub trusts"],
   [/^webhooks(\.|$)/, "webhooks decide who can raise incidents"],
   [/^notifiers(\.|$)/, "it changes where incidents are sent"],

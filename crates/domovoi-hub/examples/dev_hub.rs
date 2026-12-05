@@ -180,6 +180,7 @@ fn config() -> Result<HubConfig> {
         "DOMOVOI_NTFY_TOKEN",
         "DOMOVOI_NTFY_URL",
         "OLLAMA_API_KEY",
+        "TELEGRAM_BOT_TOKEN",
     ]
     .into_iter()
     .fold(MapEnv::new(), |env, name| {

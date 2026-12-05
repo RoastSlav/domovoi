@@ -58,7 +58,7 @@ export const GROUPS: GroupSpec[] = [
     id: "notifications",
     title: "Notifications",
     icon: "bell",
-    blurb: "Discord and the digest",
+    blurb: "Discord, Telegram, digest",
     sections: [
       {
         id: "discord",
@@ -92,6 +92,38 @@ export const GROUPS: GroupSpec[] = [
             label: "Webhook URL",
             kind: "secret",
             help: "From the channel's settings: Integrations, Webhooks, Copy webhook URL.",
+          },
+        ],
+      },
+      {
+        id: "telegram",
+        title: "Telegram bot",
+        intro: "Posts incidents to a chat, with buttons to approve and answer.",
+        extra: "test-telegram",
+        toggle: "telegram.enabled",
+        offNote: "Off. Nothing is posted to Telegram and no one can approve from chat.",
+        needs: ["telegram.bot_token", "telegram.chat_id", "telegram.allowed_user_ids"],
+        fields: [
+          { path: "telegram.enabled", label: "Run the Telegram bot", kind: "bool" },
+          {
+            path: "telegram.bot_token",
+            label: "Telegram bot token",
+            kind: "secret",
+            help: "Create the bot with @BotFather and copy its token.",
+          },
+          {
+            path: "telegram.chat_id",
+            label: "Chat ID",
+            kind: "text",
+            placeholder: "-1001234567890",
+            help: "Add the bot to the group, then message @getidsbot there. Groups have negative ids.",
+          },
+          {
+            path: "telegram.allowed_user_ids",
+            label: "Who may press buttons",
+            kind: "ids",
+            wide: true,
+            help: "Numeric user ids, not @names. @userinfobot shows yours.",
           },
         ],
       },

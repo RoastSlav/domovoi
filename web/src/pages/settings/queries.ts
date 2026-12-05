@@ -85,7 +85,9 @@ export function useReady() {
 }
 
 /** A connection test with the values as edited (nothing is saved). */
-export function useConnectionTest(kind: "discord" | "discord-webhook" | "heartbeat" | "llm") {
+export function useConnectionTest(
+  kind: "discord" | "discord-webhook" | "telegram" | "heartbeat" | "llm",
+) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: { changes: Record<string, unknown>; slot?: string; password?: string }) => {
@@ -93,6 +95,7 @@ export function useConnectionTest(kind: "discord" | "discord-webhook" | "heartbe
       if (kind === "discord") return unwrap(api.POST("/api/v1/settings/test/discord", sent));
       if (kind === "discord-webhook")
         return unwrap(api.POST("/api/v1/settings/test/discord-webhook", sent));
+      if (kind === "telegram") return unwrap(api.POST("/api/v1/settings/test/telegram", sent));
       if (kind === "heartbeat") return unwrap(api.POST("/api/v1/settings/test/heartbeat", sent));
       return unwrap(api.POST("/api/v1/settings/test/llm", sent));
     },
