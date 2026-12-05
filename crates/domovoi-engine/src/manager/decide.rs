@@ -28,6 +28,8 @@ pub struct State {
     pub acks: Vec<AckRule>,
     /// Maintenance windows of the hosts involved.
     pub windows: Vec<MaintenanceWindow>,
+    /// The owner's relations that may link incidents; see [`crate::links`].
+    pub relations: Vec<domovoi_core::knowledge::Relation>,
     /// For [`Command::AttachTriage`] and [`Command::SetVerdict`]: the incident, loaded even
     /// when resolved.
     pub triaged: Option<Incident>,
@@ -395,5 +397,6 @@ pub fn decide(
             return super::annotate::review_first_scan(state, *incident, *by, now);
         }
     }
+    builder.link_pass();
     Ok(builder.out)
 }

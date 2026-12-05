@@ -262,6 +262,7 @@ pub fn plan_with(
             settings,
             now,
         ),
+        EventKind::IncidentLinked { .. } | EventKind::IncidentOutlivedCause { .. } => Vec::new(),
         // A new problem in the incident is said once, under its card, which lists it too.
         EventKind::IncidentGrouped { summary } => {
             if posted(&state) {

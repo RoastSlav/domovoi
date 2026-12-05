@@ -235,6 +235,7 @@ impl<S: SweepStore + EffectQueue + AdvisoryRepo + HostRepo + OperationRepo> Worl
         let (bus, _events) = broadcast::channel(256);
         let shutdown = CancellationToken::new();
         let (manager, manager_task) = IncidentManager::spawn(ManagerDeps {
+            knowledge: None,
             incidents: store.clone(),
             uow: crashing.clone(),
             versions: crashing.clone(),

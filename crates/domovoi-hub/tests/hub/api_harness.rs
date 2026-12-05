@@ -458,6 +458,7 @@ async fn assemble(
     let (bus, _) = broadcast::channel(256);
     let shutdown = CancellationToken::new();
     let (manager, manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

@@ -89,6 +89,7 @@ async fn run(setup: Setup) -> Reported {
     let shutdown = CancellationToken::new();
     let redactor = Arc::new(PatternRedactor::new([]));
     let (manager, _task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

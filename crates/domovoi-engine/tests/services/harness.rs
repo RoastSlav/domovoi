@@ -228,6 +228,7 @@ pub async fn world_over(setup: Setup, store: Arc<InMemoryStore>) -> World {
         SECRET.to_owned(),
     )]));
     let (manager, manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),

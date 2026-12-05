@@ -290,6 +290,7 @@ pub async fn inv(setup: InvSetup) -> Inv {
         SECRET.to_owned(),
     )]));
     let (manager, _manager_task) = IncidentManager::spawn(ManagerDeps {
+        knowledge: None,
         incidents: store.clone(),
         uow: store.clone(),
         versions: store.clone(),
