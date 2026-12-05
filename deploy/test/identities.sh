@@ -338,6 +338,17 @@ row_begin fresh_install_creates_accounts_directories_and_units_with_the_table_mo
 )
 row_end $?
 
+row_begin agent_unit_has_no_new_privileges_and_no_capabilities
+(
+    set -e
+    shown="$(systemctl show domovoi-agent -p NoNewPrivileges -p CapabilityBoundingSet -p RestrictSUIDSGID -p ProtectHome)"
+    echo "$shown" | grep -qx 'NoNewPrivileges=yes' || die "NoNewPrivileges is not yes: $shown"
+    echo "$shown" | grep -qx 'CapabilityBoundingSet=' || die "the agent unit has capabilities: $shown"
+    echo "$shown" | grep -qx 'RestrictSUIDSGID=yes' || die "RestrictSUIDSGID is not yes: $shown"
+    echo "$shown" | grep -qx 'ProtectHome=yes' || die "ProtectHome is not yes: $shown"
+)
+row_end $?
+
 row_begin installer_creates_mask_and_bind_paths_before_enabling_sockets
 (
     set -e

@@ -65,6 +65,18 @@ User=domovoi-agent
 Group=domovoi-agent
 ExecStart=/usr/local/bin/domovoi agent run
 ReadWritePaths=/var/lib/domovoi-agent /var/lib/domovoi-packages
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+ProtectHome=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 ";
 
 fn set(paths: &[&str]) -> BTreeSet<String> {
@@ -256,6 +268,29 @@ fn unit_parser_flags_agent_unit_without_user() {
     assert_eq!(rules_of(&found), ["UNIT-8"], "{found:?}");
     units.pop();
     assert!(rules_of(&check_units(&units, Some(&created()), true)).contains(&"UNIT-8"));
+}
+
+#[test]
+fn agent_unit_without_a_sandbox_directive_or_with_a_loosened_one_is_flagged() {
+    for (from, to) in [
+        ("NoNewPrivileges=yes\n", ""),
+        (
+            "CapabilityBoundingSet=\n",
+            "CapabilityBoundingSet=CAP_NET_ADMIN\n",
+        ),
+        ("RestrictSUIDSGID=yes", "RestrictSUIDSGID=no"),
+        ("ProtectHome=yes\n", ""),
+        (
+            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET",
+        ),
+    ] {
+        let loosened = replace(AGENT_SERVICE, from, to);
+        let mut units = baseline();
+        units[2] = UnitFile::parse("domovoi-agent.service", &loosened);
+        let found = check_units(&units, Some(&created()), true);
+        assert_eq!(rules_of(&found), ["UNIT-8"], "{from}: {found:?}");
+    }
 }
 
 #[test]

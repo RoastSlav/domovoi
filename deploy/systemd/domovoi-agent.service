@@ -8,8 +8,18 @@
 # Requires it. The unit still keeps /usr and /etc read-only, gives the agent a private /tmp,
 # and only lets it write its own state and the package directory.
 #
-# RestrictSUIDSGID=no because a skill may run a setuid tool (for example `sudo -u` in a
-# manifest's command, or a vendor CLI); blocking it would make those skills fail.
+# The agent is network-facing, so it gets the standard sandbox. Skills never run in this
+# process: the agent routes them to the skill runner, which has its own unit. So nothing here
+# needs a setuid tool or a capability, and a compromised agent gets neither:
+#   NoNewPrivileges, RestrictSUIDSGID  no setuid or setgid binary can raise its privileges.
+#   CapabilityBoundingSet=, AmbientCapabilities=  no Linux capability, whatever it executes.
+#   ProtectHome  /home is empty to it; the disk check sizes /home through the helper.
+#   ProtectKernelTunables, ProtectControlGroups, ProtectClock  no writes to /proc/sys, /sys,
+#     cgroups or the system clock.
+#   LockPersonality, RestrictRealtime, SystemCallArchitectures  no odd execution domains,
+#     realtime scheduling or foreign-architecture system calls.
+#   RestrictAddressFamilies  only Unix sockets (the helper and runner), IP (the hub) and
+#     netlink (the network checks).
 #
 # Do not add drop-ins to this unit: `domovoi agent selftest` reports any drop-in as
 # unit_modified.
@@ -32,7 +42,18 @@ ReadWritePaths=/var/lib/domovoi-agent /var/lib/domovoi-packages
 ProtectSystem=full
 PrivateTmp=yes
 ProtectKernelModules=yes
-RestrictSUIDSGID=no
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+ProtectHome=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

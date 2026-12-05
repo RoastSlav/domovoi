@@ -13,8 +13,9 @@ use super::compose::check_compose;
 use super::identity_rules::violation;
 use super::install_script::{self, InstallScript};
 use super::rules::{
-    COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW, HELPER_UNIT_DIRECTIVES, INSTALL_SCRIPT,
-    SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES, SOCKET_GROUP, SOCKET_LISTEN_STREAMS, UNITS_DIR,
+    AGENT_UNIT_DIRECTIVES, COMPOSE_DIR, HELPER_UNIT, HELPER_UNIT_DEVICE_ALLOW,
+    HELPER_UNIT_DIRECTIVES, INSTALL_SCRIPT, SELFTEST_UNIT, SELFTEST_UNIT_DIRECTIVES, SOCKET_GROUP,
+    SOCKET_LISTEN_STREAMS, UNITS_DIR,
 };
 
 /// Whether a missing created-set block in the real `install.sh` is a violation. The unit rules
@@ -338,7 +339,8 @@ fn check_socket(unit: &UnitFile) -> Vec<Violation> {
     out
 }
 
-/// UNIT-8, unit clause: the agent unit runs as `domovoi-agent`.
+/// UNIT-8, unit clause: the agent unit runs as `domovoi-agent` and carries the sandbox
+/// directives, each exactly once with the pinned value.
 fn check_agent_user(units: &[UnitFile]) -> Vec<Violation> {
     let Some(unit) = units.iter().find(|u| u.name == "domovoi-agent.service") else {
         return vec![violation(
@@ -347,17 +349,33 @@ fn check_agent_user(units: &[UnitFile]) -> Vec<Violation> {
             "the agent unit is missing",
         )];
     };
-    if unit.values("Service", "User") == [SOCKET_GROUP] {
-        return Vec::new();
+    let mut out = Vec::new();
+    if unit.values("Service", "User") != [SOCKET_GROUP] {
+        out.push(violation(
+            "UNIT-8",
+            &unit_at(unit),
+            &format!(
+                "the agent unit must have exactly `User={SOCKET_GROUP}`, found {:?}",
+                unit.values("Service", "User")
+            ),
+        ));
     }
-    vec![violation(
-        "UNIT-8",
-        &unit_at(unit),
-        &format!(
-            "the agent unit must have exactly `User={SOCKET_GROUP}`, found {:?}",
-            unit.values("Service", "User")
-        ),
-    )]
+    for (key, want) in AGENT_UNIT_DIRECTIVES {
+        let found = unit.values("Service", key);
+        if found != [*want] {
+            let shown = if found.is_empty() {
+                "missing".to_string()
+            } else {
+                format!("{found:?}")
+            };
+            out.push(violation(
+                "UNIT-8",
+                &unit_at(unit),
+                &format!("[Service] {key} must be exactly `{want}`, found {shown}"),
+            ));
+        }
+    }
+    out
 }
 
 /// UNIT-9: the program of an exec line is not under a directory that may be `noexec`.
