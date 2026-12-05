@@ -7,6 +7,7 @@
 //! web UI instead (INV-6).
 
 use domovoi_core::clock_text::clock_in;
+use domovoi_core::triage::OWNER_CONFIRMED;
 use std::collections::BTreeMap;
 
 use domovoi_core::ports::IncidentTimelineEntry;
@@ -40,8 +41,12 @@ pub struct CardLinks {
     pub uncovered: Option<Uncovered>,
     /// When the triage report the card quotes was written. The report's headline and next
     /// step are frozen at that moment while the fields beside them are refreshed, so a card
-    /// shows the time when the condition has since changed or the incident is resolved.
+    /// shows the time when the incident has changed since or is resolved.
     pub report_at: Option<Timestamp>,
+    /// Whether the incident materially changed after that report (see
+    /// [`domovoi_core::triage::changed_since_report`]). Seeing the same condition again is
+    /// not a change.
+    pub changed: bool,
     /// The zone the card names times in: the hub's `hub.timezone`.
     pub zone: jiff::tz::TimeZone,
     /// What each problem that joined the incident said, oldest first (see [`grouped`]).
@@ -62,6 +67,7 @@ impl CardLinks {
     #[must_use]
     pub fn of_episode(mut self, incident: &Incident, current: &[IncidentTimelineEntry]) -> Self {
         self.report_at = report_time(current);
+        self.changed = domovoi_core::triage::changed_since_report(incident.check(), current);
         self.grouped = grouped(current);
         self.follows = crate::links::follows_title(incident, current);
         self.affected = crate::links::affected(current);
@@ -78,6 +84,7 @@ impl Default for CardLinks {
             steps: Vec::new(),
             uncovered: None,
             report_at: None,
+            changed: false,
             zone: jiff::tz::TimeZone::UTC,
             grouped: Vec::new(),
             follows: None,
@@ -129,9 +136,6 @@ fn named_bullet(label: &str, grouped: &[String]) -> Option<String> {
     ))
 }
 
-/// How long after the report a still-firing signal makes the report's words an older reading.
-const REPORT_STALE_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
-
 /// When the newest triage report among `entries` (the current episode of the timeline) was
 /// written.
 #[must_use]
@@ -143,30 +147,29 @@ pub fn report_time(entries: &[IncidentTimelineEntry]) -> Option<Timestamp> {
         .map(|e| e.at)
 }
 
-/// A line of a report (its headline or its next step) quoted at `report_at`: untouched while
-/// the report is current, otherwise prefixed with the time it was written and marked
-/// superseded, with what has changed since. The model's words stay; they are only dated.
-fn dated(
-    text: &str,
-    report_at: Option<Timestamp>,
-    resolved: bool,
-    latest: Option<&Signal>,
-    zone: &jiff::tz::TimeZone,
-) -> String {
-    let Some(at) = report_at else {
+/// A line of a report (its headline or its next step) quoted as of when it was written:
+/// untouched while the report speaks for the incident, otherwise prefixed with the time it was
+/// written and marked superseded. The one place that decides it: the incident page, chat
+/// cards and digests all read the card. The model's words stay; they are only dated.
+fn dated(text: &str, resolved: bool, links: &CardLinks, report: &TriageReport) -> String {
+    // A report rewritten from the owner's "yes" already tells that it is settled.
+    let Some(at) = links
+        .report_at
+        .filter(|_| !report.details.starts_with(OWNER_CONFIRMED))
+    else {
         return text.to_owned();
     };
     let since = if resolved {
         "now resolved"
-    } else if latest.is_some_and(|s| {
-        at.checked_add(REPORT_STALE_AFTER)
-            .is_ok_and(|limit| s.observed_at() > limit)
-    }) {
+    } else if links.changed || links.uncovered.is_some() {
         "since updated"
     } else {
         return text.to_owned();
     };
-    format!("As of {}, superseded ({since}): {text}", clock_in(at, zone))
+    format!(
+        "As of {}, superseded ({since}): {text}",
+        clock_in(at, &links.zone)
+    )
 }
 
 /// Security events that came after the report a card shows.
@@ -386,7 +389,7 @@ pub fn build_card(
     let headline = clip(
         &report.map_or_else(
             || incident.title().to_owned(),
-            |r| dated(&r.headline, links.report_at, resolved, latest, &links.zone),
+            |r| dated(&r.headline, resolved, links, r),
         ),
         HEADLINE_MAX_CHARS,
     );
@@ -451,10 +454,10 @@ pub fn build_card(
         },
         next_step: match blind {
             Some(notice) => Some(notice.fix),
-            None => report
-                .map(|r| r.next_step.trim())
-                .filter(|s| !s.is_empty())
-                .map(|s| dated(s, links.report_at, resolved, latest, &links.zone)),
+            None => report.and_then(|r| {
+                let step = r.next_step.trim();
+                (!step.is_empty()).then(|| dated(step, resolved, links, r))
+            }),
         },
         buttons,
         plans,

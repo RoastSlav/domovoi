@@ -2,9 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use domovoi_core::ports::IncidentTimelineEntry;
+use domovoi_core::triage::uncovered_events;
 use domovoi_core::{CardButton, ExecutionId, Risk, Severity, Verdict};
-use domovoi_engine::cards::{CardLinks, WaitingStep, build_card};
+use domovoi_engine::cards::{CardLinks, Uncovered, WaitingStep, build_card};
 use domovoi_engine::render;
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::harness::{host, open, report, resolve, signal, ts};
@@ -50,6 +53,7 @@ fn step_links(steps: Vec<WaitingStep>, with_tokens: bool) -> CardLinks {
         steps,
         uncovered: None,
         report_at: None,
+        changed: false,
         zone: jiff::tz::TimeZone::UTC,
         grouped: Vec::new(),
         follows: None,
@@ -492,50 +496,117 @@ fn an_acked_or_muted_card_says_so_and_drops_the_buttons_that_would_be_refused() 
     assert_eq!(local.status.as_deref(), Some("Muted until 01:35 EET"));
 }
 
-#[test]
-fn a_report_older_than_the_refreshed_signal_says_when_it_was_written() {
+fn entry(at: &str, kind: &str, detail: serde_json::Value) -> IncidentTimelineEntry {
+    IncidentTimelineEntry {
+        incident: domovoi_core::IncidentId::new(),
+        at: ts(at),
+        kind: kind.to_owned(),
+        summary: kind.to_owned(),
+        detail,
+    }
+}
+
+/// The card of a warning incident whose report was written at 09:00, a signal observed an hour
+/// later, and `after` on its timeline since the report.
+fn card_after(after: Vec<IncidentTimelineEntry>) -> domovoi_core::Card {
     let wrote = ts("2026-10-31T09:00:00Z");
     let incident = open(Severity::Warning, wrote);
-    let report = report(Verdict::Monitor);
+    let mut timeline = vec![entry("2026-10-31T09:00:00Z", "triage.report", json!(null))];
+    timeline.extend(after);
     let links = CardLinks {
-        report_at: Some(wrote),
-        ..CardLinks::default()
+        uncovered: Uncovered::of(&uncovered_events(incident.check(), &timeline)),
+        ..CardLinks::default().of_episode(&incident, &timeline)
     };
-    let now = signal(
-        "disk.free",
-        Some("/"),
+    let seen_again = signal(
+        "container.restart_loop",
+        Some("plex"),
         Severity::Warning,
-        ts("2026-10-31T09:05:01Z"),
+        ts("2026-10-31T10:00:00Z"),
     );
-    let card = build_card(&incident, Some(&report), &host(), &links, Some(&now));
+    build_card(
+        &incident,
+        Some(&report(Verdict::Monitor)),
+        &host(),
+        &links,
+        Some(&seen_again),
+    )
+}
+
+fn superseded(card: &domovoi_core::Card) -> bool {
+    let next = card.next_step.as_deref().unwrap_or_default();
+    assert_eq!(
+        card.headline.starts_with("As of"),
+        next.starts_with("As of"),
+        "the headline and the next step agree: {} / {next}",
+        card.headline
+    );
+    card.headline
+        .starts_with("As of 09:00 UTC, superseded (since updated): ")
+}
+
+#[test]
+fn an_unchanged_signal_seen_again_an_hour_later_does_not_supersede_the_report() {
+    assert!(!superseded(&card_after(vec![])));
+    let card = card_after(vec![entry(
+        "2026-10-31T09:30:00Z",
+        "triage.tools",
+        json!(null),
+    )]);
+    assert!(!superseded(&card), "{}", card.headline);
+}
+
+#[test]
+fn a_severity_change_a_new_problem_a_reopen_and_a_new_security_event_each_supersede() {
+    let severity = entry(
+        "2026-10-31T09:20:00Z",
+        "severity.changed",
+        json!({"from": "warning", "to": "critical"}),
+    );
+    assert!(superseded(&card_after(vec![severity])));
+    let verdict = entry("2026-10-31T09:20:00Z", "verdict", json!(null));
+    assert!(superseded(&card_after(vec![verdict])));
+    let joined = entry(
+        "2026-10-31T09:20:00Z",
+        "incident.grouped",
+        json!({"summary": "also: inodes", "check": "disk.inodes"}),
+    );
+    assert!(superseded(&card_after(vec![joined])));
+    let reopened = entry(
+        "2026-10-31T09:20:00Z",
+        "status.changed",
+        json!({"from": {"type": "resolved"}, "to": {"type": "open"}}),
+    );
+    assert!(superseded(&card_after(vec![reopened])));
+}
+
+#[test]
+fn a_security_event_after_the_report_supersedes_it_and_is_listed() {
+    let wrote = ts("2026-10-31T09:00:00Z");
+    let incident = open(Severity::Warning, wrote);
+    let timeline = vec![
+        entry(
+            "2026-10-31T09:00:00Z",
+            "triage.report",
+            json!({"seen_until": "2026-10-31T09:00:00Z"}),
+        ),
+        entry("2026-10-31T09:10:00Z", "security.event", json!(null)),
+    ];
+    let links = CardLinks {
+        uncovered: Uncovered::of(&uncovered_events(incident.check(), &timeline)),
+        ..CardLinks::default().of_episode(&incident, &timeline)
+    };
+    let card = build_card(
+        &incident,
+        Some(&report(Verdict::Monitor)),
+        &host(),
+        &links,
+        None,
+    );
     assert!(
         card.headline
-            .starts_with("As of 09:00 UTC, superseded (since updated): "),
-        "{}",
-        card.headline
+            .starts_with("As of 09:00 UTC, superseded (since updated): ")
     );
-    assert!(
-        card.next_step
-            .as_deref()
-            .is_some_and(|next| next.starts_with("As of 09:00 UTC, superseded (since updated): ")),
-        "the next step is dated like the headline: {:?}",
-        card.next_step
-    );
-    let fresh = signal(
-        "disk.free",
-        Some("/"),
-        Severity::Warning,
-        ts("2026-10-31T09:01:00Z"),
-    );
-    let card = build_card(&incident, Some(&report), &host(), &links, Some(&fresh));
-    assert!(!card.headline.starts_with("As of"), "{}", card.headline);
-    assert!(
-        card.next_step
-            .as_deref()
-            .is_some_and(|next| !next.starts_with("As of")),
-        "{:?}",
-        card.next_step
-    );
+    assert!(card.bullets[0].starts_with("Not covered by this verdict"));
 }
 
 #[test]
