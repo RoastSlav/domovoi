@@ -76,7 +76,8 @@ baseline_expiry = "7d"
 [local_webhooks]
 # Listen address; keep it on localhost.
 bind = "127.0.0.1:7422"
-# A bearer token callers must send (optional).
+# A bearer token callers must send. Recommended: without one, any local process can post
+# signals, and the agent logs a warning at start.
 token = { env = "DOMOVOI_LOCAL_WEBHOOK_TOKEN" }
 # Allow a non-loopback bind address (default false).
 allow_non_loopback = false

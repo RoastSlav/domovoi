@@ -255,7 +255,7 @@ expression: "AgentConfig::json_schema()"
           "default": "127.0.0.1:7422"
         },
         "token": {
-          "description": "A bearer token callers must send. Optional.",
+          "description": "A bearer token callers must send. Recommended: without one, any local process can post signals.",
           "anyOf": [
             {
               "$ref": "#/$defs/Secret"

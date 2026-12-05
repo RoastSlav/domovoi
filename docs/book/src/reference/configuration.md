@@ -419,7 +419,7 @@ A local listener for webhooks from services on this host. Omit to disable.
 | --- | --- | --- |
 | `allow_non_loopback` | boolean | Allow a `bind` address other than loopback. Default false: services on this host reach the relay, and nothing else does. |
 | `bind` | string | Listen address. Default `127.0.0.1:7422`. |
-| `token` | secret | A bearer token callers must send. Optional. |
+| `token` | secret | A bearer token callers must send. Recommended: without one, any local process can post signals. |
 
 ### `[packages]`
 

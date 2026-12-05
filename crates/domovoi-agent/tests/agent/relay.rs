@@ -135,3 +135,54 @@ async fn relay_requires_token_when_configured() {
     stop.cancel();
     guard(task).await.unwrap().unwrap();
 }
+
+/// Counts warn-level events on the thread it is set on.
+struct WarnProbe(Arc<std::sync::atomic::AtomicUsize>);
+
+impl tracing::Subscriber for WarnProbe {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        if *event.metadata().level() == tracing::Level::WARN {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+#[tokio::test]
+async fn relay_without_token_logs_warning_at_start() {
+    let warnings = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let probe = tracing::Dispatch::new(WarnProbe(warnings.clone()));
+    let _default = tracing::dispatcher::set_default(&probe);
+
+    Relay::bind(&config("127.0.0.1:0", true), nas())
+        .await
+        .unwrap();
+    assert_eq!(
+        warnings.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "a configured token is silent"
+    );
+    Relay::bind(&config("127.0.0.1:0", false), nas())
+        .await
+        .unwrap();
+    assert_eq!(
+        warnings.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "a missing token is warned about once"
+    );
+}

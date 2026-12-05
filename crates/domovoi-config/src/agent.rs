@@ -268,7 +268,7 @@ pub struct LocalWebhooks {
     /// Listen address. Default `127.0.0.1:7422`.
     #[serde(default = "default_local_bind")]
     pub bind: SocketAddr,
-    /// A bearer token callers must send. Optional.
+    /// A bearer token callers must send. Recommended: without one, any local process can post signals.
     #[serde(default)]
     pub token: Option<Secret>,
     /// Allow a `bind` address other than loopback. Default false: services on this host
