@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { Icon } from "../../ui/icons";
 import { HostName, Panel, StatusText, Tag } from "../../ui/kit";
+import { ShortId } from "../../ui/ShortId";
 import { StitchedTile } from "../../ui/Stitch";
 import { localizeTimes } from "../../ui/localTimes";
 import { Time } from "../incidents/Time";
@@ -89,6 +90,7 @@ export function OperationHeader({
             {operation.incidents.length > 1 ? `Incident ${i + 1}` : "Open the incident"}
           </Link>
         ))}
+        <ShortId id={operation.id} what="Operation" />
       </p>
       <dl className={styles.times}>
         <div>

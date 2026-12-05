@@ -47,7 +47,9 @@ A calm operations tool for a homelab owner, used mostly at a desk in the evening
   pops once when it changes),
   `src/ui/Modal.tsx` (a dialog for writing at length), `src/ui/hostIcons.ts` (the machine icons
   a host can have), `src/ui/Markdown.tsx` (model and owner text, tables included: never HTML,
-  links shown as text), `src/ui/CopyButton.tsx` and `src/ui/reveal.ts`.
+  links shown as text), `src/ui/CopyButton.tsx`, `src/ui/ShortId.tsx` (an id as its last eight characters in
+  mono, unfolding to the full id with Copy; in the meta line of an incident and an operation) and
+  `src/ui/reveal.ts`.
 - A reading is shown against the levels that decide when it warns, and links to where those
   levels are set. Machine words (check keys, profile sections) get plain names; the raw key may sit
   beside the name in mono.
