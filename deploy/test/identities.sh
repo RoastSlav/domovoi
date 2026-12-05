@@ -884,6 +884,8 @@ else:
     for line in bytes.fromhex(a["report"]).decode().splitlines():
         if not line.startswith(("helper_key_id=", "nonce=", "config_hash=", "route_state_hash=", "computed_at=")):
             print("    report: " + line)' >&2 || true
+    journalctl --no-pager -n 15 -o cat -u 'domovoi-helper@*' 2>/dev/null | sed 's/^/    journal: /' >&2 || true
+    ls -ln /etc/domovoi | sed 's/^/    etc: /' >&2 || true
 }
 # A firewall_apply of the test target under the block id in hc_block; the optional argument is the
 # expected_safety object.
