@@ -38,7 +38,7 @@ pub(crate) async fn complete(
     }
     let left = deadline.duration_since(shared.deps.clock.now());
     if left <= SignedDuration::ZERO {
-        return Err(super::agent::deadline_error(
+        return Err(super::budget::deadline_error(
             shared.settings.budget.max_seconds,
         ));
     }
@@ -51,7 +51,7 @@ pub(crate) async fn complete(
     };
     let result = match tokio::time::timeout(left.unsigned_abs(), call).await {
         Ok(result) => result,
-        Err(_) => Err(super::agent::deadline_error(
+        Err(_) => Err(super::budget::deadline_error(
             shared.settings.budget.max_seconds,
         )),
     };

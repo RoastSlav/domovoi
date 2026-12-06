@@ -13,6 +13,8 @@ pub(crate) mod agent;
 mod allowance;
 mod answer_words;
 mod attribution;
+mod breaker;
+pub(crate) mod budget;
 pub(crate) mod cache;
 mod chain;
 mod chat;
@@ -48,9 +50,8 @@ use crate::events::DomainEvent;
 use crate::evidence::{Evidence, HostCatalog};
 use crate::manager::ManagerHandle;
 
-pub use agent::{
-    BUDGET_EXHAUSTED, MAX_OUTPUT_ALLOWANCE, NO_CALLS_LEFT, ToolUse, default_total_output_tokens,
-};
+pub use agent::{BUDGET_EXHAUSTED, NO_CALLS_LEFT, ToolUse};
+pub use budget::{MAX_OUTPUT_ALLOWANCE, default_total_output_tokens};
 pub use chat::{CHAT_PROMPT, ChatAnswer, ChatRole, ChatTurn, NO_TOOL_FOOTER};
 pub(crate) use claims::before_claim;
 pub use claims::{CONTRADICTED_LEAD, DRAFT_HEADING, UNVERIFIED_LEAD};

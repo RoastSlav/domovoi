@@ -247,6 +247,9 @@ fn retry_due(
         return None;
     }
     match output.kind {
+        // A run that reached its own limit would reach it again: the operation ends failed
+        // with that reason, and a person runs it again after changing the setting.
+        TurnKind::Failed if output.budget_spent => None,
         // A model that cannot be reached is an outage, not a failure of this operation: it waits
         // for the breaker's next probe however many turns failed, and never ends `failed`.
         TurnKind::Failed if output.unreachable => {

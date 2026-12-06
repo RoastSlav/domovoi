@@ -14,7 +14,7 @@ use domovoi_testkit::link::LinkRequest;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::harness::{SECRET, Setup, host_id, read_calls, world};
+use crate::harness::{SECRET, Setup, host_id, read_calls, world, wrote};
 
 /// The text of a recorded model request, in the order the model reads it.
 fn texts(request: &LlmRequest) -> Vec<String> {
@@ -534,13 +534,14 @@ async fn running_out_of_output_tokens_after_reads_returns_what_was_read_not_an_e
             version: "0.1.0".to_owned(),
         },
     );
-    for n in 0..3 {
-        w.primary.push_ok(read_calls(&[(
-            &format!("c{n}"),
-            "journal",
-            json!({"unit": format!("u{n}")}),
-        )]));
-    }
+    // The read leaves no room to read on, so the model is told to answer; its answer keeps
+    // running into the allowance until nothing is left.
+    w.primary.push_ok(wrote(
+        read_calls(&[("c0", "journal", json!({"unit": "u0"}))]),
+        1000,
+    ));
+    w.primary.push_cut_off(Vec::new());
+    w.primary.push_cut_off(Vec::new());
     let answer = w
         .triage
         .chat(Some(other_host_id()), "", &Vec::new(), "Why slow?")

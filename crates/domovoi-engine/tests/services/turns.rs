@@ -15,7 +15,7 @@ use jiff::tz::TimeZone;
 use serde_json::json;
 
 use crate::harness::{
-    SECRET, Setup, calls, host_id, read_calls, report, restart_skill, results, world,
+    SECRET, Setup, calls, host_id, read_calls, report, restart_skill, results, text_writing, world,
 };
 
 /// A response that ended at the output limit without saying anything, as a reasoning model
@@ -467,8 +467,8 @@ async fn a_run_that_spends_its_output_budget_stops() {
     })
     .await;
     // The first turn asks for 2000; the retry is clipped to the 500 left.
-    w.primary.push_ok(reasoning_only());
-    w.primary.push_ok(reasoning_only());
+    w.primary.push_cut_off(Vec::new());
+    w.primary.push_cut_off(Vec::new());
 
     let outcome = w.run().await;
     assert!(
@@ -628,7 +628,7 @@ async fn budget_exhaustion_forces_final_answer() {
             max_tool_calls: 2,
             max_seconds: 90,
             max_output_tokens: 500,
-            max_total_output_tokens: 8000,
+            max_total_output_tokens: 64_000,
         },
         ..TriageSettings::default()
     };
@@ -927,7 +927,8 @@ async fn no_request_is_sent_once_the_run_budget_is_spent() {
         ..Setup::default()
     })
     .await;
-    w.primary.push_text("The disk is full, I think.");
+    w.primary
+        .push_ok(text_writing("The disk is full, I think.", 2000));
 
     let outcome = w.run().await;
     assert!(

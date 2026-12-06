@@ -1,13 +1,14 @@
 //! The bounded conversation with one provider over the meta-tools.
 
-use domovoi_core::ports::{LlmError, LlmMessage, Part, Role, ToolPhase};
+use domovoi_core::ports::{LlmError, LlmMessage, Part, Role, RunLimit, ToolPhase};
 use serde_json::Value;
 
 use super::dispatch::{Handled, State, handle};
 use super::finish::{Carrier, accept, asked};
 use super::record;
 use super::{Ctx, EvidenceRecord, ExperienceAccess, LoopOutput, LoopScope, offered_tools};
-use crate::triage::agent::{self, BUDGET_EXHAUSTED, RunBudget, ToolUse, text_of};
+use crate::triage::agent::{self, BUDGET_EXHAUSTED, ToolUse, text_of};
+use crate::triage::budget::RunBudget;
 use crate::triage::chain::AttemptError;
 use crate::triage::report::parse_report;
 
@@ -48,6 +49,23 @@ fn tool_calls(parts: &[Part]) -> Vec<(String, String, Value)> {
         .collect()
 }
 
+/// Whether reading has to end before the next turn, and which limit ends it. Checked after
+/// the deadline: first the token room (another reading turn at the provider's current start
+/// allowance must still leave the answer reserve), then the tool calls. The limit is
+/// recorded on `run`.
+fn reading_ends(ctx: &Ctx<'_>, state: &State<'_>, run: &mut RunBudget) -> Option<RunLimit> {
+    let start = run.start(ctx.shared, ctx.provider.as_ref());
+    let limit = if !run.room_to_read(start) {
+        RunLimit::OutputTokens
+    } else if state.calls_used >= state.max_calls(ctx.shared.settings.budget.max_tool_calls) {
+        RunLimit::ToolCalls
+    } else {
+        return None;
+    };
+    run.end_reading(limit);
+    Some(limit)
+}
+
 /// Spends the run's one repair, or ends the attempt when it is already spent.
 fn repair(repairs_left: &mut u8, why: &str) -> Result<(), AttemptError> {
     if *repairs_left == 0 {
@@ -75,8 +93,9 @@ fn field_complaint(report: &domovoi_core::TriageReport) -> Option<String> {
 
 /// Runs one provider's investigation until it delivers a report or asks a question.
 ///
-/// Every meta-tool call but `finish` counts against the run's tool-call budget; once it is
-/// spent the model is told to answer and further calls are refused. A text answer is read as
+/// Every meta-tool call but `finish` counts against the run's tool-call budget. Once it is
+/// spent, or another reading turn would eat into the output tokens kept for the answer, the
+/// model is told to answer and further calls are refused. A text answer is read as
 /// a report (an implicit `finish`). An unusable answer or `finish` gets one repair per
 /// attempt. Every parsed read is pushed onto `evidence` as it happens, so reads made before a
 /// failure stay recorded.
@@ -220,7 +239,7 @@ pub(crate) async fn investigate(
                 }
             }
         }
-        if state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls) {
+        if !state.told && reading_ends(ctx, &state, run).is_some() {
             state.told = true;
         }
         if state.told && !told_before {
@@ -266,7 +285,10 @@ pub(crate) async fn converse_read(
         {
             Ok(response) => response,
             // The reads already made are not thrown away with the failed turn.
-            Err(err) if agent::is_token_budget(&err) && !used.is_empty() => {
+            Err(LlmError::BudgetSpent {
+                limit: RunLimit::OutputTokens,
+                ..
+            }) if !used.is_empty() => {
                 return Ok(partial_answer(used));
             }
             Err(err) => return Err(err),
@@ -328,8 +350,7 @@ pub(crate) async fn converse_read(
         if shared.deps.clock.now() >= run.deadline() {
             return Err(run.deadline_error());
         }
-        if state.told || state.calls_used >= state.max_calls(shared.settings.budget.max_tool_calls)
-        {
+        if state.told || reading_ends(ctx, &state, run).is_some() {
             results.push(Part::Text(BUDGET_EXHAUSTED.to_owned()));
             state.told = true;
         }

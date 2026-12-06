@@ -65,6 +65,8 @@ mod reliability;
 #[cfg(test)]
 mod report;
 #[cfg(test)]
+mod run_budget;
+#[cfg(test)]
 #[cfg(test)]
 mod targets;
 #[cfg(test)]

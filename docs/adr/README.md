@@ -68,3 +68,4 @@ Numbers are never reused, and gaps are intentional: they are where an ADR was re
 | [0053](0053-matrix-notifications.md) | Matrix is a kind of notifier |
 | [0054](0054-approved-relations-link-incidents.md) | Approved relations link incidents without a model; triage only proposes |
 | [0055](0055-owner-confirms-a-security-event.md) | The owner's answer to the investigation's question confirms a security event, by the same dismissal |
+| [0056](0056-charge-triage-runs-for-what-they-write.md) | A triage run is charged the output its turns wrote, keeps room for its answer, and a spent run budget is not an outage |
