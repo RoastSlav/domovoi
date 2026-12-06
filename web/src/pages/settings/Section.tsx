@@ -132,12 +132,13 @@ export function Section({ section }: { section: SectionSpec }) {
   const master = toggle ? fieldState(state, toggle) : null;
   const on = master ? isOn(master) : true;
   // A problem in a folded field keeps the section open, so it can be seen and fixed.
-  const open = on || fields.some((f) => state.problems[f.path]);
+  const open =
+    on || section.keepLimitsVisible === true || fields.some((f) => state.problems[f.path]);
   const status = statusLine(state, section, on);
   const body = (
     <>
       {fields.length > 0 && (
-        <div className={styles.fields}>
+        <div className={styles.fields} data-idle={!on || undefined}>
           {fields.map((spec) => (
             <Field
               key={spec.path}

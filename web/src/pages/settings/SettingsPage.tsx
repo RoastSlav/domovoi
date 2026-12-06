@@ -6,7 +6,7 @@
  * On a phone the list and a group are two views.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { Icon } from "../../ui/icons";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
 import { useApply } from "./apply";
@@ -29,7 +29,10 @@ const byGroup = (drafts: Drafts, group: string): Drafts =>
 /** The Settings page. */
 export function SettingsPage() {
   const { group: param } = useParams();
-  const group = (GROUPS.find((g) => g.id === param) ?? GROUPS[0]) as GroupSpec;
+  const { hash } = useLocation();
+  // `/settings#triage.per_run.seconds` opens the group that holds that setting.
+  const named = param ? undefined : groupOf(decodeURIComponent(hash.slice(1)));
+  const group = (GROUPS.find((g) => g.id === param) ?? named ?? GROUPS[0]) as GroupSpec;
   const settings = useSettings();
   const schema = useSchema();
   const [drafts, setDrafts] = useState<Drafts>({});
@@ -109,7 +112,7 @@ export function SettingsPage() {
     <section
       className={styles.page}
       aria-labelledby="settings-title"
-      data-view={param ? "group" : "list"}
+      data-view={param || named ? "group" : "list"}
     >
       <h1 id="settings-title" className="visually-hidden">
         Settings

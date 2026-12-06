@@ -29,6 +29,7 @@ export const MORE_GROUPS: GroupSpec[] = [
         title: "Operations",
         intro: "Domovoi works an incident through: it gathers evidence and proposes actions.",
         toggle: "orchestration.enabled",
+        keepLimitsVisible: true,
         offNote: "Off. Domovoi does not start work on incidents by itself.",
         fields: [
           { path: "orchestration.enabled", label: "Investigate new incidents", kind: "bool" },

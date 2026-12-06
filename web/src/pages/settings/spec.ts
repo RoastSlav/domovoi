@@ -56,6 +56,11 @@ export type SectionSpec = {
    * and the rest of the section folds away while it is off.
    */
   toggle?: string;
+  /**
+   * The section's fields are limits or budgets: they stay in view, dimmed and still editable,
+   * while the switch is off, so a person can set them before turning the feature on.
+   */
+  keepLimitsVisible?: boolean;
   /** What "off" means, in one line, shown while the section is switched off. */
   offNote?: string;
   /** Fields that must have a value before the switched-on section can work. */
@@ -148,6 +153,7 @@ export function providerFields(slot: "llm.primary" | "llm.secondary"): FieldSpec
 export function providerShows(kind: string, path: string): boolean {
   const key = path.split(".").slice(2).join(".");
   if (key === "kind" || key === "timeout" || key.startsWith("price.")) return true;
+  if (key === "call_deadline") return true;
   if (kind === "cli") return key.startsWith("cli.");
   if (key.startsWith("cli.")) return false;
   return true;
