@@ -203,7 +203,7 @@ pub struct TriageLimits {
     /// a run that passes it fails with the limit named.
     #[serde(default = "default_run_seconds")]
     pub seconds: u32,
-    /// Output tokens per model turn. Default 2000, clamped to the supported maximum of
+    /// Output tokens per model turn. Default 8000, clamped to the supported maximum of
     /// 16000. It also caps a reasoning model's reasoning, so a turn that runs out of room
     /// before finishing its answer is retried with four times as much, up to the maximum,
     /// and later turns of that model start at what it needed until the settings change.
@@ -211,8 +211,10 @@ pub struct TriageLimits {
     pub output_tokens: u32,
     /// Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),
     /// one turn retried all the way to the supported maximum, and the report repair
-    /// retried the same way. Optional; that sum is the default. Every request is charged
-    /// before it is sent, including each retry, so the run cannot exceed it.
+    /// retried the same way. Optional; that sum is the default. Each request holds what it
+    /// may write before it is sent and is charged what the model reported writing (all of
+    /// it when nothing is reported), so the run cannot exceed it. Room for the final answer
+    /// is kept inside it.
     #[serde(default)]
     pub total_tokens: Option<u32>,
     /// Largest prompt sent in one model call, in bytes. Old tool results are shortened
@@ -255,7 +257,7 @@ fn default_run_seconds() -> u32 {
     DEFAULT_RUN_SECONDS
 }
 fn default_output_tokens() -> u32 {
-    2000
+    8000
 }
 fn default_prompt_bytes() -> u32 {
     131_072

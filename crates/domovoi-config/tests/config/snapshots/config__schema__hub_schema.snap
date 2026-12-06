@@ -1224,10 +1224,10 @@ expression: "HubConfig::json_schema()"
       "type": "object",
       "properties": {
         "output_tokens": {
-          "description": "Output tokens per model turn. Default 2000, clamped to the supported maximum of\n16000. It also caps a reasoning model's reasoning, so a turn that runs out of room\nbefore finishing its answer is retried with four times as much, up to the maximum,\nand later turns of that model start at what it needed until the settings change.",
+          "description": "Output tokens per model turn. Default 8000, clamped to the supported maximum of\n16000. It also caps a reasoning model's reasoning, so a turn that runs out of room\nbefore finishing its answer is retried with four times as much, up to the maximum,\nand later turns of that model start at what it needed until the settings change.",
           "type": "integer",
           "format": "uint32",
-          "default": 2000,
+          "default": 8000,
           "minimum": 0
         },
         "prompt_bytes": {
@@ -1253,7 +1253,7 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "total_tokens": {
-          "description": "Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),\none turn retried all the way to the supported maximum, and the report repair\nretried the same way. Optional; that sum is the default. Every request is charged\nbefore it is sent, including each retry, so the run cannot exceed it.",
+          "description": "Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),\none turn retried all the way to the supported maximum, and the report repair\nretried the same way. Optional; that sum is the default. Each request holds what it\nmay write before it is sent and is charged what the model reported writing (all of\nit when nothing is reported), so the run cannot exceed it. Room for the final answer\nis kept inside it.",
           "type": [
             "integer",
             "null"

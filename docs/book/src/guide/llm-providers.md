@@ -101,9 +101,9 @@ Reasoning-heavy models may count hidden reasoning against the output allowance. 
 
 ### Output limits and the run budget
 
-`triage.per_run.output_tokens` is the allowance for one model turn (default 2000, capped at 16000). If a model stops at that allowance before finishing, Domovoi does not accept the partial answer: it does not show it, does not run any tool call in it and does not add it to the conversation. It retries the turn with four times the allowance, up to the 16000 cap.
+`triage.per_run.output_tokens` is the allowance for one model turn (default 8000, capped at 16000). If a model stops at that allowance before finishing, Domovoi does not accept the partial answer: it does not show it, does not run any tool call in it and does not add it to the conversation. It retries the turn with four times the allowance, up to the 16000 cap.
 
-`triage.per_run.total_tokens` limits the output the whole run may ask for, including every normal turn, the growth retries and the report repair. It is optional; when unset, Domovoi calculates a default from the other settings (82,000 with defaults). Each request reserves its allowance against it before it is sent, and is then charged what the provider reports the model wrote (the whole allowance when the provider reports no usage). When what is left would no longer cover the answer, the model is told to answer with what it has read. Provider fallbacks and retries share one wall-clock deadline, `triage.per_run.seconds` (600 seconds by default).
+`triage.per_run.total_tokens` limits the output the whole run may ask for, including every normal turn, the growth retries and the report repair. It is optional; when unset, Domovoi calculates a default from the other settings (168,000 with defaults). Each request reserves its allowance against it before it is sent, and is then charged what the provider reports the model wrote (the whole allowance when the provider reports no usage). When what is left would no longer cover the answer, the model is told to answer with what it has read. Provider fallbacks and retries share one wall-clock deadline, `triage.per_run.seconds` (600 seconds by default).
 
 ## Coding-agent CLIs
 
