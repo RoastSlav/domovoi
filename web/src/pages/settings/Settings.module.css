@@ -374,6 +374,17 @@
 .fields {
   display: grid;
   container-type: inline-size;
+  transition: opacity var(--duration) var(--ease-out);
+}
+
+/* Limits of a feature that is off: still there and editable, but quieter. */
+.fields[data-idle] {
+  opacity: 0.6;
+}
+
+.fields[data-idle]:focus-within,
+.fields[data-idle]:hover {
+  opacity: 1;
 }
 
 .setting {

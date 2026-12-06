@@ -201,6 +201,7 @@ export const GROUPS: GroupSpec[] = [
         title: "Triage and spending",
         intro: "The model reads each new incident and writes what it thinks is wrong.",
         toggle: "triage.enabled",
+        keepLimitsVisible: true,
         offNote: "Off. New incidents wait for you without a report from the model.",
         fields: [
           { path: "triage.enabled", label: "Triage new incidents", kind: "bool" },
