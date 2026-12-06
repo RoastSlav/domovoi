@@ -26,7 +26,7 @@ pub struct ScriptedLlm {
     model: Option<String>,
     supports_tools: bool,
     prices: bool,
-    script: Mutex<VecDeque<Scripted>>,
+    script: Mutex<VecDeque<(Scripted, bool)>>,
     requests: Mutex<Vec<LlmRequest>>,
     /// Permits a [`complete`] must hold before taking its scripted response.
     gate: Semaphore,
@@ -74,7 +74,7 @@ impl ScriptedLlm {
 
     /// Queues a response.
     pub fn push_ok(&self, response: LlmResponse) {
-        lock(&self.script).push_back((Ok(response), None));
+        lock(&self.script).push_back(((Ok(response), None), false));
     }
 
     /// Queues a final text answer with zero usage.
@@ -95,12 +95,24 @@ impl ScriptedLlm {
             usage: Usage::default(),
         };
         let pieces = fragments.iter().map(|f| (*f).to_owned()).collect();
-        lock(&self.script).push_back((Ok(response), Some(pieces)));
+        lock(&self.script).push_back(((Ok(response), Some(pieces)), false));
+    }
+
+    /// Queues a turn cut off at its output allowance, as a model that keeps writing does: it
+    /// stops at `MaxTokens` and reports writing exactly the `max_output_tokens` its request
+    /// allowed.
+    pub fn push_cut_off(&self, parts: Vec<Part>) {
+        let response = LlmResponse {
+            parts,
+            stop: StopReason::MaxTokens,
+            usage: Usage::default(),
+        };
+        lock(&self.script).push_back(((Ok(response), None), true));
     }
 
     /// Queues an error.
     pub fn push_err(&self, error: LlmError) {
-        lock(&self.script).push_back((Err(error), None));
+        lock(&self.script).push_back(((Err(error), None), false));
     }
 
     /// Every request received so far, oldest first.
@@ -194,6 +206,7 @@ impl LlmProvider for ScriptedLlm {
 impl ScriptedLlm {
     /// Records the request, waits for the gate and takes the next scripted entry.
     async fn next(&self, req: LlmRequest) -> Scripted {
+        let allowed = req.max_output_tokens;
         lock(&self.requests).push(req);
         // The request counts as received before the gate is taken, so a test can
         // `wait_for_request` even while [`hold`](Self::hold) blocks the response.
@@ -202,12 +215,17 @@ impl ScriptedLlm {
             Ok(_held) => {}
             Err(_closed) => {}
         }
-        lock(&self.script).pop_front().unwrap_or_else(|| {
-            (
+        let Some(((mut result, fragments), writes_allowance)) = lock(&self.script).pop_front()
+        else {
+            return (
                 Err(LlmError::Unavailable("script exhausted".to_owned())),
                 None,
-            )
-        })
+            );
+        };
+        if writes_allowance && let Ok(response) = &mut result {
+            response.usage.output_tokens = allowed;
+        }
+        (result, fragments)
     }
 }
 
@@ -240,6 +258,15 @@ mod tests {
         let systems: Vec<String> = llm.requests().into_iter().map(|r| r.system).collect();
         assert_eq!(systems, ["a", "b", "c"]);
         assert_eq!(llm.remaining(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_cut_off_turn_reports_writing_its_whole_allowance() {
+        let llm = ScriptedLlm::new();
+        llm.push_cut_off(Vec::new());
+        let cut = llm.complete(request("a")).await.unwrap();
+        assert_eq!(cut.stop, StopReason::MaxTokens);
+        assert_eq!(cut.usage.output_tokens, 100);
     }
 
     #[tokio::test]
