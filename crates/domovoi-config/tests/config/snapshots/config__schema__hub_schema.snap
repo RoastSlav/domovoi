@@ -1253,7 +1253,7 @@ expression: "HubConfig::json_schema()"
           "minimum": 0
         },
         "total_tokens": {
-          "description": "Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),\none turn retried all the way to the supported maximum, and the report repair\nretried the same way. Optional; that sum is the default. Every request is charged\nbefore it is sent, including each retry, so the run cannot exceed it.",
+          "description": "Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),\none turn retried all the way to the supported maximum, and the report repair\nretried the same way. Optional; that sum is the default. Each request holds what it\nmay write before it is sent and is charged what the model reported writing (all of\nit when nothing is reported), so the run cannot exceed it. Room for the final answer\nis kept inside it.",
           "type": [
             "integer",
             "null"

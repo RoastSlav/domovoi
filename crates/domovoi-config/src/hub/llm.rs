@@ -211,8 +211,10 @@ pub struct TriageLimits {
     pub output_tokens: u32,
     /// Output tokens one run may ask for in total: every normal turn (`tool_calls + 1`),
     /// one turn retried all the way to the supported maximum, and the report repair
-    /// retried the same way. Optional; that sum is the default. Every request is charged
-    /// before it is sent, including each retry, so the run cannot exceed it.
+    /// retried the same way. Optional; that sum is the default. Each request holds what it
+    /// may write before it is sent and is charged what the model reported writing (all of
+    /// it when nothing is reported), so the run cannot exceed it. Room for the final answer
+    /// is kept inside it.
     #[serde(default)]
     pub total_tokens: Option<u32>,
     /// Largest prompt sent in one model call, in bytes. Old tool results are shortened
