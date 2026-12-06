@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- *(config)* raise the default `[triage] per_run.output_tokens` from 2000 to 8000, and the derived default `total_tokens` from 82000 to 168000
+
 ### Fixed
 
 - *(engine)* end a triage run with an answer inside its token budget: a run is charged the output its turns wrote rather than their whole allowance, stops reading while there is still room to answer, and a spent run budget no longer counts as the model being unreachable or retries by itself

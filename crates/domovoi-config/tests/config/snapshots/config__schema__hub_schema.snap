@@ -1224,10 +1224,10 @@ expression: "HubConfig::json_schema()"
       "type": "object",
       "properties": {
         "output_tokens": {
-          "description": "Output tokens per model turn. Default 2000, clamped to the supported maximum of\n16000. It also caps a reasoning model's reasoning, so a turn that runs out of room\nbefore finishing its answer is retried with four times as much, up to the maximum,\nand later turns of that model start at what it needed until the settings change.",
+          "description": "Output tokens per model turn. Default 8000, clamped to the supported maximum of\n16000. It also caps a reasoning model's reasoning, so a turn that runs out of room\nbefore finishing its answer is retried with four times as much, up to the maximum,\nand later turns of that model start at what it needed until the settings change.",
           "type": "integer",
           "format": "uint32",
-          "default": 2000,
+          "default": 8000,
           "minimum": 0
         },
         "prompt_bytes": {

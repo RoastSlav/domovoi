@@ -203,7 +203,7 @@ pub struct TriageLimits {
     /// a run that passes it fails with the limit named.
     #[serde(default = "default_run_seconds")]
     pub seconds: u32,
-    /// Output tokens per model turn. Default 2000, clamped to the supported maximum of
+    /// Output tokens per model turn. Default 8000, clamped to the supported maximum of
     /// 16000. It also caps a reasoning model's reasoning, so a turn that runs out of room
     /// before finishing its answer is retried with four times as much, up to the maximum,
     /// and later turns of that model start at what it needed until the settings change.
@@ -255,7 +255,7 @@ fn default_run_seconds() -> u32 {
     DEFAULT_RUN_SECONDS
 }
 fn default_output_tokens() -> u32 {
-    2000
+    8000
 }
 fn default_prompt_bytes() -> u32 {
     131_072

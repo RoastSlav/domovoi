@@ -228,7 +228,7 @@ export const GROUPS: GroupSpec[] = [
             label: "Output tokens per turn",
             kind: "number",
             unit: "tokens",
-            help: "The longest answer one model turn may write, reasoning included. Default 2000, at most 16000; a turn that runs out is retried with more.",
+            help: "The longest answer one model turn may write, reasoning included. Default 8000, at most 16000; a turn that runs out is retried with more.",
           },
           {
             path: "triage.per_run.total_tokens",

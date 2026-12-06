@@ -276,14 +276,22 @@ mod tests {
     }
 
     #[test]
-    fn the_default_run_budget_covers_every_turn_a_ladder_and_the_repair() {
+    fn default_total_output_tokens_is_168000_with_defaults() {
         let budget = budget("");
-        assert_eq!(budget.max_output_tokens, 2000);
+        assert_eq!(budget.max_output_tokens, 8000);
         assert_eq!(
             budget.max_total_output_tokens,
-            2000 * 16 + (8000 + 16_000) + (2000 + 8000 + 16_000),
+            8000 * 16 + 16_000 + (8000 + 16_000),
             "16 normal turns, one turn retried to the ceiling, and a repair retried to the ceiling"
         );
+        assert_eq!(budget.max_total_output_tokens, 168_000);
+    }
+
+    #[test]
+    fn configured_total_tokens_is_never_raised_by_defaults() {
+        let budget = budget("[triage.per_run]\ntotal_tokens = 50000\n");
+        assert_eq!(budget.max_output_tokens, 8000);
+        assert_eq!(budget.max_total_output_tokens, 50_000);
     }
 
     #[test]
