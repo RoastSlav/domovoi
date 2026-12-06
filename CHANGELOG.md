@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- *(engine)* end a triage run with an answer inside its token budget: a run is charged the output its turns wrote rather than their whole allowance, stops reading while there is still room to answer, and a spent run budget no longer counts as the model being unreachable or retries by itself
+
 ## [0.1.3](https://github.com/RoastSlav/domovoi/compare/v0.1.2...v0.1.3) - 2026-12-05
 
 ### Added
