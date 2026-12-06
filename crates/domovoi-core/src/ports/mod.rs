@@ -65,7 +65,7 @@ pub use knowledge::{FactFilter, FactHit, KnowledgeRead, ManagementCoverage, Rela
 pub use live::{LiveEnd, LiveEvent, LivePublisher};
 pub use llm::{
     AnswerSink, CostSource, LlmCapability, LlmError, LlmMessage, LlmProvider, LlmRequest,
-    LlmResponse, Part, Role, StopReason, ToolPhase, ToolSpec, Usage, UsageSource,
+    LlmResponse, Part, Role, RunLimit, StopReason, ToolPhase, ToolSpec, Usage, UsageSource,
 };
 pub use logs::{LogLine, LogSource};
 pub use package_files::{ArtifactReader, FileError, PackageFiles};

@@ -140,7 +140,8 @@ impl From<&LlmError> for CallOutcome {
             LlmError::Timeout { .. } => Self::Timeout,
             LlmError::InvalidResponse(_) => Self::InvalidResponse,
             LlmError::CapabilityRejected { .. } => Self::CapabilityRejected,
-            LlmError::Unavailable(_) => Self::Unavailable,
+            // A run limit ends the call from outside the provider; it is stored as before.
+            LlmError::Unavailable(_) | LlmError::BudgetSpent { .. } => Self::Unavailable,
         }
     }
 }

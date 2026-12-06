@@ -243,6 +243,42 @@ impl std::fmt::Display for LlmCapability {
     }
 }
 
+/// One of the limits a single model run is held to.
+///
+/// A run that reaches [`OutputTokens`](Self::OutputTokens) or [`Seconds`](Self::Seconds)
+/// before it has an answer ends with [`LlmError::BudgetSpent`]. Reaching
+/// [`ToolCalls`](Self::ToolCalls) never ends a run that way: the model is told to answer
+/// with what it has read, so it is only ever recorded as the limit that ended reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunLimit {
+    /// The output tokens the run may have the model write, over all its turns.
+    OutputTokens,
+    /// The run's wall-clock time.
+    Seconds,
+    /// The tool calls the model may make in the run.
+    ToolCalls,
+}
+
+impl RunLimit {
+    /// The sentence a run that reached this limit ends with, given the limit's value
+    /// (`allowed`), naming the setting that raises it.
+    #[must_use]
+    pub fn spent_text(self, allowed: u32) -> String {
+        match self {
+            Self::OutputTokens => "the run spent its whole output token budget before the model \
+                 finished; raise 'Total tokens per run' under Settings, Models and triage \
+                 (triage.per_run.total_tokens)"
+                .to_owned(),
+            Self::Seconds => {
+                format!("the run deadline ({allowed} s) passed; raise triage.per_run.seconds")
+            }
+            Self::ToolCalls => {
+                format!("the run used all {allowed} tool calls; raise triage.per_run.tool_calls")
+            }
+        }
+    }
+}
+
 /// Why a turn failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LlmError {
@@ -280,6 +316,16 @@ pub enum LlmError {
     /// The provider is not usable (disabled, missing binary, exhausted budget).
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// The model run reached one of its own limits before it had an answer. This is a
+    /// result of the limits a person set, not a provider failure: no provider returns it,
+    /// and it never counts as the model being unreachable.
+    #[error("{}", .limit.spent_text(*.allowed))]
+    BudgetSpent {
+        /// The limit that was reached.
+        limit: RunLimit,
+        /// The limit's value: the run's output tokens, or its seconds.
+        allowed: u32,
+    },
 }
 
 /// Whether the engine is starting or finishing a read tool.
