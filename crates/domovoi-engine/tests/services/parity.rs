@@ -4,7 +4,7 @@
 use std::fmt::Debug;
 use std::future::Future;
 
-use domovoi_core::ports::{IncidentRepo, LlmResponse, NoteRepo, StopReason, ToolOutput, Usage};
+use domovoi_core::ports::{IncidentRepo, NoteRepo, ToolOutput};
 use domovoi_core::{HostId, Incident, Note, NoteId, TriageBudget, TriageOutcome, TriageReport};
 use domovoi_engine::operations::APPROVAL_POINTER;
 use domovoi_engine::triage::TriageSettings;
@@ -128,15 +128,6 @@ pub async fn quiesce(w: &World, incident: &Incident) {
         w.drive(1, 31).await;
     }
     panic!("the investigation never closed");
-}
-
-/// A response that ended at the output limit without saying anything.
-pub fn reasoning_only() -> LlmResponse {
-    LlmResponse {
-        parts: Vec::new(),
-        stop: StopReason::MaxTokens,
-        usage: Usage::default(),
-    }
 }
 
 /// Every tool call the agent received, in order.
@@ -310,8 +301,8 @@ async fn output_token_budget_and_deadline_are_enforced() {
             ..Setup::default()
         })
         .await;
-        w.primary.push_ok(reasoning_only());
-        w.primary.push_ok(reasoning_only());
+        w.primary.push_cut_off(Vec::new());
+        w.primary.push_cut_off(Vec::new());
         let outcome = w.run().await;
         let asked: Vec<u32> = w
             .primary

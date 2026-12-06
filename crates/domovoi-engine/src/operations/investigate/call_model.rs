@@ -18,7 +18,7 @@ use crate::operations::decide::RecordedStep;
 use crate::operations::effects::{Address, address, after, finish, load, spec, unreadable};
 use crate::operations::writer::{Conclusion, OpShared};
 use crate::plan::PlanScope;
-use crate::triage::agent::RunUsage;
+use crate::triage::budget::RunUsage;
 use crate::triage::meta::{EvidenceRecord, ExperienceAccess, LoopScope};
 use crate::triage::run::{GeneratedEnd, failed, generate, succeeded};
 use crate::triage::tools::EvidenceClass;
@@ -195,14 +195,20 @@ impl EffectHandler for CallModel {
                 }
             }
             Err(reason) => {
-                // While the breaker is open the outage is already reported once; one line per
-                // waiting operation would only repeat it.
-                if generated.unreachable && crate::triage::run::limits(triage).degraded {
-                    tracing::debug!(incident = %incident.id(), reason = reason.as_str(), "triage failed while the model is down");
+                if let Some(limit) = generated.budget_spent {
+                    // A run that reached its own limit is a budget result: the model answered,
+                    // so the outage breaker and its notice are left alone.
+                    tracing::warn!(incident = %incident.id(), ?limit, reason = reason.as_str(), "triage reached a run limit");
                 } else {
-                    tracing::warn!(incident = %incident.id(), reason = reason.as_str(), "triage failed");
+                    // While the breaker is open the outage is already reported once; one line
+                    // per waiting operation would only repeat it.
+                    if generated.unreachable && crate::triage::run::limits(triage).degraded {
+                        tracing::debug!(incident = %incident.id(), reason = reason.as_str(), "triage failed while the model is down");
+                    } else {
+                        tracing::warn!(incident = %incident.id(), reason = reason.as_str(), "triage failed");
+                    }
+                    failed(triage, &incident, &reason).await;
                 }
-                failed(triage, &incident, &reason).await;
                 let manual = step_of(&snapshot, turn).is_some_and(|record| {
                     matches!(&record.step.intent, domovoi_core::StepIntent::ReasoningTurn { context_refs }
                         if context_refs.iter().any(|part| part == super::start::MANUAL_REF))
@@ -216,6 +222,7 @@ impl EffectHandler for CallModel {
                 };
                 let mut output = TurnOutput::of(TurnKind::Failed);
                 output.unreachable = generated.unreachable;
+                output.budget_spent = generated.budget_spent.is_some();
                 output.reason = Some(reason.clone());
                 Conclusion {
                     step: turn,

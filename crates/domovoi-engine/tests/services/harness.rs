@@ -539,6 +539,24 @@ pub fn read_calls(list: &[(&str, &str, Value)]) -> LlmResponse {
     calls(&wrapped)
 }
 
+/// `response`, reporting that the model wrote `output_tokens`.
+pub fn wrote(mut response: LlmResponse, output_tokens: u32) -> LlmResponse {
+    response.usage.output_tokens = output_tokens;
+    response
+}
+
+/// A text answer reporting that the model wrote `output_tokens`.
+pub fn text_writing(text: &str, output_tokens: u32) -> LlmResponse {
+    wrote(
+        LlmResponse {
+            parts: vec![Part::Text(text.to_owned())],
+            stop: StopReason::EndTurn,
+            usage: Usage::default(),
+        },
+        output_tokens,
+    )
+}
+
 /// A model turn with one `propose_plan` call holding `steps`.
 pub fn plan_call(id: &str, steps: Value) -> LlmResponse {
     calls(&[(id, "propose_plan", json!({ "steps": steps }))])

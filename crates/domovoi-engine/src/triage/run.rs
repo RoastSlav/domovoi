@@ -6,49 +6,20 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use domovoi_core::meta::PlanStepInput;
-use domovoi_core::ports::{LlmError, LlmMessage, LlmProvider, Part, Role};
+use domovoi_core::ports::{LlmError, LlmMessage, LlmProvider, Part, Role, RunLimit};
 use domovoi_core::triage::{is_security_check, neutral_question, question_asserts_a_claim};
 use domovoi_core::{Incident, IncidentId, ReadToolCall, SkillSummary, TriageReport};
 use jiff::{SignedDuration, Timestamp};
 
-use super::admission::{
-    ADMISSION_RETRY, BREAKER_FIRST, BREAKER_MAX, Purpose, Refusal, admit, breaker, unpriced_text,
-};
-use super::agent::{self, ToolUse};
+use super::admission::{ADMISSION_RETRY, Purpose, Refusal, admit, breaker, unpriced_text};
+use super::agent::ToolUse;
 use super::attribution;
+pub(crate) use super::breaker::{Limits, failed, limits, succeeded};
 use super::cache::evidence_digest;
 use super::chain::{Attempt, AttemptError, ChainState, run_chain};
 use super::meta::{self, EvidenceRecord, LoopEnd, LoopOutput, LoopScope, meta_prompt};
 use super::report::{guard_security_verdict, redact_report};
-use super::{DEGRADED_AFTER, SYSTEM_PROMPT, Shared, tools};
-use crate::advisories::triage_degraded;
-use crate::events::{DomainEvent, EventKind};
-
-/// The failure streak and whether the degraded advisory was raised.
-#[derive(Debug, Default)]
-pub(crate) struct Limits {
-    pub(crate) failures: u32,
-    pub(crate) degraded: bool,
-    /// While set and in the future, the model circuit breaker is open.
-    pub(crate) down_until: Option<Timestamp>,
-    /// When the current run of failures started.
-    pub(crate) down_since: Option<Timestamp>,
-    /// How long the next opening lasts; zero means the first length.
-    pub(crate) down_gap: jiff::SignedDuration,
-    /// The latest failure's reason, redacted.
-    pub(crate) down_cause: String,
-    /// Whether the stored advisory was looked at since the hub started. A hub that restarted
-    /// while the model was down has no `degraded` flag, but the advisory is still open.
-    pub(crate) advisory_checked: bool,
-}
-
-/// Guards the run window and failure streak for every gate and outcome path.
-pub(crate) fn limits(shared: &Shared) -> std::sync::MutexGuard<'_, Limits> {
-    shared
-        .limits
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+use super::{SYSTEM_PROMPT, Shared, tools};
 
 /// What the gates before a model call decided.
 pub(crate) enum Prepared {
@@ -163,7 +134,7 @@ pub(crate) struct Generated {
     /// The tool calls the run made.
     pub(crate) tool_use: Vec<ToolUse>,
     /// What the successful responses used.
-    pub(crate) usage: agent::RunUsage,
+    pub(crate) usage: super::budget::RunUsage,
     /// Every parsed read the run made, also when it failed.
     pub(crate) evidence: Vec<EvidenceRecord>,
     /// The staged plan steps as the model wrote them, at most three.
@@ -172,6 +143,9 @@ pub(crate) struct Generated {
     pub(crate) dropped: Vec<String>,
     /// True when the run failed because no provider could be reached.
     pub(crate) unreachable: bool,
+    /// Set when the run failed because it reached one of its own limits before it had an
+    /// answer: a budget result, not a model failure.
+    pub(crate) budget_spent: Option<RunLimit>,
     /// The model's question about a security event that was replaced by a neutral one, redacted.
     pub(crate) refused_question: Option<String>,
 }
@@ -231,14 +205,24 @@ pub(crate) async fn generate(
         }
         Err(reasons) => Err(deps.redactor.redact(&reasons.join("; "))),
     };
+    let run = &state.run;
+    tracing::debug!(
+        incident = %incident.id(),
+        charged = run.charged(),
+        total = run.total(),
+        answer_reserve = run.answer_reserve(),
+        ending = ?run.ending(),
+        "triage run budget",
+    );
     Generated {
         result,
         tool_use: state.used,
-        usage: state.run.usage(),
+        usage: run.usage(),
         evidence: state.evidence,
         plan,
         dropped,
         unreachable: state.unreachable,
+        budget_spent: state.spent,
         refused_question,
     }
 }
@@ -335,7 +319,7 @@ async fn opening(
     incident: &Incident,
     bundle: &str,
     used: &mut Vec<ToolUse>,
-    run: &agent::RunBudget,
+    run: &super::budget::RunBudget,
 ) -> Result<String, LlmError> {
     let mut text = format!("Triage this incident.\n\n{bundle}");
     if !provider.supports_tools() {
@@ -417,84 +401,5 @@ impl Attempt for InvestigateAttempt<'_> {
             &mut state.run,
         )
         .await
-    }
-}
-
-pub(crate) async fn failed(shared: &Shared, incident: &Incident, reason: &str) {
-    let raise = {
-        let mut limits = limits(shared);
-        limits.failures += 1;
-        if limits.failures >= DEGRADED_AFTER {
-            let now = shared.deps.clock.now();
-            let gap = if limits.down_gap.is_zero() {
-                BREAKER_FIRST
-            } else {
-                limits.down_gap
-            };
-            limits.down_since.get_or_insert(now);
-            limits.down_until = now.checked_add(gap).ok();
-            limits.down_gap = (gap + gap).min(BREAKER_MAX);
-            limits.down_cause = shared.deps.redactor.redact(reason);
-        }
-        let first = limits.failures >= DEGRADED_AFTER && !limits.degraded;
-        if first {
-            limits.degraded = true;
-        }
-        (limits.failures >= DEGRADED_AFTER).then_some((limits.failures, first))
-    };
-    let deps = &shared.deps;
-    let Some((failures, first)) = raise else {
-        return;
-    };
-    let why = format!("The last {failures} triage runs failed, most recently: {reason}");
-    // Stored on every failure past the threshold: a test that succeeded in between resolved
-    // the notice, and a model that is still down must bring it back.
-    let advisory = triage_degraded(&why, deps.clock.now());
-    // Only when none is open, so "since" keeps the time the outage began.
-    let open = deps
-        .advisories
-        .list_open()
-        .await
-        .is_ok_and(|open| open.iter().any(|a| a.id == advisory.id));
-    if (first || !open)
-        && let Err(err) = deps.advisories.upsert(&advisory).await
-    {
-        tracing::warn!(%err, "could not store the triage advisory");
-    }
-    if first {
-        let event = DomainEvent::new(EventKind::TriageDegraded { reason: why }, incident, true);
-        let _ = deps.bus.send(event);
-    }
-}
-
-pub(crate) async fn succeeded(shared: &Shared) {
-    let clear = {
-        let mut limits = limits(shared);
-        let had_failures = std::mem::take(&mut limits.failures) > 0;
-        if had_failures {
-            shared.pull_parked.notify_one();
-        }
-        limits.down_until = None;
-        limits.down_since = None;
-        limits.down_gap = jiff::SignedDuration::ZERO;
-        let was_degraded = std::mem::take(&mut limits.degraded);
-        let first = !std::mem::replace(&mut limits.advisory_checked, true);
-        (was_degraded, first)
-    };
-    // A model that answers after an outage starts the failed investigations again.
-    if clear.0 {
-        shared.recovered.notify_one();
-    }
-    // The first success after a start resolves a stored advisory a previous run left open.
-    if clear.0 || clear.1 {
-        let deps = &shared.deps;
-        let id = triage_degraded("", deps.clock.now()).id;
-        if let Err(err) = deps.advisories.resolve(id, deps.clock.now()).await {
-            if clear.0 {
-                tracing::warn!(%err, "could not resolve the triage advisory");
-            } else {
-                tracing::debug!(%err, "no open triage advisory to resolve");
-            }
-        }
     }
 }

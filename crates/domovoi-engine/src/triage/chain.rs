@@ -5,10 +5,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use domovoi_core::ports::{LlmCapability, LlmError, LlmMessage, LlmProvider, Part, Role};
+use domovoi_core::ports::{LlmCapability, LlmError, LlmMessage, LlmProvider, Part, Role, RunLimit};
 
 use super::Shared;
-use super::agent::{self, ToolUse};
+use super::agent::ToolUse;
+use super::budget::RunBudget;
 use super::meta::EvidenceRecord;
 use super::run::provider_name;
 
@@ -39,7 +40,7 @@ impl std::fmt::Display for AttemptError {
 /// the evidence records.
 pub(crate) struct ChainState {
     /// The output allowance and deadline, shared across the providers of one run.
-    pub(crate) run: agent::RunBudget,
+    pub(crate) run: RunBudget,
     /// The tool calls made so far.
     pub(crate) used: Vec<ToolUse>,
     /// Every parsed read made so far.
@@ -47,6 +48,9 @@ pub(crate) struct ChainState {
     /// Set when the run failed because every provider could not be reached (transport,
     /// timeout, authentication or rate limit), not because an answer was unusable.
     pub(crate) unreachable: bool,
+    /// Set when the run stopped at one of its own limits: the chain ends there, because a
+    /// fallback would face the same limit.
+    pub(crate) spent: Option<RunLimit>,
 }
 
 impl AttemptError {
@@ -69,10 +73,11 @@ impl ChainState {
     /// A fresh state under the run budget of `shared`.
     pub(crate) fn new(shared: &Shared) -> Self {
         Self {
-            run: agent::RunBudget::for_run(shared),
+            run: RunBudget::for_run(shared),
             used: Vec::new(),
             evidence: Vec::new(),
             unreachable: false,
+            spent: None,
         }
     }
 
@@ -82,10 +87,11 @@ impl ChainState {
         sink: Arc<dyn domovoi_core::ports::AnswerSink>,
     ) -> Self {
         Self {
-            run: agent::RunBudget::for_run(shared).with_sink(sink),
+            run: RunBudget::for_run(shared).with_sink(sink),
             used: Vec::new(),
             evidence: Vec::new(),
             unreachable: false,
+            spent: None,
         }
     }
 }
@@ -106,7 +112,7 @@ pub(crate) trait Attempt: Send + Sync {
 }
 
 /// Tries the primary, then each fallback, and returns the first success, or every
-/// provider's redacted reason in order.
+/// provider's redacted reason in order. A run that reaches its own limit stops the chain.
 pub(crate) async fn run_chain<A: Attempt>(
     shared: &Shared,
     state: &mut ChainState,
@@ -137,6 +143,20 @@ pub(crate) async fn run_chain<A: Attempt>(
                         %capability,
                         "the provider refused a capability; rebuilding the run without it",
                     );
+                }
+                Err(AttemptError::Provider(err @ LlmError::BudgetSpent { limit, .. })) => {
+                    // The budget is the run's, shared by every provider: trying the next one
+                    // would only spend more of a limit that is already reached.
+                    state.run.end_run(limit);
+                    state.spent = Some(limit);
+                    state.unreachable = false;
+                    reasons.push(
+                        shared
+                            .deps
+                            .redactor
+                            .redact(&format!("{} failed: {err}", provider_name(provider))),
+                    );
+                    return Err(reasons);
                 }
                 Err(err) => {
                     all_unreachable &= err.is_unreachable();

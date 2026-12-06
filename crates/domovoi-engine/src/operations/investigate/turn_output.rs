@@ -73,6 +73,11 @@ pub(crate) struct TurnOutput {
     /// the turn waits for the model instead of ending the operation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) unreachable: bool,
+    /// For `failed`: the run reached one of its own limits before it had an answer. The
+    /// same run would reach it again, so the turn is not retried and the operation ends
+    /// failed; a person runs it again after changing the setting.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) budget_spent: bool,
 }
 
 impl TurnOutput {
@@ -91,6 +96,7 @@ impl TurnOutput {
             rejected_question: None,
             plan: Vec::new(),
             unreachable: false,
+            budget_spent: false,
         }
     }
 

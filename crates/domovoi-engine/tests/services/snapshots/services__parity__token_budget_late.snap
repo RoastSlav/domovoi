@@ -4,7 +4,7 @@ expression: result
 ---
 Seen {
     shape: Object {
-        "failed": String("scripted failed: unavailable: the run deadline (0 s) passed; raise triage.per_run.seconds"),
+        "failed": String("scripted failed: the run deadline (0 s) passed; raise triage.per_run.seconds"),
     },
     model_requests: 0,
     tools: None,

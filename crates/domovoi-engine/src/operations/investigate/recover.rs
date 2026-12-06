@@ -4,10 +4,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use domovoi_core::ports::{IncidentFilter, LlmMessage, LlmRequest, Page, Part, Role};
-use domovoi_core::{IncidentStatus, OperationKind, OperationStatus};
+use domovoi_core::{IncidentStatus, OperationId, OperationKind, OperationStatus};
 use jiff::SignedDuration;
 
 use super::Runtime;
+use super::plumbing::latest_turn;
+use super::turn_output::output_of;
 use crate::advisories::triage_degraded;
 use crate::operations::handle::OperationHandle;
 use crate::triage::run::succeeded;
@@ -143,7 +145,8 @@ async fn probe_until_answered(handle: &OperationHandle, runtime: &Runtime) -> bo
 
 /// Starts one new investigation for each open incident whose latest investigation failed in
 /// the last day, one after the other: the next starts when the one before ends, or after ten
-/// minutes. The hourly limit and the monthly budget still apply to each start.
+/// minutes. The hourly limit and the monthly budget still apply to each start. One that
+/// failed at a run limit is left alone: it was not the outage.
 pub(super) async fn sweep(handle: &OperationHandle, runtime: &Runtime) {
     let deps = &runtime.triage.deps;
     let clock = &deps.clock;
@@ -208,6 +211,9 @@ pub(super) async fn sweep(handle: &OperationHandle, runtime: &Runtime) {
             if latest.status != OperationStatus::Failed || !recent {
                 continue;
             }
+            if ended_at_a_run_limit(handle, latest.id).await {
+                continue;
+            }
             if restarted >= u32::from(runtime.settings.catch_up_limit) {
                 return;
             }
@@ -228,6 +234,18 @@ pub(super) async fn sweep(handle: &OperationHandle, runtime: &Runtime) {
             None => return,
         }
     }
+}
+
+/// Whether the investigation `operation` failed because its last model run reached one of
+/// its own limits. Such a failure is not an outage, and starting it again would reach the
+/// same limit. An operation that cannot be read counts as not, as before.
+async fn ended_at_a_run_limit(handle: &OperationHandle, operation: OperationId) -> bool {
+    let Ok(Some(snapshot)) = handle.shared.deps.operations.load(operation).await else {
+        return false;
+    };
+    latest_turn(&snapshot, None)
+        .and_then(output_of)
+        .is_some_and(|output| output.budget_spent)
 }
 
 /// Waits until `operation` is over, is waiting for someone else (a person, an agent), or ten
