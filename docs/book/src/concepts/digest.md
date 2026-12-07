@@ -6,6 +6,7 @@ Once a day, at `[notify.digest] time` in `[hub] timezone` (09:00 by default), Do
 
 - **A host with nothing new is one line:** `pi: healthy, nothing changed`. A host is quiet when it has no open incidents, no advisory raised that day, and no fact moved by more than 1% since the previous digest.
 - **Other hosts list what changed,** with the change over the last week: `Pool free 480 GB, down 41 GB in 7d`.
+- **Readings that move on their own are left out.** An age in days (image ages, uptime) that only grew with the clock is not a change; one that went back is shown as a reset: `Image age of llama-server 1 day, reset in the last 16h (was 1.4 days)`. A temperature is shown only when it rose by 10 °C or more, and free memory only when it moved by a quarter. Threshold breaches are incidents, not digest lines.
 - **Free space that is running out gets a projection,** from a least-squares fit over the last 14 days: `full in ~12 weeks at this rate`. Projections are shown only when they are under 180 days, and a slow decline that will run out within that time is shown even if each day's change is small.
 - **Then the open incidents,** one line each with their age and verdict, and the active advisories.
 
