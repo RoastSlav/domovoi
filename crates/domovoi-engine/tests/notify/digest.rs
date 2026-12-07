@@ -2,7 +2,7 @@
 
 use domovoi_core::{
     Advisory, AdvisoryId, AdvisoryKind, DigestFact, FactValue, Host, HostId, HostKind, HostName,
-    Severity,
+    Severity, Verdict,
 };
 use domovoi_engine::digest::{DigestInputs, DigestService, build_digest, projection};
 use domovoi_engine::render;
@@ -387,4 +387,39 @@ fn free_space_in_gib_projects_time_to_full() {
     let digest = digest(&[tyron], &today, &history, &[], &[], now);
     let line = &digest.hosts[0].lines[0];
     assert!(line.contains("at this rate"), "{line}");
+}
+
+fn on(host: &Host, incident: domovoi_core::Incident) -> domovoi_core::Incident {
+    let mut v = serde_json::to_value(&incident).unwrap();
+    v["host"] = serde_json::to_value(host.id).unwrap();
+    serde_json::from_value(v).unwrap()
+}
+
+#[test]
+fn expected_fixed_and_info_incidents_are_counted_per_host_not_listed() {
+    let now = ts("2026-12-07T09:00:00Z");
+    let (kuker, tyron) = (host("kuker", 5), host("tyron", 4));
+    let at = now - SignedDuration::from_hours(17);
+    let needs_a_look = on(&tyron, open(Severity::Warning, at));
+    let mut expected = on(&tyron, open(Severity::Warning, at));
+    expected.set_verdict(Some(Verdict::Expected));
+    let mut fixed = on(&kuker, open(Severity::Critical, at));
+    fixed.set_verdict(Some(Verdict::Fixed));
+    let login = on(&tyron, open(Severity::Info, at));
+    let mut watched = on(&kuker, open(Severity::Info, at));
+    watched.set_verdict(Some(Verdict::Monitor));
+    let incidents = [needs_a_look, expected, fixed, login, watched];
+    let digest = digest(&[kuker, tyron], &[], &[], &incidents, &[], now);
+    assert_eq!(
+        digest.open_incidents.len(),
+        2,
+        "{:?}",
+        digest.open_incidents
+    );
+    assert_eq!(digest.routine_incidents.len(), 3);
+    let text = render::digest(&digest);
+    assert!(
+        text.contains("- 3 more expected, fixed or info only: tyron 2, kuker 1"),
+        "{text}"
+    );
 }

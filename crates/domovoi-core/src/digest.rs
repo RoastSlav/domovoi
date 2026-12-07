@@ -69,8 +69,12 @@ pub struct Digest {
     pub date: Date,
     /// One section per host.
     pub hosts: Vec<HostDigest>,
-    /// Incidents still open, with their titles.
+    /// Incidents still open that need a look, with their titles.
     pub open_incidents: Vec<(IncidentId, String)>,
+    /// Incidents still open that need nothing: judged expected or fixed, or info only and
+    /// not judged. The digest counts them per host instead of listing them.
+    #[serde(default)]
+    pub routine_incidents: Vec<(IncidentId, HostName)>,
     /// Unresolved hygiene findings; a host's title starts with the host name.
     pub advisories: Vec<Advisory>,
 }
