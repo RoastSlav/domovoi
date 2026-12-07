@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use domovoi_core::{
-    Advisory, Digest, DigestFact, FactValue, Host, HostDigest, HostId, Incident, Trend,
+    Advisory, Digest, DigestFact, FactValue, Host, HostDigest, HostId, Incident, Severity, Trend,
+    Verdict,
 };
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -204,6 +205,16 @@ fn host_digest(
     }
 }
 
+/// Whether an open incident needs nothing from anyone: judged expected or fixed, or info
+/// only and not judged.
+fn is_routine(incident: &Incident) -> bool {
+    match incident.verdict() {
+        Some(Verdict::Expected | Verdict::Fixed) => true,
+        Some(Verdict::ActionNeeded | Verdict::Monitor) => false,
+        None => incident.severity() == Severity::Info,
+    }
+}
+
 /// What a digest is built from.
 #[derive(Debug, Clone, Copy)]
 pub struct DigestInputs<'a> {
@@ -266,6 +277,12 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
         .filter(|i| i.follows().is_none())
         .collect();
     incidents.sort_by_key(|i| i.opened_at());
+    let (routine, incidents): (Vec<&Incident>, Vec<&Incident>) =
+        incidents.into_iter().partition(|i| is_routine(i));
+    let routine_incidents = routine
+        .into_iter()
+        .filter_map(|i| names.get(&i.host()).map(|h| (i.id(), h.name.clone())))
+        .collect();
     let open_lines = incidents
         .into_iter()
         .map(|i| {
@@ -309,6 +326,7 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
         date,
         hosts: host_digests,
         open_incidents: open_lines,
+        routine_incidents,
         advisories: active,
     }
 }

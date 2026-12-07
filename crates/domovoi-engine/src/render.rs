@@ -63,6 +63,32 @@ pub fn reply(text: &str) -> String {
     format!("{line}\n")
 }
 
+/// One line counting the open incidents that need nothing, per host in first-seen order:
+/// `3 more expected, fixed or info only: tyron 2, kuker 1`.
+fn routine_line(digest: &Digest) -> Option<String> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for (_, host) in &digest.routine_incidents {
+        match counts.iter_mut().find(|(name, _)| *name == host.as_str()) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((host.as_str(), 1)),
+        }
+    }
+    if counts.is_empty() {
+        return None;
+    }
+    let total = digest.routine_incidents.len();
+    let more = if digest.open_incidents.is_empty() {
+        ""
+    } else {
+        " more"
+    };
+    let hosts: Vec<String> = counts.iter().map(|(h, n)| format!("{h} {n}")).collect();
+    Some(format!(
+        "{total}{more} expected, fixed or info only: {}",
+        hosts.join(", ")
+    ))
+}
+
 /// A digest as markdown: one section per host, then incidents and advisories.
 #[must_use]
 pub fn digest(digest: &Digest) -> String {
@@ -84,9 +110,12 @@ pub fn digest(digest: &Digest) -> String {
             _ = writeln!(out, "- {line}");
         }
     }
-    if !digest.open_incidents.is_empty() {
+    if !digest.open_incidents.is_empty() || !digest.routine_incidents.is_empty() {
         _ = writeln!(out, "**Open incidents**");
         for (_, line) in &digest.open_incidents {
+            _ = writeln!(out, "- {line}");
+        }
+        if let Some(line) = routine_line(digest) {
             _ = writeln!(out, "- {line}");
         }
     }

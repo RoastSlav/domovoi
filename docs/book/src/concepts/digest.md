@@ -8,7 +8,7 @@ Once a day, at `[notify.digest] time` in `[hub] timezone` (09:00 by default), Do
 - **Other hosts list what changed,** with the change over the last week: `Pool free 480 GB, down 41 GB in 7d`.
 - **Readings that move on their own are left out.** An age in days (image ages, uptime) that only grew with the clock is not a change; one that went back is shown as a reset: `Image age of llama-server 1 day, reset in the last 16h (was 1.4 days)`. A temperature is shown only when it rose by 10 °C or more, and free memory only when it moved by a quarter. Threshold breaches are incidents, not digest lines.
 - **Free space that is running out gets a projection,** from a least-squares fit over the last 14 days: `full in ~12 weeks at this rate`. Projections are shown only when they are under 180 days, and a slow decline that will run out within that time is shown even if each day's change is small.
-- **Then the open incidents,** one line each with their host, age and verdict, and the active advisories, named after their host the same way.
+- **Then the open incidents,** one line each with their host, age and verdict, and the active advisories, named after their host the same way. Incidents that need nothing (judged expected or fixed, or info only and not judged, such as an SSH login) are not listed; one line counts them per host: `6 more expected, fixed or info only: tyron 4, kuker 1, chuchi 1`. The **Incidents** page lists them all.
 
 Facts come from checks and skills (disk usage, pool free space, image ages, temperatures).
 

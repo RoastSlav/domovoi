@@ -33,6 +33,12 @@ expression: digest
       "plex is crash-looping"
     ]
   ],
+  "routine_incidents": [
+    [
+      "01900000-0000-7000-8000-000000000003",
+      "pi"
+    ]
+  ],
   "advisories": [
     {
       "id": "01900000-0000-7000-8000-000000000005",

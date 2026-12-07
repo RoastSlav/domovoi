@@ -190,6 +190,7 @@ fn digest_json_snapshot() {
             },
         ],
         open_incidents: vec![(incident_id(), "plex is crash-looping".to_owned())],
+        routine_incidents: vec![(incident_id(), HostName::parse("pi").unwrap())],
         advisories: vec![Advisory {
             id: AdvisoryId::from_uuid(Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0005)),
             kind: AdvisoryKind::StaleImage,
