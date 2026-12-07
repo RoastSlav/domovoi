@@ -1,6 +1,7 @@
 //! The daily digest: one message per day for every host.
 
 mod build;
+mod noise;
 mod trend;
 
 pub use build::{DELTA_WINDOW, DigestInputs, TOLERANCE, build_digest, format_value, has_floor};

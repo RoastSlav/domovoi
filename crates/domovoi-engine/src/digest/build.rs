@@ -13,6 +13,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
+use super::noise::{Move, classify};
 use super::trend::{projection, projection_text};
 use crate::notify::human;
 
@@ -26,6 +27,7 @@ pub const DELTA_WINDOW: SignedDuration = SignedDuration::from_hours(24 * 7);
 pub fn has_floor(fact: &DigestFact) -> bool {
     let key = fact.key.as_str();
     key.ends_with(".free_bytes")
+        || key.ends_with(".free_gib")
         || key.ends_with(".free")
         || key.ends_with(".available")
         || (fact.unit.as_deref() == Some("bytes") && fact.label.to_lowercase().contains("free"))
@@ -42,6 +44,7 @@ pub fn format_value(value: f64, unit: Option<&str>) -> String {
         }
     };
     match unit {
+        Some("days") if num(value) == "1" => "1 day".to_owned(),
         Some("bytes") => format!("{} GB", num(value / 1e9)),
         Some("%") => format!("{}%", num(value)),
         Some(unit) if !unit.is_empty() => format!("{} {unit}", num(value)),
@@ -76,10 +79,6 @@ fn latest(facts: &[&DigestFact]) -> BTreeMap<String, DigestFact> {
     out
 }
 
-fn moved(now: f64, before: f64) -> bool {
-    (now - before).abs() > TOLERANCE * before.abs().max(f64::EPSILON)
-}
-
 /// The digest line and trend for one fact that changed, if it changed.
 fn change(
     today: &DigestFact,
@@ -97,9 +96,6 @@ fn change(
             } else {
                 None
             };
-            if !moved(value, prev) && left.is_none() {
-                return None;
-            }
             let since = now.checked_sub(DELTA_WINDOW).unwrap_or(Timestamp::MIN);
             let (from_at, from) = history
                 .iter()
@@ -109,6 +105,26 @@ fn change(
                 .unwrap_or((before.observed_at, prev));
             let delta = value - from;
             let period = today.observed_at.duration_since(from_at);
+            let movement = classify(
+                today,
+                value,
+                prev,
+                today.observed_at.duration_since(before.observed_at),
+                TOLERANCE,
+            );
+            if movement == Move::Still && left.is_none() {
+                return None;
+            }
+            if movement == Move::Reset {
+                let line = format!(
+                    "{} {}, reset in the last {} (was {})",
+                    today.label,
+                    format_value(value, unit),
+                    human(today.observed_at.duration_since(before.observed_at)),
+                    format_value(prev, unit)
+                );
+                return Some((line, None));
+            }
             let direction = if delta < 0.0 { "down" } else { "up" };
             let mut line = format!(
                 "{} {}, {direction} {} in {}",

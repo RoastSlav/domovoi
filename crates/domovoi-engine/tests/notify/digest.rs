@@ -280,3 +280,107 @@ fn two_host_digest_rendering() {
     });
     insta::assert_snapshot!(render::digest(&digest));
 }
+
+#[test]
+fn ages_growing_with_the_clock_and_sampled_readings_stay_quiet() {
+    let now = ts("2026-12-07T09:00:00Z");
+    let before = now - SignedDuration::from_hours(16);
+    let box_ = host("chuchi", 3);
+    let history = vec![
+        fact(
+            &box_,
+            "container.jenkins.image_age_days",
+            "Image age of jenkins",
+            10.9333,
+            "days",
+            before,
+        ),
+        fact(&box_, "system.uptime_days", "uptime", 16.0, "d", before),
+        fact(
+            &box_,
+            "temperature.cpu.max_c",
+            "hottest CPU sensor",
+            52.0,
+            "°C",
+            before,
+        ),
+        fact(
+            &box_,
+            "memory.available_gib",
+            "memory available",
+            15.0,
+            "GiB",
+            before,
+        ),
+    ];
+    let today = vec![
+        fact(
+            &box_,
+            "container.jenkins.image_age_days",
+            "Image age of jenkins",
+            11.6,
+            "days",
+            now,
+        ),
+        fact(&box_, "system.uptime_days", "uptime", 16.6667, "d", now),
+        fact(
+            &box_,
+            "temperature.cpu.max_c",
+            "hottest CPU sensor",
+            49.0,
+            "°C",
+            now,
+        ),
+        fact(
+            &box_,
+            "memory.available_gib",
+            "memory available",
+            14.0,
+            "GiB",
+            now,
+        ),
+    ];
+    let digest = digest(&[box_], &today, &history, &[], &[], now);
+    assert!(digest.hosts[0].quiet, "{:?}", digest.hosts[0].lines);
+}
+
+#[test]
+fn an_image_age_that_went_back_reads_as_a_reset() {
+    let now = ts("2026-12-07T09:00:00Z");
+    let before = now - SignedDuration::from_hours(16);
+    let tyron = host("tyron", 4);
+    let label = "Image age of llama-server";
+    let key = "container.llama-server.image_age_days";
+    let history = vec![fact(&tyron, key, label, 1.4, "days", before)];
+    let today = vec![fact(&tyron, key, label, 1.0, "days", now)];
+    let digest = digest(&[tyron], &today, &history, &[], &[], now);
+    assert_eq!(
+        digest.hosts[0].lines,
+        ["Image age of llama-server 1 day, reset in the last 16h (was 1.4 days)"]
+    );
+}
+
+#[test]
+fn free_space_in_gib_projects_time_to_full() {
+    let now = ts("2026-12-07T09:00:00Z");
+    let tyron = host("tyron", 4);
+    let key = "disk./mnt/data1.free_gib";
+    let history: Vec<DigestFact> = (1..=7)
+        .rev()
+        .map(|day| {
+            let at = now - SignedDuration::from_hours(24 * day);
+            fact(
+                &tyron,
+                key,
+                "free on /mnt/data1",
+                667.0 + 20.0 * day as f64,
+                "GiB",
+                at,
+            )
+        })
+        .collect();
+    let today = vec![fact(&tyron, key, "free on /mnt/data1", 667.0, "GiB", now)];
+    let digest = digest(&[tyron], &today, &history, &[], &[], now);
+    let line = &digest.hosts[0].lines[0];
+    assert!(line.contains("at this rate"), "{line}");
+}
