@@ -22,6 +22,9 @@ pub const HEARTBEAT_GRACE: SignedDuration = SignedDuration::from_mins(10);
 pub const SPOOL_DROPPED_FACT: &str = "spool.dropped";
 /// Images older than this many days are stale.
 pub const STALE_IMAGE_DAYS: f64 = 180.0;
+/// An image age older than this is from a container no longer reported, so it is not
+/// stale-image evidence any more.
+pub const IMAGE_AGE_FRESHNESS: SignedDuration = SignedDuration::from_hours(48);
 
 /// The hub's own heartbeat to an external monitor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,6 +224,7 @@ fn wanted(inputs: &AdvisoryInputs<'_>, now: Timestamp) -> Vec<Wanted> {
             .strip_prefix("container.")
             .and_then(|k| k.strip_suffix(".image_age_days"))
             && number(fact).is_some_and(|days| days > STALE_IMAGE_DAYS)
+            && now.duration_since(fact.observed_at) <= IMAGE_AGE_FRESHNESS
         {
             let days = number(fact).unwrap_or_default().round();
             out.push(Wanted {

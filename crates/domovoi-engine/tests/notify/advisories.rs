@@ -137,6 +137,25 @@ fn stale_image_over_180_days() {
 }
 
 #[test]
+fn an_image_age_no_longer_reported_does_not_keep_a_stale_image_advisory() {
+    let host = HostId::new();
+    let mut input = Input::new();
+    let mut gone = fact(
+        host,
+        "container.watchtower.image_age_days",
+        FactValue::Number(250.0),
+    );
+    gone.observed_at = ts("2026-10-20T00:00:00Z");
+    input.facts = vec![gone];
+    let raised = input.run(&[], ts("2026-10-20T12:00:00Z"));
+    assert_eq!(kinds(&raised), [AdvisoryKind::StaleImage]);
+    let open = raised.upserts;
+    let changes = input.run(&open, ts(NOW));
+    assert!(changes.upserts.is_empty(), "{:?}", changes.upserts);
+    assert_eq!(changes.resolve, [open[0].id]);
+}
+
+#[test]
 fn spool_drops_raise_an_advisory_with_the_dropped_count() {
     let host = HostId::new();
     let mut input = Input::new();

@@ -292,10 +292,17 @@ pub fn build_digest(inputs: &DigestInputs<'_>) -> Digest {
             )
         })
         .collect();
+    // Named after their host like incidents, so the same finding on two hosts reads as two.
     let mut active: Vec<Advisory> = advisories
         .iter()
         .filter(|a| a.resolved_at.is_none())
-        .cloned()
+        .map(|a| {
+            let mut a = a.clone();
+            if let Some(host) = a.host.and_then(|id| names.get(&id)) {
+                a.title = format!("{}: {}", host.name, a.title);
+            }
+            a
+        })
         .collect();
     active.sort_by_key(|a| std::cmp::Reverse(a.created_at));
     Digest {
