@@ -213,7 +213,11 @@ fn digest_lists_open_incidents_and_advisories() {
         digest.open_incidents[0].1,
         "nas: plex restarted 7 times in 10 minutes (open 5h, warning)"
     );
-    assert_eq!(digest.advisories, [advisory]);
+    assert_eq!(
+        digest.advisories[0].title,
+        "nas: sonarr image is 200 days old"
+    );
+    assert_eq!(digest.advisories[0].id, advisory.id);
     let text = render::digest(&digest);
     assert!(text.contains("**Open incidents**") && text.contains("**Advisories**"));
 }

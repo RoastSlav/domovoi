@@ -71,6 +71,6 @@ pub struct Digest {
     pub hosts: Vec<HostDigest>,
     /// Incidents still open, with their titles.
     pub open_incidents: Vec<(IncidentId, String)>,
-    /// Unresolved hygiene findings.
+    /// Unresolved hygiene findings; a host's title starts with the host name.
     pub advisories: Vec<Advisory>,
 }
