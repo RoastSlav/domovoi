@@ -13,6 +13,7 @@ mod catalog;
 mod firewall;
 mod overview;
 mod package_skills;
+mod services;
 mod skill_journal;
 mod skills;
 mod tools;

@@ -199,10 +199,10 @@ mod tests {
     const NO_SKILLS: [&str; 0] = [];
 
     #[test]
-    fn catalog_lists_exactly_the_nine_agent_builtins() {
+    fn catalog_lists_exactly_the_ten_agent_builtins() {
         let (root, catalog) = loaded(&NO_SKILLS);
         let ids = listed(&catalog);
-        assert_eq!(ids.len(), 9, "an empty skill catalogue answers {ids:?}");
+        assert_eq!(ids.len(), 10, "an empty skill catalogue answers {ids:?}");
         for name in [
             "container.events",
             "container.inspect",
@@ -213,6 +213,7 @@ mod tests {
             "host.overview",
             "network.listening_ports",
             "system.journal",
+            "system.services",
         ] {
             assert!(
                 ids.iter().any(|id| id == name),

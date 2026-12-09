@@ -108,7 +108,7 @@ impl ReadTool {
                 }),
                 &[],
             ),
-            Self::HostOverview | Self::ListeningPorts => object(json!({}), &[]),
+            Self::HostOverview | Self::ListeningPorts | Self::Services => object(json!({}), &[]),
             Self::Journal => object(
                 json!({
                     "unit": name_field("Only lines from this systemd unit."),

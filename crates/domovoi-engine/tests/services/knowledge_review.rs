@@ -48,6 +48,7 @@ fn inventory() -> Inventory {
                 detail: Some(compose("db", &[])),
             },
         ],
+        services: Vec::new(),
         listeners: vec!["0.0.0.0:8123/tcp".to_owned()],
         neighbours: Vec::new(),
     }
