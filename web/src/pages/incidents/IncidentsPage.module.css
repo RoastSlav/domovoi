@@ -278,3 +278,14 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.scopeTitle {
+  margin: 0;
+  font-size: var(--size-heading);
+  font-weight: 600;
+}
+
+.scope {
+  margin: 0;
+  color: var(--text-soft);
+}

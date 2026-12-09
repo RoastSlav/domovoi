@@ -99,7 +99,7 @@ export function HealthNow({ groups }: { groups: readonly HealthGroup[] }) {
       ) : (
         <div className={styles.healthGrid}>
           {groups.map((g) => (
-            <Card key={g.check || "other"} group={g} />
+            <Card key={g.id} group={g} />
           ))}
         </div>
       )}

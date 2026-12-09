@@ -26,6 +26,9 @@ export type Reading = {
 
 /** The readings of one check. */
 export type HealthGroup = {
+  /** Unique among the groups: the check, or a name for readings that are not one check's levels. */
+  id: string;
+  /** The check whose levels the card links to; empty when it has none to show. */
   check: string;
   title: string;
   icon: IconName;
@@ -150,8 +153,15 @@ export function uptimeWords(facts: readonly Fact[]): string | null {
     : `${num(Number(days.toFixed(1)))} days`;
 }
 
+/**
+ * Image ages come from the missing-containers check but are not about missing containers, and no
+ * level applies to them: they get a card of their own.
+ */
+const IMAGE_AGE = "container.image_age";
+
 /** Which check reports `key`, by its prefix. */
 function checkOf(key: string): string {
+  if (key.startsWith("container.") && key.endsWith(".image_age_days")) return IMAGE_AGE;
   if (key.startsWith("disk.")) return "disk.free";
   if (key.startsWith("memory.")) return "memory.available";
   if (key.startsWith("temperature.cpu")) return "temperature.cpu";
@@ -182,7 +192,16 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     else if (fact.key === "temperature.cpu.max_c")
       reading = scaled(fact, "Hottest CPU sensor", 110, values, ["warning_c", "critical_c"]);
     else if (/^power\..+\.capacity_pct$/.test(fact.key)) reading = battery(fact, values);
-    else {
+    else if (key === IMAGE_AGE) {
+      reading = {
+        name: fact.label.replace(/^Image age of /, ""),
+        value: `${num(Number(Number(fact.value).toFixed(1)))} days`,
+        sub: null,
+        tone: "soft",
+        meter: null,
+        at: fact.observed_at,
+      };
+    } else {
       const value = `${fact.value}${fact.unit ? ` ${fact.unit}` : ""}`;
       reading = {
         name: fact.label,
@@ -197,9 +216,22 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
   }
   return [...byCheck.entries()]
     .map(([check, readings]): HealthGroup => {
-      const info = checkInfo(check || "other");
       const tone = readings.reduce<Tone>((t, r) => (RANK[r.tone] > RANK[t] ? r.tone : t), "soft");
+      if (check === IMAGE_AGE) {
+        // Oldest first: an image that has not been pulled in months is what to look at.
+        const days = (r: Reading) => Number.parseFloat(r.value);
+        return {
+          id: IMAGE_AGE,
+          check: "",
+          title: "Image age",
+          icon: "hostContainer",
+          tone: "sage",
+          readings: [...readings].sort((a, b) => days(b) - days(a)),
+        };
+      }
+      const info = checkInfo(check || "other");
       return {
+        id: check || "other",
         check,
         title: check ? info.title : "Other readings",
         icon: ICONS[check] ?? "gauge",
@@ -223,6 +255,7 @@ const ICONS: Record<string, IconName> = {
   "power.supply": "battery",
   "smart.health": "health",
   "container.expected_down": "hostContainer",
+  [IMAGE_AGE]: "hostContainer",
 };
 
 const ORDER = Object.keys(ICONS);

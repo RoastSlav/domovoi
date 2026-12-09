@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Icon } from "../../ui/icons";
 import { Button, Panel } from "../../ui/kit";
 import { EmptyPanel, LoadError, Loading } from "../../ui/states";
+import { FirstScanFindings } from "./FirstScanFindings";
 import { IncidentTable } from "./IncidentTable";
 import { TABS, useHosts, useIncidentList, type TabId } from "./queries";
 import { needsAction } from "./tone";
@@ -18,6 +19,16 @@ function tabFrom(value: string | null): TabId {
 
 /** Lists incidents by group, with search and a host filter, newest first after what needs action. */
 export function IncidentsPage() {
+  const [params] = useSearchParams();
+  const host = params.get("host") ?? "";
+  // The review link in digests and first-scan messages lists one host's undecided findings.
+  if (params.get("scan") === "first" && host) {
+    return <FirstScanFindings host={host} />;
+  }
+  return <IncidentList />;
+}
+
+function IncidentList() {
   const [params, setParams] = useSearchParams();
   const tab = tabFrom(params.get("tab"));
   const q = params.get("q") ?? "";

@@ -109,3 +109,58 @@ describe("IncidentsPage", () => {
     );
   });
 });
+
+describe("first-scan findings", () => {
+  const finding = (id: string, title: string, waiting: boolean) => ({
+    class: "real",
+    waiting,
+    decision: waiting ? null : "expected",
+    incident: incident({ id, title, first_scan: true }),
+  });
+
+  it("lists only the host's undecided first-scan findings, from the review endpoint", async () => {
+    const { get } = mockApi((path) => {
+      if (path === "GET /api/v1/hosts") return { body: hosts };
+      if (path === "GET /api/v1/hosts/{name}/first-scan")
+        return {
+          body: {
+            host: "kuker",
+            groups: [
+              {
+                class: "real",
+                findings: [
+                  finding("inc-1", "New listener 0.0.0.0:8080/tcp", true),
+                  finding("inc-2", "New container whoami", false),
+                ],
+              },
+            ],
+            known: [],
+            known_unreviewed: 0,
+            waiting: 1,
+          },
+        };
+      return { body: { as_of_seq: 1, items: [], next_cursor: null } };
+    });
+    renderAt("/incidents?host=kuker&scan=first", routes);
+    expect(await screen.findByText("New listener 0.0.0.0:8080/tcp")).toBeInTheDocument();
+    expect(screen.queryByText("New container whoami")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "First-scan findings on kuker" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Show every incident on kuker" })).toHaveAttribute(
+      "href",
+      "/incidents?tab=all&host=kuker",
+    );
+    const call = get.mock.calls.find(([p]) => p === "/api/v1/hosts/{name}/first-scan");
+    expect(call?.[1]).toMatchObject({ params: { path: { name: "kuker" } } });
+  });
+
+  it("says when nothing from the first scan is left to decide", async () => {
+    mockApi((path) => {
+      if (path === "GET /api/v1/hosts") return { body: hosts };
+      return {
+        body: { host: "kuker", groups: [], known: [], known_unreviewed: 0, waiting: 0 },
+      };
+    });
+    renderAt("/incidents?host=kuker&scan=first", routes);
+    expect(await screen.findByText("Nothing left to review")).toBeInTheDocument();
+  });
+});

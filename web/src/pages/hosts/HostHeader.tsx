@@ -7,6 +7,7 @@ import { Icon } from "../../ui/icons";
 import { Button, Panel, StatusText, Tag } from "../../ui/kit";
 import { Result } from "../incidents/Result";
 import { Time } from "../incidents/Time";
+import { firstScanFindingsPath } from "./FirstScanReview";
 import { parseProfile } from "./profile";
 import { useHostCommands, useProfile } from "./queries";
 import { HostIconPicker } from "./HostIconPicker";
@@ -103,9 +104,11 @@ export function HostHeader({ host }: { host: Host }) {
           <div>
             <dt>First scan</dt>
             <dd>
-              <StatusText tone="ochre" icon="attention">
-                {host.first_scan_waiting} to review
-              </StatusText>
+              <Link className={styles.inlineLink} to={firstScanFindingsPath(host.name)}>
+                <StatusText tone="ochre" icon="attention">
+                  {host.first_scan_waiting} to review
+                </StatusText>
+              </Link>
             </dd>
           </div>
         )}

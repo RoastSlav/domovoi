@@ -144,4 +144,32 @@ describe("health now", () => {
       sub: "of 100 GiB · 5 % free",
     });
   });
+
+  it("puts image ages in a card of their own, oldest first, apart from missing containers", () => {
+    const fact = (key: string, label: string, value: string) => ({
+      key,
+      label,
+      value,
+      unit: "days",
+      observed_at: "2026-12-01T23:00:00Z",
+    });
+    const groups = healthGroups(
+      [
+        fact("container.npm.image_age_days", "Image age of npm", "20.36"),
+        fact("container.cadvisor.image_age_days", "Image age of cadvisor", "349.46"),
+        fact("containers.expected_running", "Containers expected running", "12"),
+      ],
+      { uptime: null, load: null, memory: null, swap: null, disks: [] },
+      [],
+    );
+    const ages = groups.find((g) => g.title === "Image age")!;
+    expect(ages.check).toBe("");
+    expect(ages.readings.map((r) => [r.name, r.value])).toEqual([
+      ["cadvisor", "349.5 days"],
+      ["npm", "20.4 days"],
+    ]);
+    const missing = groups.find((g) => g.check === "container.expected_down")!;
+    expect(missing.readings.map((r) => r.name)).toEqual(["Containers expected running"]);
+    expect(new Set(groups.map((g) => g.id)).size).toBe(groups.length);
+  });
 });

@@ -87,6 +87,33 @@ function Open({ name, hostId }: { name: string; hostId: string }) {
   );
 }
 
+/**
+ * Readings a check stopped sending, each with when it stopped and its last value. Said plainly,
+ * because a reading that goes quiet can be a disk or container that is gone.
+ */
+function Retired({ facts }: { facts: Detail["retired_facts"] }) {
+  return (
+    <Panel as="section" className={styles.retired} aria-labelledby="retired-title">
+      <h3 id="retired-title">No longer reported</h3>
+      <p className={styles.soft}>
+        The agent&apos;s check stopped sending these. That happens when what it measured is gone,
+        such as a removed disk or a deleted container. A new reading brings one back.
+      </p>
+      <ul>
+        {facts.map((r) => (
+          <li key={r.fact.key}>
+            <span>{r.fact.label}</span>{" "}
+            <span className={styles.soft}>
+              last {r.fact.value}
+              {r.fact.unit ? ` ${r.fact.unit}` : ""}, stopped <Time at={r.retired_at} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 /** The Overview tab. */
 export function OverviewTab({ detail }: { detail: Detail }) {
   const name = detail.host.name;
@@ -104,11 +131,7 @@ export function OverviewTab({ detail }: { detail: Detail }) {
         ) : (
           <HealthNow groups={groups} />
         )}
-        {detail.retired_facts.length > 0 && (
-          <p className={styles.soft}>
-            No longer reported: {detail.retired_facts.map((r) => r.fact.label).join(", ")}
-          </p>
-        )}
+        {detail.retired_facts.length > 0 && <Retired facts={detail.retired_facts} />}
       </div>
       <MachineSide
         parsed={parsed}
