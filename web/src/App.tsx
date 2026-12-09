@@ -7,6 +7,7 @@ import { HomePage } from "./pages/home/HomePage";
 import { IncidentPage } from "./pages/incidents/IncidentPage";
 import { IncidentsPage } from "./pages/incidents/IncidentsPage";
 import { AddHostPage } from "./pages/hosts/AddHostPage";
+import { FirstScanReview } from "./pages/hosts/FirstScanReview";
 import { HostPage } from "./pages/hosts/HostPage";
 import { HostsPage } from "./pages/hosts/HostsPage";
 import { OperationPage } from "./pages/operations/OperationPage";
@@ -66,6 +67,7 @@ export function App() {
         <Route path="hosts" element={<HostsPage />} />
         <Route path="hosts/new" element={<AddHostPage />} />
         <Route path="hosts/:name" element={<HostPage />} />
+        <Route path="hosts/:name/review" element={<FirstScanReview />} />
         <Route path="packages" element={<PackagesPage />} />
         <Route path="packages/jobs/:id" element={<JobPage />} />
         <Route path="packages/:name/:version" element={<PackagePage />} />

@@ -26,6 +26,9 @@ export type Reading = {
 
 /** The readings of one check. */
 export type HealthGroup = {
+  /** Unique among the groups: the check, or a name for readings that are not one check's levels. */
+  id: string;
+  /** The check whose levels the card links to; empty when it has none to show. */
   check: string;
   title: string;
   icon: IconName;
@@ -150,8 +153,52 @@ export function uptimeWords(facts: readonly Fact[]): string | null {
     : `${num(Number(days.toFixed(1)))} days`;
 }
 
+/**
+ * Image ages come from the missing-containers check but are not about missing containers, and no
+ * level applies to them: they get a card of their own.
+ */
+const IMAGE_AGE = "container.image_age";
+
+/**
+ * One row per disk: its SMART health with its temperature under it, sorted by disk name. A disk
+ * read well before the others was asleep since; the row says how long ago it was read.
+ */
+function smartReadings(facts: readonly Fact[]): Reading[] {
+  const disks = new Map<string, { health?: Fact; temp?: Fact }>();
+  for (const fact of facts) {
+    const m = /^smart\.(.+)\.(health|temperature_c)$/.exec(fact.key);
+    if (!m) continue;
+    const disk = disks.get(m[1]!) ?? {};
+    if (m[2] === "health") disk.health = fact;
+    else disk.temp = fact;
+    disks.set(m[1]!, disk);
+  }
+  const at = (d: { health?: Fact; temp?: Fact }) =>
+    (d.health ?? d.temp)?.observed_at ?? "1970-01-01T00:00:00Z";
+  const newest = Math.max(...[...disks.values()].map((d) => Date.parse(at(d))));
+  return [...disks.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([name, d]) => {
+      const health = d.health ? String(d.health.value) : "unknown";
+      const behind = Math.floor((newest - Date.parse(at(d))) / 3_600_000);
+      const parts = [
+        d.temp ? `${num(Number(d.temp.value))} °C` : null,
+        behind >= 2 ? `asleep, read ${behind} h before the others` : null,
+      ].filter((x): x is string => x !== null);
+      return {
+        name,
+        value: health,
+        sub: parts.length > 0 ? parts.join(" · ") : null,
+        tone: health === "FAILED" ? "red" : health === "PASSED" ? "sage" : "soft",
+        meter: null,
+        at: at(d),
+      } satisfies Reading;
+    });
+}
+
 /** Which check reports `key`, by its prefix. */
 function checkOf(key: string): string {
+  if (key.startsWith("container.") && key.endsWith(".image_age_days")) return IMAGE_AGE;
   if (key.startsWith("disk.")) return "disk.free";
   if (key.startsWith("memory.")) return "memory.available";
   if (key.startsWith("temperature.cpu")) return "temperature.cpu";
@@ -173,6 +220,8 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     // Uptime is a fact about the machine, not a reading with levels; the side shows it.
     if (fact.key === "system.uptime_days") continue;
     const key = checkOf(fact.key);
+    // SMART facts are paired per disk below.
+    if (key === "smart.health") continue;
     const values = settings(key);
     let reading: Reading;
     if (key === "disk.free" && fact.key.endsWith(".free_gib")) {
@@ -182,7 +231,16 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     else if (fact.key === "temperature.cpu.max_c")
       reading = scaled(fact, "Hottest CPU sensor", 110, values, ["warning_c", "critical_c"]);
     else if (/^power\..+\.capacity_pct$/.test(fact.key)) reading = battery(fact, values);
-    else {
+    else if (key === IMAGE_AGE) {
+      reading = {
+        name: fact.label.replace(/^Image age of /, ""),
+        value: `${num(Number(Number(fact.value).toFixed(1)))} days`,
+        sub: null,
+        tone: "soft",
+        meter: null,
+        at: fact.observed_at,
+      };
+    } else {
       const value = `${fact.value}${fact.unit ? ` ${fact.unit}` : ""}`;
       reading = {
         name: fact.label,
@@ -195,11 +253,26 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     }
     byCheck.set(key, [...(byCheck.get(key) ?? []), reading]);
   }
+  const smart = smartReadings(facts);
+  if (smart.length > 0) byCheck.set("smart.health", smart);
   return [...byCheck.entries()]
     .map(([check, readings]): HealthGroup => {
-      const info = checkInfo(check || "other");
       const tone = readings.reduce<Tone>((t, r) => (RANK[r.tone] > RANK[t] ? r.tone : t), "soft");
+      if (check === IMAGE_AGE) {
+        // Oldest first: an image that has not been pulled in months is what to look at.
+        const days = (r: Reading) => Number.parseFloat(r.value);
+        return {
+          id: IMAGE_AGE,
+          check: "",
+          title: "Image age",
+          icon: "hostContainer",
+          tone: "sage",
+          readings: [...readings].sort((a, b) => days(b) - days(a)),
+        };
+      }
+      const info = checkInfo(check || "other");
       return {
+        id: check || "other",
         check,
         title: check ? info.title : "Other readings",
         icon: ICONS[check] ?? "gauge",
@@ -223,6 +296,7 @@ const ICONS: Record<string, IconName> = {
   "power.supply": "battery",
   "smart.health": "health",
   "container.expected_down": "hostContainer",
+  [IMAGE_AGE]: "hostContainer",
 };
 
 const ORDER = Object.keys(ICONS);
