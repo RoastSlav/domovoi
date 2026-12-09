@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(knowledge)* propose roles, dependencies, routes and data locations from what Docker records ([#287](https://github.com/RoastSlav/domovoi/pull/287))
 - *(engine)* count expected, fixed and info-only incidents in the digest instead of listing them ([#284](https://github.com/RoastSlav/domovoi/pull/284))
 - *(config)* raise the default triage output tokens per turn to 8000 ([#279](https://github.com/RoastSlav/domovoi/pull/279))
+- *(web)* keep limit settings visible and open a setting from its key ([#278](https://github.com/RoastSlav/domovoi/pull/278))
 
 ### Fixed
 
@@ -19,6 +20,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(engine)* end a triage run with an answer inside its token budget ([#280](https://github.com/RoastSlav/domovoi/pull/280))
 - *(engine)* leave clock-driven ages and sampled readings out of the digest ([#282](https://github.com/RoastSlav/domovoi/pull/282))
 - *(checks)* keep a sleeping disk's last SMART reading instead of retiring it ([#285](https://github.com/RoastSlav/domovoi/pull/285))
+- *(web)* open first-scan findings from the review link and tidy the host overview ([#286](https://github.com/RoastSlav/domovoi/pull/286))
+- *(release)* name the repository when uploading the archives ([#277](https://github.com/RoastSlav/domovoi/pull/277))
 
 ### Other
 
