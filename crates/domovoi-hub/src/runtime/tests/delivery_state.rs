@@ -426,26 +426,28 @@ enabled = false",
     .await;
 
     harness.clock.set(at("2026-11-01T07:00:00Z"));
-    advance_until(&harness, || post_attempts(&harness.gateway) == 6).await;
-    assert!(
-        !held(&harness).await.is_empty(),
-        "a release whose card was not delivered stays held"
-    );
 
-    harness.runtime.as_ref().unwrap().schedulers.minute().await;
-    // The release is handed to the dispatcher; wait for the delivery attempt and for the
-    // held card to clear, rather than sampling either once.
+    // Let the scheduler's own ticks retry the release. Driving it through the clock keeps one
+    // tick in flight at a time; calling `minute()` here would race the scheduled tick and a
+    // late failure could re-hold the incident after it was released. The next tick may follow
+    // the clock jump at once, so the six failed posts are not waited for one by one.
     guard(async {
         loop {
-            if held(&harness).await.is_empty() && post_attempts(&harness.gateway) >= 7 {
-                break;
+            if held(&harness).await.is_empty() {
+                return;
             }
+            harness.clock.advance(SignedDuration::from_secs(1));
             for _ in 0..20 {
                 tokio::task::yield_now().await;
             }
         }
     })
     .await;
+    let attempts = post_attempts(&harness.gateway);
+    assert!(
+        attempts >= 7,
+        "released only once a card went out, after the six failed posts; {attempts} attempts"
+    );
     let incident = harness.incidents().await.remove(0);
     let stored = stored_state(&harness, incident.id())
         .await
