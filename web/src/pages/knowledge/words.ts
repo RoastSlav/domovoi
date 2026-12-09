@@ -87,6 +87,7 @@ export const PREDICATES: Record<string, PredicateInfo> = {
   owner_note: { label: "Note", on: ANY, hint: "Anything Domovoi should keep in mind." },
   depends_on: { label: "Needs", on: ANY, hint: "Something that must run for this to work." },
   backup_location: { label: "Backed up to", on: ANY, hint: "Where its backups go." },
+  data_location: { label: "Keeps data in", on: ANY, hint: "Where it keeps its files." },
   maintenance_window: {
     label: "Maintenance",
     on: ANY,

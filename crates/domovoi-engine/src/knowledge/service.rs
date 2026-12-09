@@ -352,6 +352,16 @@ impl KnowledgeService {
         Ok(self.deps.read.facts(filter, page).await?)
     }
 
+    /// A page of relations, newest first. Stored statuses, as [`facts`](Self::facts).
+    pub async fn relations(
+        &self,
+        filter: &domovoi_core::ports::RelationFilter,
+        page: &Page,
+    ) -> Result<Paged<domovoi_core::knowledge::Relation>, KnowledgeError> {
+        self.sweep_if_due().await;
+        Ok(self.deps.read.relations(filter, page).await?)
+    }
+
     /// Full-text search over live facts.
     pub async fn search(
         &self,

@@ -48,7 +48,11 @@ pub(crate) const MAX_SKILL_SECTIONS: usize = 12;
 /// Asks the agent for one thing through the evidence boundary and returns its text, or why
 /// it did not answer. Redaction and the cut note stay here: the boundary returns the
 /// agent's output exactly as it arrived.
-async fn ask(deps: &ProfileDeps, host: HostId, call: ReadToolCall) -> Result<String, String> {
+pub(crate) async fn ask(
+    deps: &ProfileDeps,
+    host: HostId,
+    call: ReadToolCall,
+) -> Result<String, String> {
     let now = deps.clock.now();
     let deadline = now.checked_add(TOOL_DEADLINE).unwrap_or(now);
     let request = EvidenceRequest::for_host(host, call, deadline);

@@ -7,7 +7,7 @@ Knowledge is what you tell Domovoi about your servers: the role of a host, who o
 A fact has:
 
 - a **subject**: `host:<uuid>`, `container:<host>/<name>`, `unit:<host>/<name>` or `entity:<uuid>`;
-- a **predicate**, from a closed list: `role`, `criticality`, `owner_note`, `depends_on`, `management_path`, `maintenance_window`, `backup_location`, `never_restart`, `trusted_cidr` and `host_platform`;
+- a **predicate**, from a closed list: `role`, `criticality`, `owner_note`, `depends_on`, `management_path`, `maintenance_window`, `backup_location`, `data_location`, `never_restart`, `trusted_cidr` and `host_platform`;
 - a **value**;
 - a **source**: `user`, `discovered`, `integration`, `inferred` or `imported`;
 - a **status**: `current`, `stale`, `disputed`, `superseded` or `retracted`;
@@ -26,7 +26,7 @@ Each predicate has a staleness period. Past it, a fact reads as **stale**:
 | `owner_note`, `never_restart` | 365 days |
 | `management_path`, `trusted_cidr` | 30 days |
 | `maintenance_window` | 7 days |
-| `backup_location` | 90 days |
+| `backup_location`, `data_location` | 90 days |
 | `host_platform` | 14 days |
 
 ## Who may assert what
@@ -141,3 +141,18 @@ are not affected.
 ## Host profiles and facts
 
 A host's profile is the hub's own record, not a note (see [Hub and agents](hub-and-agent.md)). Its machine description (host name, operating system, kernel, architecture, CPU count and memory) is also recorded as a `discovered` `host_platform` fact. Containers, ports and skills stay in the profile, because they are inventory rather than knowledge.
+
+## Proposals from your hosts
+
+Once a day, 15 minutes after the hub starts and every 24 hours after that, Domovoi looks at each host whose profile changed since its last look, or that it has not looked at for a week. It needs triage and a model; without them nothing is proposed.
+
+For each container in the profile it asks the agent for `docker inspect` and reads only what Docker records: the compose project, service and `depends_on`, a `network_mode: container:<name>`, links, networks, exposed ports, mounts (without system paths and the Docker socket), the image's own `org.opencontainers.image.title` and `description` labels, other labels such as routing rules, environment variable names (the agent never sends their values) and whether the Docker socket is mounted. Nothing is looked up by container or image name, so a container called anything at all is read the same way.
+
+Three links are certain and are proposed as they are: a compose `depends_on` within one project, a container that shares another's network stack, and a link. The model then reviews the host with all of the above, the folders several containers mount, the ports the host answers, the other hosts and their containers, what you already settled and what you turned down. It proposes:
+
+- a `role` for each container whose image, labels, ports or mounts make its purpose clear, and for the host itself;
+- `depends_on` relations, also across hosts;
+- `routes_to` relations from a reverse proxy to the apps it serves;
+- a `data_location` for where a container keeps what matters, which must be a host folder or volume the container really mounts.
+
+The model call goes through the same admission as a question: it counts against the hourly model runs and the monthly budget, and never uses the runs kept for incidents. Its answer is only data. What survives the checks is recorded as `inferred` knowledge and shows under **Needs you** (roles and data locations) and **How your setup fits together** (relations). Nothing you turned down is proposed again, no role is proposed where you set one, and anything already known is left alone.

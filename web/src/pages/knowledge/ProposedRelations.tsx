@@ -1,7 +1,7 @@
 /**
- * Relations triage proposed while linking one incident to its cause. Made the owner's, a
- * relation links incidents about its two ends from then on, with no model; turned down, it is
- * not proposed again.
+ * Relations Domovoi proposed: while linking one incident to its cause, or from what Docker
+ * records about a host's containers. Made the owner's, a dependency links incidents about its
+ * two ends from then on, with no model; turned down, it is not proposed again.
  */
 import type { Schemas } from "../../api/client";
 import { Button, Panel, SectionHeading, Tag } from "../../ui/kit";
@@ -16,7 +16,10 @@ type Relation = Schemas["RelationDto"];
 
 const LIVE = ["current", "stale"];
 
-/** Whether `relation` waits on the owner: proposed by triage and still live. */
+/** The relation kinds that link incidents once the owner confirms them. */
+const LINKS_INCIDENTS = ["depends_on", "runs_on", "stores_on"];
+
+/** Whether `relation` waits on the owner: proposed by Domovoi and still live. */
 export function proposedRelation(relation: Relation): boolean {
   return relation.source === "inferred" && LIVE.includes(relation.status);
 }
@@ -40,7 +43,7 @@ export function ProposedRelations({ relations, names }: { relations: Relation[];
     <section className={styles.section} aria-labelledby="proposed-relations-title">
       <SectionHeading
         id="proposed-relations-title"
-        note="proposed while linking an incident to its cause"
+        note="proposed from your hosts and from linked incidents"
       >
         How your setup fits together
       </SectionHeading>
@@ -56,7 +59,9 @@ export function ProposedRelations({ relations, names }: { relations: Relation[];
               </span>
               <p className={needs.subject}>{said}</p>
               <p className={`${needs.claim} ${styles.soft}`}>
-                Once yours, it links incidents about these two without asking the model.
+                {LINKS_INCIDENTS.includes(r.kind)
+                  ? "Once yours, it links incidents about these two without asking the model."
+                  : "Once yours, it is part of what Domovoi knows about your setup."}
               </p>
               <div className={needs.decide}>
                 <Button

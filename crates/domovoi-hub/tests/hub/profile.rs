@@ -1155,7 +1155,7 @@ async fn the_minute_task_collects_a_host_that_has_no_profile() {
     let a = api().await;
     seed(&a, "0.6.0");
     let deps = profile_deps(&a);
-    let task = spawn(deps.clone(), a.shutdown.clone());
+    let task = spawn(deps.clone(), None, a.shutdown.clone());
     a.shutdown.cancel();
     let _ = task.await;
     let profile = stored(&deps, a.nas.id).await.unwrap();
@@ -1171,7 +1171,7 @@ async fn the_minute_task_collects_a_host_that_has_no_profile() {
 async fn the_minute_task_leaves_a_host_with_no_connected_agent_alone() {
     let a = api().await;
     let deps = profile_deps(&a);
-    let task = spawn(deps.clone(), a.shutdown.clone());
+    let task = spawn(deps.clone(), None, a.shutdown.clone());
     a.shutdown.cancel();
     let _ = task.await;
     let profile = stored(&deps, a.nas.id).await.unwrap();
@@ -1190,13 +1190,13 @@ async fn the_minute_task_collects_one_host_per_tick() {
     HostRepo::upsert_host(&*a.store, &other).await.unwrap();
     connect(&a, other.id, "0.6.0");
     let deps = profile_deps(&a);
-    let first = spawn(deps.clone(), a.shutdown.clone());
+    let first = spawn(deps.clone(), None, a.shutdown.clone());
     a.shutdown.cancel();
     let _ = first.await;
     let nas = stored(&deps, a.nas.id).await.unwrap().is_some();
     let media = stored(&deps, other.id).await.unwrap().is_some();
     assert!(nas != media, "one host gets a profile per tick");
-    let second = spawn(deps.clone(), a.shutdown.clone());
+    let second = spawn(deps.clone(), None, a.shutdown.clone());
     a.shutdown.cancel();
     let _ = second.await;
     assert!(

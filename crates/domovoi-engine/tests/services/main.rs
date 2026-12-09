@@ -38,6 +38,8 @@ mod knowledge_paths;
 #[cfg(test)]
 mod knowledge_proposed;
 #[cfg(test)]
+mod knowledge_review;
+#[cfg(test)]
 mod knowledge_source;
 #[cfg(test)]
 mod limits;

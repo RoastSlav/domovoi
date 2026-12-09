@@ -33,6 +33,8 @@ pub enum Predicate {
     MaintenanceWindow,
     /// Where the subject is backed up.
     BackupLocation,
+    /// Where the subject keeps its data, such as a host folder a container mounts.
+    DataLocation,
     /// The subject must never be restarted automatically.
     NeverRestart,
     /// A network range the owner trusts.
@@ -45,7 +47,7 @@ const DAY: i64 = 24 * 3600;
 
 impl Predicate {
     /// Every predicate.
-    pub const ALL: [Predicate; 10] = [
+    pub const ALL: [Predicate; 11] = [
         Self::Role,
         Self::Criticality,
         Self::OwnerNote,
@@ -53,6 +55,7 @@ impl Predicate {
         Self::ManagementPath,
         Self::MaintenanceWindow,
         Self::BackupLocation,
+        Self::DataLocation,
         Self::NeverRestart,
         Self::TrustedCidr,
         Self::HostPlatform,
@@ -69,6 +72,7 @@ impl Predicate {
             Self::ManagementPath => "management_path",
             Self::MaintenanceWindow => "maintenance_window",
             Self::BackupLocation => "backup_location",
+            Self::DataLocation => "data_location",
             Self::NeverRestart => "never_restart",
             Self::TrustedCidr => "trusted_cidr",
             Self::HostPlatform => "host_platform",
@@ -107,7 +111,7 @@ impl Predicate {
             Self::OwnerNote | Self::NeverRestart => 365,
             Self::ManagementPath | Self::TrustedCidr => 30,
             Self::MaintenanceWindow => 7,
-            Self::BackupLocation => 90,
+            Self::BackupLocation | Self::DataLocation => 90,
             Self::HostPlatform => 14,
         };
         SignedDuration::from_secs(days * DAY)
@@ -120,7 +124,7 @@ impl Predicate {
         match self {
             Self::Role | Self::Criticality | Self::OwnerNote | Self::DependsOn => true,
             Self::MaintenanceWindow => true,
-            Self::BackupLocation => matches!(
+            Self::BackupLocation | Self::DataLocation => matches!(
                 subject,
                 Host(_) | Container { .. } | Unit { .. } | Entity(_)
             ),
@@ -144,7 +148,7 @@ impl Predicate {
                 None => Err(ValueError::WrongType),
             },
             Self::OwnerNote => Ok(Value::String(text(value, 1, 1000)?)),
-            Self::BackupLocation => Ok(Value::String(text(value, 1, 200)?)),
+            Self::BackupLocation | Self::DataLocation => Ok(Value::String(text(value, 1, 200)?)),
             Self::DependsOn => {
                 let raw = value.as_str().ok_or(ValueError::WrongType)?;
                 let target: SubjectRef = raw.parse().map_err(|_| ValueError::OutOfRange)?;

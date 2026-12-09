@@ -17,6 +17,7 @@
 pub mod backfill;
 pub mod collect;
 pub mod diff;
+pub mod proposals;
 pub(crate) mod render;
 
 use std::collections::BTreeMap;
@@ -390,9 +391,16 @@ pub async fn migrate(deps: &ProfileDeps) {
     }
 }
 
-/// The profile task: every minute, refresh at most one host that needs it.
-pub fn spawn(deps: ProfileDeps, shutdown: CancellationToken) -> JoinHandle<()> {
+/// The profile task: every minute, refresh at most one host that needs it. With `triage`, it
+/// also reviews the hosts' knowledge proposals once a day (see [`proposals`]).
+pub fn spawn(
+    deps: ProfileDeps,
+    triage: Option<domovoi_engine::triage::TriageHandle>,
+    shutdown: CancellationToken,
+) -> JoinHandle<()> {
     let clock = deps.clock.clone();
+    // Knowledge proposals need the model; without triage there is nothing to review them.
+    let proposals = triage.map(|t| proposals::spawn(deps.clone(), t, shutdown.clone()));
     tokio::spawn(async move {
         migrate(&deps).await;
         every(clock, TICK, shutdown, move || {
@@ -400,5 +408,9 @@ pub fn spawn(deps: ProfileDeps, shutdown: CancellationToken) -> JoinHandle<()> {
             async move { tick(&deps).await }
         })
         .await;
+        // A review may be waiting on the model; shutting down does not wait for it.
+        if let Some(proposals) = proposals {
+            proposals.abort();
+        }
     })
 }
