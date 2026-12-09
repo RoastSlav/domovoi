@@ -1302,6 +1302,7 @@ fn model_cannot_reach_the_operation_writer() {
             "host_overview",
             "journal",
             "listening_ports",
+            "services",
             "smart_report",
             "incident_history",
             "notes_search",
@@ -2185,7 +2186,7 @@ fn jobs_never_come_from_the_model_or_chat() {
 fn model_cannot_trigger_containment() {
     // The catalogues: closed, and none of the names is about firewalls or blocking.
     assert_eq!(MetaTool::ALL.len(), 7);
-    assert_eq!(ReadTool::ALL.len(), 12);
+    assert_eq!(ReadTool::ALL.len(), 13);
     let names: Vec<&str> = MetaTool::ALL
         .iter()
         .map(MetaTool::name)

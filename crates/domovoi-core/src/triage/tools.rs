@@ -20,6 +20,8 @@ pub enum ReadTool {
     Journal,
     /// Listening TCP and UDP sockets.
     ListeningPorts,
+    /// The running systemd services with what they need and where they work.
+    Services,
     /// SMART health of one disk.
     SmartReport,
     /// Past incidents with the same fingerprint.
@@ -34,7 +36,7 @@ pub enum ReadTool {
 
 impl ReadTool {
     /// Every tool, in catalogue order.
-    pub const ALL: [ReadTool; 12] = [
+    pub const ALL: [ReadTool; 13] = [
         ReadTool::DockerPs,
         ReadTool::DockerLogs,
         ReadTool::DockerInspect,
@@ -42,6 +44,7 @@ impl ReadTool {
         ReadTool::HostOverview,
         ReadTool::Journal,
         ReadTool::ListeningPorts,
+        ReadTool::Services,
         ReadTool::SmartReport,
         ReadTool::IncidentHistory,
         ReadTool::NotesSearch,
@@ -60,6 +63,7 @@ impl ReadTool {
             Self::HostOverview => "host_overview",
             Self::Journal => "journal",
             Self::ListeningPorts => "listening_ports",
+            Self::Services => "services",
             Self::SmartReport => "smart_report",
             Self::IncidentHistory => "incident_history",
             Self::NotesSearch => "notes_search",
@@ -81,6 +85,9 @@ impl ReadTool {
                 "Read recent systemd journal lines, optionally for one unit or one priority (priority err for errors only); lines sets how many."
             }
             Self::ListeningPorts => "List listening TCP and UDP sockets on the incident host.",
+            Self::Services => {
+                "List the running systemd services on the incident host: description, user, main process, the units each requires, binds to, wants and starts after, its working and state directories, writable paths and program."
+            }
             Self::SmartReport => "Show SMART health attributes for one disk.",
             Self::IncidentHistory => "List past incidents with the same fingerprint.",
             Self::NotesSearch => "Search runbook notes for this host and global notes.",

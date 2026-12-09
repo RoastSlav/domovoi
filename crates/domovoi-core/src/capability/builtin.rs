@@ -24,7 +24,7 @@ pub const READ_TIMEOUT: SignedDuration = SignedDuration::from_secs(15);
 /// Equals `domovoi_engine::triage::tools::MAX_RESULT_BYTES`; an engine test pins the equality.
 pub const READ_OUTPUT_LIMIT: u32 = 8 * 1024;
 
-/// The contracts of the ten non-skill read tools, in [`ReadTool::ALL`] order, version 1.
+/// The contracts of the eleven non-skill read tools, in [`ReadTool::ALL`] order, version 1.
 #[must_use]
 pub fn builtin_contracts() -> Vec<CapabilityContract> {
     ReadTool::ALL
@@ -45,6 +45,7 @@ pub fn contract_id_of(tool: ReadTool) -> Option<ContractId> {
         ReadTool::HostOverview => "host.overview",
         ReadTool::Journal => "system.journal",
         ReadTool::ListeningPorts => "network.listening_ports",
+        ReadTool::Services => "system.services",
         ReadTool::SmartReport => "disk.smart_report",
         ReadTool::IncidentHistory => "incident.history",
         ReadTool::NotesSearch => "notes.search",
@@ -94,6 +95,13 @@ fn contract_for(tool: ReadTool) -> Option<CapabilityContract> {
         ),
         ReadTool::Journal => (
             "system.journal",
+            "host.observe",
+            TargetKind::Host,
+            None,
+            ExecutionPath::Agent,
+        ),
+        ReadTool::Services => (
+            "system.services",
             "host.observe",
             TargetKind::Host,
             None,

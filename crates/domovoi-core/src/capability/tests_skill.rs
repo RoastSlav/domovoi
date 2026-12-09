@@ -211,6 +211,7 @@ fn builtin_contracts_cover_every_read_tool() {
         "host.overview",
         "system.journal",
         "network.listening_ports",
+        "system.services",
         "disk.smart_report",
         "incident.history",
         "notes.search",
@@ -243,7 +244,7 @@ fn builtin_contracts_validate_and_index() {
         contract.validate().unwrap();
     }
     let index = ContractIndex::new(contracts).unwrap();
-    assert_eq!(index.len(), 11);
+    assert_eq!(index.len(), 12);
 }
 
 #[test]

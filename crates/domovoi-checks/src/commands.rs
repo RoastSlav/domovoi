@@ -21,7 +21,9 @@ use jiff::SignedDuration;
 
 mod host_view;
 
-pub use host_view::{DayPriority, SUMMARY_LINES, ServiceState};
+pub use host_view::{
+    DayPriority, MAX_SHOWN_UNITS, SERVICE_PROPERTIES, SUMMARY_LINES, ServiceState,
+};
 
 /// Largest output any template captures, per stream.
 pub const MAX_OUTPUT_BYTES: u32 = 2 * 1024 * 1024;

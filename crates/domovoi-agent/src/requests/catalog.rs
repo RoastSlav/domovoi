@@ -199,10 +199,10 @@ mod tests {
     const NO_SKILLS: [&str; 0] = [];
 
     #[test]
-    fn catalog_lists_exactly_the_nine_agent_builtins() {
+    fn catalog_lists_exactly_the_ten_agent_builtins() {
         let (root, catalog) = loaded(&NO_SKILLS);
         let ids = listed(&catalog);
-        assert_eq!(ids.len(), 9, "an empty skill catalogue answers {ids:?}");
+        assert_eq!(ids.len(), 10, "an empty skill catalogue answers {ids:?}");
         for name in [
             "container.events",
             "container.inspect",
@@ -213,6 +213,7 @@ mod tests {
             "host.overview",
             "network.listening_ports",
             "system.journal",
+            "system.services",
         ] {
             assert!(
                 ids.iter().any(|id| id == name),
@@ -247,7 +248,7 @@ mod tests {
     fn catalog_lists_every_loaded_skill() {
         let (root, catalog) = loaded(&["beta_skill", "alpha_skill", "gamma_skill"]);
         let size = catalog_entries(&catalog, PackageSurface::default()).len();
-        assert_eq!(size, 12, "the fixture answers {size} entries not 12");
+        assert_eq!(size, 13, "the fixture answers {size} entries not 13");
         for name in ["alpha_skill", "beta_skill", "gamma_skill"] {
             let wanted = &format!("skill.{name}");
             let shown = listed(&catalog);
@@ -286,7 +287,7 @@ mod tests {
         let (root, catalog) = loaded(&NO_SKILLS);
         let entries = catalog_entries(&catalog, PackageSurface::default());
         let size = entries.len();
-        assert_eq!(size, 9, "the fixture has {size} entries");
+        assert_eq!(size, 10, "the fixture has {size} entries");
         let first = page(
             &entries,
             &GetCatalog {
@@ -305,7 +306,7 @@ mod tests {
         let second_count = second.entries.len();
         assert_eq!(first_count, 5, "the first page holds {first_count} entries");
         assert_eq!(
-            second_count, 4,
+            second_count, 5,
             "the second page holds {second_count} entries"
         );
         let first_next = first.next_page;
@@ -374,7 +375,7 @@ mod tests {
         let last_single = page(
             &entries,
             &GetCatalog {
-                page: 8,
+                page: 9,
                 page_size: 0,
             },
         );
@@ -382,15 +383,15 @@ mod tests {
         let last_next = last_single.next_page;
         assert_eq!(
             last_count, 1,
-            "page 8 of a clamped single-entry page serves {last_count}"
+            "page 9 of a clamped single-entry page serves {last_count}"
         );
         assert_eq!(
             last_next, None,
             "the last single-entry page answers {last_next:?}"
         );
         assert_eq!(
-            huge_count, 9,
-            "page_size 1000 clamps to the wire cap and serves {huge_count} of 9"
+            huge_count, 10,
+            "page_size 1000 clamps to the wire cap and serves {huge_count} of 10"
         );
         assert_eq!(huge_next, None, "a clamped page answers {huge_next:?}");
         let _ = root;

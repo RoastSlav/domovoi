@@ -204,6 +204,12 @@ expression: schemas
     ],
     "type": "object"
   },
+  "services": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
   "smart_report": {
     "additionalProperties": false,
     "properties": {

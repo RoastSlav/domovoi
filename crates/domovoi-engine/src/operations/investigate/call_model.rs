@@ -278,6 +278,7 @@ mod tests {
                 json!({"unit": "ssh", "since_minutes": 10, "lines": 20, "kernel": true}),
             ),
             ("listening_ports", json!({})),
+            ("services", json!({})),
             ("smart_report", json!({"device": "/dev/sda"})),
             ("incident_history", json!({})),
             ("incident_history", json!({"limit": 3})),

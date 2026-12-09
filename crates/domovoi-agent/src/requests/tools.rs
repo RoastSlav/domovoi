@@ -34,7 +34,7 @@ fn docker_err(err: impl std::fmt::Display) -> ToolFail {
 
 /// A template that could not be built: the tool is missing or unusable here, or an
 /// argument is invalid.
-fn template(err: CommandError) -> ToolFail {
+pub(super) fn template(err: CommandError) -> ToolFail {
     if err.is_unavailable() {
         ToolFail::new(ToolFailureCode::Unavailable, err.to_string())
     } else {
@@ -46,7 +46,10 @@ fn invalid(err: impl std::fmt::Display) -> ToolFail {
     ToolFail::new(ToolFailureCode::InvalidArgs, err.to_string())
 }
 
-async fn execute(ctx: &RequestCtx, spec: ProcessSpec) -> Result<ProcessOutput, ToolFail> {
+pub(super) async fn execute(
+    ctx: &RequestCtx,
+    spec: ProcessSpec,
+) -> Result<ProcessOutput, ToolFail> {
     let output = ctx
         .exec
         .run(spec)
@@ -287,6 +290,7 @@ pub async fn run_tool(ctx: &RequestCtx, call: &ReadToolCall) -> Result<(String, 
             }
             Ok((out, false))
         }
+        ReadToolCall::Services => super::services::services(ctx).await,
         ReadToolCall::SmartReport { device } => {
             let device = DevicePath::parse(device).map_err(invalid)?;
             if let Some(port) = &ctx.privileged {
