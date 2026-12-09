@@ -13,6 +13,7 @@ mod paths;
 mod proposed;
 mod service;
 mod source;
+pub mod suggest;
 mod sweep;
 
 pub use attested::AttestedCoverage;

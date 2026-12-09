@@ -383,7 +383,7 @@ impl HubRuntime {
                 uow: store.clone(),
                 manager: manager.clone(),
                 services: services.clone(),
-                triage: triage.0,
+                triage: triage.0.clone(),
                 operation_repo: store.clone(),
                 conversations: store.clone(),
                 live,
@@ -450,7 +450,7 @@ impl HubRuntime {
             updates,
         );
         let knowledge_task = knowledge::spawn(knowledge, &clock, &bus, &intake_shutdown);
-        let profile_task = crate::profile::spawn(profile_deps, intake_shutdown.clone());
+        let profile_task = crate::profile::spawn(profile_deps, triage.0, intake_shutdown.clone());
         helper::schedule(helper_hub, &store, intake_shutdown.clone());
         Ok(Self {
             lock,

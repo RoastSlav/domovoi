@@ -23,6 +23,7 @@ mod complete;
 pub(crate) mod context;
 mod followup;
 mod history;
+mod knowledge_review;
 pub(crate) mod meta;
 #[cfg(test)]
 mod prepare_tests;
@@ -350,6 +351,18 @@ impl TriageHandle {
         sink: Arc<dyn AnswerSink>,
     ) -> Result<ChatAnswer, TriageError> {
         chat::answer_with(&self.shared, host, overview, history, question, Some(sink)).await
+    }
+
+    /// Proposes what the containers of `inventory` are for and what they lean on, for the
+    /// owner to confirm: the links Docker records, reviewed and extended by the model. Each
+    /// proposal is new and allowed by `known`. Nothing is recorded here; the caller writes
+    /// them as inferred knowledge.
+    pub async fn review_knowledge(
+        &self,
+        inventory: &crate::knowledge::suggest::Inventory,
+        known: &crate::knowledge::suggest::Known,
+    ) -> Result<Vec<crate::knowledge::suggest::Suggestion>, TriageError> {
+        knowledge_review::review(&self.shared, inventory, known).await
     }
 
     /// The target resolver triage checks plan steps with, so the operation service can bind
