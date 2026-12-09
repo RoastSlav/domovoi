@@ -23,6 +23,7 @@ fn read_tool_catalogue_is_read_only() {
         "host_overview",
         "journal",
         "listening_ports",
+        "services",
         "smart_report",
         "incident_history",
         "notes_search",

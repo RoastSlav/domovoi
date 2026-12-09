@@ -1,15 +1,16 @@
 //! Knowledge proposals about a host's containers: what each one is for and what it leans on.
 //! Pure.
 //!
-//! Plain rules read only what Docker itself records: a compose `depends_on`, a container that
-//! shares another's network stack, a link. Those are certain, whatever the containers are
-//! called. A model then reviews them with the whole inventory (images, compose services,
+//! Plain rules read only what Docker and systemd themselves record: a compose `depends_on`, a
+//! container that shares another's network stack, a link, a service that requires or binds to
+//! another. Those are certain, whatever anything is called. A model then reviews them with the whole inventory (images, compose services,
 //! networks, ports, the images' own labels) and names each container's role and the
 //! connections no label records. What survives becomes an inferred fact or relation the
 //! owner accepts or turns down; nothing is acted on.
 
 mod inspect;
 mod review;
+mod services;
 
 use std::collections::BTreeSet;
 
@@ -18,6 +19,7 @@ use domovoi_core::knowledge::SubjectRef;
 
 pub use inspect::{Detail, Mount, parse_inspect};
 pub use review::{MAX_PROPOSALS, SYSTEM_PROMPT, parse_answer, prompt};
+pub use services::{MAX_SERVICES, Service, parse_services};
 
 /// One container as the hub's last profile of its host listed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +52,8 @@ pub struct Inventory {
     pub host_name: String,
     /// Its containers.
     pub containers: Vec<Seen>,
+    /// Its running systemd services, when the agent answered.
+    pub services: Vec<Service>,
     /// The ports it answers outside loopback, as the profile lists them.
     pub listeners: Vec<String>,
     /// The other hosts.
@@ -143,7 +147,8 @@ fn service<'a>(inventory: &'a Inventory, project: &str, service: &str) -> Option
 }
 
 /// The dependencies Docker records between the host's containers: each compose `depends_on`
-/// within a project, a container sharing another's network stack, and each link.
+/// within a project, a container sharing another's network stack, and each link; and the
+/// services each running service requires or binds to.
 #[must_use]
 pub fn hints(inventory: &Inventory) -> Vec<Suggestion> {
     let container = |name: &str| SubjectRef::Container {
@@ -171,6 +176,21 @@ pub fn hints(inventory: &Inventory) -> Vec<Suggestion> {
                 out.push(Suggestion {
                     subject: container(&seen.name),
                     claim: Claim::DependsOn(container(&target.name)),
+                });
+            }
+        }
+    }
+    let unit = |name: &str| SubjectRef::Unit {
+        host: inventory.host,
+        name: name.to_owned(),
+    };
+    for service in &inventory.services {
+        for needed in &service.requires {
+            let running = inventory.services.iter().any(|s| &s.name == needed);
+            if running && *needed != service.name {
+                out.push(Suggestion {
+                    subject: unit(&service.name),
+                    claim: Claim::DependsOn(unit(needed)),
                 });
             }
         }
@@ -203,6 +223,7 @@ mod tests {
             host: host(1),
             host_name: "tyron".to_owned(),
             containers,
+            services: Vec::new(),
             listeners: Vec::new(),
             neighbours: Vec::new(),
         }
@@ -293,5 +314,31 @@ mod tests {
         assert!(known.admits(&link));
         known.held.insert(link.clone());
         assert!(!known.admits(&link));
+    }
+
+    #[test]
+    fn a_service_requiring_another_running_one_depends_on_it() {
+        let unit = |name: &str| SubjectRef::Unit {
+            host: host(1),
+            name: name.to_owned(),
+        };
+        let service = |name: &str, requires: &[&str]| Service {
+            name: name.to_owned(),
+            requires: requires.iter().map(|r| (*r).to_owned()).collect(),
+            ..Service::default()
+        };
+        let mut inv = inventory(Vec::new());
+        inv.services = vec![
+            service("gosho.service", &["pesho.service", "gone.service"]),
+            service("pesho.service", &[]),
+        ];
+        assert_eq!(
+            hints(&inv),
+            vec![Suggestion {
+                subject: unit("gosho.service"),
+                claim: Claim::DependsOn(unit("pesho.service")),
+            }],
+            "only a running service counts, whatever it is called"
+        );
     }
 }

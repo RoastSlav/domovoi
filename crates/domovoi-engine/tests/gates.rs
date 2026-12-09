@@ -1302,6 +1302,7 @@ fn model_cannot_reach_the_operation_writer() {
             "host_overview",
             "journal",
             "listening_ports",
+            "services",
             "smart_report",
             "incident_history",
             "notes_search",

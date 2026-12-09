@@ -449,5 +449,34 @@ expression: contracts
       "kind": "none"
     },
     "version": 1
+  },
+  "system.services": {
+    "category": "host.observe",
+    "constrainable_args": [],
+    "description": "List the running systemd services on the incident host: description, user, main process, the units each requires, binds to, wants and starts after, its working and state directories, writable paths and program.",
+    "effect": "read",
+    "execution": "agent",
+    "id": "system.services",
+    "idempotency": "idempotent",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "output_limit_bytes": 8192,
+    "reversibility": "not_applicable",
+    "safety_facts": [],
+    "source": {
+      "kind": "built_in"
+    },
+    "target_arg": null,
+    "target_kind": "host",
+    "timeout": "15s",
+    "title": "Services",
+    "verification": {
+      "kind": "none"
+    },
+    "version": 1
   }
 }

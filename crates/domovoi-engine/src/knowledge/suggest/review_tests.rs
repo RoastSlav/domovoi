@@ -23,6 +23,7 @@ fn inventory() -> Inventory {
             seen("npm", "jc21/nginx-proxy-manager"),
             seen("sonarr", "sonarr"),
         ],
+        services: Vec::new(),
         listeners: vec!["0.0.0.0:443/tcp".to_owned()],
         neighbours: vec![Neighbour {
             host: host(2),
@@ -177,5 +178,67 @@ fn the_prompt_lists_the_inventory_hints_and_what_was_turned_down() {
     assert!(
         text.contains("- container:sonarr role: web server"),
         "{text}"
+    );
+}
+
+#[test]
+fn a_native_service_is_reviewed_by_what_systemd_records() {
+    use super::super::Mount;
+    use super::super::services::Service;
+    let mut inventory = inventory();
+    inventory.services = vec![Service {
+        name: "gosho.service".to_owned(),
+        description: Some("Media server".to_owned()),
+        user: Some("media".to_owned()),
+        folders: vec!["/var/lib/gosho".to_owned(), "/mnt/library".to_owned()],
+        program: Some("/usr/lib/gosho/server".to_owned()),
+        ..Service::default()
+    }];
+    inventory.containers[1].detail = Some(Detail {
+        mounts: vec![Mount {
+            source: "/mnt/library/series".to_owned(),
+            destination: "/tv".to_owned(),
+            kind: "bind".to_owned(),
+            read_only: false,
+        }],
+        ..Detail::default()
+    });
+    let text = prompt(&inventory, &[], &Known::default());
+    assert!(
+        text.contains(
+            "- gosho.service: says \"Media server\"; runs /usr/lib/gosho/server; as media; \
+             works in /mnt/library /var/lib/gosho"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("- /mnt/library: sonarr, unit:gosho.service"),
+        "{text}"
+    );
+    let unit = SubjectRef::Unit {
+        host: host(1),
+        name: "gosho.service".to_owned(),
+    };
+    let answer = r#"{"roles":[{"subject":"unit:gosho.service","role":"Media server"},
+                            {"subject":"unit:other.service","role":"Not running"}],
+        "depends_on":[{"from":"container:sonarr","to":"unit:gosho.service"}],
+        "data":[{"subject":"unit:gosho.service","location":"/var/lib/gosho (library database)"},
+                {"subject":"unit:gosho.service","location":"/etc/passwd (not its folder)"}]}"#;
+    assert_eq!(
+        parse_answer(&inventory, answer).unwrap(),
+        vec![
+            Suggestion {
+                subject: container(1, "sonarr"),
+                claim: Claim::DependsOn(unit.clone()),
+            },
+            Suggestion {
+                subject: unit.clone(),
+                claim: Claim::Role("Media server".to_owned()),
+            },
+            Suggestion {
+                subject: unit,
+                claim: Claim::DataLocation("/var/lib/gosho (library database)".to_owned()),
+            },
+        ]
     );
 }

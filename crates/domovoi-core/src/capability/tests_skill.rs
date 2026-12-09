@@ -211,6 +211,7 @@ fn builtin_contracts_cover_every_read_tool() {
         "host.overview",
         "system.journal",
         "network.listening_ports",
+        "system.services",
         "disk.smart_report",
         "incident.history",
         "notes.search",

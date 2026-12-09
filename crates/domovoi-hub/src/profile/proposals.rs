@@ -14,7 +14,7 @@ use domovoi_core::knowledge::{
 use domovoi_core::ports::{FactFilter, Page, RelationFilter};
 use domovoi_core::{Actor, Host, HostId, ReadToolCall, SYSTEM_KNOWLEDGE};
 use domovoi_engine::knowledge::suggest::{
-    Claim, Inventory, Known, Neighbour, Seen, Suggestion, normalized, parse_inspect,
+    Claim, Inventory, Known, Neighbour, Seen, Suggestion, normalized, parse_inspect, parse_services,
 };
 use domovoi_engine::knowledge::{FactDraft, KnowledgeService, RelationDraft};
 use domovoi_engine::triage::TriageHandle;
@@ -172,10 +172,16 @@ async fn review_host(
             }
         };
     }
+    // An agent older than the services tool refuses it: the review goes on without them.
+    let services = collect::ask(deps, host.id, ReadToolCall::Services)
+        .await
+        .map(|text| parse_services(&text))
+        .unwrap_or_default();
     let inventory = Inventory {
         host: host.id,
         host_name: host.name.as_str().to_owned(),
         containers,
+        services,
         listeners: profile.listeners.clone(),
         neighbours: all
             .iter()

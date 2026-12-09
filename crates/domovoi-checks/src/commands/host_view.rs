@@ -3,7 +3,15 @@
 
 use domovoi_core::ports::ProcessSpec;
 
-use super::{CommandError, Commands, owned, spec};
+use super::{CommandError, Commands, UnitName, invalid, owned, spec};
+
+/// The properties [`Commands::systemctl_show_services`] reads: what a service is, who runs
+/// it, what it needs and where it works. `Environment` is left out, as it may hold secrets.
+pub const SERVICE_PROPERTIES: &str = "Id,Description,User,MainPID,Requires,BindsTo,Wants,After,\
+WorkingDirectory,StateDirectory,ReadWritePaths,ExecStart";
+
+/// Most units one [`Commands::systemctl_show_services`] call reads.
+pub const MAX_SHOWN_UNITS: usize = 200;
 
 /// Most lines [`Commands::journal_day`] reads.
 pub const SUMMARY_LINES: u16 = 5000;
@@ -70,6 +78,20 @@ impl Commands {
                 "--no-pager",
             ]),
         ))
+    }
+
+    /// [`SERVICE_PROPERTIES`] of each of `units` (at most [`MAX_SHOWN_UNITS`]), as
+    /// `Key=Value` lines with a blank line between units.
+    pub fn systemctl_show_services(&self, units: &[UnitName]) -> Result<ProcessSpec, CommandError> {
+        let program = Self::tool(&self.systemctl, "systemctl")?;
+        if units.is_empty() {
+            return Err(invalid("unit name", "at least one unit is needed"));
+        }
+        let mut args = owned(&["show", "--no-pager"]);
+        args.push(format!("--property={SERVICE_PROPERTIES}"));
+        args.push("--".to_owned());
+        args.extend(units.iter().take(MAX_SHOWN_UNITS).map(ToString::to_string));
+        Ok(spec(program, args))
     }
 
     /// The active timers.

@@ -97,6 +97,8 @@ pub enum ReadToolCall {
     },
     /// Listening sockets.
     ListeningPorts,
+    /// The running systemd services.
+    Services,
     /// SMART health of one disk.
     SmartReport {
         /// Device path under `/dev/`.
@@ -377,6 +379,10 @@ impl ReadToolCall {
                 let _: NoArgs = c.parse(args)?;
                 Self::ListeningPorts
             }
+            ReadTool::Services => {
+                let _: NoArgs = c.parse(args)?;
+                Self::Services
+            }
             ReadTool::SmartReport => {
                 let a: SmartArgs = c.parse(args)?;
                 let device = c.text("device", a.device, MAX_DEVICE_CHARS)?;
@@ -436,6 +442,7 @@ impl ReadToolCall {
             Self::HostOverview => ReadTool::HostOverview,
             Self::Journal { .. } => ReadTool::Journal,
             Self::ListeningPorts => ReadTool::ListeningPorts,
+            Self::Services => ReadTool::Services,
             Self::SmartReport { .. } => ReadTool::SmartReport,
             Self::HostBinary { .. } => ReadTool::HostBinary,
             Self::IncidentHistory { .. } => ReadTool::IncidentHistory,
