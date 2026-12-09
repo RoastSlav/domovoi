@@ -477,24 +477,23 @@ async fn reminder_state_not_advanced_when_reminder_fails() {
     })
     .await;
 
-    // Critical incidents are reminded every four hours; the reply fails every attempt.
+    // Critical incidents are reminded every four hours. The reminder's reply fails all six
+    // attempts of one delivery; a seventh reply within the hour can only come from a later
+    // tick planning it again, which a recorded reminder would not allow. Waiting for exactly
+    // six would race that tick, which may follow at once after the clock jump.
     for _ in 0..6 {
         harness
             .gateway
             .fail_next(ChatError::Transport("offline".to_owned()));
     }
     harness.clock.set(at("2026-10-31T16:05:00Z"));
-    advance_until(&harness, || reply_attempts(&harness.gateway) == 6).await;
-    let stored = stored_state(&harness, incident.id())
-        .await
-        .unwrap_or_default();
-    assert_eq!(
-        stored.last_reminder_at, None,
-        "a reminder that was not delivered is not recorded"
+    advance_until(&harness, || reply_attempts(&harness.gateway) >= 7).await;
+    assert!(
+        domovoi_core::ports::Clock::now(&*harness.clock) < at("2026-10-31T17:00:00Z"),
+        "a reminder that was not delivered is planned again on a later tick"
     );
 
-    // The next tick plans it again, because the state did not move.
-    harness.clock.set(at("2026-10-31T16:06:00Z"));
+    // The delivered one is recorded.
     guard(async {
         loop {
             let stored = stored_state(&harness, incident.id())
