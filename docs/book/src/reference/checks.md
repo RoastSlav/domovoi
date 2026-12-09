@@ -218,7 +218,7 @@ Units you list must stay active.
 
 ## `smart.health`
 
-Runs `smartctl --scan-open`, then `smartctl --all` per device, both as JSON. A disk in standby is not woken and reports nothing that run.
+Runs `smartctl --scan-open`, then `smartctl --all` per device, both as JSON. A disk in standby is not woken. While a disk that is still listed answers nothing (standby, or unreadable for a moment), the check repeats its last health and temperature with the time they were read, so a sleeping disk is not shown as "No longer reported". Only a disk gone from the scan drops its readings.
 
 Counters fire on an **increase** over the value recorded in the check's state, never on a non-zero value alone:
 

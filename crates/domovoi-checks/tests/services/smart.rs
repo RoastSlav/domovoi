@@ -186,6 +186,52 @@ async fn standby_disk_is_skipped() {
     assert_ok(&report, "/dev/nvme0");
 }
 
+#[tokio::test]
+async fn a_sleeping_disk_keeps_its_last_reading_with_the_time_it_was_taken() {
+    let check = SmartHealth::new().unwrap();
+    let mut h = harness("ata", "nvme").await;
+    let awake = h.run(&check).await;
+    let health = awake
+        .facts
+        .iter()
+        .find(|f| f.key == "smart.sda.health")
+        .unwrap()
+        .clone();
+
+    h.advance(jiff::SignedDuration::from_hours(1));
+    set(&h, "standby", "nvme");
+    let asleep = h.run(&check).await;
+    let kept = asleep
+        .facts
+        .iter()
+        .find(|f| f.key == "smart.sda.health")
+        .expect("a sleeping disk still reports its health");
+    assert_eq!(kept.value, FactValue::Text("PASSED".to_owned()));
+    assert_eq!(
+        kept.observed_at, health.observed_at,
+        "dated when it was read"
+    );
+    assert!(
+        asleep
+            .facts
+            .iter()
+            .any(|f| f.key == "smart.sda.temperature_c")
+    );
+
+    // Still asleep an hour later: the same reading, not "no longer reported".
+    h.advance(jiff::SignedDuration::from_hours(1));
+    let again = h.run(&check).await;
+    assert!(again.facts.iter().any(|f| f.key == "smart.sda.health"));
+}
+
+#[tokio::test]
+async fn a_disk_never_read_awake_reports_nothing_while_asleep() {
+    let check = SmartHealth::new().unwrap();
+    let mut h = harness("standby", "nvme").await;
+    let report = h.run(&check).await;
+    assert!(!report.facts.iter().any(|f| f.key.starts_with("smart.sda.")));
+}
+
 const ONE_DISK: &str = r#"{"devices":[{"name":"/dev/sda","protocol":"ATA"}]}"#;
 
 fn port(report: Result<SmartReportOutput, PrivilegedError>) -> Arc<FakePrivilegedReads> {

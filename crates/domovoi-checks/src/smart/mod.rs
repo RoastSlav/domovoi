@@ -1,7 +1,10 @@
 //! `smart.health`: disk health from SMART, with counters tracked as deltas.
 //!
 //! - **Source:** `smartctl --scan-open`, then `smartctl --all` per device, as JSON. Disks
-//!   in standby are not woken and report nothing that run.
+//!   in standby are not woken. A disk that is still listed but answers nothing that run
+//!   (standby, or unreadable for a moment) repeats its last reading with the time it was
+//!   taken, so a sleeping disk is never shown as "no longer reported"; only a disk gone from
+//!   the scan drops its facts.
 //! - **Counters** fire on an **increase** over the baseline kept in state. The first sight
 //!   of a counter is measured from zero for the critical counters and reallocated sectors,
 //!   so a disk that is already bad when the agent is installed is reported ("already N at
@@ -40,8 +43,44 @@ use crate::framework::{
 };
 use crate::learn::{load_json, save_json};
 
+/// A disk's last health and temperature, with when they were read.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Reading {
+    health: String,
+    temperature_c: Option<f64>,
+    at: jiff::Timestamp,
+}
+
+/// The facts of one reading of `disk`, stamped with the time it was taken.
+fn reading_facts(
+    host: domovoi_core::HostId,
+    disk: &str,
+    reading: &Reading,
+) -> Vec<domovoi_core::DigestFact> {
+    let mut facts = vec![text_fact(
+        host,
+        format!("smart.{disk}.health"),
+        format!("SMART health of {disk}"),
+        reading.health.clone(),
+        reading.at,
+    )];
+    if let Some(temp) = reading.temperature_c {
+        facts.push(number_fact(
+            host,
+            format!("smart.{disk}.temperature_c"),
+            format!("Temperature of {disk}"),
+            temp,
+            "°C",
+            reading.at,
+        ));
+    }
+    facts
+}
+
 /// The state key of the counter baselines.
 pub const COUNTERS_STATE: &str = "counters";
+/// The state key of each disk's last reading, repeated while the disk sleeps.
+pub const READINGS_STATE: &str = "last_readings";
 /// Most devices checked in one run.
 pub const MAX_DEVICES: usize = 32;
 /// NVMe wear at which the check warns, in percent.
@@ -313,12 +352,15 @@ impl Check for SmartHealth {
         let names = scan_devices(ctx).await?;
         let now = ctx.clock.now();
         let mut baselines: Baselines = load_json(ctx.state, COUNTERS_STATE);
+        let last: BTreeMap<String, Reading> = load_json(ctx.state, READINGS_STATE);
+        let mut readings: BTreeMap<String, Reading> = BTreeMap::new();
         let mut out = CheckReport::default();
         for name in names.iter().take(MAX_DEVICES) {
             let Ok(path) = DevicePath::parse(name) else {
                 tracing::warn!(device = name, "skipping a device with an odd name");
                 continue;
             };
+            let disk = path.as_str().trim_start_matches("/dev/").to_owned();
             let text = match report_text(ctx, &path).await {
                 Ok(text) => text,
                 // A disk that has no SMART (an SD card, a virtual disk) makes smartctl print
@@ -332,38 +374,33 @@ impl Check for SmartHealth {
             let Some(report) = parse_report(&text).filter(Report::has_data) else {
                 tracing::debug!(
                     device = path.as_str(),
-                    "no SMART data (standby or unreadable)"
+                    "no SMART data (standby or unreadable); keeping the last reading"
                 );
+                // The disk is still there: repeat its last reading, dated when it was taken.
+                if let Some(reading) = last.get(&disk) {
+                    out.facts.extend(reading_facts(ctx.host, &disk, reading));
+                    readings.insert(disk, reading.clone());
+                }
                 continue;
             };
             out.observations
                 .extend(evaluate(path.as_str(), &report, &mut baselines));
-            let disk = path.as_str().trim_start_matches("/dev/");
             let health = match report.smart_status {
                 Some(s) if s.passed => "PASSED",
                 Some(_) => "FAILED",
                 None => "unknown",
             };
-            out.facts.push(text_fact(
-                ctx.host,
-                format!("smart.{disk}.health"),
-                format!("SMART health of {disk}"),
-                health,
-                now,
-            ));
-            if let Some(temp) = report.temperature_c() {
-                let temp = temp as f64;
-                out.facts.push(number_fact(
-                    ctx.host,
-                    format!("smart.{disk}.temperature_c"),
-                    format!("Temperature of {disk}"),
-                    temp,
-                    "°C",
-                    now,
-                ));
-            }
+            let reading = Reading {
+                health: health.to_owned(),
+                temperature_c: report.temperature_c().map(|t| t as f64),
+                at: now,
+            };
+            out.facts.extend(reading_facts(ctx.host, &disk, &reading));
+            readings.insert(disk, reading);
         }
         save_json(ctx.state, COUNTERS_STATE, &baselines);
+        // Only disks seen this run are kept, so a disk gone from the scan is forgotten.
+        save_json(ctx.state, READINGS_STATE, &readings);
         Ok(out)
     }
 }
