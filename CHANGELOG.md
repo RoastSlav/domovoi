@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/RoastSlav/domovoi/compare/v0.1.3...v0.1.4) - 2026-12-09
+
+### Added
+
+- *(agent)* add a services read tool and propose knowledge about native services ([#289](https://github.com/RoastSlav/domovoi/pull/289))
+- *(knowledge)* propose roles, dependencies, routes and data locations from what Docker records ([#287](https://github.com/RoastSlav/domovoi/pull/287))
+- *(engine)* count expected, fixed and info-only incidents in the digest instead of listing them ([#284](https://github.com/RoastSlav/domovoi/pull/284))
+- *(config)* raise the default triage output tokens per turn to 8000 ([#279](https://github.com/RoastSlav/domovoi/pull/279))
+- *(web)* keep limit settings visible and open a setting from its key ([#278](https://github.com/RoastSlav/domovoi/pull/278))
+
+### Fixed
+
+- *(engine)* name the host on digest advisories and drop stale-image findings for gone containers ([#283](https://github.com/RoastSlav/domovoi/pull/283))
+- *(engine)* end a triage run with an answer inside its token budget ([#280](https://github.com/RoastSlav/domovoi/pull/280))
+- *(engine)* leave clock-driven ages and sampled readings out of the digest ([#282](https://github.com/RoastSlav/domovoi/pull/282))
+- *(checks)* keep a sleeping disk's last SMART reading instead of retiring it ([#285](https://github.com/RoastSlav/domovoi/pull/285))
+- *(web)* open first-scan findings from the review link and tidy the host overview ([#286](https://github.com/RoastSlav/domovoi/pull/286))
+- *(release)* name the repository when uploading the archives ([#277](https://github.com/RoastSlav/domovoi/pull/277))
+
+### Other
+
+- *(hub)* remove two races from the runtime tests ([#290](https://github.com/RoastSlav/domovoi/pull/290))
+
 ### Changed
 
 - *(config)* raise the default `[triage] per_run.output_tokens` from 2000 to 8000, and the derived default `total_tokens` from 82000 to 168000
