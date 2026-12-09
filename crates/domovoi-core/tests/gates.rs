@@ -54,7 +54,7 @@ fn read_derived_contracts_are_read_only() {
     let contracts = domovoi_core::capability::builtin::builtin_contracts();
     assert_eq!(
         contracts.len(),
-        11,
+        12,
         "the built-in read contract set changed"
     );
     for contract in &contracts {
