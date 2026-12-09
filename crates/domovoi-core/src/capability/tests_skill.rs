@@ -244,7 +244,7 @@ fn builtin_contracts_validate_and_index() {
         contract.validate().unwrap();
     }
     let index = ContractIndex::new(contracts).unwrap();
-    assert_eq!(index.len(), 11);
+    assert_eq!(index.len(), 12);
 }
 
 #[test]

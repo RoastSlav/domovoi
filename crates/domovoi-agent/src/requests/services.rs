@@ -52,15 +52,12 @@ pub(crate) fn compact(text: &str) -> String {
             continue;
         }
         if key == "ExecStart" {
-            let path = value
-                .split(';')
-                .filter_map(|part| {
-                    part.trim()
-                        .trim_start_matches('{')
-                        .trim()
-                        .strip_prefix("path=")
-                })
-                .next();
+            let path = value.split(';').find_map(|part| {
+                part.trim()
+                    .trim_start_matches('{')
+                    .trim()
+                    .strip_prefix("path=")
+            });
             if let Some(path) = path {
                 _ = writeln!(out, "ExecStart={}", path.trim());
             }

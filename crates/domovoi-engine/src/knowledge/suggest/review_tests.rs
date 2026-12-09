@@ -190,7 +190,7 @@ fn a_native_service_is_reviewed_by_what_systemd_records() {
         name: "gosho.service".to_owned(),
         description: Some("Media server".to_owned()),
         user: Some("media".to_owned()),
-        folders: vec!["/var/lib/gosho".to_owned(), "/mnt/library".to_owned()],
+        folders: vec!["/mnt/library".to_owned(), "/var/lib/gosho".to_owned()],
         program: Some("/usr/lib/gosho/server".to_owned()),
         ..Service::default()
     }];

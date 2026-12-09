@@ -36,7 +36,7 @@ pub enum ReadTool {
 
 impl ReadTool {
     /// Every tool, in catalogue order.
-    pub const ALL: [ReadTool; 12] = [
+    pub const ALL: [ReadTool; 13] = [
         ReadTool::DockerPs,
         ReadTool::DockerLogs,
         ReadTool::DockerInspect,
