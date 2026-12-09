@@ -159,6 +159,43 @@ export function uptimeWords(facts: readonly Fact[]): string | null {
  */
 const IMAGE_AGE = "container.image_age";
 
+/**
+ * One row per disk: its SMART health with its temperature under it, sorted by disk name. A disk
+ * read well before the others was asleep since; the row says how long ago it was read.
+ */
+function smartReadings(facts: readonly Fact[]): Reading[] {
+  const disks = new Map<string, { health?: Fact; temp?: Fact }>();
+  for (const fact of facts) {
+    const m = /^smart\.(.+)\.(health|temperature_c)$/.exec(fact.key);
+    if (!m) continue;
+    const disk = disks.get(m[1]!) ?? {};
+    if (m[2] === "health") disk.health = fact;
+    else disk.temp = fact;
+    disks.set(m[1]!, disk);
+  }
+  const at = (d: { health?: Fact; temp?: Fact }) =>
+    (d.health ?? d.temp)?.observed_at ?? "1970-01-01T00:00:00Z";
+  const newest = Math.max(...[...disks.values()].map((d) => Date.parse(at(d))));
+  return [...disks.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([name, d]) => {
+      const health = d.health ? String(d.health.value) : "unknown";
+      const behind = Math.floor((newest - Date.parse(at(d))) / 3_600_000);
+      const parts = [
+        d.temp ? `${num(Number(d.temp.value))} °C` : null,
+        behind >= 2 ? `asleep, read ${behind} h before the others` : null,
+      ].filter((x): x is string => x !== null);
+      return {
+        name,
+        value: health,
+        sub: parts.length > 0 ? parts.join(" · ") : null,
+        tone: health === "FAILED" ? "red" : health === "PASSED" ? "sage" : "soft",
+        meter: null,
+        at: at(d),
+      } satisfies Reading;
+    });
+}
+
 /** Which check reports `key`, by its prefix. */
 function checkOf(key: string): string {
   if (key.startsWith("container.") && key.endsWith(".image_age_days")) return IMAGE_AGE;
@@ -183,6 +220,8 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     // Uptime is a fact about the machine, not a reading with levels; the side shows it.
     if (fact.key === "system.uptime_days") continue;
     const key = checkOf(fact.key);
+    // SMART facts are paired per disk below.
+    if (key === "smart.health") continue;
     const values = settings(key);
     let reading: Reading;
     if (key === "disk.free" && fact.key.endsWith(".free_gib")) {
@@ -214,6 +253,8 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
     }
     byCheck.set(key, [...(byCheck.get(key) ?? []), reading]);
   }
+  const smart = smartReadings(facts);
+  if (smart.length > 0) byCheck.set("smart.health", smart);
   return [...byCheck.entries()]
     .map(([check, readings]): HealthGroup => {
       const tone = readings.reduce<Tone>((t, r) => (RANK[r.tone] > RANK[t] ? r.tone : t), "soft");

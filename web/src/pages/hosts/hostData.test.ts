@@ -145,6 +145,34 @@ describe("health now", () => {
     });
   });
 
+  it("shows SMART as one row per disk in disk order, and says when a disk was asleep", () => {
+    const fact = (key: string, value: string, at: string, unit: string | null = null) => ({
+      key,
+      label: key,
+      value,
+      unit,
+      observed_at: at,
+    });
+    const now = "2026-12-09T12:00:00Z";
+    const groups = healthGroups(
+      [
+        fact("smart.sdb.temperature_c", "36", now, "°C"),
+        fact("smart.sda.health", "PASSED", now),
+        fact("smart.sdb.health", "PASSED", now),
+        fact("smart.sda.temperature_c", "32", now, "°C"),
+        fact("smart.sdd.health", "PASSED", "2026-12-09T07:00:00Z"),
+      ],
+      { uptime: null, load: null, memory: null, swap: null, disks: [] },
+      [],
+    );
+    const smart = groups.find((g) => g.check === "smart.health")!;
+    expect(smart.readings.map((r) => [r.name, r.value, r.sub])).toEqual([
+      ["sda", "PASSED", "32 °C"],
+      ["sdb", "PASSED", "36 °C"],
+      ["sdd", "PASSED", "asleep, read 5 h before the others"],
+    ]);
+  });
+
   it("puts image ages in a card of their own, oldest first, apart from missing containers", () => {
     const fact = (key: string, label: string, value: string) => ({
       key,
