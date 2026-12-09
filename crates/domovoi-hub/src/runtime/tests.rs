@@ -88,6 +88,7 @@ async fn end_to_end_signal_to_card_to_triage_update() {
         StatusCode::ACCEPTED
     );
     guard(async {
+        let mut advanced = 0;
         loop {
             let updated = harness.gateway.calls().iter().any(|call| {
                 matches!(call, GatewayCall::UpdateCard(_, card) if card.headline == "Backup needs attention")
@@ -95,8 +96,13 @@ async fn end_to_end_signal_to_card_to_triage_update() {
             if updated {
                 break;
             }
-            // The investigation's effects run against the fake clock.
-            harness.clock.advance(SignedDuration::from_secs(1));
+            // The investigation's effects run against the fake clock. It moves at most nine
+            // minutes: a slow machine would otherwise push it past the run's ten-minute
+            // deadline while the run waits on the store, and the run would fail.
+            if advanced < 540 {
+                harness.clock.advance(SignedDuration::from_secs(1));
+                advanced += 1;
+            }
             for _ in 0..20 {
                 tokio::task::yield_now().await;
             }

@@ -74,13 +74,23 @@ async fn settle() {
     }
 }
 
+/// How long, in real time, a wait for the runner gives up after. A pass count would not do:
+/// on a busy machine the runner's thread may not run at all during many quick passes.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether the real-time wait that started at `start` may go on.
+fn patient(start: std::time::Instant) -> bool {
+    start.elapsed() < PATIENCE
+}
+
 /// Lets the runner make progress until `done` holds for the stored effect.
 async fn until(
     store: &InMemoryStore,
     id: EffectId,
     done: impl Fn(&EffectRecord) -> bool,
 ) -> EffectRecord {
-    for _ in 0..400 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         let effect = row(store, id).await;
         if done(&effect) {
@@ -96,7 +106,8 @@ async fn wait_until(
     id: EffectId,
     done: impl Fn(&EffectRecord) -> bool,
 ) -> EffectRecord {
-    for _ in 0..10_000 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         let effect = row(store, id).await;
         if done(&effect) {
@@ -516,7 +527,8 @@ async fn a_handler_panic_leaves_the_effect_claimed_and_the_runner_running() {
     // `Terminal` dead-letters on its first claim, so no fake time is needed here; advancing it
     // would expire the panicking effect's lease and change what the rest of the test checks.
     let mut dead = false;
-    for _ in 0..600 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         if row(&store, other).await.status == "dead" {
             dead = true;
@@ -527,7 +539,8 @@ async fn a_handler_panic_leaves_the_effect_claimed_and_the_runner_running() {
     }
     assert!(dead, "the runner kept claiming after a handler panicked");
     // The panicking task may be polled after its sibling finished, so wait for it to run.
-    for _ in 0..200 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         if handler.calls.load(Ordering::SeqCst) >= 1 {
             break;
@@ -546,7 +559,8 @@ async fn a_handler_panic_leaves_the_effect_claimed_and_the_runner_running() {
     // Its lease expiry is the only way back: the next pass reclaims it under a new token.
     clock.advance(SignedDuration::from_secs(301));
     let mut reclaimed = false;
-    for _ in 0..600 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         if row(&store, panicking).await.attempt == 2 && handler.calls.load(Ordering::SeqCst) >= 2 {
             reclaimed = true;
@@ -590,13 +604,16 @@ async fn dead_effect_raises_advisory() {
     let task = tokio::spawn(runner.run());
 
     let mut open = Vec::new();
-    for _ in 0..600 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         open = AdvisoryRepo::list_open(&*store).await.unwrap_or_default();
         if !open.is_empty() {
             break;
         }
-        clock.advance(SignedDuration::from_secs(1));
+        // The effect is due at once and `Terminal` dead-letters it on its first claim, so no
+        // fake time is needed; the nudge wakes a runner waiting on its poll timer.
+        nudge.notify_one();
     }
     shutdown.cancel();
     task.await.expect("the runner stops");
@@ -674,7 +691,8 @@ async fn a_batch_of_dead_effects_counts_as_full() {
     );
 
     let mut dead = false;
-    for _ in 0..600 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         let mut all = true;
         for id in &ids {
@@ -724,7 +742,8 @@ async fn a_mixed_batch_counts_every_candidate() {
     );
 
     let mut settled = false;
-    for _ in 0..600 {
+    let start = std::time::Instant::now();
+    while patient(start) {
         settle().await;
         if row(&store, spent[0]).await.status == "dead"
             && row(&store, pending).await.status == "dead"

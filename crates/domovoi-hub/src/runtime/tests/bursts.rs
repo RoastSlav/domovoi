@@ -17,6 +17,20 @@ fn replies(calls: &[GatewayCall]) -> Vec<String> {
         .collect()
 }
 
+/// The "Together with:" line of the last card edit, if any.
+fn together(calls: &[GatewayCall]) -> Option<String> {
+    calls.iter().rev().find_map(|call| match call {
+        GatewayCall::UpdateCard(_, card) => card
+            .bullets
+            .iter()
+            .find(|b| b.starts_with("Together with:"))
+            .cloned(),
+        _ => None,
+    })
+}
+
+const BOTH: &str = "Together with: plex.unit failed; plex.exporter failed";
+
 #[tokio::test]
 async fn problems_that_start_together_post_one_card_and_a_line_for_each() {
     let mut harness = Harness::new(
@@ -31,7 +45,12 @@ async fn problems_that_start_together_post_one_card_and_a_line_for_each() {
             StatusCode::ACCEPTED
         );
     }
-    until(|| replies(&harness.gateway.calls()).len() == 2).await;
+    // The card is edited after each reply is sent, so wait for the edit too.
+    until(|| {
+        let calls = harness.gateway.calls();
+        replies(&calls).len() == 2 && together(&calls).as_deref() == Some(BOTH)
+    })
+    .await;
 
     assert_eq!(harness.incidents().await.len(), 1);
     assert_eq!(post_count(&harness.gateway), 1);
@@ -44,17 +63,6 @@ async fn problems_that_start_together_post_one_card_and_a_line_for_each() {
         ]
     );
     // The card, edited after each, names what joined.
-    let together = calls.iter().rev().find_map(|call| match call {
-        GatewayCall::UpdateCard(_, card) => card
-            .bullets
-            .iter()
-            .find(|b| b.starts_with("Together with:"))
-            .cloned(),
-        _ => None,
-    });
-    assert_eq!(
-        together.as_deref(),
-        Some("Together with: plex.unit failed; plex.exporter failed")
-    );
+    assert_eq!(together(&calls).as_deref(), Some(BOTH));
     harness.stop().await;
 }
