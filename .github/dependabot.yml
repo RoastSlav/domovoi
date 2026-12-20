@@ -9,8 +9,8 @@ updates:
     cooldown:
       default-days: 3
     groups:
-      rust-minor-and-patch:
-        update-types: [minor, patch]
+      rust-minor:
+        update-types: [minor]
     commit-message:
       prefix: "chore(deps)"
 
@@ -21,8 +21,8 @@ updates:
     cooldown:
       default-days: 3
     groups:
-      web-minor-and-patch:
-        update-types: [minor, patch]
+      web-minor:
+        update-types: [minor]
     commit-message:
       prefix: "chore(deps)"
 
@@ -35,6 +35,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: [minor]
     commit-message:
       prefix: "ci"
 
