@@ -19,6 +19,14 @@
   min-width: 0;
 }
 
+@media (min-width: 1100px) {
+  /* The first heading opens the column, so the section heading's top margin would drop the
+     first panel below the first left panel; the columns start level without it. */
+  .side > section:first-child > h2 {
+    margin-top: 0;
+  }
+}
+
 @media (max-width: 1099px) {
   .main,
   .side {
