@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/RoastSlav/domovoi/compare/v0.1.4...v0.1.5) - 2026-12-20
+
+### Added
+
+- *(store)* fold repeated identical signals into one row ([#299](https://github.com/RoastSlav/domovoi/pull/299))
+- *(checks)* report disk kind, model and power-on hours as facts ([#302](https://github.com/RoastSlav/domovoi/pull/302))
+
+### Other
+
+- update Cargo.lock dependencies
+- *(hub)* match notifier messages by kind and lengthen the triage guard ([#307](https://github.com/RoastSlav/domovoi/pull/307))
+
 ## [0.1.4](https://github.com/RoastSlav/domovoi/compare/v0.1.3...v0.1.4) - 2026-12-09
 
 ### Added
