@@ -243,7 +243,7 @@ The device itself (target `/dev/sda`, `/dev/nvme0`) fires when:
 Also:
 
 - **Evidence:** `value`, `previous`, `delta` (and `hint`) for counters; `model`, `serial`, `power_on_hours`, `temperature_c` on every observation.
-- **Facts:** `smart.<disk>.health` (`PASSED` or `FAILED`) and `smart.<disk>.temperature_c` (°C).
+- **Facts:** `smart.<disk>.health` (`PASSED` or `FAILED`), `smart.<disk>.temperature_c` (°C), `smart.<disk>.kind` (NVMe or SATA), `smart.<disk>.model` and `smart.<disk>.power_on_hours` (h).
 
 ## `security.ssh_login`
 

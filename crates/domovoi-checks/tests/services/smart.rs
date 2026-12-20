@@ -69,6 +69,30 @@ async fn first_run_records_baseline_without_firing() {
             .iter()
             .any(|f| f.key == "smart.nvme0.temperature_c")
     );
+    // The kind, model and hours say what the disk is, beside its health.
+    let fact = |key: &str| {
+        report
+            .facts
+            .iter()
+            .find(|f| f.key == key)
+            .unwrap_or_else(|| panic!("no fact {key}"))
+    };
+    assert_eq!(
+        fact("smart.sda.kind").value,
+        FactValue::Text("SATA".to_owned())
+    );
+    assert_eq!(
+        fact("smart.sda.model").value,
+        FactValue::Text("WDC WD40EFRX-68N32N0".to_owned())
+    );
+    assert_eq!(
+        fact("smart.sda.power_on_hours").value,
+        FactValue::Number(20000.0)
+    );
+    assert_eq!(
+        fact("smart.nvme0.kind").value,
+        FactValue::Text("NVMe".to_owned())
+    );
 }
 
 #[tokio::test]
