@@ -98,7 +98,9 @@
 .evidence > div,
 .facts > div {
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) 2fr;
+  /* Fixed label column, value column with no auto minimum, so the value column
+     starts at the same place on every row (as on the operations page). */
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--line);
