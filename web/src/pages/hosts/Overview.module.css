@@ -203,6 +203,7 @@ a.rowTitle:focus-visible::after {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
 }
 
