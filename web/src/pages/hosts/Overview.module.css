@@ -150,6 +150,12 @@ a.rowTitle:focus-visible::after {
   gap: var(--space-4) var(--space-6);
 }
 
+/* Side-by-side readings keep the value next to its name; space-between would pin it
+   to the far edge of each column and scatter it from what it measures. */
+.healthWide .readingLine {
+  justify-content: flex-start;
+}
+
 .healthCard {
   display: grid;
   align-content: start;
