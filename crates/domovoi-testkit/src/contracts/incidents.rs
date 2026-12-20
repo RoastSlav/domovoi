@@ -5,20 +5,20 @@ use domovoi_core::ports::{
 };
 use domovoi_core::{
     HostId, Incident, IncidentEvent, IncidentId, IncidentPolicy, Severity, Signal, SourceKind,
-    apply,
+    TargetKey, apply,
 };
 use serde_json::json;
 
 use super::ContractResult;
 use crate::build::{BuildError, T0, at, incident, open_incident, resolved_incident, signal};
 
-fn signal_at(host: HostId, check: &str, secs: i64) -> Result<Signal, BuildError> {
+fn signal_at(host: HostId, check: &str, target: &str, secs: i64) -> Result<Signal, BuildError> {
     let base = signal(host, check, None)?;
     Ok(Signal::firing(
         SourceKind::Agent,
         host,
         base.check().clone(),
-        None,
+        Some(TargetKey::parse(target).map_err(BuildError::from)?),
         Severity::Warning,
         base.summary(),
         at(secs),
@@ -43,13 +43,14 @@ pub async fn signal_repo_contract(repo: &dyn SignalRepo) -> ContractResult {
     let (a, b) = (IncidentId::new(), IncidentId::new());
     let mut a_signals = Vec::new();
     for secs in [0, 20, 10] {
-        let s = signal_at(host, "disk.smart", secs)?;
+        let s = signal_at(host, "disk.smart", &format!("/a{secs}"), secs)?;
         repo.insert(&s, Some(a)).await?;
         a_signals.push(s);
     }
-    repo.insert(&signal_at(host, "disk.smart", 5)?, Some(b))
+    repo.insert(&signal_at(host, "disk.smart", "/b5", 5)?, Some(b))
         .await?;
-    repo.insert(&signal_at(host, "load.high", 0)?, None).await?;
+    repo.insert(&signal_at(host, "load.high", "/l0", 0)?, None)
+        .await?;
     assert!(
         matches!(
             repo.insert(&a_signals[0], Some(a)).await,
@@ -76,6 +77,20 @@ pub async fn signal_repo_contract(repo: &dyn SignalRepo) -> ContractResult {
     assert_eq!(repo.list_for_incident(a, 10).await?.len(), 2);
     assert!(repo.list_for_incident(b, 10).await?.is_empty());
     assert_eq!(repo.purge_older_than(at(10)).await?, 0);
+
+    // A repeat of a condition already stored folds into that row instead of growing one.
+    let c = IncidentId::new();
+    repo.insert(&signal_at(host, "disk.smart", "/f", 100)?, Some(c))
+        .await?;
+    repo.insert(&signal_at(host, "disk.smart", "/f", 101)?, Some(c))
+        .await?;
+    let folded = repo.list_for_incident(c, 10).await?;
+    assert_eq!(folded.len(), 1, "a repeat folds into one row");
+    assert_eq!(
+        folded[0].observed_at(),
+        at(101),
+        "the row keeps the newest observation"
+    );
     Ok(())
 }
 
