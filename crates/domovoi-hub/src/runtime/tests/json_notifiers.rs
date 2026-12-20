@@ -68,6 +68,23 @@ async fn wait_for(server: &MockServer, count: usize) -> Vec<Value> {
     .await
 }
 
+/// Lets the hub run until `server` has a request whose `kind` is `kind`, and returns that
+/// body. Other kinds may arrive alongside it in any order, so a test that cares about one
+/// kind waits for it by kind rather than by position.
+async fn wait_for_kind(server: &MockServer, kind: &str) -> Value {
+    guard(async {
+        loop {
+            for body in bodies(server).await {
+                if body["kind"] == *kind {
+                    return body;
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+}
+
 async fn tick(harness: &Harness, seconds: i64) {
     harness.clock.advance(SignedDuration::from_secs(seconds));
     for _ in 0..20 {
@@ -96,10 +113,12 @@ async fn digest_reaches_every_notifier() {
     harness.start_schedulers();
     harness.clock.set(at("2026-10-31T09:00:00Z"));
 
-    let (from_a, from_b) = (wait_for(&a, 1).await, wait_for(&b, 1).await);
-    assert_eq!(from_a[0]["kind"], "digest");
-    assert_eq!(from_a[0]["hub"], "testhub");
-    assert_eq!(from_a[0]["id"], from_b[0]["id"], "one message, one id");
+    let (from_a, from_b) = (
+        wait_for_kind(&a, "digest").await,
+        wait_for_kind(&b, "digest").await,
+    );
+    assert_eq!(from_a["hub"], "testhub");
+    assert_eq!(from_a["id"], from_b["id"], "one message, one id");
     guard(async {
         while harness.notifier.sent().is_empty() {
             tokio::task::yield_now().await;
@@ -140,9 +159,8 @@ async fn quiet_summary_and_join_summary_reach_json_notifier() {
     .await;
     harness.clock.set(at("2026-11-01T07:00:00Z"));
     harness.runtime.as_ref().unwrap().schedulers.minute().await;
-    let received = wait_for(&hook, 1).await;
-    assert_eq!(received[0]["kind"], "quiet_summary");
-    assert_eq!(received[0]["title"], "While you were away");
+    let quiet = wait_for_kind(&hook, "quiet_summary").await;
+    assert_eq!(quiet["title"], "While you were away");
     harness.stop().await;
 
     let joins = receiver(200).await;
@@ -185,9 +203,8 @@ async fn quiet_summary_and_join_summary_reach_json_notifier() {
     .await;
     harness.clock.set(at("2026-10-31T12:10:30Z"));
     harness.runtime.as_ref().unwrap().schedulers.minute().await;
-    let received = wait_for(&joins, 1).await;
-    assert_eq!(received[0]["kind"], "join_summary");
-    assert_eq!(received[0]["title"], "web-1 joined: 2 findings to review");
+    let joined = wait_for_kind(&joins, "join_summary").await;
+    assert_eq!(joined["title"], "web-1 joined: 2 findings to review");
     harness.stop().await;
 }
 
