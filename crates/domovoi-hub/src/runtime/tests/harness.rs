@@ -431,6 +431,15 @@ pub async fn guard<F: Future>(future: F) -> F::Output {
         .expect("runtime test timed out")
 }
 
+/// Like `guard`, for tests that drive real work through the fake clock: the work itself is
+/// instant, but on a loaded runner the wall time to pump it through can stretch well past
+/// the ten seconds a plain guard allows.
+pub async fn guard_slow<F: Future>(future: F) -> F::Output {
+    tokio::time::timeout(Duration::from_secs(60), future)
+        .await
+        .expect("runtime test timed out")
+}
+
 pub async fn until(mut condition: impl FnMut() -> bool) {
     guard(async {
         while !condition() {

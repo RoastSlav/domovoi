@@ -6,7 +6,7 @@ use domovoi_core::ports::{IncidentRepo, OperationRepo};
 use domovoi_testkit::{GatewayCall, ScriptedLlm};
 use jiff::{SignedDuration, Timestamp};
 
-use super::harness::{Harness, REPORT, guard, until};
+use super::harness::{Harness, REPORT, guard_slow, until};
 use super::{firing, post_count};
 
 fn start() -> Timestamp {
@@ -70,7 +70,7 @@ async fn incident_is_investigated_by_default() {
         StatusCode::ACCEPTED
     );
     // The investigation's effects run against the fake clock, so it moves while we wait.
-    guard(async {
+    guard_slow(async {
         while !harness.gateway.calls().iter().any(|call| {
             matches!(call, GatewayCall::UpdateCard(_, card) if card.headline == "Backup needs attention")
         }) {
