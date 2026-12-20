@@ -22,7 +22,9 @@
 //!   (`/dev/sda:current_pending_sector`).
 //! - **Evidence:** `value`, `previous`, `delta` for counters; `model`, `serial`,
 //!   `power_on_hours`, `temperature_c` on every observation.
-//! - **Facts:** `smart.<disk>.health` (text) and `smart.<disk>.temperature_c` (°C).
+//! - **Facts:** `smart.<disk>.health` (text), `smart.<disk>.temperature_c` (°C),
+//!   `smart.<disk>.kind` (NVMe or SATA), `smart.<disk>.model` (text) and
+//!   `smart.<disk>.power_on_hours` (h).
 
 mod parse;
 
@@ -43,11 +45,17 @@ use crate::framework::{
 };
 use crate::learn::{load_json, save_json};
 
-/// A disk's last health and temperature, with when they were read.
+/// A disk's last health, temperature, kind, model and hours, with when they were read.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Reading {
     health: String,
     temperature_c: Option<f64>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    power_on_hours: Option<u64>,
     at: jiff::Timestamp,
 }
 
@@ -71,6 +79,34 @@ fn reading_facts(
             format!("Temperature of {disk}"),
             temp,
             "°C",
+            reading.at,
+        ));
+    }
+    if let Some(kind) = &reading.kind {
+        facts.push(text_fact(
+            host,
+            format!("smart.{disk}.kind"),
+            format!("Disk type of {disk}"),
+            kind.clone(),
+            reading.at,
+        ));
+    }
+    if let Some(model) = &reading.model {
+        facts.push(text_fact(
+            host,
+            format!("smart.{disk}.model"),
+            format!("Model of {disk}"),
+            model.clone(),
+            reading.at,
+        ));
+    }
+    if let Some(hours) = reading.power_on_hours {
+        facts.push(number_fact(
+            host,
+            format!("smart.{disk}.power_on_hours"),
+            format!("Power-on hours of {disk}"),
+            hours as f64,
+            "h",
             reading.at,
         ));
     }
@@ -390,9 +426,19 @@ impl Check for SmartHealth {
                 Some(_) => "FAILED",
                 None => "unknown",
             };
+            let kind = if report.nvme_smart_health_information_log.is_some() {
+                Some("NVMe".to_owned())
+            } else if report.ata_smart_attributes.is_some() {
+                Some("SATA".to_owned())
+            } else {
+                None
+            };
             let reading = Reading {
                 health: health.to_owned(),
                 temperature_c: report.temperature_c().map(|t| t as f64),
+                kind,
+                model: report.model_name.clone(),
+                power_on_hours: report.power_on_hours(),
                 at: now,
             };
             out.facts.extend(reading_facts(ctx.host, &disk, &reading));
