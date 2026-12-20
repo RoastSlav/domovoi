@@ -522,6 +522,12 @@ row_begin failed_instance_lingers_until_reset_failed
     printf '[Service]\nExecStart=/bin/false\n' >"$unit_dir/$p-canary-lingers@.service"
     systemctl daemon-reload
     systemctl start "$p-canary-lingers@one.service" 2>/dev/null || true
+    # The unit is Type=simple: start returns once it is active, before the failing
+    # ExecStart has exited. Wait for the failed state instead of racing it.
+    for _ in $(seq 1 50); do
+        systemctl is-failed --quiet "$p-canary-lingers@one.service" && break
+        sleep 0.2
+    done
     systemctl is-failed --quiet "$p-canary-lingers@one.service" || die "the instance is not left failed"
     systemctl reset-failed "$p-canary-lingers@one.service"
     ! systemctl is-failed --quiet "$p-canary-lingers@one.service" || die "reset-failed did not clear it"
