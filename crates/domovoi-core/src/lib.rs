@@ -126,7 +126,8 @@ pub use operation::{
 pub use severity::Severity;
 pub use sha256::ScriptDigest;
 pub use signal::{
-    CheckKey, Evidence, EvidenceValue, Signal, SignalClass, SignalStatus, SourceKind, TargetKey,
+    CheckKey, Evidence, EvidenceValue, SIGNAL_COALESCE_WINDOW, Signal, SignalClass, SignalStatus,
+    SourceKind, TargetKey,
 };
 pub use skill::{
     AgentRead, ArgError, HostNeed, ManifestError, ManifestHash, ParamKind, ParamName, ParamSpec,

@@ -52,6 +52,11 @@ pub enum SignalClass {
     Immediate,
 }
 
+/// How long a repeat of the same condition on the same host folds into the row first stored
+/// for it, instead of growing a new one. The store and the testkit's in-memory parity share
+/// it, so a repeat is one row in both.
+pub const SIGNAL_COALESCE_WINDOW: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
+
 /// One observation of a condition on a host.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Signal {

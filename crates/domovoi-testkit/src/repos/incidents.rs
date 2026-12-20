@@ -45,6 +45,32 @@ impl SignalRepo for InMemoryStore {
         incident: Option<IncidentId>,
     ) -> Result<(), StoreError> {
         let mut state = self.begin()?;
+        // Parity with the store: a repeat of a condition stored within
+        // domovoi_core::SIGNAL_COALESCE_WINDOW folds into that row instead of growing a new
+        // one, and the same id twice is still a conflict.
+        let cutoff = signal
+            .observed_at()
+            .checked_sub(domovoi_core::SIGNAL_COALESCE_WINDOW)
+            .ok();
+        let fold = state
+            .signals
+            .iter()
+            .filter(|(_, (stored, _))| {
+                stored.host() == signal.host()
+                    && stored.check() == signal.check()
+                    && stored.target() == signal.target()
+                    && stored.status() == signal.status()
+                    && cutoff.is_none_or(|lo| stored.observed_at() >= lo)
+            })
+            .max_by_key(|(_, (stored, _))| stored.observed_at())
+            .map(|(id, _)| *id);
+        if let Some(id) = fold {
+            if id == signal.id() {
+                return Err(conflict("signal id exists"));
+            }
+            state.signals.insert(id, (signal.clone(), incident));
+            return Ok(());
+        }
         if state.signals.contains_key(&signal.id()) {
             return Err(conflict("signal id exists"));
         }

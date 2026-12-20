@@ -517,7 +517,7 @@ async fn a_login_from_an_expected_address_range_never_alerts() {
     let seen = a.get("/api/v1/expected-signals?host=nas", &login).await;
     assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
     let rows = seen.body.as_array().unwrap();
-    assert_eq!(rows.len(), 2, "{}", seen.text);
+    assert_eq!(rows.len(), 1, "{}", seen.text);
     assert!(rows.iter().all(|row| row["rule_id"] == expected_id));
     assert_eq!(rows[0]["check"], "security.ssh_login");
 
@@ -583,7 +583,7 @@ async fn a_login_from_the_one_expected_address_is_known() {
         .await
         .unwrap();
     let seen = a.get("/api/v1/expected-signals", &login).await;
-    assert_eq!(seen.body.as_array().map(Vec::len), Some(2), "{}", seen.text);
+    assert_eq!(seen.body.as_array().map(Vec::len), Some(1), "{}", seen.text);
 
     // The neighbouring address is a different machine, so it is not expected.
     a.manager

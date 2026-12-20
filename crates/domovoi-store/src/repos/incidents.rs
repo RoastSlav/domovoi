@@ -10,12 +10,11 @@ use domovoi_core::ports::{
     IncidentFilter, IncidentRepo, IncidentTimelineEntry, Page, Paged, SignalRepo, StoreError,
 };
 use domovoi_core::triage::show_timeline;
-use domovoi_core::{
-    Fingerprint, HostId, Incident, IncidentId, IncidentStatus, Signal, SignalStatus,
-};
+use domovoi_core::{Fingerprint, HostId, Incident, IncidentId, IncidentStatus, Signal};
 use jiff::Timestamp;
 use sqlx::{Executor, Sqlite, SqliteConnection};
 
+use super::signals::insert_signal_and_link;
 use crate::codec::{from_json, from_ms, json, ms, name, uint};
 use crate::db::Store;
 use crate::error::{db, db_parent};
@@ -99,43 +98,6 @@ pub(crate) async fn update_incident(
     Ok(done.rows_affected())
 }
 
-/// Stores a signal and, if given, links it to an incident.
-pub(crate) async fn insert_signal_and_link(
-    conn: &mut SqliteConnection,
-    signal: &Signal,
-    incident: Option<IncidentId>,
-) -> Result<(), StoreError> {
-    const SIGNAL: &str = "INSERT INTO signals \
-        (id, host_id, check_key, target, status, severity, observed_at, body) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
-    const LINK: &str = "INSERT INTO incident_signals (incident_id, signal_id) VALUES (?, ?)";
-    let inserted = sqlx::query(SIGNAL)
-        .bind(signal.id().to_string())
-        .bind(signal.host().to_string())
-        .bind(signal.check().to_string())
-        .bind(signal.target().map(ToString::to_string))
-        .bind(signal_status(signal.status()))
-        .bind(name(&signal.severity())?)
-        .bind(ms(signal.observed_at()))
-        .bind(json(signal)?)
-        .execute(&mut *conn)
-        .await
-        .map_err(db)?;
-    // Nothing inserted: the id is taken, and the stored signal stays as it was.
-    if inserted.rows_affected() == 0 {
-        return Err(StoreError::Conflict("signal id exists".to_owned()));
-    }
-    if let Some(incident) = incident {
-        sqlx::query(LINK)
-            .bind(incident.to_string())
-            .bind(signal.id().to_string())
-            .execute(&mut *conn)
-            .await
-            .map_err(db)?;
-    }
-    Ok(())
-}
-
 /// Appends a timeline entry and returns its `incident_events.seq`.
 pub(crate) async fn insert_incident_event(
     executor: impl Executor<'_, Database = Sqlite>,
@@ -203,13 +165,6 @@ fn status_text(status: IncidentStatus) -> &'static str {
         IncidentStatus::Acked => "acked",
         IncidentStatus::Muted { .. } => "muted",
         IncidentStatus::Resolved => "resolved",
-    }
-}
-
-fn signal_status(status: SignalStatus) -> &'static str {
-    match status {
-        SignalStatus::Firing => "firing",
-        SignalStatus::Resolved => "resolved",
     }
 }
 

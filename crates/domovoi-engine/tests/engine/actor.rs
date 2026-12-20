@@ -295,7 +295,7 @@ async fn signal_sink_ingest_round_trip() {
     let signals = SignalRepo::list_for_incident(&*run.store, stored[0].id(), 10)
         .await
         .unwrap();
-    assert_eq!(signals.len(), 2, "both signals are stored and linked");
+    assert_eq!(signals.len(), 1, "the repeat folds into the stored signal");
 
     // A pending incident that clears is dropped and counted.
     let net = Sig::new(host, "net.link", Some("eth0"));
@@ -921,8 +921,8 @@ async fn a_resolved_incident_that_reopens_before_the_versioned_read_is_folded_in
         .unwrap();
     assert_eq!(
         signals.len(),
-        3,
-        "the new signal is linked to the existing incident"
+        2,
+        "the repeat folds into its firing row, and the new signal is linked"
     );
     run.shutdown.cancel();
 }

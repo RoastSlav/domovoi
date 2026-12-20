@@ -67,6 +67,7 @@ index relations_to on relations
 index sessions_expires on sessions
 index sessions_user on sessions
 index signals_observed on signals
+index signals_repeat on signals
 index step_edges_operation on step_edges
 index step_edges_to on step_edges
 index steps_status on steps
@@ -130,7 +131,7 @@ table rule_circuit_resets: rule_id TEXT pk not null, reset_at INTEGER pk not nul
 table schema_compat: id INTEGER pk, min_reader TEXT not null, written_by TEXT not null, written_at INTEGER not null
 table sessions: token_hash BLOB pk not null, user_id TEXT not null, csrf_hash BLOB not null, created_at INTEGER not null, expires_at INTEGER not null
 table settings: key TEXT pk not null, value TEXT not null
-table signals: id TEXT pk not null, host_id TEXT not null, check_key TEXT not null, target TEXT, status TEXT not null, severity TEXT not null, observed_at INTEGER not null, body TEXT not null
+table signals: id TEXT pk not null, host_id TEXT not null, check_key TEXT not null, target TEXT, status TEXT not null, severity TEXT not null, observed_at INTEGER not null, body TEXT not null, repeats INTEGER not null
 table step_edges: operation_id TEXT not null, from_step TEXT pk not null, to_step TEXT pk not null, kind TEXT pk not null
 table steps: id TEXT pk not null, operation_id TEXT not null, ordinal INTEGER not null, kind TEXT not null, phase TEXT not null, parent_step_id TEXT, cycle INTEGER not null, intent TEXT not null, created_at INTEGER not null, status TEXT not null, started_at INTEGER, ended_at INTEGER, summary TEXT, reason TEXT, output TEXT
 table triage_cache: fingerprint TEXT pk not null, evidence_digest BLOB pk not null, report TEXT not null, stored_at INTEGER not null
