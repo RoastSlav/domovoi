@@ -181,12 +181,12 @@ function smartReadings(facts: readonly Fact[]): Reading[] {
     .map(([name, d]) => {
       const health = d.health ? String(d.health.value) : "unknown";
       const behind = Math.floor((newest - Date.parse(at(d))) / 3_600_000);
-      const parts = [
-        d.temp ? `${num(Number(d.temp.value))} °C` : null,
-        behind >= 2 ? `asleep, read ${behind} h before the others` : null,
-      ].filter((x): x is string => x !== null);
+      // The temperature sits beside the disk name so a disk reads as one compact line.
+      const parts = [behind >= 2 ? `asleep, read ${behind} h before the others` : null].filter(
+        (x): x is string => x !== null,
+      );
       return {
-        name,
+        name: d.temp ? `${name} · ${num(Number(d.temp.value))} °C` : name,
         value: health,
         sub: parts.length > 0 ? parts.join(" · ") : null,
         tone: health === "FAILED" ? "red" : health === "PASSED" ? "sage" : "soft",
@@ -241,7 +241,12 @@ export function healthGroups(facts: readonly Fact[], vitals: Vitals, checks: rea
         at: fact.observed_at,
       };
     } else {
-      const value = `${fact.value}${fact.unit ? ` ${fact.unit}` : ""}`;
+      let value = `${fact.value}${fact.unit ? ` ${fact.unit}` : ""}`;
+      // Some checks repeat the label inside the value ("24/25 expected containers running");
+      // the card shows the label beside the value, so the repetition is dropped.
+      if (fact.label && value.toLowerCase().endsWith(fact.label.toLowerCase())) {
+        value = value.slice(0, value.length - fact.label.length).trim();
+      }
       reading = {
         name: fact.label,
         value,

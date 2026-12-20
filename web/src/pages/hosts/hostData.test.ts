@@ -167,8 +167,8 @@ describe("health now", () => {
     );
     const smart = groups.find((g) => g.check === "smart.health")!;
     expect(smart.readings.map((r) => [r.name, r.value, r.sub])).toEqual([
-      ["sda", "PASSED", "32 °C"],
-      ["sdb", "PASSED", "36 °C"],
+      ["sda · 32 °C", "PASSED", null],
+      ["sdb · 36 °C", "PASSED", null],
       ["sdd", "PASSED", "asleep, read 5 h before the others"],
     ]);
   });
@@ -199,5 +199,30 @@ describe("health now", () => {
     const missing = groups.find((g) => g.check === "container.expected_down")!;
     expect(missing.readings.map((r) => r.name)).toEqual(["Containers expected running"]);
     expect(new Set(groups.map((g) => g.id)).size).toBe(groups.length);
+  });
+
+  it("drops a value that only repeats the label, so the card stays readable", () => {
+    const fact = (key: string, label: string, value: string) => ({
+      key,
+      label,
+      value,
+      unit: null,
+      observed_at: "2026-12-09T12:00:00Z",
+    });
+    const groups = healthGroups(
+      [
+        fact(
+          "containers.expected_running",
+          "Expected containers running",
+          "24/25 expected containers running",
+        ),
+      ],
+      { uptime: null, load: null, memory: null, swap: null, disks: [] },
+      [],
+    );
+    const missing = groups.find((g) => g.check === "container.expected_down")!;
+    expect(missing.readings.map((r) => [r.name, r.value])).toEqual([
+      ["Expected containers running", "24/25"],
+    ]);
   });
 });
