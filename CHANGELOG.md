@@ -11,10 +11,22 @@ All notable changes to this project are documented here. The format follows [Kee
 - *(store)* fold repeated identical signals into one row ([#299](https://github.com/RoastSlav/domovoi/pull/299))
 - *(checks)* report disk kind, model and power-on hours as facts ([#302](https://github.com/RoastSlav/domovoi/pull/302))
 
+### Fixed
+
+- *(web)* start side columns level with the main column ([#306](https://github.com/RoastSlav/domovoi/pull/306))
+- *(web)* tidy health cards: strip repeated label, inline disk temperature ([#301](https://github.com/RoastSlav/domovoi/pull/301))
+
 ### Other
 
 - update Cargo.lock dependencies
 - *(hub)* match notifier messages by kind and lengthen the triage guard ([#307](https://github.com/RoastSlav/domovoi/pull/307))
+- bump taiki-e/install-action from 2.90.12 to 2.91.3 in the actions group across 1 directory ([#304](https://github.com/RoastSlav/domovoi/pull/304))
+- *(deploy)* wait for the failed state in the lingering-instance canary ([#308](https://github.com/RoastSlav/domovoi/pull/308))
+- propose minor and major updates only, not patch ([#303](https://github.com/RoastSlav/domovoi/pull/303))
+- *(deps)* bump the web-minor-and-patch group across 1 directory with 11 updates ([#297](https://github.com/RoastSlav/domovoi/pull/297))
+- *(deps)* bump the rust-minor-and-patch group across 1 directory with 12 updates ([#295](https://github.com/RoastSlav/domovoi/pull/295))
+- *(deps)* bump alpine from 3.24 to 3.25 in /docker ([#291](https://github.com/RoastSlav/domovoi/pull/291))
+- troubleshoot skills blocked by stale platform record ([#298](https://github.com/RoastSlav/domovoi/pull/298))
 
 ## [0.1.4](https://github.com/RoastSlav/domovoi/compare/v0.1.3...v0.1.4) - 2026-12-09
 
