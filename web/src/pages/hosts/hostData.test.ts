@@ -160,6 +160,9 @@ describe("health now", () => {
         fact("smart.sda.health", "PASSED", now),
         fact("smart.sdb.health", "PASSED", now),
         fact("smart.sda.temperature_c", "32", now, "°C"),
+        fact("smart.sda.kind", "SATA", now),
+        fact("smart.sda.model", "WDC WD40EFRX-68N32N0", now),
+        fact("smart.sda.power_on_hours", "20000", now),
         fact("smart.sdd.health", "PASSED", "2026-12-09T07:00:00Z"),
       ],
       { uptime: null, load: null, memory: null, swap: null, disks: [] },
@@ -167,7 +170,7 @@ describe("health now", () => {
     );
     const smart = groups.find((g) => g.check === "smart.health")!;
     expect(smart.readings.map((r) => [r.name, r.value, r.sub])).toEqual([
-      ["sda · 32 °C", "PASSED", null],
+      ["sda · SATA · 32 °C", "PASSED", "WDC WD40EFRX-68N32N0 · 20000 h"],
       ["sdb · 36 °C", "PASSED", null],
       ["sdd", "PASSED", "asleep, read 5 h before the others"],
     ]);

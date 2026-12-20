@@ -160,33 +160,51 @@ export function uptimeWords(facts: readonly Fact[]): string | null {
 const IMAGE_AGE = "container.image_age";
 
 /**
- * One row per disk: its SMART health with its temperature under it, sorted by disk name. A disk
- * read well before the others was asleep since; the row says how long ago it was read.
+ * One row per disk: what it is (name, kind, temperature) against its SMART health, with the model
+ * and hours under it, sorted by disk name. A disk read well before the others was asleep since;
+ * the row says how long ago it was read.
  */
+type DiskFacts = {
+  health?: Fact;
+  temp?: Fact;
+  kind?: Fact;
+  model?: Fact;
+  hours?: Fact;
+};
+
 function smartReadings(facts: readonly Fact[]): Reading[] {
-  const disks = new Map<string, { health?: Fact; temp?: Fact }>();
+  const disks = new Map<string, DiskFacts>();
   for (const fact of facts) {
-    const m = /^smart\.(.+)\.(health|temperature_c)$/.exec(fact.key);
+    const m = /^smart\.(.+)\.(health|temperature_c|kind|model|power_on_hours)$/.exec(fact.key);
     if (!m) continue;
     const disk = disks.get(m[1]!) ?? {};
     if (m[2] === "health") disk.health = fact;
-    else disk.temp = fact;
+    else if (m[2] === "temperature_c") disk.temp = fact;
+    else if (m[2] === "kind") disk.kind = fact;
+    else if (m[2] === "model") disk.model = fact;
+    else disk.hours = fact;
     disks.set(m[1]!, disk);
   }
-  const at = (d: { health?: Fact; temp?: Fact }) =>
-    (d.health ?? d.temp)?.observed_at ?? "1970-01-01T00:00:00Z";
+  const at = (d: DiskFacts) => (d.health ?? d.temp)?.observed_at ?? "1970-01-01T00:00:00Z";
   const newest = Math.max(...[...disks.values()].map((d) => Date.parse(at(d))));
   return [...disks.entries()]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([name, d]) => {
       const health = d.health ? String(d.health.value) : "unknown";
       const behind = Math.floor((newest - Date.parse(at(d))) / 3_600_000);
-      // The temperature sits beside the disk name so a disk reads as one compact line.
-      const parts = [behind >= 2 ? `asleep, read ${behind} h before the others` : null].filter(
-        (x): x is string => x !== null,
-      );
+      // Kind and temperature sit beside the disk name so a disk reads as one compact line.
+      const nameParts = [
+        name,
+        d.kind ? String(d.kind.value) : null,
+        d.temp ? `${num(Number(d.temp.value))} °C` : null,
+      ].filter((x): x is string => x !== null);
+      const parts = [
+        d.model ? String(d.model.value) : null,
+        d.hours ? `${num(Number(d.hours.value))} h` : null,
+        behind >= 2 ? `asleep, read ${behind} h before the others` : null,
+      ].filter((x): x is string => x !== null);
       return {
-        name: d.temp ? `${name} · ${num(Number(d.temp.value))} °C` : name,
+        name: nameParts.join(" · "),
         value: health,
         sub: parts.length > 0 ? parts.join(" · ") : null,
         tone: health === "FAILED" ? "red" : health === "PASSED" ? "sage" : "soft",
