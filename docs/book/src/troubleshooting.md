@@ -112,6 +112,8 @@ sudo systemctl reset-failed 'domovoi-skill-runner@*'
 
 **Skills stopped working after I edited `agent.toml` or a unit.** The runner gets its two directories from its unit, not from `agent.toml`. Run the installer again to re-render it. `unit_modified` with `bind_paths` means the unit and the file disagree. A drop-in that removes the unit's mount mask makes the runner fail closed, so skills stop; remove it.
 
+**Skills are refused with `platform_blocked` although the self-test passes and `acknowledge_untested = true` is set.** The gate reads the tier from the helper's platform record (`/var/lib/domovoi-helper/platform.json`), which is tied to the kernel it was recorded on. A kernel update after the recording makes it stale, and a missing or stale record refuses every skill, whatever the acknowledgement. The self-test does not evaluate the record: it passes every check, shows `tier: untested` with the untested notice, and its decision line never changes with the flag, so the failure is invisible there. Fix now: `sudo domovoi agent selftest --installer --record`, then `sudo systemctl restart domovoi-agent`. Fix later: make the self-test and the tier decision evaluate `PlatformRecordState` and surface `platform_record_stale` / `platform_record_missing` (as the write gate already does), so the refusal is diagnosable from the self-test and the hub's message.
+
 ## Discord
 
 **Nothing is posted.** Run `sudo -u domovoi domovoi notify test`. It reports PASS or FAIL for each gateway with the reason. Check the bot was invited with the permissions in the [Discord guide](guide/discord.md), and the channel id is right.
